@@ -27,8 +27,8 @@ import { rawPrivateFirestore } from '../provenance/private-store';
  *     linked human): the daemon's `GET /v1/meter/seal-targets` and `POST /v1/meter/batch` through
  *     the real meter router and device-key auth with a body HMAC; every hour its
  *     `GET /v1/meter/mailbox`;
- *   - METER_COST_PHONE_DRAINS_PER_DAY times a day (default 1): the linked human's phone draining its mailbox (`listMailbox` + `ackMailbox`, the
- *     exact calls behind `GET /v1/meter/mobile/mailbox` and `POST …/ack`; wallet auth is Redis-only);
+ *   - METER_COST_PHONE_DRAINS_PER_DAY times a day (default 1): the linked human's phone draining its mailbox
+ *     (first-page presence refresh, `listMailbox`, then `ackMailbox`, as in the mobile routes);
  *   - daily 00:25: `runDailyMeterAnchor` (fake PEAnchor contract), and at 12:30 the daemon's
  *     `GET /v1/meter/proofs`;
  *   - daily 12:00: the settlement run's meter half — `runMeterClaimInlet` (no escrow gate: escrow never holds earnings),
@@ -940,12 +940,20 @@ suite('PE meter — measured Firestore cost of an Atlas-sized agent (emulator)',
   }
 
   async function phoneDrain(): Promise<number> {
-    const { listMailbox, ackMailbox } = await import('./pe-mailbox');
+    const { listMailbox, ackMailbox, recordMobileMailboxRead } = await import('./pe-mailbox');
+    const { ACCOUNT_DELETION_FENCE } = await import('../wallet/account-deletion-state');
+    const recipient = `human:${HUMAN_USER}`;
+    // The real mobile route records presence on its first page, before listing copies. Without
+    // it the relay sees an absent phone after the 30-day delivery window, despite these daily drains.
+    await recordMobileMailboxRead(db, recipient, simNow, async txn => {
+      const auth = await txn.get(db.collection('auth_secrets').doc(HUMAN_USER));
+      return auth.exists && auth.get(ACCOUNT_DELETION_FENCE) !== true;
+    });
     let after: string | null = null;
     let acked = 0;
     for (let page = 0; page < 10; page += 1) {
-      const got = await listMailbox(db, `human:${HUMAN_USER}`, { limit: 100, afterId: after });
-      if (got.items.length > 0) acked += await ackMailbox(db, `human:${HUMAN_USER}`, got.items.map((i) => i.id));
+      const got = await listMailbox(db, recipient, { limit: 100, afterId: after, nowMs: simNow });
+      if (got.items.length > 0) acked += await ackMailbox(db, recipient, got.items.map((i) => i.id));
       if (got.next === null) break;
       after = got.next;
     }
