@@ -235,6 +235,9 @@ export function presentationBindingString(fields: {
   claimsDigest: string;
   requester?: PresentationRequester;
   chalExp?: number;
+  /** A bound Ed25519 request-signing key's RFC 7638 thumbprint. The `rkey=` line exists ONLY when
+   *  present, so every presentation without one signs byte-identical bytes. */
+  requestKeyThumbprint?: string;
 }): string {
   if ((fields.requester === undefined) !== (fields.chalExp === undefined)) {
     throw new Error('presentationBindingString: requester and chalExp are both-or-neither (v2 binding)');
@@ -253,6 +256,7 @@ export function presentationBindingString(fields: {
     `claims=${fields.claimsDigest}`,
   ];
   if (signed) lines.push(`req=${requesterString(fields.requester as PresentationRequester)}`, `chal_exp=${fields.chalExp}`);
+  if (fields.requestKeyThumbprint !== undefined) lines.push(`rkey=${fields.requestKeyThumbprint}`);
   return lines.join('\n');
 }
 

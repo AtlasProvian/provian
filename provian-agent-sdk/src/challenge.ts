@@ -96,7 +96,32 @@ export interface ChallengeEnvelope {
   readonly expiresAt?: number;
   readonly presenter?: string;
   readonly requester?: EnvelopeRequester;
+  /** What the requester requires of the presentation before any burn is spent. Committed by a
+   *  `require=` signing-string line ONLY when present. */
+  readonly require?: ChallengeRequirements;
   readonly sig?: string;
+}
+
+/** Requirements a signed challenge can state. `device_binding`: the presentation must carry a
+ *  verified device statement, or it is refused before the burn is consumed. */
+export interface ChallengeRequirements {
+  readonly device_binding?: true;
+}
+
+/** Parse a `require` block. Null = malformed (an unknown requirement is refused, never ignored). */
+export function parseChallengeRequirements(raw: unknown): ChallengeRequirements | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  for (const k of Object.keys(r)) if (k !== 'device_binding') return null;
+  if (r.device_binding !== undefined && r.device_binding !== true) return null;
+  return r.device_binding === true ? { device_binding: true } : {};
+}
+
+/** The canonical `require=` line value (sorted requirement names, comma-joined). */
+export function challengeRequirementsString(req: ChallengeRequirements | undefined): string | null {
+  if (!req) return null;
+  const names = Object.entries(req).filter(([, v]) => v === true).map(([k]) => k).sort();
+  return names.length > 0 ? names.join(',') : null;
 }
 
 /** One Ed25519 public key from a requester's well-known document or the Provian JWKS. */
@@ -193,6 +218,11 @@ export function parseChallengeEnvelope(raw: unknown): ChallengeEnvelope | null {
   if (obj.expiresAt !== undefined) env.expiresAt = obj.expiresAt;
   if (obj.presenter !== undefined) env.presenter = obj.presenter;
   if (obj.requester !== undefined) env.requester = obj.requester;
+  if (obj.require !== undefined) {
+    const req = parseChallengeRequirements(obj.require);
+    if (req === null) return null;
+    if (challengeRequirementsString(req) !== null) env.require = req;
+  }
   if (obj.sig !== undefined) env.sig = obj.sig;
   return env as unknown as ChallengeEnvelope;
 }
@@ -213,6 +243,7 @@ export function challengeSigningString(env: {
   presenter?: string;
   predicates?: readonly PredicateRequest[];
   disclosures?: readonly CanonicalDisclosureRequest[];
+  require?: ChallengeRequirements;
 }): string {
   const lines = [
     CHALLENGE_SIGNING_TAG,
@@ -228,6 +259,8 @@ export function challengeSigningString(env: {
   // The disclosure line exists ONLY when the challenge names disclosures, so every pre-existing
   // challenge (and every pinned vector) signs byte-identical bytes.
   if (env.disclosures !== undefined && env.disclosures.length > 0) lines.push(`disclosures=${challengeDisclosuresDigest(env.disclosures)}`);
+  const required = challengeRequirementsString(env.require);
+  if (required !== null) lines.push(`require=${required}`);
   return lines.join('\n');
 }
 
@@ -388,6 +421,7 @@ export async function verifyChallengeEnvelope(
     presenter: env.presenter,
     predicates: env.predicates,
     disclosures: env.disclosures,
+    require: env.require,
   });
 
   let keys: readonly RequesterJwk[];
@@ -452,6 +486,7 @@ export function signChallengeEnvelope(
     presenter?: string;
     predicates?: readonly PredicateRequest[];
     disclosures?: readonly CanonicalDisclosureRequest[];
+    require?: ChallengeRequirements;
   },
   privateKey: crypto.KeyObject | string,
 ): ChallengeEnvelope {
@@ -464,6 +499,7 @@ export function signChallengeEnvelope(
   };
   if (fields.predicates && fields.predicates.length > 0) env.predicates = [...fields.predicates];
   if (fields.disclosures && fields.disclosures.length > 0) env.disclosures = [...fields.disclosures];
+  if (challengeRequirementsString(fields.require) !== null) env.require = { ...fields.require };
   env.issuedAt = fields.issuedAt;
   env.expiresAt = fields.expiresAt;
   if (fields.presenter !== undefined) env.presenter = fields.presenter.toLowerCase();
@@ -519,6 +555,7 @@ export function signDomainChallenge(params: {
   presenter?: string;
   predicates?: readonly PredicateRequest[];
   disclosures?: readonly CanonicalDisclosureRequest[];
+  require?: ChallengeRequirements;
 }): ChallengeEnvelope {
   if (!DOMAIN_RE.test(params.domain)) throw new Error('requester.domain must be a lowercase DNS hostname');
   if (!KID_RE.test(params.kid)) throw new Error('requester.kid must match ^[A-Za-z0-9._-]{1,128}$');
@@ -531,6 +568,7 @@ export function signDomainChallenge(params: {
     presenter: params.presenter,
     predicates: params.predicates,
     disclosures: params.disclosures,
+    ...(params.require ? { require: params.require } : {}),
   }, params.privateKeyPem);
   const structural = checkSignedStructure(env);
   if (structural) throw new Error(`signed challenge is not well-formed (${structural})`);
