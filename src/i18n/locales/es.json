@@ -3161,7 +3161,8 @@
         "presentations": "Presentaciones",
         "actor": "Actor",
         "share": "Parte del trabajo"
-      }
+      },
+      "outcomesCta": "Resultados de sitios"
     },
     "presenter": {
       "willCoSign": "Vas a co-firmar estas respuestas",
@@ -3272,7 +3273,11 @@
       "discUnavailable": "Un registro que elegiste divulgar no pudo prepararse ({{reason}}). No se ha quemado nada.",
       "confirmBodyDisclosures": "Esta es una quema permanente de {{fee}} PVT. Produce una presentación de reputación para {{audience}} que divulga los {{count}} registro(s) mostrados arriba y rechaza {{declined}} petición(es) más. Está ligada a esta petición y a este momento, y caduca en minutos.",
       "prGateNotice": "En un PR ajeno al propietario, el autor quema 50 PVT una vez desde su propia cartera vinculada. Otra cartera no puede pagar. Pega el token en la puerta del PR. Los envíos posteriores no requieren otra quema. El propietario aprueba la versión actual antes de que la App fusione. Los mantenedores propios de Provian están exentos: sin quema, presentación, control ni revisión; envío y fusión directos permitidos.",
-      "prGateOwnerExemptNotice": "Este PR es del propietario. No necesita quema ni presentación. Puede enviar y fusionar directamente."
+      "prGateOwnerExemptNotice": "Este PR es del propietario. No necesita quema ni presentación. Puede enviar y fusionar directamente.",
+      "deviceBindingRequired": "Este solicitante pide una presentación firmada por la clave segura propia de este teléfono, y este teléfono no puede generarla ahora. No se quemó nada.",
+      "deviceBoundAttested": "Vinculada a este teléfono. Atestiguada: la clave de este teléfono no se puede copiar fuera de él.",
+      "deviceBoundAsserted": "Vinculada a este teléfono. Declarada: este dispositivo no puede demostrar que su clave no se pueda copiar.",
+      "deviceNotBound": "No vinculada a un dispositivo. El solicitante ve que la firmó solo la clave de tu billetera."
     },
     "approvalInbox": {
       "title": "Solicitudes de aprobación",
@@ -3290,7 +3295,16 @@
       "rejected": "Rechazo registrado",
       "sealedAs": "Sellado como {{id}} en tu cadena.",
       "failed": "No registrado",
-      "pendingChip": "{{count}} solicitud(es) de aprobación"
+      "pendingChip": "{{count}} solicitud(es) de aprobación",
+      "gateSignedBy": "Firmado por {{domain}}",
+      "gateHint": "El sitio redactó y firmó esta solicitud. Tu agente no la escribió.",
+      "gateUnverified": "No se pudo verificar esta solicitud",
+      "gateUnverifiedBody": "La firma de {{domain}} no se pudo comprobar en este teléfono, así que no se muestra su contenido. Solo puedes rechazarla.",
+      "gateUnknownDomain": "un sitio desconocido",
+      "gateCount": "{{done}} de {{required}} aprobaciones",
+      "gateVerifying": "Comprobando la firma del sitio…",
+      "gateFields": "Detalles",
+      "gateReviewBody": "Firmas tu respuesta con tu billetera. Llega a {{domain}} como tu propia aprobación firmada de exactamente lo que se muestra."
     },
     "requester": {
       "explainerTitle": "La solicitud (desafío):",
@@ -3492,7 +3506,9 @@
     "jobFundTitle": "Financia tu contratación",
     "jobFundSub": "Contrataste a alguien para “{{title}}”. Financia el depósito en garantía para que empiece el trabajo.",
     "jobDeliverTitle": "El pago está en garantía: entrega",
-    "jobDeliverSub": "“{{title}}” está financiado. Haz el trabajo y entrégalo."
+    "jobDeliverSub": "“{{title}}” está financiado. Haz el trabajo y entrégalo.",
+    "continuityTitle": "Aprobación de dispositivo",
+    "continuitySub": "{{agent}} te pide aprobar un cambio de dispositivo"
   },
   "presentationRequest": {
     "title": "Solicitud de presentación",
@@ -5669,5 +5685,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Registrando tu billetera en la red Base. Puede tardar hasta un minuto."
+  },
+  "continuityApprovals": {
+    "title": "Aprobaciones de dispositivos",
+    "subtitle": "Tu agente te pide aprobar un dispositivo nuevo o conservar su historial tras un cambio de clave. Aprueba solo lo que reconozcas.",
+    "empty": "No hay aprobaciones de dispositivos pendientes.",
+    "newDeviceTitle": "Dispositivo nuevo para {{agent}}",
+    "keyChangeTitle": "Cambio de clave de {{agent}}",
+    "newDeviceBody": "Al aprobar, este dispositivo conserva el historial de {{agent}}. Recházalo si no lo reconoces.",
+    "keyChangeBody": "{{agent}} cambió su clave. Al aprobar, el historial de sus dispositivos pasa a la clave nueva; al rechazar, ese historial empieza de nuevo.",
+    "deviceName": "Dispositivo: {{name}}",
+    "devicePlatform": "Plataforma: {{platform}}",
+    "deviceRegistered": "Registrado {{time}}",
+    "deviceUnknown": "Dispositivo sin nombre",
+    "expires": "Vence {{time}}",
+    "biometricApprove": "Aprobar este cambio de dispositivo",
+    "biometricReject": "Rechazar este cambio de dispositivo",
+    "approved": "Aprobado",
+    "rejected": "Rechazado",
+    "failed": "No registrado",
+    "reviewTitle": "¿Aprobar este cambio?",
+    "reviewBody": "Lo firmas con tu billetera. Aprueba solo un cambio de dispositivo o de clave que reconozcas para {{agent}}."
+  },
+  "gateOutcomes": {
+    "title": "Resultados",
+    "subtitle": "Lo que registraron los sitios después de que te presentaste ante ellos. Puedes impugnar un resultado adverso con tu propia declaración; aparece junto al resultado dondequiera que se muestre.",
+    "empty": "Aún no hay resultados registrados.",
+    "loadError": "No se pudieron cargar tus resultados.",
+    "favorable": "Favorable",
+    "adverse": "Adverso",
+    "recordedOn": "Registrado {{date}}",
+    "outcome": {
+      "completed": "Completado",
+      "paid": "Pagado",
+      "violated_policy": "Infringió la política",
+      "exceeded_scope": "Excedió el alcance",
+      "harmful_output": "Resultado dañino",
+      "security_incident": "Incidente de seguridad"
+    },
+    "contest": "Impugnar",
+    "contestTitle": "Impugnar este resultado",
+    "contestHint": "Cuenta lo que pasó, con tus propias palabras, en hasta {{max}} caracteres. Tu declaración aparece junto al resultado.",
+    "contestPlaceholder": "Tu declaración",
+    "contestSubmit": "Enviar declaración",
+    "contestBiometric": "Impugnar este resultado",
+    "contested": "Impugnado",
+    "contestDone": "Declaración registrada",
+    "contestFailed": "No registrado",
+    "counter": "{{used}} / {{max}}"
   }
 }

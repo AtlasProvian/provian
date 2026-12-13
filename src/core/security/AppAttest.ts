@@ -57,6 +57,16 @@ export function registrationClientDataHashBase64(keyId: string, userId: string):
     return bytesToBase64(sha256(utf8ToBytes(canonicalJson({ purpose: APP_ATTEST_REGISTER_PURPOSE, key_id: keyId, user_id: userId }))));
 }
 
+/**
+ * Bind the registered key to this phone's session device id at the relay, so the person's own
+ * presentations can be device-bound. Best-effort and write-once at the relay; never blocks.
+ */
+function bindToDevice(keyId: string): void {
+    void import('../presentation/phoneDeviceKeysRuntime')
+        .then((m) => m.bindAppAttestKey(keyId))
+        .catch(() => undefined);
+}
+
 class AppAttestService {
     private registeredKeyId: string | null = null;
     private registeredForUser: string | null = null;
@@ -100,6 +110,7 @@ class AppAttestService {
                 if (storedKey && storedRegistered === storedKey && (storedUser === null || storedUser === userId)) {
                     this.registeredKeyId = storedKey;
                     this.registeredForUser = userId;
+                    bindToDevice(storedKey);
                     return storedKey;
                 }
                 // Not confirmed-registered (or registered to ANOTHER account) → mint a FRESH key.
@@ -117,6 +128,7 @@ class AppAttestService {
                 await SecureStore.setItemAsync(REGISTERED_STORE, keyId, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
                 this.registeredKeyId = keyId;
                 this.registeredForUser = userId;
+                bindToDevice(keyId);
                 return keyId;
             } catch (err) {
                 console.log('[AppAttest] registration unavailable:', err instanceof Error ? err.message : String(err));

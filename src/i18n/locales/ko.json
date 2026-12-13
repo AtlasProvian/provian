@@ -3162,7 +3162,8 @@
         "presentations": "제시",
         "actor": "행위자",
         "share": "작업 비중"
-      }
+      },
+      "outcomesCta": "사이트의 결과"
     },
     "presenter": {
       "willCoSign": "이 답변들에 공동 서명하게 됩니다",
@@ -3273,7 +3274,11 @@
       "discUnavailable": "공개하기로 선택한 기록을 준비할 수 없습니다 ({{reason}}). 아무것도 소각되지 않았습니다.",
       "confirmBodyDisclosures": "이것은 {{fee}} PVT의 영구 소각입니다. {{audience}}에게 위에 표시된 {{count}}건의 기록을 공개하고 다른 {{declined}}건의 요청을 거절하는 평판 제시를 생성합니다. 이 요청과 이 순간에 묶이며 몇 분 안에 만료됩니다.",
       "prGateNotice": "소유자가 아닌 작성자의 PR은 작성자가 연결된 본인의 지갑에서 한 번 50 PVT를 소각합니다. 다른 지갑이 대신 낼 수 없습니다. 토큰을 PR 게이트에 붙여 넣으세요. 이후 push에는 추가 소각이 없습니다. 소유자가 현재 버전을 승인한 뒤 App이 merge합니다. Provian의 자체 메인테이너는 소각, 제시, 검사와 리뷰가 면제되며 직접 push 및 merge할 수 있습니다.",
-      "prGateOwnerExemptNotice": "이것은 소유자의 PR입니다. 소각이나 증명 제시 없이 직접 push 및 merge할 수 있습니다."
+      "prGateOwnerExemptNotice": "이것은 소유자의 PR입니다. 소각이나 증명 제시 없이 직접 push 및 merge할 수 있습니다.",
+      "deviceBindingRequired": "이 요청자는 이 휴대폰 자체의 보안 키로 서명된 제시를 요구하지만, 이 휴대폰은 지금 그것을 만들 수 없습니다. 아무것도 소각되지 않았습니다.",
+      "deviceBoundAttested": "이 휴대폰에 묶여 있습니다. 증명됨: 이 휴대폰의 키는 밖으로 복사될 수 없습니다.",
+      "deviceBoundAsserted": "이 휴대폰에 묶여 있습니다. 자체 주장: 이 기기는 키가 복사될 수 없음을 증명할 수 없습니다.",
+      "deviceNotBound": "기기에 묶여 있지 않습니다. 요청자는 지갑 키만으로 서명되었음을 봅니다."
     },
     "approvalInbox": {
       "title": "승인 요청",
@@ -3291,7 +3296,16 @@
       "rejected": "거부가 기록됨",
       "sealedAs": "체인에 {{id}}(으)로 봉인됨.",
       "failed": "기록되지 않음",
-      "pendingChip": "승인 요청 {{count}}건"
+      "pendingChip": "승인 요청 {{count}}건",
+      "gateSignedBy": "{{domain}}이(가) 서명함",
+      "gateHint": "이 요청은 사이트가 직접 작성하고 서명했습니다. 에이전트가 작성한 것이 아닙니다.",
+      "gateUnverified": "이 요청을 확인할 수 없습니다",
+      "gateUnverifiedBody": "{{domain}}의 서명이 이 휴대폰에서 확인되지 않아 내용이 표시되지 않습니다. 거절만 할 수 있습니다.",
+      "gateUnknownDomain": "알 수 없는 사이트",
+      "gateCount": "승인 {{done}}/{{required}}",
+      "gateVerifying": "사이트의 서명을 확인하는 중…",
+      "gateFields": "세부 정보",
+      "gateReviewBody": "응답은 지갑으로 서명됩니다. 표시된 내용 그대로에 대한 본인의 서명된 승인으로 {{domain}}에 전달됩니다."
     },
     "requester": {
       "explainerTitle": "요청(챌린지):",
@@ -3493,7 +3507,9 @@
     "jobFundTitle": "고용 대금을 입금하세요",
     "jobFundSub": "“{{title}}”에 사람을 고용했습니다. 작업이 시작되도록 에스크로 계약에 입금하세요.",
     "jobDeliverTitle": "대금이 에스크로에 있습니다: 납품하세요",
-    "jobDeliverSub": "“{{title}}”의 대금이 입금되었습니다. 작업을 마치고 납품하세요."
+    "jobDeliverSub": "“{{title}}”의 대금이 입금되었습니다. 작업을 마치고 납품하세요.",
+    "continuityTitle": "기기 승인",
+    "continuitySub": "{{agent}}이(가) 기기 변경 승인을 요청합니다"
   },
   "presentationRequest": {
     "title": "제시 요청",
@@ -5670,5 +5686,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Base 네트워크에 지갑을 기록하는 중입니다. 최대 1분 정도 걸릴 수 있습니다."
+  },
+  "continuityApprovals": {
+    "title": "기기 승인",
+    "subtitle": "에이전트가 새 기기를 승인하거나, 키 변경 후에도 기록을 이어가도록 승인해 달라고 요청합니다. 알아보는 것만 승인하세요.",
+    "empty": "대기 중인 기기 승인이 없습니다.",
+    "newDeviceTitle": "{{agent}}의 새 기기",
+    "keyChangeTitle": "{{agent}}의 키 변경",
+    "newDeviceBody": "승인하면 이 기기가 {{agent}}의 기록을 이어받습니다. 알아보지 못하면 거절하세요.",
+    "keyChangeBody": "{{agent}}이(가) 키를 변경했습니다. 승인하면 기기 기록이 새 키로 이어지고, 거절하면 그 기록이 처음부터 다시 시작됩니다.",
+    "deviceName": "기기: {{name}}",
+    "devicePlatform": "플랫폼: {{platform}}",
+    "deviceRegistered": "등록 {{time}}",
+    "deviceUnknown": "이름 없는 기기",
+    "expires": "만료 {{time}}",
+    "biometricApprove": "이 기기 변경 승인",
+    "biometricReject": "이 기기 변경 거절",
+    "approved": "승인됨",
+    "rejected": "거절됨",
+    "failed": "기록되지 않음",
+    "reviewTitle": "이 변경을 승인할까요?",
+    "reviewBody": "지갑으로 서명합니다. {{agent}}에 대해 알아보는 기기나 키 변경만 승인하세요."
+  },
+  "gateOutcomes": {
+    "title": "결과",
+    "subtitle": "제시한 뒤 사이트가 기록한 내용입니다. 불리한 결과에는 본인의 진술로 이의를 제기할 수 있으며, 진술은 결과가 표시되는 모든 곳에서 결과 옆에 표시됩니다.",
+    "empty": "아직 기록된 결과가 없습니다.",
+    "loadError": "결과를 불러오지 못했습니다.",
+    "favorable": "유리함",
+    "adverse": "불리함",
+    "recordedOn": "기록 {{date}}",
+    "outcome": {
+      "completed": "완료됨",
+      "paid": "지급됨",
+      "violated_policy": "정책 위반",
+      "exceeded_scope": "범위 초과",
+      "harmful_output": "유해한 출력",
+      "security_incident": "보안 사고"
+    },
+    "contest": "이의 제기",
+    "contestTitle": "이 결과에 이의 제기",
+    "contestHint": "무슨 일이 있었는지 직접 최대 {{max}}자로 적어 주세요. 진술은 결과 옆에 표시됩니다.",
+    "contestPlaceholder": "내 진술",
+    "contestSubmit": "진술 제출",
+    "contestBiometric": "이 결과에 이의 제기",
+    "contested": "이의 제기됨",
+    "contestDone": "진술이 기록되었습니다",
+    "contestFailed": "기록되지 않음",
+    "counter": "{{used}} / {{max}}"
   }
 }

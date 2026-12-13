@@ -129,6 +129,12 @@ export default function OwnProfileScreen(): React.ReactElement {
                         </View>
                     );
                 })}
+                {/* What sites recorded after this person presented — contestable from there. */}
+                <ActionTouchable style={styles.outcomesLink} onPress={() => navigation.navigate('GateOutcomes' as never)}>
+                    <Ionicons name="document-text-outline" size={16} color={COLORS.platinum} />
+                    <Text style={styles.outcomesLinkText}>{t('trustLayer.ownProfile.outcomesCta')}</Text>
+                    <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+                </ActionTouchable>
             </View>
         );
     };
@@ -230,6 +236,8 @@ const styles = StyleSheet.create({
     factLabel: { flex: 1, color: COLORS.textSecondary, fontSize: 13 },
     factValue: { color: COLORS.text, fontSize: 14, fontWeight: '700' },
     factOk: { color: COLORS.success, fontSize: 13 },
+    outcomesLink: { flexDirection: 'row', alignItems: 'center', gap: SPACING.s, marginTop: SPACING.s, paddingVertical: SPACING.s },
+    outcomesLinkText: { flex: 1, color: COLORS.platinum, fontSize: 14, fontWeight: '600' },
     presentBtn: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.s,
         backgroundColor: COLORS.platinum, borderRadius: BORDER_RADIUS.l, paddingVertical: SPACING.m, marginTop: SPACING.m,

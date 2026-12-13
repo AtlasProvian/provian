@@ -17,6 +17,7 @@ import type { BiometricAction } from '../security/biometricAction';
 import RelayAPIService from '../../services/RelayAPIService';
 import { createAppOutputSigner, type AppOutputSigner } from './outputSigning';
 import { setCommonsOutputSigner } from '../commons/commonsOutputSigning';
+import { bindAppKey } from '../presentation/phoneDeviceKeysRuntime';
 
 const REGISTERED_KEY_PREFIX = '@provian_output_key_registered_v2:';
 
@@ -47,7 +48,9 @@ export type OutputKeyOutcome = 'registered' | 'deferred';
 export async function ensureAppOutputKeyRegistered(action?: BiometricAction): Promise<OutputKeyOutcome> {
     setCommonsOutputSigner((text, writeAction) => appOutputSigner.signOutput(text, writeAction));
     try {
-        await appOutputSigner.ensureRegistered(action);
+        const keyId = await appOutputSigner.ensureRegistered(action);
+        // Bind the registered key to this phone's device id (device-bound presentations). Best-effort.
+        await bindAppKey(keyId).catch(() => false);
         return 'registered';
     } catch {
         return 'deferred';

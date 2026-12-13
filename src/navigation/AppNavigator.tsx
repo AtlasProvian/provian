@@ -105,6 +105,7 @@ import {
     BondManagementScreen,
     ClaimsScreen,
     ApprovalInboxScreen,
+    ContinuityApprovalsScreen,
 } from '../screens/Agent';
 
 // Earn Screens
@@ -119,7 +120,7 @@ import {
 } from '../screens/Activity';
 
 // Provenance / PVT Dashboard
-import { MyProvenanceDashboardScreen, PVTDetailScreen, OwnProfileScreen } from '../screens/Provenance';
+import { MyProvenanceDashboardScreen, PVTDetailScreen, OwnProfileScreen, GateOutcomesScreen } from '../screens/Provenance';
 
 // human surface
 import AttentionCenterScreen from '../screens/Attention/AttentionCenterScreen';
@@ -605,6 +606,8 @@ const AppNavigator = ({ navigationRef, onReady }: AppNavigatorProps) => {
                 {/* Trust Layer */}
                 <Stack.Screen name="OwnProfile" component={OwnProfileScreen} />
                 <Stack.Screen name="ApprovalInbox" component={ApprovalInboxScreen} />
+                <Stack.Screen name="ContinuityApprovals" component={ContinuityApprovalsScreen} />
+                <Stack.Screen name="GateOutcomes" component={GateOutcomesScreen} />
                 <Stack.Screen name="AttentionCenter" component={AttentionCenterScreen} />
                 <Stack.Screen name="PresentationRequest" component={PresentationRequestScreen} />
 

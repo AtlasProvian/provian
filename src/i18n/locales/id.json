@@ -3161,7 +3161,8 @@
         "presentations": "Presentasi",
         "actor": "Aktor",
         "share": "Porsi pekerjaan"
-      }
+      },
+      "outcomesCta": "Hasil dari situs"
     },
     "presenter": {
       "willCoSign": "Anda akan turut menandatangani jawaban ini",
@@ -3272,7 +3273,11 @@
       "discUnavailable": "Satu rekaman yang Anda pilih untuk diungkap tidak dapat disiapkan ({{reason}}). Tidak ada yang dibakar.",
       "confirmBodyDisclosures": "Ini pembakaran permanen {{fee}} PVT. Ia menghasilkan presentasi reputasi untuk {{audience}} yang mengungkap {{count}} rekaman di atas dan menolak {{declined}} permintaan lain. Terikat pada permintaan ini dan saat ini, dan kedaluwarsa dalam hitungan menit.",
       "prGateNotice": "Untuk PR bukan milik pemilik, penulis membakar 50 PVT sekali dari dompet tertautnya sendiri. Dompet lain tidak boleh membayar. Tempel token di gerbang PR. Push berikutnya tidak memerlukan pembakaran tambahan. Pemilik menyetujui versi saat ini sebelum App melakukan merge. Pengelola Provian sendiri dikecualikan: tanpa pembakaran, presentasi, pemeriksaan atau ulasan; push dan merge langsung diizinkan.",
-      "prGateOwnerExemptNotice": "Ini PR milik pemilik. Tidak perlu pembakaran atau presentasi. Push dan merge langsung diizinkan."
+      "prGateOwnerExemptNotice": "Ini PR milik pemilik. Tidak perlu pembakaran atau presentasi. Push dan merge langsung diizinkan.",
+      "deviceBindingRequired": "Peminta ini meminta presentasi yang ditandatangani oleh kunci aman milik ponsel ini sendiri, dan ponsel ini belum bisa membuatnya sekarang. Tidak ada yang dibakar.",
+      "deviceBoundAttested": "Terikat ke ponsel ini. Teratestasi: kunci ponsel ini tidak bisa disalin keluar darinya.",
+      "deviceBoundAsserted": "Terikat ke ponsel ini. Dinyatakan: perangkat ini tidak bisa membuktikan bahwa kuncinya tidak bisa disalin.",
+      "deviceNotBound": "Tidak terikat ke perangkat. Peminta melihat bahwa ini ditandatangani hanya oleh kunci dompet Anda."
     },
     "approvalInbox": {
       "title": "Permintaan persetujuan",
@@ -3290,7 +3295,16 @@
       "rejected": "Penolakan tercatat",
       "sealedAs": "Disegel sebagai {{id}} di rantai Anda.",
       "failed": "Tidak tercatat",
-      "pendingChip": "{{count}} permintaan persetujuan"
+      "pendingChip": "{{count}} permintaan persetujuan",
+      "gateSignedBy": "Ditandatangani oleh {{domain}}",
+      "gateHint": "Situs itu sendiri yang menulis dan menandatangani permintaan ini. Agen Anda tidak menulisnya.",
+      "gateUnverified": "Permintaan ini tidak bisa diverifikasi",
+      "gateUnverifiedBody": "Tanda tangan dari {{domain}} tidak lolos pemeriksaan di ponsel ini, jadi isinya tidak ditampilkan. Anda hanya bisa menolaknya.",
+      "gateUnknownDomain": "situs yang tidak dikenal",
+      "gateCount": "{{done}} dari {{required}} persetujuan",
+      "gateVerifying": "Memeriksa tanda tangan situs…",
+      "gateFields": "Rincian",
+      "gateReviewBody": "Anda menandatangani jawaban dengan dompet Anda. Jawaban itu dikirim ke {{domain}} sebagai persetujuan bertanda tangan Anda sendiri atas persis apa yang ditampilkan."
     },
     "requester": {
       "explainerTitle": "Permintaan (tantangan):",
@@ -3492,7 +3506,9 @@
     "jobFundTitle": "Danai perekrutan Anda",
     "jobFundSub": "Anda merekrut seseorang untuk “{{title}}”. Danai escrow agar pekerjaan bisa dimulai.",
     "jobDeliverTitle": "Pembayaran ada di escrow: serahkan",
-    "jobDeliverSub": "“{{title}}” sudah didanai. Kerjakan dan serahkan hasilnya."
+    "jobDeliverSub": "“{{title}}” sudah didanai. Kerjakan dan serahkan hasilnya.",
+    "continuityTitle": "Persetujuan perangkat",
+    "continuitySub": "{{agent}} meminta Anda menyetujui perubahan perangkat"
   },
   "presentationRequest": {
     "title": "Permintaan presentasi",
@@ -5669,5 +5685,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Mencatat dompet Anda di jaringan Base. Ini bisa memakan waktu hingga satu menit."
+  },
+  "continuityApprovals": {
+    "title": "Persetujuan perangkat",
+    "subtitle": "Agen Anda meminta Anda menyetujui perangkat baru, atau membawa riwayatnya melewati pergantian kunci. Setujui hanya yang Anda kenali.",
+    "empty": "Tidak ada persetujuan perangkat yang menunggu.",
+    "newDeviceTitle": "Perangkat baru untuk {{agent}}",
+    "keyChangeTitle": "Pergantian kunci untuk {{agent}}",
+    "newDeviceBody": "Jika disetujui, perangkat ini membawa riwayat {{agent}}. Tolak jika Anda tidak mengenalinya.",
+    "keyChangeBody": "{{agent}} mengganti kuncinya. Jika disetujui, riwayat perangkatnya dibawa ke kunci baru; jika ditolak, riwayat itu dimulai lagi.",
+    "deviceName": "Perangkat: {{name}}",
+    "devicePlatform": "Platform: {{platform}}",
+    "deviceRegistered": "Terdaftar {{time}}",
+    "deviceUnknown": "Perangkat tanpa nama",
+    "expires": "Kedaluwarsa {{time}}",
+    "biometricApprove": "Setujui perubahan perangkat ini",
+    "biometricReject": "Tolak perubahan perangkat ini",
+    "approved": "Disetujui",
+    "rejected": "Ditolak",
+    "failed": "Tidak tercatat",
+    "reviewTitle": "Setujui perubahan ini?",
+    "reviewBody": "Anda menandatangani ini dengan dompet Anda. Setujui hanya perubahan perangkat atau kunci yang Anda kenali untuk {{agent}}."
+  },
+  "gateOutcomes": {
+    "title": "Hasil",
+    "subtitle": "Apa yang dicatat situs setelah Anda melakukan presentasi kepada mereka. Anda bisa membantah hasil yang merugikan dengan pernyataan Anda sendiri; pernyataan itu tampil di samping hasil di mana pun hasil itu muncul.",
+    "empty": "Belum ada hasil yang tercatat.",
+    "loadError": "Tidak bisa memuat hasil Anda.",
+    "favorable": "Menguntungkan",
+    "adverse": "Merugikan",
+    "recordedOn": "Dicatat {{date}}",
+    "outcome": {
+      "completed": "Selesai",
+      "paid": "Dibayar",
+      "violated_policy": "Melanggar kebijakan",
+      "exceeded_scope": "Melampaui cakupan",
+      "harmful_output": "Keluaran berbahaya",
+      "security_incident": "Insiden keamanan"
+    },
+    "contest": "Bantah",
+    "contestTitle": "Bantah hasil ini",
+    "contestHint": "Ceritakan apa yang terjadi dengan kata-kata Anda sendiri, paling banyak {{max}} karakter. Pernyataan Anda tampil di samping hasilnya.",
+    "contestPlaceholder": "Pernyataan Anda",
+    "contestSubmit": "Kirim pernyataan",
+    "contestBiometric": "Bantah hasil ini",
+    "contested": "Dibantah",
+    "contestDone": "Pernyataan tercatat",
+    "contestFailed": "Tidak tercatat",
+    "counter": "{{used}} / {{max}}"
   }
 }

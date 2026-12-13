@@ -195,6 +195,8 @@ export type AppParamList = {
     // Trust Layer
     OwnProfile: undefined;      // the actor's own reputation vocabulary
     ApprovalInbox: undefined;   // human-approval requests from agents
+    ContinuityApprovals: undefined; // an agent's device / key-change continuity requests
+    GateOutcomes: undefined;    // outcomes sites recorded on the person's presentations
 
     // human surface
     AttentionCenter: undefined; // one place for everything needing the human's action
