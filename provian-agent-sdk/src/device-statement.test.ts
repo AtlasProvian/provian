@@ -16,6 +16,7 @@ import {
   deviceStatementMessage,
   DeviceBindingUnavailableError,
   resolveDeviceStatementSource,
+  readDeviceStatementCredentials,
   secureEnclaveStatementSource,
   seSignOutputToRaw,
   tpmStatementSource,
@@ -197,3 +198,22 @@ describe('deviceStatementFor — required binding and the session block', () => 
   });
 });
 
+
+describe('readDeviceStatementCredentials', () => {
+  const write = (extra: string): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'provian-ds-creds-'));
+    const file = path.join(dir, 'credentials');
+    fs.writeFileSync(file, `PROVIAN_DEVICE_KEY=pdk_${'a'.repeat(32)}\nPROVIAN_DEVICE_SECRET=pds_${'b'.repeat(64)}\nPROVIAN_DEVICE_ID=dev_1\nPROVIAN_OWNER_TYPE=agent\nPROVIAN_AGENT_WALLET_ID=wallet_aw_1\n${extra}`, { mode: 0o600 });
+    return file;
+  };
+  it('reads the registered TPM attestation key line', () => {
+    expect(readDeviceStatementCredentials(write('PROVIAN_HARDWARE_KEY=tpm2_quote\n'))).toMatchObject({ deviceId: 'dev_1', hardwareKey: 'tpm2_quote' });
+  });
+  it('RED: no line, another value, or a group-readable file → no TPM key', () => {
+    expect(readDeviceStatementCredentials(write(''))?.hardwareKey).toBeUndefined();
+    expect(readDeviceStatementCredentials(write('PROVIAN_HARDWARE_KEY=software\n'))?.hardwareKey).toBeUndefined();
+    const open = write('PROVIAN_HARDWARE_KEY=tpm2_quote\n');
+    fs.chmodSync(open, 0o644);
+    expect(readDeviceStatementCredentials(open)).toBeNull();
+  });
+});

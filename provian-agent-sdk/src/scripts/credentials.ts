@@ -46,11 +46,6 @@ export interface ProvianCredentials {
    * Passed to `provian-se-sign --sign --key-alias <alias>`.
    */
   signingKeyAlias?: string;
-  /**
-   * A hardware attestation key the relay registered for this device beside its signing method
-   * (`tpm2_quote`: the TPM attestation key). A device statement is signed with it.
-   */
-  hardwareKey?: 'tpm2_quote';
 }
 
 const PROVIAN_DIR = path.join(homedir(), '.provian');
@@ -110,7 +105,6 @@ function parseCredentialsFile(content: string): Partial<ProvianCredentials> {
     agentWalletId: values.PROVIAN_AGENT_WALLET_ID,
     signingMethod,
     signingKeyAlias: values.PROVIAN_SIGNING_KEY_ALIAS,
-    ...((values.PROVIAN_HARDWARE_KEY || '').toLowerCase() === 'tpm2_quote' ? { hardwareKey: 'tpm2_quote' as const } : {}),
   };
 }
 
@@ -181,7 +175,6 @@ export function writeCredentialsFile(credentials: ProvianCredentials, filePath =
   if (credentials.agentWalletId) lines.push(`PROVIAN_AGENT_WALLET_ID=${credentials.agentWalletId}`);
   if (credentials.signingMethod) lines.push(`PROVIAN_SIGNING_METHOD=${credentials.signingMethod}`);
   if (credentials.signingKeyAlias) lines.push(`PROVIAN_SIGNING_KEY_ALIAS=${credentials.signingKeyAlias}`);
-  if (credentials.hardwareKey) lines.push(`PROVIAN_HARDWARE_KEY=${credentials.hardwareKey}`);
 
   atomicReplacePrivateFile(filePath, `${lines.join('\n')}\n`);
 }
@@ -223,6 +216,5 @@ export function loadCredentials(): ProvianCredentials | null {
     agentWalletId,
     signingMethod,
     signingKeyAlias,
-    ...(fileCreds.hardwareKey ? { hardwareKey: fileCreds.hardwareKey } : {}),
   };
 }

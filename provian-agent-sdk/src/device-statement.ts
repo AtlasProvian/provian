@@ -13,7 +13,8 @@
  *     against `PROVIAN_SIGNING_KEY_ALIAS`): ECDSA P-256 over sha256(message), raw 64-byte r||s,
  *     base64url. The relay states such a key `asserted` (no platform attestation), never `attested`.
  *   - `tpm2_quote` — the TPM attestation key the relay registered for the device
- *     (`PROVIAN_HARDWARE_KEY=tpm2_quote`): a quote whose qualifying data is sha256(message).
+ *     (`PROVIAN_HARDWARE_KEY=tpm2_quote` in `~/.provian/credentials`): a quote whose qualifying data
+ *     is sha256(message).
  *   - none — a bearer (HMAC) device, a device owned by someone else, or no device credentials: no
  *     statement; the presentation states `device.bound: false`.
  *
@@ -26,7 +27,7 @@ import path from 'path';
 import { canonicalJson, tpm2QuoteProvider, type HardwareWitnessProvider } from './hardware-witness';
 import { execFileSync } from './quiet-child';
 import { ProvianError } from './errors';
-import { readCredentialsFile, type ProvianCredentials } from './scripts/credentials';
+import { getCredentialsPath, readCredentialsFile, type ProvianCredentials } from './scripts/credentials';
 import { currentSessionId, readSessionContent, type DeviceStatementSession } from './session-content';
 
 export const DEVICE_STATEMENT_TAG = 'provian-device-statement-v1';
@@ -189,6 +190,26 @@ export function tpmStatementSource(opts: { deviceId: string; quote?: HardwareWit
   };
 }
 
+/** The device credentials a statement source is resolved from (the shared file, plus the
+ *  `PROVIAN_HARDWARE_KEY=tpm2_quote` line that records a TPM attestation key the relay registered). */
+export type DeviceStatementCredentials = Partial<ProvianCredentials> & { hardwareKey?: 'tpm2_quote' };
+
+/** Read `~/.provian/credentials` for statement resolution (same file, same 0600 rule). */
+export function readDeviceStatementCredentials(filePath = getCredentialsPath()): DeviceStatementCredentials | null {
+  const creds = readCredentialsFile(filePath);
+  if (!creds) return null;
+  let hardwareKey: 'tpm2_quote' | undefined;
+  try {
+    for (const raw of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+      const m = /^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY\s*=\s*["']?([A-Za-z0-9_]+)["']?\s*$/.exec(raw);
+      if (m && m[1].toLowerCase() === 'tpm2_quote') hardwareKey = 'tpm2_quote';
+    }
+  } catch {
+    // the file was readable a moment ago; without the line there is no TPM key
+  }
+  return { ...creds, ...(hardwareKey ? { hardwareKey } : {}) };
+}
+
 /**
  * The statement source for an agent wallet on this machine: its registered device's hardware key, or
  * null. A device belonging to anyone else, a bearer device, or `PROVIAN_DEVICE_STATEMENT=none` → null.
@@ -196,14 +217,14 @@ export function tpmStatementSource(opts: { deviceId: string; quote?: HardwareWit
 export function resolveDeviceStatementSource(opts: {
   walletId: string;
   env?: NodeJS.ProcessEnv;
-  readCredentials?: () => Partial<ProvianCredentials> | null;
+  readCredentials?: () => DeviceStatementCredentials | null;
   seSignBinary?: string | null;
   platform?: NodeJS.Platform;
   tpmQuote?: HardwareWitnessProvider;
 }): DeviceStatementSource | null {
   const env = opts.env ?? process.env;
   if ((env[DEVICE_STATEMENT_ENV] ?? '').trim().toLowerCase() === 'none') return null;
-  const creds = (opts.readCredentials ?? (() => readCredentialsFile()))();
+  const creds = (opts.readCredentials ?? (() => readDeviceStatementCredentials()))();
   if (!creds || typeof creds.deviceId !== 'string' || creds.deviceId.length === 0) return null;
   // The relay accepts only a statement by the presenter's own device.
   if (creds.ownerType !== 'agent' || creds.agentWalletId !== opts.walletId) return null;
