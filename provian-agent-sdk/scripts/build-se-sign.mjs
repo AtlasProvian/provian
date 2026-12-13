@@ -16,8 +16,11 @@ const out = join(here, '..', 'bin', 'helpers', 'darwin', 'provian-se-sign');
 const require = process.argv.includes('--require');
 
 if (process.platform === 'darwin') {
-  execFileSync('swift', ['build', '-c', 'release', '--arch', 'arm64', '--arch', 'x86_64', '--package-path', pkg], { stdio: ['ignore', 'ignore', 'inherit'] });
-  const built = join(pkg, '.build', 'out', 'Products', 'Release', 'provian-se-sign');
+  const args = ['build', '-c', 'release', '--arch', 'arm64', '--arch', 'x86_64', '--package-path', pkg];
+  execFileSync('swift', args, { stdio: ['ignore', 'ignore', 'inherit'] });
+  // The universal build's output folder differs between Swift versions; ask Swift for it.
+  const binDir = execFileSync('swift', [...args, '--show-bin-path'], { encoding: 'utf8' }).trim();
+  const built = join(binDir, 'provian-se-sign');
   const archs = execFileSync('lipo', ['-archs', built], { encoding: 'utf8' }).trim().split(/\s+/).sort().join(' ');
   if (archs !== 'arm64 x86_64') throw new Error(`provian-se-sign is not universal (${archs})`);
   mkdirSync(dirname(out), { recursive: true });
