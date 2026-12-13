@@ -4621,7 +4621,7 @@ app.post('/v1/internal/scheduler/standing-feed-publish', async (req, res) => {
   try {
     const { resolveStandingFeedSink } = await import('./core/standing-feed/sink');
     const { publishStandingFeed, StandingFeedPublishError } = await import('./core/standing-feed/publisher');
-    const sink = resolveStandingFeedSink();
+    const sink = await resolveStandingFeedSink();
     if (!sink) {
       res.status(503).json({ error: 'standing_feed_sink_unconfigured' });
       return;

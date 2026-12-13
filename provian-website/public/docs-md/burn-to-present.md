@@ -625,7 +625,9 @@ and the count, and executes only on a match.
 
 Key rotations, device revocations and adverse standing events are published as a signed,
 hash-chained, append-only feed of static files that gates poll from a CDN, never from the relay:
-`feed/v1/head.json` and `feed/v1/segments/<first seq, 12 digits>.json`, each a compact JWS (typ
+`feed/v1/head.json` and `feed/v1/segments/<first seq, 12 digits>.json` under
+`https://storage.googleapis.com/provian-ai-standing-feed/` (a gate's feed base URL), refreshed every
+five minutes, each a compact JWS (typ
 `provian-standing-feed+jwt`, the Provian JWKS, `iss: "https://provian.ai"`). Entries are
 `{ seq, at, handle, kind, device_ref?, prev }` with `prev` = `sha256:` of the previous entry's
 canonical JSON. An entry names a presenter only by the `standing_handle` (and a device only by the

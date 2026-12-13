@@ -22,7 +22,7 @@ import {
   STANDING_FEED_STATE_COLLECTION,
   STANDING_FEED_TYP,
 } from './publisher';
-import { FEED_HEAD_PATH, feedSegmentPath, isStandingFeedPath, LocalDirectoryStandingFeedSink, ObjectStoreStandingFeedSink, resolveStandingFeedSink, type StandingFeedSink } from './sink';
+import { BucketStandingFeedSink, FEED_HEAD_PATH, feedSegmentPath, isStandingFeedPath, LocalDirectoryStandingFeedSink, resolveStandingFeedSink, type FeedBucket, type StandingFeedSink } from './sink';
 
 const SECRET = 'ab'.repeat(32);
 const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
@@ -140,7 +140,7 @@ describe('standing feed publisher', () => {
     expect(sink.files.size).toBe(0);
   });
 
-  it('sinks: only feed paths are written; the object-store sink is not enabled; unset dir = no sink', async () => {
+  it('sinks: only feed paths are written; no bucket and no dir = no sink', async () => {
     expect(isStandingFeedPath('feed/v1/head.json')).toBe(true);
     expect(isStandingFeedPath('feed/v1/segments/000000000042.json')).toBe(true);
     expect(isStandingFeedPath('feed/v1/segments/42.json')).toBe(false);
@@ -150,9 +150,28 @@ describe('standing feed publisher', () => {
     await local.put(FEED_HEAD_PATH, 'x.y.z');
     expect(fs.readFileSync(path.join(dir, FEED_HEAD_PATH), 'utf8')).toBe('x.y.z');
     await expect(local.put('feed/v1/../../escape.json', 'x')).rejects.toThrow('refused');
-    await expect(new ObjectStoreStandingFeedSink({ endpoint: 'https://r2.example', bucket: 'b' }).put(FEED_HEAD_PATH)).rejects.toThrow('not_enabled');
-    expect(resolveStandingFeedSink({})).toBeNull();
-    expect(resolveStandingFeedSink({ STANDING_FEED_SINK_DIR: dir })).toBeInstanceOf(LocalDirectoryStandingFeedSink);
+    const noBucket = async (): Promise<FeedBucket> => { throw new Error('no bucket expected'); };
+    expect(await resolveStandingFeedSink({}, noBucket)).toBeNull();
+    expect(await resolveStandingFeedSink({ STANDING_FEED_SINK_DIR: dir }, noBucket)).toBeInstanceOf(LocalDirectoryStandingFeedSink);
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('the bucket sink writes each feed file whole, the head with a short cache life; RED: any other path writes nothing', async () => {
+    const saved: Array<{ path: string; body: string; contentType: string; cacheControl: string }> = [];
+    const bucket: FeedBucket = { async save(p, body, o) { saved.push({ path: p, body, ...o }); } };
+    const asked: string[] = [];
+    const sink = await resolveStandingFeedSink({ STANDING_FEED_BUCKET: 'provian-ai-standing-feed', STANDING_FEED_SINK_DIR: '/tmp/x' },
+      async (name) => { asked.push(name); return bucket; });
+    expect(sink).toBeInstanceOf(BucketStandingFeedSink);
+    expect(asked).toEqual(['provian-ai-standing-feed']);
+    await sink!.put(FEED_HEAD_PATH, 'h.e.ad');
+    await sink!.put(feedSegmentPath(1), 's.e.g');
+    expect(saved).toEqual([
+      { path: 'feed/v1/head.json', body: 'h.e.ad', contentType: 'application/json', cacheControl: 'public, max-age=30, no-transform' },
+      { path: 'feed/v1/segments/000000000001.json', body: 's.e.g', contentType: 'application/json', cacheControl: 'public, max-age=300, no-transform' },
+    ]);
+    await expect(sink!.put('feed/v1/../../index.html', 'x')).rejects.toThrow('refused');
+    await expect(sink!.put('index.html', 'x')).rejects.toThrow('refused');
+    expect(saved).toHaveLength(2);
   });
 });

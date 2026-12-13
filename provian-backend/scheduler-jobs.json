@@ -78,10 +78,10 @@
     },
     {
       "path": "/v1/internal/scheduler/standing-feed-publish",
-      "required": false,
-      "reason": "awaiting-release",
-      "job": null,
-      "note": "Standing feed publisher: sequences staged standing events into the next signed, hash-chained segment and rewrites the signed head in the configured sink (STANDING_FEED_SINK_DIR). No scheduler job until the feed's public bucket is released; it then runs every 5 minutes. Zero mint effect."
+      "required": true,
+      "job": "provian-standing-feed-publish",
+      "schedule": "*/5 * * * *",
+      "note": "Standing feed publisher: sequences staged standing events into the next signed, hash-chained segment and rewrites the signed head in the public bucket (STANDING_FEED_BUCKET, served from https://storage.googleapis.com/provian-ai-standing-feed/). Gates poll the bucket, never the relay. Zero mint effect."
     },
     {
       "path": "/v1/internal/scheduler/agent-bank-events",

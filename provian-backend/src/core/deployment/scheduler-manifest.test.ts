@@ -34,6 +34,8 @@ const SEED_LIVE_JOBS: readonly LiveJob[] = Object.freeze([
   { name: 'provian-github-pr-gates', state: 'ENABLED', schedule: '18 4 * * *', endpoint: '/v1/internal/scheduler/github-pr-gates', nonHttpTarget: null },
   { name: 'provian-abandoned-bonds', state: 'ENABLED', schedule: '0 8 * * *', endpoint: '/v1/internal/scheduler/abandoned-bonds', nonHttpTarget: null },
   { name: 'provian-agent-bank-events', state: 'ENABLED', schedule: '*/5 * * * *', endpoint: '/v1/internal/scheduler/agent-bank-events', nonHttpTarget: null },
+  // Standing feed publisher (public bucket). CREATED with the feed's release.
+  { name: 'provian-standing-feed-publish', state: 'ENABLED', schedule: '*/5 * * * *', endpoint: '/v1/internal/scheduler/standing-feed-publish', nonHttpTarget: null },
   { name: 'provian-auto-release', state: 'ENABLED', schedule: '0 * * * *', endpoint: '/v1/internal/scheduler/auto-release', nonHttpTarget: null },
   { name: 'provian-bond-renewals', state: 'ENABLED', schedule: '0 7 * * *', endpoint: '/v1/internal/scheduler/bond-renewals', nonHttpTarget: null },
   // Action-type reconciler (building → live). CREATED at deploy.
