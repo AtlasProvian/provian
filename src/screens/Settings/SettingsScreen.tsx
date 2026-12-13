@@ -685,6 +685,12 @@ const SettingsScreen = ({ navigation }: any) => {
                     onPress={() => navigation.navigate('DeviceManagement')}
                 />
                 <MenuItem
+                    icon="phone-portrait-outline"
+                    title={t('continuityApprovals.phonesTitle')}
+                    subtitle={t('settings.yourPhonesSubtitle')}
+                    onPress={() => navigation.navigate('ContinuityApprovals')}
+                />
+                <MenuItem
                     icon="sync-outline"
                     title={t('settings.resetRelayConnection')}
                     subtitle={t('settings.reRegisterRelay')}

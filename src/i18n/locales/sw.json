@@ -579,7 +579,8 @@
       "hardwareStrongBox": "Maunzi (StrongBox)",
       "hardware": "Maunzi",
       "hardwareTee": "Maunzi (TEE)"
-    }
+    },
+    "yourPhonesSubtitle": "Simu zinazosaini mawasilisho yako"
   },
   "offline": {
     "banner": "Kwa sasa uko nje ya mtandao.",

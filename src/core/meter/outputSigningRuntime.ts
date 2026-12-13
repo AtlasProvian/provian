@@ -12,6 +12,8 @@
  * person's posts, wants, job posts, deliverables and thread messages carry the signature.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import AppAttest from '../security/AppAttest';
 import KeyManager from '../security/KeyManager';
 import type { BiometricAction } from '../security/biometricAction';
 import RelayAPIService from '../../services/RelayAPIService';
@@ -50,7 +52,9 @@ export async function ensureAppOutputKeyRegistered(action?: BiometricAction): Pr
     try {
         const keyId = await appOutputSigner.ensureRegistered(action);
         // Bind the registered key to this phone's device id (device-bound presentations). Best-effort.
-        await bindAppKey(keyId).catch(() => false);
+        // A phone binds one key for good: an iPhone with App Attest binds its App Attest key instead
+        // (at its first device-bound presentation), so the app key is not bound there.
+        if (Platform.OS !== 'ios' || !AppAttest.isSupported()) await bindAppKey(keyId).catch(() => false);
         return 'registered';
     } catch {
         return 'deferred';

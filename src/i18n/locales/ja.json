@@ -580,7 +580,8 @@
       "hardwareStrongBox": "ハードウェア（StrongBox）",
       "hardware": "ハードウェア",
       "hardwareTee": "ハードウェア（TEE）"
-    }
+    },
+    "yourPhonesSubtitle": "あなたのプレゼンテーションに署名するスマートフォン"
   },
   "offline": {
     "banner": "現在オフラインです。",

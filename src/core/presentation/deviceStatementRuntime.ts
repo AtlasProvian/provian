@@ -10,6 +10,7 @@
  */
 import { Platform } from 'react-native';
 import KeyManager from '../security/KeyManager';
+import AppAttestService from '../security/AppAttest';
 import type { BiometricAction } from '../security/biometricAction';
 import RelayAPIService from '../../services/RelayAPIService';
 import { appOutputKeyId, canonicalP256PublicKey } from '../meter/output-signature';
@@ -20,6 +21,7 @@ export function phoneDeviceStatementProducer(biometricAction?: BiometricAction):
     return createDeviceStatementProducer({
         platform: Platform.OS,
         getDeviceId: () => RelayAPIService.getSessionDeviceId(),
+        appAttestSupported: () => Platform.OS === 'ios' && AppAttestService.isSupported(),
         appAttestAssert: async (clientDataHashHex) => {
             const AppAttest = (await import('../security/AppAttest')).default;
             const w = await AppAttest.witnessForActNonceHex(clientDataHashHex, RelayAPIService);

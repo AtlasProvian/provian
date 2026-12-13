@@ -93,7 +93,21 @@ describe('createDeviceStatementProducer', () => {
         expect(s?.signature).toBeUndefined();
     });
 
-    it('iPhone: an App Attest key not bound to this device falls back to the asserted app key', async () => {
+    it('RED: an iPhone that supports App Attest never falls back to (and so never binds) the app key', async () => {
+        const isAppKeyBound = vi.fn(async () => true);
+        const failing = await createDeviceStatementProducer(deps({
+            platform: 'ios', appAttestSupported: () => true, appAttestAssert: async () => null, isAppKeyBound,
+        }))(BINDING);
+        expect(failing).toBeNull();
+        const conflict = await createDeviceStatementProducer(deps({
+            platform: 'ios', appAttestSupported: () => true, appAttestAssert: async () => ({ key_id: 'kid_other', assertion: 'a' }),
+            isAppAttestKeyBound: async () => false, isAppKeyBound,
+        }))(BINDING);
+        expect(conflict).toBeNull();
+        expect(isAppKeyBound).not.toHaveBeenCalled();
+    });
+
+    it('iPhone without App Attest: an App Attest key not bound to this device falls back to the asserted app key', async () => {
         const s = await createDeviceStatementProducer(deps({
             platform: 'ios', appAttestAssert: async () => ({ key_id: 'kid_other', assertion: 'a' }), isAppAttestKeyBound: async () => false,
         }))(BINDING);

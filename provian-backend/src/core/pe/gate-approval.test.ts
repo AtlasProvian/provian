@@ -21,7 +21,7 @@ import {
   GATE_ACTION_TEXT_MAX,
   type GateActionEnvelope,
 } from './gate-action';
-import { createGateApprovalRequest, projectHumanApprovalInbox, resolveGateApproval } from './gate-approval-request-store';
+import { createGateApprovalRequest, eraseApproverFromGateRequests, projectHumanApprovalInbox, resolveGateApproval } from './gate-approval-request-store';
 import { gateApprovalRequestId, gateApprovalSlotId } from './gate-approval-request';
 import { HUMAN_APPROVAL_REQUESTS_COLLECTION, toAgentFacingRequest, type HumanApprovalRequestRecord } from './human-approval-request';
 import { resolveApprovalRequest } from './human-approval-request-store';
@@ -250,6 +250,17 @@ describe('resolveGateApproval — signed answers, once per approver, outcome by 
     expect(second.ok && second.record.status).toBe('satisfied');
     expect(stored(w, rec.request_id)?.status).toBe('satisfied');
     expect((w.fake.store.get(`${HUMAN_APPROVAL_REQUESTS_COLLECTION}/${gateApprovalSlotId(rec.request_id, 1)}`) as { status: string }).status).toBe('closed');
+  });
+
+  it('RED: after a further approver deletes their account, the remaining approver still closes the request (no erased slot is written)', async () => {
+    const w = world();
+    const rec = await createdOrThrow(w, twoOfTwo());
+    const slot = `${HUMAN_APPROVAL_REQUESTS_COLLECTION}/${gateApprovalSlotId(rec.request_id, 1)}`;
+    expect(await eraseApproverFromGateRequests(w.db, 'human_2')).toBe(1);
+    w.fake.store.delete(slot); // the account deletion removes the person's slot with their records
+    const out = await answer(w, rec, 'human_1', 'rejected', await sign(human1, rec, 'rejected'));
+    expect(out.ok && out.record.status).toBe('rejected');
+    expect(w.fake.store.has(slot)).toBe(false);
   });
 
   it('RED: a rejection from any approver rejects the request', async () => {

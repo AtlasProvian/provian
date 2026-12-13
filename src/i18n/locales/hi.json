@@ -579,7 +579,8 @@
       "hardwareStrongBox": "हार्डवेयर (StrongBox)",
       "hardware": "हार्डवेयर",
       "hardwareTee": "हार्डवेयर (TEE)"
-    }
+    },
+    "yourPhonesSubtitle": "वे फ़ोन जो आपकी प्रस्तुतियों पर हस्ताक्षर करते हैं"
   },
   "offline": {
     "banner": "आप वर्तमान में ऑफलाइन हैं।",

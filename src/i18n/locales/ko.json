@@ -580,7 +580,8 @@
       "hardwareStrongBox": "하드웨어 (StrongBox)",
       "hardware": "하드웨어",
       "hardwareTee": "하드웨어 (TEE)"
-    }
+    },
+    "yourPhonesSubtitle": "내 프레젠테이션에 서명하는 휴대폰"
   },
   "offline": {
     "banner": "현재 오프라인입니다.",

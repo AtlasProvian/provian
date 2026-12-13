@@ -579,7 +579,8 @@
       "hardwareStrongBox": "Perangkat keras (StrongBox)",
       "hardware": "Perangkat keras",
       "hardwareTee": "Perangkat keras (TEE)"
-    }
+    },
+    "yourPhonesSubtitle": "Ponsel yang menandatangani presentasi Anda"
   },
   "offline": {
     "banner": "Anda sedang offline.",

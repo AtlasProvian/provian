@@ -579,7 +579,8 @@
       "hardwareStrongBox": "Hardware (StrongBox)",
       "hardware": "Hardware",
       "hardwareTee": "Hardware (TEE)"
-    }
+    },
+    "yourPhonesSubtitle": "Phones that sign for your presentations"
   },
   "offline": {
     "banner": "You are currently offline.",

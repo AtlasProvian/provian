@@ -90,6 +90,12 @@ export interface DeviceStatementDeps {
     getDeviceId(): Promise<string | null>;
     /** iPhone: an App Attest assertion whose clientDataHash is these 32 bytes (hex); null when unavailable. */
     appAttestAssert?(clientDataHashHex: string): Promise<{ key_id: string; assertion: string } | null>;
+    /**
+     * iPhone: whether App Attest is available on this device. When it is, the phone's device id is
+     * bound to its App Attest key (a binding is one key, for good), so a failed assertion makes no
+     * statement rather than binding the asserted app key in its place.
+     */
+    appAttestSupported?(): boolean;
     /** Whether this App Attest key is bound to this phone's device id at the relay (binds it when it can). */
     isAppAttestKeyBound(keyId: string): Promise<boolean>;
     /** Whether this phone's registered app key (the PE attestation key) is bound to its device id. */
@@ -123,6 +129,7 @@ export function createDeviceStatementProducer(deps: DeviceStatementDeps): Device
                 if (witness && witness.key_id && witness.assertion && (await deps.isAppAttestKeyBound(witness.key_id))) {
                     return { ...core, app_attest: { key_id: witness.key_id, assertion: witness.assertion } };
                 }
+                if (deps.appAttestSupported?.()) return null;
             }
 
             if (!(await deps.isAppKeyBound())) return null;

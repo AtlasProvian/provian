@@ -579,7 +579,8 @@
       "hardwareStrongBox": "Phần cứng (StrongBox)",
       "hardware": "Phần cứng",
       "hardwareTee": "Phần cứng (TEE)"
-    }
+    },
+    "yourPhonesSubtitle": "Những điện thoại ký cho các lần trình diện của bạn"
   },
   "offline": {
     "banner": "Bạn hiện đang ngoại tuyến.",

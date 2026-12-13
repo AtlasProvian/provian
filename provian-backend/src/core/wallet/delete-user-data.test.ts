@@ -375,8 +375,11 @@ describe('deleteUserRelayData — the Privacy Policy\'s deletion, record class b
       ],
       approvals: [
         { approver_wallet_id: 'w_other', approver_address: '0x' + '2'.repeat(40), decision: 'approved', signature: '0xother', signed_at_ms: T0, approval_pe_id: null },
-        { approver_wallet_id: 'hw_u1', approver_address: '0x' + '1'.repeat(40), decision: 'approved', signature: '0xmine', signed_at_ms: T0, approval_pe_id: null },
+        { approver_wallet_id: 'hw_u1', approver_address: '0x' + '1'.repeat(40), decision: 'approved', signature: '0xmine', signed_at_ms: T0, approval_pe_id: 'pe_mine' },
       ],
+      sealed_approvers: { w_other: 'pe_other', hw_u1: 'pe_mine' },
+      sealed_decisions: { w_other: 'approved', hw_u1: 'approved' },
+      satisfied_by_pe_id: 'pe_mine',
     };
     fake.store.set('human_approval_requests_v1/apr_x', parent);
     fake.store.set('human_approval_requests_v1/apr_x_a1', { request_id: 'apr_x_a1', kind: 'gate_action_slot', parent_request_id: 'apr_x', human_user_id: 'u1', status: 'answered' });
@@ -389,6 +392,9 @@ describe('deleteUserRelayData — the Privacy Policy\'s deletion, record class b
     expect(JSON.stringify(after)).not.toContain('1'.repeat(40));
     expect(after.approvers[0]).toEqual(parent.approvers[0]);
     expect(after.approvals).toEqual([parent.approvals[0]]);
+    expect(JSON.stringify(after)).not.toContain('pe_mine');
+    expect(after.sealed_approvers).toEqual({ w_other: 'pe_other' });
+    expect(after.satisfied_by_pe_id).toBeNull();
   });
 
   it('a request that fails part-way is finished by sending it again (idempotent), with the auth record kept until then', async () => {

@@ -580,7 +580,8 @@
       "hardwareStrongBox": "硬件（StrongBox）",
       "hardware": "硬件",
       "hardwareTee": "硬件（TEE）"
-    }
+    },
+    "yourPhonesSubtitle": "为你的出示签名的手机"
   },
   "offline": {
     "banner": "你当前处于离线状态。",

@@ -68,6 +68,11 @@ function bindToDevice(keyId: string): void {
 }
 
 class AppAttestService {
+    /** Whether this device can make App Attest keys at all (an iPhone with the native module). */
+    isSupported(): boolean {
+        return nativeModule() !== null;
+    }
+
     private registeredKeyId: string | null = null;
     private registeredForUser: string | null = null;
     private ensuring: Promise<string | null> | null = null;

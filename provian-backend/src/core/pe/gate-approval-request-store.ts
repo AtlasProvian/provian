@@ -3,7 +3,7 @@
  * ./gate-action (the envelope) and ./gate-approval-request (records and outcomes); this is the IO
  * layer the agent and human routers call.
  */
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { ethers } from 'ethers';
 import type { FetchRequesterKeys } from '../presentation/challenge';
 import {
@@ -230,12 +230,14 @@ export async function resolveGateApproval(
     // Slots leave their approver's inbox once that approver answered, and every inbox once the
     // request closed.
     (rec.approvers ?? []).forEach((a, index) => {
-      if (index === 0) return;
+      // An erased approver's slot went with their account; there is nothing left to update.
+      if (index === 0 || a.user_id === ERASED_APPROVER) return;
       const slotStatus = outcome !== 'pending' ? 'closed' : a.wallet_id === approver.wallet_id ? 'answered' : null;
       if (slotStatus === null) return;
       txn.update(db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION).doc(gateApprovalSlotId(rec.request_id, index)), { status: slotStatus });
     });
     for (const a of rec.approvers ?? []) {
+      if (a.user_id === ERASED_APPROVER) continue;
       txn.set(approvalSignalRef(db, a.user_id), { version: FieldValue.increment(1) }, { merge: true });
     }
     out = { ok: true, record: updated };
@@ -296,39 +298,69 @@ export const ERASED_APPROVER = 'erased';
 
 /**
  * Account deletion: strip a person from every gate-written request they were a FURTHER approver on
- * (the request lives on under its first approver). Their approver entry becomes a tombstone and their
- * signed answer is removed, so neither the request nor its receipt keeps their wallet, address or
- * signature. Idempotent. A request they were the first approver of is deleted with their records.
+ * (the request lives on under its first approver). Their approver entry becomes a tombstone; their
+ * signed answer, their sealed-approval stamps and any closing PE id that was theirs are removed, so
+ * neither the request nor its receipt keeps their wallet, address, signature or PE. Pages through
+ * every slot (an agent can name anyone as an approver, so the count is not the person's to bound).
+ * Idempotent. A request they were the first approver of is deleted with their records.
  */
 export async function eraseApproverFromGateRequests(
   db: Firestore,
   userId: string,
   guard?: (txn: FirebaseFirestore.Transaction) => Promise<void>,
 ): Promise<number> {
-  const slots = await db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION)
-    .where('human_user_id', '==', userId).where('kind', '==', GATE_APPROVAL_SLOT_KIND).limit(500).get();
+  const PAGE = 200;
   let redacted = 0;
-  for (const slot of slots.docs) {
-    const parentId = (slot.data() as { parent_request_id?: unknown }).parent_request_id;
-    if (typeof parentId !== 'string' || parentId.length === 0) continue;
-    const ref = db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION).doc(parentId);
-    const changed = await db.runTransaction(async (txn) => {
-      if (guard) await guard(txn);
-      const snap = await txn.get(ref);
-      if (!snap.exists) return false;
-      const rec = snap.data() as HumanApprovalRequestRecord;
-      const approvers = rec.approvers ?? [];
-      const gone = new Set(approvers.filter((a) => a.user_id === userId).map((a) => a.wallet_id));
-      if (gone.size === 0) return false;
-      txn.update(ref, {
-        approvers: approvers.map((a) => (a.user_id === userId
-          ? { ref: ERASED_APPROVER, wallet_id: ERASED_APPROVER, user_id: ERASED_APPROVER, address: ERASED_APPROVER }
-          : a)),
-        approvals: (rec.approvals ?? []).filter((x) => !gone.has(x.approver_wallet_id)),
-      });
-      return true;
-    });
-    if (changed) redacted += 1;
+  let after: string | null = null;
+  for (;;) {
+    let q = db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION)
+      .where('human_user_id', '==', userId).where('kind', '==', GATE_APPROVAL_SLOT_KIND)
+      .orderBy(FieldPath.documentId()).limit(PAGE);
+    if (after !== null) q = q.startAfter(after);
+    const slots = await q.get();
+    for (const slot of slots.docs) {
+      const parentId = (slot.data() as { parent_request_id?: unknown }).parent_request_id;
+      if (typeof parentId !== 'string' || parentId.length === 0) continue;
+      if (await eraseApproverFromRequest(db, parentId, userId, guard)) redacted += 1;
+    }
+    if (slots.docs.length < PAGE) return redacted;
+    after = slots.docs[slots.docs.length - 1].id;
   }
-  return redacted;
+}
+
+async function eraseApproverFromRequest(
+  db: Firestore,
+  requestId: string,
+  userId: string,
+  guard?: (txn: FirebaseFirestore.Transaction) => Promise<void>,
+): Promise<boolean> {
+  const ref = db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION).doc(requestId);
+  return db.runTransaction(async (txn) => {
+    if (guard) await guard(txn);
+    const snap = await txn.get(ref);
+    if (!snap.exists) return false;
+    const rec = snap.data() as HumanApprovalRequestRecord;
+    const approvers = rec.approvers ?? [];
+    const gone = new Set(approvers.filter((a) => a.user_id === userId).map((a) => a.wallet_id));
+    if (gone.size === 0) return false;
+    const theirPeIds = new Set<string>();
+    for (const a of rec.approvals ?? []) if (gone.has(a.approver_wallet_id) && a.approval_pe_id) theirPeIds.add(a.approval_pe_id);
+    const sealedApprovers = { ...(rec.sealed_approvers ?? {}) } as Record<string, string>;
+    const sealedDecisions = { ...(rec.sealed_decisions ?? {}) } as Record<string, unknown>;
+    for (const w of gone) {
+      if (typeof sealedApprovers[w] === 'string') theirPeIds.add(sealedApprovers[w]);
+      delete sealedApprovers[w];
+      delete sealedDecisions[w];
+    }
+    txn.update(ref, {
+      approvers: approvers.map((a) => (a.user_id === userId
+        ? { ref: ERASED_APPROVER, wallet_id: ERASED_APPROVER, user_id: ERASED_APPROVER, address: ERASED_APPROVER }
+        : a)),
+      approvals: (rec.approvals ?? []).filter((x) => !gone.has(x.approver_wallet_id)),
+      sealed_approvers: sealedApprovers,
+      sealed_decisions: sealedDecisions,
+      ...(rec.satisfied_by_pe_id && theirPeIds.has(rec.satisfied_by_pe_id) ? { satisfied_by_pe_id: null } : {}),
+    });
+    return true;
+  });
 }

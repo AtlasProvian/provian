@@ -579,7 +579,8 @@
       "hardwareStrongBox": "Hardware (StrongBox)",
       "hardware": "Hardware",
       "hardwareTee": "Hardware (TEE)"
-    }
+    },
+    "yourPhonesSubtitle": "Mga teleponong pumipirma sa iyong mga presentasyon"
   },
   "offline": {
     "banner": "Kasalukuyan kang offline.",
