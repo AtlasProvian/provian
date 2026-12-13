@@ -483,6 +483,9 @@ export {
   DeviceBindingUnavailableError,
   DEVICE_STATEMENT_TAG,
   DEVICE_STATEMENT_ENV,
+  registerTpmHardwareKey,
+  hardwareKeyRegistrationNonceHex,
+  HARDWARE_KEY_REGISTRATION_TAG,
 } from './device-statement';
 export type { DeviceStatement, DeviceStatementCore, DeviceStatementSource, DeviceStatementProof, DeviceStatementScheme } from './device-statement';
 export {

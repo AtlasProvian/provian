@@ -146,6 +146,8 @@ function policyClasses(user: string): Array<[string, Expect, string]> {
     [`human_proven_addresses/0x${user === 'u1' ? 'a1' : 'b2'}${'0'.repeat(38)}`, 'gone', '§4.15 proven wallet'],
     [`solana_proven_addresses/Sol${user}`, 'gone', '§4.15 proven Solana wallet'],
     [`app_output_keys_v1/${user}_key`, 'gone', '§4.1 the phone key registered to the account'],
+    [`phone_device_keys_v1/${user}__phone1`, 'gone', '§4.1 the phone device-key binding'],
+    [`continuity_approval_requests_v1/cap_${user}`, 'gone', '§4.1 a continuity approval addressed to the person'],
     [`human_approval_requests_v1/${user}_req`, 'gone', '§4.16 approval request (plaintext description)'],
     [`presentation_requests_v1/${user}_pres`, 'gone', '§4.18 presentation request (Tier-3 note)'],
     [`commons_message_keys/${hw}`, 'gone', '§4.17 published message key'],
@@ -202,6 +204,8 @@ function seedUser(fake: FakeFirestore, user: string): void {
   set(`human_proven_addresses/0x${user === 'u1' ? 'a1' : 'b2'}${'0'.repeat(38)}`, { user_id: user, wallet_id: hw });
   set(`solana_proven_addresses/Sol${user}`, { user_id: user, owner_type: 'human', wallet_id: hw });
   set(`app_output_keys_v1/${user}_key`, { owner_user_id: user, status: 'active' });
+  set(`phone_device_keys_v1/${user}__phone1`, { owner_user_id: user, device_id: 'phone1', status: 'active' });
+  set(`continuity_approval_requests_v1/cap_${user}`, { human_user_id: user, agent_wallet_id: 'aw_x', status: 'pending' });
   set(`human_approval_requests_v1/${user}_req`, { human_user_id: user, action_description: 'pay the plumber' });
   set(`presentation_requests_v1/${user}_pres`, { human_user_id: user, note: 'private note' });
   set(`commons_message_keys/${hw}`, { pubkey_b64u: 'k', key_version: 1 });

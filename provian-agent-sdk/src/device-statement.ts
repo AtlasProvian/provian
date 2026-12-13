@@ -263,3 +263,61 @@ export async function deviceStatementFor(
     return null;
   }
 }
+
+// =============================================================================
+// Registering a TPM attestation key for this device (once)
+// =============================================================================
+
+/** The tag of the nonce a TPM quote registering a device's attestation key carries. */
+export const HARDWARE_KEY_REGISTRATION_TAG = 'provian-device-hardware-key-v1';
+
+/** sha256(`provian-device-hardware-key-v1\n<device_id>`) as hex — the quote's qualifying data. */
+export function hardwareKeyRegistrationNonceHex(deviceId: string): string {
+  return createHash('sha256').update(`${HARDWARE_KEY_REGISTRATION_TAG}\n${deviceId}`, 'utf8').digest('hex');
+}
+
+export interface RegisterTpmHardwareKeyOptions {
+  readonly credentialsPath?: string;
+  /** Test seam: the TPM quote provider (defaults to the tpm2-tools provider). */
+  readonly quote?: HardwareWitnessProvider;
+  /** Test seam: fetch. */
+  readonly fetchImpl?: typeof fetch;
+}
+
+/**
+ * Register this device's TPM attestation key with the relay (`POST /v1/devices/me/hardware-key`,
+ * device auth), then record `PROVIAN_HARDWARE_KEY=tpm2_quote` in the credentials file so device
+ * statements are signed by it. The relay accepts one key per device, for good: a key already
+ * registered is reported, never replaced.
+ */
+export async function registerTpmHardwareKey(opts: RegisterTpmHardwareKeyOptions = {}): Promise<{ registered: boolean; ak_spki_sha256: string | null; reason?: string }> {
+  const filePath = opts.credentialsPath ?? getCredentialsPath();
+  const creds = readDeviceStatementCredentials(filePath);
+  if (!creds || !creds.deviceId || !creds.deviceKey || !creds.deviceSecret || !creds.relayUrl) {
+    throw new ProvianError('no registered device on this machine (run provian setup first)', 'DEVICE_NOT_REGISTERED');
+  }
+  const provider = opts.quote ?? tpm2QuoteProvider();
+  const q = await provider(hardwareKeyRegistrationNonceHex(creds.deviceId));
+  if (!q || q.scheme !== 'tpm2_quote' || !q.quote || !q.signature || !q.ak_public || !Array.isArray(q.ak_cert_chain) || q.ak_cert_chain.length === 0) {
+    throw new ProvianError('this machine has no usable TPM attestation key (tpm2-tools and an AK certificate are required)', 'TPM_UNAVAILABLE');
+  }
+  const doFetch = opts.fetchImpl ?? fetch;
+  const res = await doFetch(`${creds.relayUrl.replace(/\/+$/, '')}/v1/devices/me/hardware-key`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: `DeviceKey ${creds.deviceKey}:${creds.deviceSecret}` },
+    body: JSON.stringify({ scheme: 'tpm2_quote', quote: q.quote, signature: q.signature, ak_public: q.ak_public, ak_cert_chain: q.ak_cert_chain }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { hardware_key?: { ak_spki_sha256?: string }; error?: string; reason?: string };
+  if (res.status === 201) {
+    appendHardwareKeyMarker(filePath);
+    return { registered: true, ak_spki_sha256: body.hardware_key?.ak_spki_sha256 ?? null };
+  }
+  return { registered: false, ak_spki_sha256: null, reason: body.reason ?? body.error ?? `http_${res.status}` };
+}
+
+/** Append the marker line once (the credentials file keeps its 0600 mode). */
+export function appendHardwareKeyMarker(filePath: string): void {
+  const text = fs.readFileSync(filePath, 'utf8');
+  if (/^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY\s*=/m.test(text)) return;
+  fs.appendFileSync(filePath, `${text.endsWith('\n') ? '' : '\n'}PROVIAN_HARDWARE_KEY=tpm2_quote\n`, { mode: 0o600 });
+}

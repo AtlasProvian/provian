@@ -1,3 +1,5 @@
+import { PHONE_DEVICE_KEYS_COLLECTION } from '../presentation/phone-device-keys';
+import { CONTINUITY_APPROVALS_COLLECTION } from '../presentation/continuity-approvals';
 import { beginLocationErasure, eraseActorLocationCopies } from '../jurisdiction/location-copy-erasure';
 
 
@@ -53,6 +55,8 @@ export const USER_RECORD_DISPOSITIONS: Readonly<Record<string, 'deleted' | 'revo
     [HUMAN_PROVEN_ADDRESSES_COLLECTION]: 'deleted',
     [SOLANA_PROVEN_ADDRESSES_COLLECTION]: 'deleted',
     [APP_OUTPUT_KEYS_COLLECTION]: 'deleted',
+    [PHONE_DEVICE_KEYS_COLLECTION]: 'deleted',
+    [CONTINUITY_APPROVALS_COLLECTION]: 'deleted',
     [HUMAN_APPROVAL_REQUESTS_COLLECTION]: 'deleted',
     [PRESENTATION_REQUESTS_COLLECTION]: 'deleted',
     [COMMONS_COLLECTIONS.MESSAGE_KEYS]: 'deleted',
@@ -180,6 +184,8 @@ export async function deleteUserRelayData(userId: string, deps: DeleteUserDataDe
   const solanaSnap = await db.collection(SOLANA_PROVEN_ADDRESSES_COLLECTION).where('user_id', '==', userId).get();
   for (const doc of solanaSnap.docs) if ((doc.data() as Record<string, unknown>).owner_type === 'human') del(doc.ref);
   for (const ref of await refsWhere(db, APP_OUTPUT_KEYS_COLLECTION, 'owner_user_id', userId)) del(ref);
+  for (const ref of await refsWhere(db, PHONE_DEVICE_KEYS_COLLECTION, 'owner_user_id', userId)) del(ref);
+  for (const ref of await refsWhere(db, CONTINUITY_APPROVALS_COLLECTION, 'human_user_id', userId)) del(ref);
   for (const ref of await refsWhere(db, HUMAN_APPROVAL_REQUESTS_COLLECTION, 'human_user_id', userId)) del(ref);
   for (const ref of await refsWhere(db, PRESENTATION_REQUESTS_COLLECTION, 'human_user_id', userId)) del(ref);
   // Proven forge identities are keyed by the human wallet (the account id too, for safety).
