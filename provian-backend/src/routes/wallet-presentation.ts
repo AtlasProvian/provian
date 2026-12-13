@@ -29,6 +29,7 @@ import { recordFirstPartyBurn, BURN_RECORD_MAX_WAIT_MS } from '../core/presentat
 import { resolveHumanWallet, resolveHumanPrincipal } from '../core/presentation/principal';
 import { computeActorVocabulary, isVocabularyUnavailableError, selfViewOfVocabulary, STANDING_FIELD_PREFIX } from '../core/presentation/vocabulary';
 import { readHumanApprovalPage, readApprovalSignal, resolveApprovalRequest } from '../core/pe/human-approval-request-store';
+import { projectHumanApprovalInbox, resolveGateApproval } from '../core/pe/gate-approval-request-store';
 import { decodeKeysetCursor } from '../core/pagination/keyset-cursor';
 import { toHumanFacingRequest as toHumanFacingPresentationRequest } from '../core/pe/presentation-request';
 import {
@@ -302,18 +303,13 @@ export function createWalletPresentationRouter(deps: WalletPresentationDeps): Ro
       if (!userId) { res.status(401).json({ error: 'Authentication required' }); return; }
       const cursor = decodeKeysetCursor(req.query.cursor);
       if (req.query.cursor !== undefined && !cursor) { res.status(400).json({ error: 'Invalid cursor' }); return; }
-      const page = await readHumanApprovalPage(deps.db, userId, Date.now(), cursor ?? undefined);
+      const nowMs = Date.now();
+      const page = await readHumanApprovalPage(deps.db, userId, nowMs, cursor ?? undefined);
+      // A described request keeps its shape; a gate-written one carries the gate's signed envelope
+      // and `gate_domain`, so the phone re-verifies the domain signature itself.
       res.json({
         next_cursor: page.next_cursor,
-        requests: page.requests.map((r) => ({
-          request_id: r.request_id,
-          agent_wallet_id: r.agent_wallet_id,
-          action_description: r.action_description, // shown to THIS human so they can approve it
-          action_description_sha256: r.action_description_sha256, // the anchor they sign into the PE
-          subject_pe_id: r.subject_pe_id,
-          created_at_ms: r.created_at_ms,
-          expires_at_ms: r.expires_at_ms,
-        })),
+        requests: await projectHumanApprovalInbox(deps.db, userId, page.requests, nowMs),
       });
     } catch (error) {
       console.error('[WalletPresentation] approval-requests error:', error);
@@ -323,10 +319,33 @@ export function createWalletPresentationRouter(deps: WalletPresentationDeps): Ro
 
   // Mark a request satisfied after the human's biometric human_approval PE
   // seals. The app calls this with the sealed approval PE id + decision.
+  // A gate-written request is answered with `{ decision, signature, approval_pe_id? }`: the EIP-191
+  // signature by this approver's wallet over the gate approval message. Each approver answers once.
   router.post('/approval-requests/:request_id/resolve', async (req: Request, res: Response): Promise<void> => {
     try {
       const userId = req.user?.id;
       if (!userId) { res.status(401).json({ error: 'Authentication required' }); return; }
+      if (req.body?.signature !== undefined) {
+        const decision = req.body?.decision;
+        if (decision !== 'approved' && decision !== 'rejected') { res.status(400).json({ error: 'decision must be approved|rejected' }); return; }
+        const peId = typeof req.body?.approval_pe_id === 'string' ? req.body.approval_pe_id.trim() : '';
+        const result = await resolveGateApproval(deps.db, {
+          requestId: req.params.request_id, humanUserId: userId, decision, signature: req.body.signature,
+          approvalPeId: peId.length > 0 && peId.length <= 256 ? peId : null, nowMs: Date.now(),
+        });
+        if (!result.ok) { res.status(result.status).json({ error: result.error }); return; }
+        const r = result.record;
+        res.json({
+          request_id: r.request_id,
+          status: r.status,
+          decision: r.decision,
+          required: r.approvers_required ?? 1,
+          approvals: (r.approvals ?? []).filter((a) => a.decision === 'approved').length,
+          action_sha256: r.action_sha256,
+          gate_domain: r.gate_domain,
+        });
+        return;
+      }
       const approvalPeId = typeof req.body?.approval_pe_id === 'string' ? req.body.approval_pe_id.trim() : '';
       const decision = req.body?.decision;
       if (!approvalPeId) { res.status(400).json({ error: 'approval_pe_id is required' }); return; }

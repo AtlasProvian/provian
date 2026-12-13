@@ -20,10 +20,10 @@ const OK = { agent_wallet_id: 'aw_atlas_01', decision: 'approved', subject_pe_id
 describe('parseHumanApprovalMetadata', () => {
   it('accepts the canonical four-field shape and normalizes the subject hash to lower-case sha256:', () => {
     expect(parseHumanApprovalMetadata(OK)).toEqual({
-      agent_wallet_id: 'aw_atlas_01', decision: 'approved', subject_pe_id: 'pe_abc123', subject_hash: `sha256:${'ab'.repeat(32)}`, request_id: null,
+      agent_wallet_id: 'aw_atlas_01', decision: 'approved', subject_pe_id: 'pe_abc123', subject_hash: `sha256:${'ab'.repeat(32)}`, request_id: null, gate_domain: null,
     });
     expect(parseHumanApprovalMetadata({ agent_wallet_id: 'aw1', decision: 'rejected' })).toEqual({
-      agent_wallet_id: 'aw1', decision: 'rejected', subject_pe_id: null, subject_hash: null, request_id: null,
+      agent_wallet_id: 'aw1', decision: 'rejected', subject_pe_id: null, subject_hash: null, request_id: null, gate_domain: null,
     });
     expect(parseHumanApprovalMetadata({ agent_wallet_id: 'aw1', decision: 'approved', subject_pe_id: null, subject_hash: null }))
       .toMatchObject({ subject_pe_id: null, subject_hash: null });
@@ -50,6 +50,17 @@ describe('parseHumanApprovalMetadata', () => {
     expect(parseHumanApprovalMetadata({ ...OK, subject_pe_id: 42 })).toBeNull();
     expect(parseHumanApprovalMetadata({ ...OK, subject_hash: 'sha256:zz' })).toBeNull();
     expect(parseHumanApprovalMetadata({ ...OK, subject_hash: 'ab'.repeat(31) })).toBeNull();
+  });
+
+  it('a gate approval carries its gate domain alongside the request id and the action hash', () => {
+    const gate = { ...OK, request_id: `apr_${'1'.repeat(32)}`, gate_domain: 'gate.example.com' };
+    expect(parseHumanApprovalMetadata(gate)).toMatchObject({ gate_domain: 'gate.example.com', request_id: gate.request_id });
+    // RED: a malformed domain, or a gate domain without the request id or the action hash, fails closed.
+    expect(parseHumanApprovalMetadata({ ...gate, gate_domain: 'Gate.Example.com' })).toBeNull();
+    expect(parseHumanApprovalMetadata({ ...gate, gate_domain: 'localhost' })).toBeNull();
+    expect(parseHumanApprovalMetadata({ ...gate, gate_domain: 42 })).toBeNull();
+    expect(parseHumanApprovalMetadata({ ...gate, request_id: null })).toBeNull();
+    expect(parseHumanApprovalMetadata({ ...gate, subject_hash: null })).toBeNull();
   });
 
   it('RED: non-object inputs are refused', () => {
