@@ -65,6 +65,62 @@ func keyTag(for alias: String) -> String {
     "ai.provian.se.\(alias)"
 }
 
+// MARK: - File-backed Secure Enclave keys (CryptoKit)
+//
+// A command-line tool without a keychain-access-groups entitlement cannot store a permanent
+// Secure Enclave key in the keychain (errSecMissingEntitlement, -34018). CryptoKit can still create
+// the key in the Secure Enclave; only its `dataRepresentation` — a blob wrapped by this Mac's Secure
+// Enclave, useless on any other device and never the private key — is kept, in a 0600 file under
+// ~/.provian/se-keys/ (0700). Keys already in the keychain keep working.
+
+func aliasIsSafe(_ alias: String) -> Bool {
+    !alias.isEmpty && alias.count <= 128 && alias.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." }
+        && alias != "." && alias != ".."
+}
+
+func keyFileURL(for alias: String) -> URL {
+    // HOME first, as the SDK and observer resolve ~/.provian.
+    let home = ProcessInfo.processInfo.environment["HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.homeDirectoryForCurrentUser
+    return home
+        .appendingPathComponent(".provian", isDirectory: true)
+        .appendingPathComponent("se-keys", isDirectory: true)
+        .appendingPathComponent("\(alias).key")
+}
+
+/// A 32-byte digest supplied by the caller, signed as-is by CryptoKit.
+struct RawSHA256Digest: Digest {
+    static var byteCount: Int { 32 }
+    let bytes: [UInt8]
+    func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeBytes(body) }
+    func makeIterator() -> IndexingIterator<[UInt8]> { bytes.makeIterator() }
+    var description: String { "RawSHA256Digest" }
+}
+
+func generateFileKey(alias: String, access: SecAccessControl) throws -> Data {
+    let url = keyFileURL(for: alias)
+    let fm = FileManager.default
+    if fm.fileExists(atPath: url.path) {
+        fputs("Error: Key with alias '\(alias)' already exists. Delete it first or use a different alias.\n", stderr)
+        exit(1)
+    }
+    try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
+    guard fm.createFile(atPath: url.path, contents: key.dataRepresentation, attributes: [.posixPermissions: 0o600]) else {
+        fputs("Error: Failed to write the key file\n", stderr)
+        exit(1)
+    }
+    return key.publicKey.x963Representation
+}
+
+func signWithFileKey(alias: String, digest: Data) throws -> Data? {
+    let url = keyFileURL(for: alias)
+    guard let blob = try? Data(contentsOf: url) else { return nil }
+    let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob)
+    let signature = try key.signature(for: RawSHA256Digest(bytes: [UInt8](digest)))
+    return signature.rawRepresentation
+}
+
 // MARK: - Generate
 
 func generateKey(alias: String, requireUserPresence: Bool) throws {
@@ -104,33 +160,20 @@ func generateKey(alias: String, requireUserPresence: Bool) throws {
         exit(1)
     }
 
-    // Key attributes: P-256 in Secure Enclave
-    let attributes: [String: Any] = [
-        kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-        kSecAttrKeySizeInBits as String: 256,
-        kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
-        kSecPrivateKeyAttrs as String: [
-            kSecAttrIsPermanent as String: true,
-            kSecAttrApplicationTag as String: tag,
-            kSecAttrAccessControl as String: access,
-        ] as [String: Any],
-    ]
-
-    var createError: Unmanaged<CFError>?
-    guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &createError) else {
-        fputs("Error: Key generation failed: \(createError?.takeRetainedValue().localizedDescription ?? "unknown")\n", stderr)
+    // The key is created in the Secure Enclave by CryptoKit; only its wrapped blob is kept on disk.
+    let point: Data
+    do {
+        point = try generateFileKey(alias: alias, access: access)
+    } catch {
+        fputs("Error: Key generation failed: \(error.localizedDescription)\n", stderr)
         exit(1)
     }
-
-    guard let publicKey = SecKeyCopyPublicKey(privateKey) else {
-        fputs("Error: Failed to extract public key\n", stderr)
-        exit(1)
-    }
-
-    guard let (x, y) = extractP256Coordinates(publicKey) else {
+    guard point.count == 65, point[0] == 0x04 else {
         fputs("Error: Failed to extract P-256 coordinates\n", stderr)
         exit(1)
     }
+    let x = Data(point[1..<33])
+    let y = Data(point[33..<65])
 
     // Output JSON
     let output: [String: String] = [
@@ -149,6 +192,19 @@ func signHash(alias: String, hashHex: String) throws {
     guard let hashData = dataFromHex(hashHex), hashData.count == 32 else {
         fputs("Error: Hash must be exactly 32 bytes (64 hex characters)\n", stderr)
         exit(1)
+    }
+
+    // A file-backed key (CryptoKit) signs first; a key stored in the keychain by an earlier release
+    // is looked up below.
+    if let raw = try signWithFileKey(alias: alias, digest: hashData) {
+        guard raw.count == 64 else {
+            fputs("Error: Unexpected signature length\n", stderr)
+            exit(1)
+        }
+        let output: [String: String] = ["r": hexString(raw[0..<32]), "s": hexString(raw[32..<64])]
+        let jsonData = try JSONSerialization.data(withJSONObject: output, options: .prettyPrinted)
+        print(String(data: jsonData, encoding: .utf8)!)
+        return
     }
 
     // Retrieve the private key from Secure Enclave
@@ -171,7 +227,8 @@ func signHash(alias: String, hashHex: String) throws {
     var signError: Unmanaged<CFError>?
     guard let signatureData = SecKeyCreateSignature(
         privateKey,
-        .ecdsaSignatureMessageX962SHA256,
+        // --hash is already the 32-byte digest: sign it as a digest (the message variant would hash it again).
+        .ecdsaSignatureDigestX962SHA256,
         hashData as CFData,
         &signError
     ) as Data? else {
@@ -240,7 +297,7 @@ func printUsage() {
       --generate           Generate a new P-256 key in Secure Enclave
       --sign               Sign a 32-byte hash with an existing key
       --hash <hex>         The hash to sign (64 hex chars, with or without 0x prefix)
-      --key-alias <alias>  Key identifier (stored in Keychain)
+      --key-alias <alias>  Key identifier (its Secure Enclave-wrapped blob is kept in ~/.provian/se-keys/)
       --no-user-presence   Generate a daemon-signable key (omits Touch ID / password gate).
                            Key remains non-extractable and Secure Enclave-bound.
 
@@ -281,6 +338,11 @@ while i < args.count {
 guard let mode = mode, let keyAlias = keyAlias else {
     printUsage()
     fatalError() // unreachable, printUsage calls exit
+}
+
+guard aliasIsSafe(keyAlias) else {
+    fputs("Error: --key-alias may use letters, digits, '-', '_' and '.' only (at most 128)\n", stderr)
+    exit(1)
 }
 
 do {
