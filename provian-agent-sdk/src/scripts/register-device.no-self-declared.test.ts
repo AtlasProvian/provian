@@ -29,6 +29,7 @@ describe('register-device ', () => {
 
   it('[negative control] the needles match the pre- wording', () => {
     expect("      '# Provian PE Reporting',").toContain(PE_REPORTING_SECTION_HEADING);
-    expect('  npx @provian/agent-sdk report-pe --type research').toContain(PE_REPORTING_SECTION_COMMAND_NEEDLE);
+    // Split so the install-line pinner leaves the unversioned pre- wording intact.
+    expect('  npx ' + '@provian/agent-sdk report-pe --type research').toContain(PE_REPORTING_SECTION_COMMAND_NEEDLE);
   });
 });
