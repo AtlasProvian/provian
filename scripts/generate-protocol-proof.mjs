@@ -10,7 +10,9 @@ const dependencyRoots = ['provian-agent-sdk', 'provian-mcp', '.'].map(name => jo
 const require = createRequire(import.meta.url);
 const { build } = require(require.resolve('esbuild', { paths: dependencyRoots }));
 const targets = ['provian-agent-sdk/src/protocol-proof.generated.ts', 'src/core/protocol/proof.generated.ts',
-  'provian-mcp/src/core/protocol-proof.generated.ts', 'provian-backend/src/mcp/core/protocol-proof.generated.ts'];
+  'provian-mcp/src/core/protocol-proof.generated.ts', 'provian-backend/src/mcp/core/protocol-proof.generated.ts',
+  // The website shows the live PVT contract address from this copy (its build context holds only provian-website/).
+  'provian-website/src/data/protocol-proof.generated.ts'];
 const target = join(root, targets[0]);
 let previous;
 try { previous = JSON.parse(readFileSync(target, 'utf8').split(' = ')[1].trim().replace(/;$/, '')); } catch { /* First build. */ }

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Github, Facebook, Instagram, type LucideProps } from 'lucide-react'
 import { FOOTER_NAV, PUBLIC_NAV, SOCIAL_NAV, LEGAL_NAV, EMAIL, route, usesFullChrome, isSplash } from '@/lib/routes'
+import { PVT_CONTRACT_ADDRESS, PVT_CONTRACT_URL } from '@/data/pvtContract'
 
 // lucide has no X (formerly Twitter) brand mark, so render the X logo inline.
 // Typed as LucideProps so it sits in the same icon map as the lucide icons.
@@ -44,6 +45,24 @@ function LegalLinks({ className = '' }: { className?: string }) {
         </Link>
       ))}
     </div>
+  )
+}
+
+// The PVT token contract on Base, linked to its Basescan token page, so anyone checking the token
+// can match the address they see against the one published here.
+function PvtContract({ className = '' }: { className?: string }) {
+  return (
+    <p className={`font-mono text-xs text-text-muted ${className}`}>
+      <span className="uppercase tracking-[0.2em]">PVT contract on Base</span>{' '}
+      <a
+        href={PVT_CONTRACT_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="break-all text-text-secondary transition-colors hover:text-text-primary"
+      >
+        {PVT_CONTRACT_ADDRESS}
+      </a>
+    </p>
   )
 }
 
@@ -116,6 +135,7 @@ export function Footer() {
             <LegalLinks />
           </nav>
         </div>
+        <PvtContract className="mx-auto mt-6 max-w-7xl" />
       </footer>
     )
   }
@@ -196,6 +216,7 @@ export function Footer() {
             </span>
           </div>
         </div>
+        <PvtContract className="mt-4" />
       </div>
     </footer>
   )
