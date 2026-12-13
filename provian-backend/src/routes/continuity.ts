@@ -32,6 +32,7 @@ import { resolveHumanWallet } from '../core/presentation/principal';
 import { bindPhoneDeviceKey } from '../core/presentation/phone-device-keys';
 import { verifyTpm2Quote } from '../core/hardware/tpm2';
 import { sendPush, pruneUserTokens } from '../core/notifications/pushDispatcher';
+import type { PeGenerationDeps } from '../core/agent-bank/pe-utils';
 
 const DEVICE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -59,7 +60,7 @@ async function pushContinuityApproval(db: Firestore, humanUserId: string, record
   }
 }
 
-export function createAgentContinuityRouter(deps: { db: Firestore }): Router {
+export function createAgentContinuityRouter(deps: PeGenerationDeps): Router {
   const { db } = deps;
   const router = Router();
   const authenticateAgent = createAgentAuthMiddleware(db);
@@ -74,7 +75,7 @@ export function createAgentContinuityRouter(deps: { db: Firestore }): Router {
         res.status(400).json({ error: 'approving_device_id, signature and iat are required' });
         return;
       }
-      const r = await bindDeviceByExistingDevice(db, { kind: 'agent', walletId: wallet.id, peOwnerUserId: wallet.agent_id ?? '' }, {
+      const r = await bindDeviceByExistingDevice(deps, { kind: 'agent', walletId: wallet.id, peOwnerUserId: wallet.agent_id ?? '' }, {
         deviceId: req.params.device_id, approvingDeviceId: b.approving_device_id, signature: b.signature, iat: b.iat, nowMs: Date.now(),
       });
       if (!r.ok) {
@@ -123,7 +124,7 @@ export function createAgentContinuityRouter(deps: { db: Firestore }): Router {
 }
 
 /** Mounted under `/v1/wallet` behind the wallet `authenticate` middleware. */
-export function createHumanContinuityRouter(deps: { db: Firestore }): Router {
+export function createHumanContinuityRouter(deps: PeGenerationDeps): Router {
   const { db } = deps;
   const router = Router();
 
@@ -182,7 +183,7 @@ export function createHumanContinuityRouter(deps: { db: Firestore }): Router {
       }
       const human = await resolveHumanWallet(db, userId);
       if (!human.ok) { res.status(human.status).json({ error: human.error }); return; }
-      const r = await resolveContinuityApproval(db, {
+      const r = await resolveContinuityApproval(deps, {
         requestId: req.params.request_id, humanUserId: userId, humanAddress: human.address, decision, signature, nowMs: Date.now(),
       });
       if (!r.ok) {

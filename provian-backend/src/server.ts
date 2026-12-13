@@ -3317,7 +3317,7 @@ const routerDeps = {
 app.use('/v1/agent/wallet', createAgentWalletRouter(routerDeps));
 app.use('/v1', createAgentLeaderboardRouter(routerDeps));
 app.use('/v1/agent/wallet', createAgentInviteRouter(routerDeps));
-app.use('/v1/agent/wallet', createAgentContinuityRouter({ db }));
+app.use('/v1/agent/wallet', createAgentContinuityRouter(routerDeps));
 // Hosted `curl … | sh` agent bootstrap. PUBLIC + un-gated (two-touch onboarding
 // must work before launch); never add /v1/bootstrap to the closed list.
 app.use('/v1/bootstrap', createBootstrapRouter({ db, cache }));
@@ -4078,7 +4078,7 @@ app.get('/v1/schema/pe', (_req: Request, res: Response): void => {
 // Mounted per ROUTE before the /v1/wallet router so the single-use wallet token is checked once.
 app.post('/v1/wallet/output-signing-key', authenticate, createWalletOutputKeyHandler({ db }));
 app.use('/v1/wallet', authenticate, createWalletPresentationRouter({ db }));
-app.use('/v1/wallet', authenticate, createHumanContinuityRouter({ db }));
+app.use('/v1/wallet', authenticate, createHumanContinuityRouter(agentBankDeps));
 
 // (mountOpenAPIRoutes was moved earlier so the catch-all auth doesn't 401
 // /v1/openapi.json before the route handler can run.)

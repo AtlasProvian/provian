@@ -11,13 +11,30 @@
  */
 import crypto, { X509Certificate, type webcrypto } from 'crypto';
 import * as x509 from '@peculiar/x509';
-import { describe, it, expect, beforeEach, beforeAll } from '@jest/globals';
+import { describe, it, expect, beforeEach, beforeAll, jest } from '@jest/globals';
+import type { Transaction } from 'firebase-admin/firestore';
+
+const sealed: Array<{ actionType: string; metadata: Record<string, unknown>; walletId: string }> = [];
+jest.mock('../agent-bank/pe-utils', () => ({
+  generatePE: async (deps: { db: import('firebase-admin/firestore').Firestore }, params: {
+    actionType: string; metadata: Record<string, unknown>; walletId: string;
+    atomicEntityPrecondition?: (txn: Transaction) => Promise<void>;
+    atomicEntityWrite?: (txn: Transaction, peId: string) => void;
+  }) => {
+    const peId = `pe_test_${sealed.length + 1}`;
+    await deps.db.runTransaction(async (txn) => {
+      await params.atomicEntityPrecondition?.(txn);
+      params.atomicEntityWrite?.(txn, peId);
+    });
+    sealed.push({ actionType: params.actionType, metadata: params.metadata, walletId: params.walletId });
+    return { peId, peHash: 'n', prevHash: 'p' };
+  },
+}));
 import { ethers } from 'ethers';
 import type { Firestore } from 'firebase-admin/firestore';
 import { createFakeFirestore, type FakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 import {
   bindDeviceByExistingDevice,
-  carryEpoch,
   continuityApprovalMessage,
   createContinuityApproval,
   deviceBindMessage,
@@ -48,7 +65,12 @@ let db: Firestore;
 const put = (path: string, data: Record<string, unknown>) => fake.store.set(path, data);
 const get = (path: string) => fake.store.get(path);
 
-beforeEach(() => { fake = createFakeFirestore(); db = fake as unknown as Firestore; });
+let deps: { db: Firestore; peBuffer: never; recordPEAccrual: never };
+beforeEach(() => {
+  fake = createFakeFirestore(); db = fake as unknown as Firestore; sealed.length = 0;
+  deps = { db, peBuffer: {} as never, recordPEAccrual: (async () => undefined) as never };
+  put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 0 });
+});
 
 describe('initial binding at registration', () => {
   it('the first device binds at registration; a second starts unapproved; the same device keeps its state', async () => {
@@ -71,27 +93,28 @@ describe('a bound device approves a new one', () => {
   const sig = (k = approver, wallet = 'aw1') => k.sign(deviceBindMessage(wallet, 'dev_b', fresh.hex, iat));
 
   it("binds and carries the approver's origin", async () => {
-    const r = await bindDeviceByExistingDevice(db, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat, nowMs: NOW });
+    const r = await bindDeviceByExistingDevice(deps, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat, nowMs: NOW });
     expect(r).toEqual({ ok: true, bound_via: 'existing_device', continuity_origin_ms: NOW - 100_000 });
     expect(get('devices/dev_b')).toMatchObject({ bound_via: 'existing_device', continuity_origin_ms: NOW - 100_000, bound_by_device_id: 'dev_a' });
+    expect(sealed).toEqual([{ actionType: 'device_continuity_bound', walletId: 'aw1', metadata: { device_id: 'dev_b', bound_via: 'existing_device', approving_device_id: 'dev_a' } }]);
   });
   it('RED: an unapproved approver cannot bind', async () => {
     put('devices/dev_a', { ...get('devices/dev_a'), bound_via: 'unapproved' });
-    expect(await bindDeviceByExistingDevice(db, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat, nowMs: NOW })).toEqual({ ok: false, reason: 'approver_not_bound' });
+    expect(await bindDeviceByExistingDevice(deps, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat, nowMs: NOW })).toEqual({ ok: false, reason: 'approver_not_bound' });
   });
   it('RED: a signature by the new device itself (or any key but the approver) is refused', async () => {
-    expect(await bindDeviceByExistingDevice(db, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(fresh), iat, nowMs: NOW })).toEqual({ ok: false, reason: 'approval_signature_invalid' });
+    expect(await bindDeviceByExistingDevice(deps, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(fresh), iat, nowMs: NOW })).toEqual({ ok: false, reason: 'approval_signature_invalid' });
   });
   it("RED: another owner's device cannot approve", async () => {
     put('devices/dev_a', { ...get('devices/dev_a'), owner_wallet_id: 'aw2' });
-    expect(await bindDeviceByExistingDevice(db, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat, nowMs: NOW })).toEqual({ ok: false, reason: 'approver_not_presenters' });
+    expect(await bindDeviceByExistingDevice(deps, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat, nowMs: NOW })).toEqual({ ok: false, reason: 'approver_not_presenters' });
   });
   it('RED: a stale approval is refused', async () => {
-    expect(await bindDeviceByExistingDevice(db, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat: iat - 3600, nowMs: NOW })).toEqual({ ok: false, reason: 'approval_stale' });
+    expect(await bindDeviceByExistingDevice(deps, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat: iat - 3600, nowMs: NOW })).toEqual({ ok: false, reason: 'approval_stale' });
   });
   it('RED: a device already bound is not re-bound', async () => {
     put('devices/dev_b', { ...get('devices/dev_b'), bound_via: 'registration' });
-    expect(await bindDeviceByExistingDevice(db, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat, nowMs: NOW })).toEqual({ ok: false, reason: 'device_already_bound' });
+    expect(await bindDeviceByExistingDevice(deps, AGENT, { deviceId: 'dev_b', approvingDeviceId: 'dev_a', signature: sig(), iat, nowMs: NOW })).toEqual({ ok: false, reason: 'device_already_bound' });
   });
 
   it('a bound device co-signs a rotation; RED: an unapproved device or a wrong epoch does not', async () => {
@@ -113,46 +136,55 @@ describe('the linked human carries continuity', () => {
   it("approves a replacement device, which carries the replaced machine's origin", async () => {
     const rec = await createContinuityApproval(db, { agentWalletId: 'aw1', humanUserId: 'u1', subject: { device_id: 'dev_b' }, nowMs: NOW });
     const signature = await human.signMessage(continuityApprovalMessage('aw1', { device_id: 'dev_b' }, rec.request_id, 'approved'));
-    const r = await resolveContinuityApproval(db, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature, nowMs: NOW + 1 });
+    const r = await resolveContinuityApproval(deps, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature, nowMs: NOW + 1 });
     expect(r.ok).toBe(true);
     expect(get('devices/dev_b')).toMatchObject({ bound_via: 'linked_human', continuity_origin_ms: NOW - 500_000 });
+    expect(sealed.map((x) => x.actionType)).toEqual(['device_continuity_bound']);
   });
   it("RED: a signature by anyone but the linked human's wallet is refused, and nothing changes", async () => {
     const rec = await createContinuityApproval(db, { agentWalletId: 'aw1', humanUserId: 'u1', subject: { device_id: 'dev_b' }, nowMs: NOW });
     const signature = await stranger.signMessage(continuityApprovalMessage('aw1', { device_id: 'dev_b' }, rec.request_id, 'approved'));
-    expect(await resolveContinuityApproval(db, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature, nowMs: NOW + 1 }))
+    expect(await resolveContinuityApproval(deps, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature, nowMs: NOW + 1 }))
       .toEqual({ ok: false, reason: 'signature_invalid' });
     expect(get('devices/dev_b')).toMatchObject({ bound_via: 'unapproved' });
+    expect(sealed).toEqual([]);
   });
   it('RED: another person cannot resolve it', async () => {
     const rec = await createContinuityApproval(db, { agentWalletId: 'aw1', humanUserId: 'u1', subject: { device_id: 'dev_b' }, nowMs: NOW });
     const signature = await stranger.signMessage(continuityApprovalMessage('aw1', { device_id: 'dev_b' }, rec.request_id, 'approved'));
-    expect(await resolveContinuityApproval(db, { requestId: rec.request_id, humanUserId: 'u2', humanAddress: stranger.address, decision: 'approved', signature, nowMs: NOW + 1 }))
+    expect(await resolveContinuityApproval(deps, { requestId: rec.request_id, humanUserId: 'u2', humanAddress: stranger.address, decision: 'approved', signature, nowMs: NOW + 1 }))
       .toEqual({ ok: false, reason: 'not_addressed' });
   });
   it('RED: a rejection signature cannot be replayed as an approval', async () => {
     const rec = await createContinuityApproval(db, { agentWalletId: 'aw1', humanUserId: 'u1', subject: { device_id: 'dev_b' }, nowMs: NOW });
     const signature = await human.signMessage(continuityApprovalMessage('aw1', { device_id: 'dev_b' }, rec.request_id, 'rejected'));
-    expect(await resolveContinuityApproval(db, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature, nowMs: NOW + 1 }))
+    expect(await resolveContinuityApproval(deps, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature, nowMs: NOW + 1 }))
       .toEqual({ ok: false, reason: 'signature_invalid' });
   });
 
   it('an unapproved rotation moves the floor; the linked human carrying it restores the earlier floor', async () => {
-    put('agent_wallets/aw1', { rotation_count: 1, last_rotated_at: NOW });
-    await recordRotationEpoch(db, 'aw1', { epoch: 1, startedMs: NOW, carriedVia: null });
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 1, last_rotated_at: NOW });
+    await recordRotationEpoch(deps, { walletId: 'aw1', agentId: 'agent1' }, { epoch: 1, startedMs: NOW, carriedVia: null });
+    expect(sealed).toEqual([]);
     expect(continuityFloorMs(get('agent_wallets/aw1') ?? null, get(`${PRESENTER_CONTINUITY_EPOCHS_COLLECTION}/aw1`) ?? null)).toBe(NOW);
     const rec = await createContinuityApproval(db, { agentWalletId: 'aw1', humanUserId: 'u1', subject: { epoch: 1 }, nowMs: NOW });
     const signature = await human.signMessage(continuityApprovalMessage('aw1', { epoch: 1 }, rec.request_id, 'approved'));
-    expect((await resolveContinuityApproval(db, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature, nowMs: NOW + 1 })).ok).toBe(true);
+    expect((await resolveContinuityApproval(deps, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature, nowMs: NOW + 1 })).ok).toBe(true);
     expect(continuityFloorMs(get('agent_wallets/aw1') ?? null, get(`${PRESENTER_CONTINUITY_EPOCHS_COLLECTION}/aw1`) ?? null)).toBeNull();
+    expect(sealed.map((x) => x.actionType)).toEqual(['continuity_carried']);
   });
   it('a co-signed rotation keeps the floor; RED: carrying an epoch that is no longer current does nothing', async () => {
-    put('agent_wallets/aw1', { rotation_count: 1, last_rotated_at: NOW });
-    await recordRotationEpoch(db, 'aw1', { epoch: 1, startedMs: NOW, carriedVia: 'existing_device' });
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 1, last_rotated_at: NOW });
+    await recordRotationEpoch(deps, { walletId: 'aw1', agentId: 'agent1' }, { epoch: 1, startedMs: NOW, carriedVia: 'existing_device' });
+    expect(sealed.map((x) => x.actionType)).toEqual(['continuity_carried']);
     expect(continuityFloorMs(get('agent_wallets/aw1') ?? null, get(`${PRESENTER_CONTINUITY_EPOCHS_COLLECTION}/aw1`) ?? null)).toBeNull();
-    put('agent_wallets/aw1', { rotation_count: 2, last_rotated_at: NOW + 10 });
-    await recordRotationEpoch(db, 'aw1', { epoch: 2, startedMs: NOW + 10, carriedVia: null });
-    expect(await carryEpoch(db, 'aw1', 1)).toBe(false);
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 2, last_rotated_at: NOW + 10 });
+    await recordRotationEpoch(deps, { walletId: 'aw1', agentId: 'agent1' }, { epoch: 2, startedMs: NOW + 10, carriedVia: null });
+    const stale = await createContinuityApproval(db, { agentWalletId: 'aw1', humanUserId: 'u1', subject: { epoch: 1 }, nowMs: NOW + 20 });
+    const human = ethers.Wallet.createRandom();
+    const sig = await human.signMessage(continuityApprovalMessage('aw1', { epoch: 1 }, stale.request_id, 'approved'));
+    expect(await resolveContinuityApproval(deps, { requestId: stale.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature: sig, nowMs: NOW + 21 }))
+      .toEqual({ ok: false, reason: 'subject_changed' });
     expect(continuityFloorMs(get('agent_wallets/aw1') ?? null, get(`${PRESENTER_CONTINUITY_EPOCHS_COLLECTION}/aw1`) ?? null)).toBe(NOW + 10);
   });
 });

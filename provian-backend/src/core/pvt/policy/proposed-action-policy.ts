@@ -357,6 +357,9 @@ export const VALIDATED_LAUNCH_EMITTER_ADDITIONS = [
   'commit',
   'communicate',
   'compute_session',
+  // device continuity: a device bound / a key rotation carried (record only).
+  'continuity_carried',
+  'device_continuity_bound',
   'egress_data',
   'gate_outcome_adverse',
   'gate_outcome_contested',
@@ -545,6 +548,7 @@ export const PROPOSED_ACTION_POLICY_ENTRIES: readonly ProposedActionPolicyEntry[
   entry("commons_vouch_received", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("communicate", "eligible", "VERIFIED_SOVEREIGN_AGENT_WORK", "verified_compute_or_work", "none"),
   entry("compute_session", "eligible", "VERIFIED_SOVEREIGN_AGENT_WORK", "verified_compute_or_work", "none"),
+  entry("continuity_carried", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("corroboration_signal", "record_only", "SETTLEMENT_SIGNAL_APPLIES_TO_TARGET", "none", "none"),
   // CourtV2 arbitrator-seat Standing rows (chain-witnessed, record_only).
   entry("court_arbitrator_collateral_posted", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
@@ -570,6 +574,7 @@ export const PROPOSED_ACTION_POLICY_ENTRIES: readonly ProposedActionPolicyEntry[
   entry("credential_unfrozen", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("credential_updated", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("deployment", "eligible", "VERIFIED_SOVEREIGN_AGENT_WORK", "verified_compute_or_work", "none"),
+  entry("device_continuity_bound", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("device_register", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("device_revoke", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("document", "eligible", "VERIFIED_SOVEREIGN_AGENT_WORK", "verified_compute_or_work", "none"),

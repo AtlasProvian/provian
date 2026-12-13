@@ -66,6 +66,8 @@ export const STATICALLY_EMITTED_ACTION_TYPES: readonly string[] = Object.freeze(
   'court_panel_assigned',
   'court_verdict',
   'court_vote_cast',
+  'continuity_carried',
+  'device_continuity_bound',
   'device_register',
   'device_revoke',
   'escrow_completed',

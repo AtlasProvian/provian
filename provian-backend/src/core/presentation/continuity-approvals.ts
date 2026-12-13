@@ -11,10 +11,15 @@
  *
  * Approvals only ever widen what an honest owner already had: they set a device's origin to an
  * origin the presenter's bound devices already held; they never invent history.
+ *
+ * Every continuity change is a record-only PE in the agent's own chain, sealed in the same
+ * transaction as the change: `device_continuity_bound` (a device bound by a bound device or the
+ * linked human) and `continuity_carried` (a key rotation carried).
  */
 import crypto from 'crypto';
 import { ethers } from 'ethers';
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import { generatePE, type PeGenerationDeps } from '../agent-bank/pe-utils';
 import { boundViaOf, continuityOriginMs, PRESENTER_CONTINUITY_EPOCHS_COLLECTION, type DeviceBoundVia, type PresenterContinuityEpochDoc } from './device-continuity';
 import { deviceBelongsTo, type DeviceStatementPresenter } from './device-statement';
 
@@ -109,10 +114,11 @@ export type BindRefusal =
 
 /** An already-bound hardware device of the same owner approves a new device. */
 export async function bindDeviceByExistingDevice(
-  db: Pick<Firestore, 'collection' | 'runTransaction'>,
+  deps: PeGenerationDeps,
   presenter: DeviceStatementPresenter,
   input: { deviceId: string; approvingDeviceId: string; signature: string; iat: number; nowMs: number },
 ): Promise<{ ok: true; bound_via: 'existing_device'; continuity_origin_ms: number } | { ok: false; reason: BindRefusal }> {
+  const db = deps.db;
   if (input.deviceId === input.approvingDeviceId) return { ok: false, reason: 'same_device' };
   const nowS = Math.floor(input.nowMs / 1000);
   if (input.iat > nowS + SKEW_SECONDS || nowS - input.iat > SIGNATURE_MAX_AGE_SECONDS) return { ok: false, reason: 'approval_stale' };
@@ -138,11 +144,22 @@ export async function bindDeviceByExistingDevice(
   const own = continuityOriginMs(dev) ?? input.nowMs;
   const origin = Math.min(apOrigin, own);
   const ref = db.collection('devices').doc(input.deviceId);
-  await db.runTransaction(async (txn) => {
-    const fresh = await txn.get(ref);
-    const f = (fresh.data() ?? {}) as Record<string, unknown>;
-    if (f.status !== 'active' || boundViaOf(f) !== 'unapproved') throw new Error('device_binding_changed');
-    txn.update(ref, { bound_via: 'existing_device', continuity_origin_ms: origin, bound_by_device_id: input.approvingDeviceId, bound_at_ms: input.nowMs });
+  await generatePE(deps, {
+    walletId: presenter.walletId,
+    agentId: presenter.peOwnerUserId,
+    ownerType: presenter.kind,
+    actorAddress: null,
+    actionType: 'device_continuity_bound',
+    metadata: { device_id: input.deviceId, bound_via: 'existing_device', approving_device_id: input.approvingDeviceId },
+    durableViaOrdinaryIntake: true,
+    timestampOverride: input.nowMs,
+    atomicEntityPrecondition: async (txn: Transaction) => {
+      const f = ((await txn.get(ref)).data() ?? {}) as Record<string, unknown>;
+      if (f.status !== 'active' || boundViaOf(f) !== 'unapproved') throw new Error('device_binding_changed');
+    },
+    atomicEntityWrite: (txn: Transaction) => {
+      txn.update(ref, { bound_via: 'existing_device', continuity_origin_ms: origin, bound_by_device_id: input.approvingDeviceId, bound_at_ms: input.nowMs });
+    },
   });
   return { ok: true, bound_via: 'existing_device', continuity_origin_ms: origin };
 }
@@ -152,42 +169,61 @@ export async function bindDeviceByExistingDevice(
  * floor in force before it; an unapproved one moves the floor to the rotation.
  */
 export async function recordRotationEpoch(
-  db: Pick<Firestore, 'collection' | 'runTransaction'>,
-  walletId: string,
+  deps: PeGenerationDeps,
+  agent: { walletId: string; agentId: string },
   input: { epoch: number; startedMs: number; carriedVia: 'existing_device' | null },
 ): Promise<void> {
-  const ref = db.collection(PRESENTER_CONTINUITY_EPOCHS_COLLECTION).doc(walletId);
-  await db.runTransaction(async (txn) => {
+  const db = deps.db;
+  const ref = db.collection(PRESENTER_CONTINUITY_EPOCHS_COLLECTION).doc(agent.walletId);
+  let doc: PresenterContinuityEpochDoc | null = null;
+  const read = async (txn: Pick<Transaction, 'get'>): Promise<void> => {
     const prev = ((await txn.get(ref)).data() ?? null) as Partial<PresenterContinuityEpochDoc> | null;
     const floorBefore = prev && typeof prev.floor_ms === 'number' ? prev.floor_ms : null;
-    const doc: PresenterContinuityEpochDoc = {
+    doc = {
       epoch: input.epoch,
       started_ms: input.startedMs,
       floor_before_ms: floorBefore,
       floor_ms: input.carriedVia ? floorBefore : input.startedMs,
       ...(input.carriedVia ? { carried_via: input.carriedVia } : {}),
     };
-    txn.set(ref, doc as never);
+  };
+  if (!input.carriedVia) {
+    // An uncarried rotation is already the rotation PE; recording its floor is not a separate act.
+    await db.runTransaction(async (txn) => { await read(txn); txn.set(ref, doc as never); });
+    return;
+  }
+  await generatePE(deps, {
+    walletId: agent.walletId,
+    agentId: agent.agentId,
+    ownerType: 'agent',
+    actorAddress: null,
+    actionType: 'continuity_carried',
+    metadata: { epoch: input.epoch, via: input.carriedVia },
+    durableViaOrdinaryIntake: true,
+    timestampOverride: input.startedMs,
+    atomicEntityPrecondition: async (txn: Transaction) => { await read(txn); },
+    atomicEntityWrite: (txn: Transaction) => { txn.set(ref, doc as never); },
   });
 }
 
-/** The linked human carries the CURRENT epoch: its floor returns to the one in force before it. */
-export async function carryEpoch(
-  db: Pick<Firestore, 'collection' | 'runTransaction'>,
+/**
+ * Whether the linked human can carry `epoch`: only the CURRENT epoch, and only when its record exists
+ * (otherwise the rotation moment is unknown). Returns the floor to restore, or null when it cannot.
+ */
+async function carriableFloor(
+  txn: Pick<Transaction, 'get'>,
+  db: Pick<Firestore, 'collection'>,
   walletId: string,
   epoch: number,
-): Promise<boolean> {
-  const ref = db.collection(PRESENTER_CONTINUITY_EPOCHS_COLLECTION).doc(walletId);
-  const wref = db.collection('agent_wallets').doc(walletId);
-  return db.runTransaction(async (txn) => {
-    const [e, w] = await Promise.all([txn.get(ref), txn.get(wref)]);
-    const doc = (e.data() ?? null) as Partial<PresenterContinuityEpochDoc> | null;
-    const count = (w.data() as { rotation_count?: unknown } | undefined)?.rotation_count;
-    // Only the current epoch, and only when its record exists (else the rotation moment is unknown).
-    if (!doc || doc.epoch !== epoch || count !== epoch) return false;
-    txn.update(ref, { floor_ms: doc.floor_before_ms ?? null, carried_via: 'linked_human' });
-    return true;
-  });
+): Promise<{ floor: number | null } | null> {
+  const [e, w] = await Promise.all([
+    txn.get(db.collection(PRESENTER_CONTINUITY_EPOCHS_COLLECTION).doc(walletId) as never),
+    txn.get(db.collection('agent_wallets').doc(walletId) as never),
+  ]) as unknown as [{ data(): unknown }, { data(): unknown }];
+  const doc = (e.data() ?? null) as Partial<PresenterContinuityEpochDoc> | null;
+  const count = (w.data() as { rotation_count?: unknown } | undefined)?.rotation_count;
+  if (!doc || doc.epoch !== epoch || count !== epoch) return null;
+  return { floor: doc.floor_before_ms ?? null };
 }
 
 /** Verify a bound device's co-signature over a rotation (old key → new key, opening `epoch`). */
@@ -239,9 +275,10 @@ export type ResolveContinuityRefusal = 'not_found' | 'not_addressed' | 'not_pend
 
 /** The linked human resolves a continuity approval with an EIP-191 signature by their wallet. */
 export async function resolveContinuityApproval(
-  db: Pick<Firestore, 'collection' | 'runTransaction'>,
+  deps: PeGenerationDeps,
   input: { requestId: string; humanUserId: string; humanAddress: string; decision: 'approved' | 'rejected'; signature: string; nowMs: number },
 ): Promise<{ ok: true; record: ContinuityApprovalRecord } | { ok: false; reason: ResolveContinuityRefusal }> {
+  const db = deps.db;
   const ref = db.collection(CONTINUITY_APPROVALS_COLLECTION).doc(input.requestId);
   const snap = await ref.get();
   if (!snap.exists) return { ok: false, reason: 'not_found' };
@@ -255,25 +292,67 @@ export async function resolveContinuityApproval(
   const agent: DeviceStatementPresenter = { kind: 'agent', walletId: rec.agent_wallet_id, peOwnerUserId: '' };
   let origin: number | null = null;
   if (input.decision === 'approved' && 'device_id' in rec.subject) origin = await carriedOrigin(db, agent, rec.subject.device_id);
+  const markPending = async (txn: Pick<Transaction, 'get'>): Promise<void> => {
+    const fresh = ((await txn.get(ref as never)) as unknown as { data(): unknown }).data() as ContinuityApprovalRecord;
+    if (fresh.status !== 'pending') throw new Error('not_pending');
+  };
   try {
-    await db.runTransaction(async (txn) => {
-      const fresh = (await txn.get(ref)).data() as ContinuityApprovalRecord;
-      if (fresh.status !== 'pending') throw new Error('not_pending');
-      if (input.decision === 'approved' && 'device_id' in rec.subject) {
-        const dref = db.collection('devices').doc(rec.subject.device_id);
-        const d = ((await txn.get(dref)).data() ?? {}) as Record<string, unknown>;
-        if (!deviceBelongsTo(d, agent) || d.status !== 'active' || boundViaOf(d) !== 'unapproved') throw new Error('subject_changed');
-        const own = continuityOriginMs(d) ?? input.nowMs;
-        txn.update(dref, { bound_via: 'linked_human', continuity_origin_ms: origin !== null ? Math.min(origin, own) : own, bound_at_ms: input.nowMs });
+    if (input.decision === 'rejected') {
+      await db.runTransaction(async (txn) => { await markPending(txn); txn.update(ref, { status: 'rejected', resolved_at_ms: input.nowMs }); });
+    } else {
+      const walletSnap = await db.collection('agent_wallets').doc(rec.agent_wallet_id).get();
+      const agentId = (walletSnap.data() as { agent_id?: unknown } | undefined)?.agent_id;
+      if (typeof agentId !== 'string' || agentId.length === 0) return { ok: false, reason: 'subject_changed' };
+      if ('device_id' in rec.subject) {
+        const deviceId = rec.subject.device_id;
+        const dref = db.collection('devices').doc(deviceId);
+        let newOrigin = input.nowMs;
+        await generatePE(deps, {
+          walletId: rec.agent_wallet_id, agentId, ownerType: 'agent', actorAddress: null,
+          actionType: 'device_continuity_bound',
+          metadata: { device_id: deviceId, bound_via: 'linked_human', approval_request_id: rec.request_id },
+          durableViaOrdinaryIntake: true,
+          timestampOverride: input.nowMs,
+          atomicEntityPrecondition: async (txn: Transaction) => {
+            await markPending(txn);
+            const d = ((await txn.get(dref)).data() ?? {}) as Record<string, unknown>;
+            if (!deviceBelongsTo(d, agent) || d.status !== 'active' || boundViaOf(d) !== 'unapproved') throw new Error('subject_changed');
+            const own = continuityOriginMs(d) ?? input.nowMs;
+            newOrigin = origin !== null ? Math.min(origin, own) : own;
+          },
+          atomicEntityWrite: (txn: Transaction) => {
+            txn.update(dref, { bound_via: 'linked_human', continuity_origin_ms: newOrigin, bound_at_ms: input.nowMs });
+            txn.update(ref, { status: 'approved', resolved_at_ms: input.nowMs });
+          },
+        });
+      } else {
+        const epoch = rec.subject.epoch;
+        const eref = db.collection(PRESENTER_CONTINUITY_EPOCHS_COLLECTION).doc(rec.agent_wallet_id);
+        let floor: number | null = null;
+        await generatePE(deps, {
+          walletId: rec.agent_wallet_id, agentId, ownerType: 'agent', actorAddress: null,
+          actionType: 'continuity_carried',
+          metadata: { epoch, via: 'linked_human', approval_request_id: rec.request_id },
+          durableViaOrdinaryIntake: true,
+          timestampOverride: input.nowMs,
+          atomicEntityPrecondition: async (txn: Transaction) => {
+            await markPending(txn);
+            const c = await carriableFloor(txn, db, rec.agent_wallet_id, epoch);
+            if (!c) throw new Error('subject_changed');
+            floor = c.floor;
+          },
+          atomicEntityWrite: (txn: Transaction) => {
+            txn.update(eref, { floor_ms: floor, carried_via: 'linked_human' });
+            txn.update(ref, { status: 'approved', resolved_at_ms: input.nowMs });
+          },
+        });
       }
-      txn.update(ref, { status: input.decision, resolved_at_ms: input.nowMs });
-    });
+    }
   } catch (err) {
     const m = err instanceof Error ? err.message : '';
     if (m === 'not_pending') return { ok: false, reason: 'not_pending' };
     if (m === 'subject_changed') return { ok: false, reason: 'subject_changed' };
     throw err;
   }
-  if (input.decision === 'approved' && 'epoch' in rec.subject) await carryEpoch(db, rec.agent_wallet_id, rec.subject.epoch);
   return { ok: true, record: { ...rec, status: input.decision, resolved_at_ms: input.nowMs } };
 }

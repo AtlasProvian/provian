@@ -30,13 +30,13 @@
     "static actionType/action_type literals under src/, provian-backend/src/, provian-agent-sdk/src/, and provian-cli/src/ (.ts/.tsx/.js/.mjs)"
   ],
   "counts": {
-    "rows": 271,
-    "required_identifiers": 258,
+    "rows": 273,
+    "required_identifiers": 260,
     "mobile": 210,
     "conformance": 152,
     "cut_line": 162,
-    "emitter_additions": 82,
-    "statically_discovered_emitters": 120
+    "emitter_additions": 84,
+    "statically_discovered_emitters": 122
   },
   "rows": [
     {
@@ -2802,6 +2802,36 @@
       }
     },
     {
+      "action_type": "continuity_carried",
+      "category": "security",
+      "base_action_weight_bps": 0,
+      "policy_override_bps": null,
+      "mint_disposition": "record_only",
+      "policy_review_state": "not_required",
+      "reason_code": "SECURITY_POLICY_OR_IDENTITY_RECORD",
+      "evidence_requirement": "none",
+      "financial_attestation_neutral": false,
+      "attestation_pricing": "standard",
+      "allow_verified_attestation_upgrade": false,
+      "canonical_event_required": false,
+      "canonical_event_group": "record_only:continuity_carried",
+      "beneficial_ownership_policy": "not_applicable",
+      "session_lineage_policy": "not_applicable",
+      "linkage_treatment": "none_record_only",
+      "amount_independent": true,
+      "fixed_grant_source": "none",
+      "evidence_resolution_mode": "not_applicable",
+      "maintained_sources": {
+        "mobile_action_type_union": false,
+        "backend_conformance_catalog": false,
+        "firestore_cut_line": false,
+        "validated_emitter_additions": true,
+        "static_emitter_files": [
+          "provian-backend/src/core/presentation/continuity-approvals.ts"
+        ]
+      }
+    },
+    {
       "action_type": "corroboration_signal",
       "category": "infrastructure",
       "base_action_weight_bps": 0,
@@ -3488,6 +3518,36 @@
         "firestore_cut_line": true,
         "validated_emitter_additions": false,
         "static_emitter_files": []
+      }
+    },
+    {
+      "action_type": "device_continuity_bound",
+      "category": "security",
+      "base_action_weight_bps": 0,
+      "policy_override_bps": null,
+      "mint_disposition": "record_only",
+      "policy_review_state": "not_required",
+      "reason_code": "SECURITY_POLICY_OR_IDENTITY_RECORD",
+      "evidence_requirement": "none",
+      "financial_attestation_neutral": false,
+      "attestation_pricing": "standard",
+      "allow_verified_attestation_upgrade": false,
+      "canonical_event_required": false,
+      "canonical_event_group": "record_only:device_continuity_bound",
+      "beneficial_ownership_policy": "not_applicable",
+      "session_lineage_policy": "not_applicable",
+      "linkage_treatment": "none_record_only",
+      "amount_independent": true,
+      "fixed_grant_source": "none",
+      "evidence_resolution_mode": "not_applicable",
+      "maintained_sources": {
+        "mobile_action_type_union": false,
+        "backend_conformance_catalog": false,
+        "firestore_cut_line": false,
+        "validated_emitter_additions": true,
+        "static_emitter_files": [
+          "provian-backend/src/core/presentation/continuity-approvals.ts"
+        ]
       }
     },
     {
@@ -7924,5 +7984,5 @@
       }
     }
   ],
-  "content_sha256": "sha256:8919ba84aad9d5692aaedf3f4069e641e8b783ff544f333e531ea51b699ed2cc"
+  "content_sha256": "sha256:cf42530304be7f4a858b6be8897556450a778be50ddc38ea8130c871693cf6a9"
 }

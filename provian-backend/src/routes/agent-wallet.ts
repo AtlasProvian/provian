@@ -5745,7 +5745,7 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
       // Best-effort cache invalidation for the retired prefix.
       await cache.del(`agent_wallet:${wallet.api_key_prefix}`).catch(() => {});
       // A failed write here understates continuity (the reader clips at the wallet's last rotation).
-      await recordRotationEpoch(db, wallet_id, { epoch: nextEpoch, startedMs: now, carriedVia }).catch((err: unknown) => {
+      await recordRotationEpoch(deps, { walletId: wallet_id, agentId: wallet.agent_id ?? '' }, { epoch: nextEpoch, startedMs: now, carriedVia }).catch((err: unknown) => {
         console.error('[AgentWallet] continuity epoch record failed (reader clips at last rotation):', err);
       });
       const response: RotateKeyResponse = {
