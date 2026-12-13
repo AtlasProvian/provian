@@ -60,6 +60,7 @@ import {
   type CanonicalDisclosureRequest,
   type DisclosureAnswerInput,
   type PeStore,
+  loadOrCreateRequestKey,
 } from '@provian/agent-sdk';
 import { loadCommonsInstitutionsConfig, missingCredentialsError } from './commons-institutions-commands';
 import { resolveSovereignPrivateKey } from './sovereign-key-intake';
@@ -95,6 +96,8 @@ export interface PresentationCliDeps {
   stdin?: NodeJS.ReadableStream;
   /** The presentation verifier (default: the SDK's verifyPresentationToken). */
   verifyToken: typeof verifyPresentationToken;
+  /** This agent's request-signing key (default: generated once and kept in ~/.provian/request-keys/). */
+  requestKey: (walletId: string) => ReturnType<typeof loadOrCreateRequestKey>;
   /** This machine's PE store — a pe_fact carries the PE and its proof from it (the relay keeps no PE). */
   openPeStore: () => LocalPeStoreResolution;
   /**
@@ -123,6 +126,7 @@ export function defaultPresentationDeps(): PresentationCliDeps {
     isInteractive: () => Boolean(process.stdin.isTTY),
     homeDir: () => homedir(),
     verifyToken: verifyPresentationToken,
+    requestKey: (walletId) => loadOrCreateRequestKey(walletId),
     openPeStore: () => resolveLocalPeStore({ deviceId: loadCredentials()?.deviceId ?? null }),
     openArchive: openLocalArchiveKeeper,
   };
@@ -514,6 +518,7 @@ export async function cmdCheckChallenge(flags: Flags, _lists: Lists = {}, depsIn
       tier: predicates.length > 0 || (env.disclosures ?? []).length > 0 ? 'reputation (the challenge names predicates / disclosure requests)' : 'pe_fact or reputation',
       expires_at: env.expiresAt ?? null,
       addressed_to: env.presenter ?? null,
+      requires_device_binding: env.require?.device_binding === true,
       ...(env.presenter && !presenterAddress ? { note: 'The challenge names a presenter; pass --as <your-address> (or set PROVIAN_AGENT_PRIVATE_KEY) to check it is you.' } : {}),
       burned: false,
       ...(refused ? { error: line } : {}),
@@ -577,6 +582,7 @@ export async function cmdRespond(flags: Flags, lists: Lists = {}, depsIn?: Parti
         privateKeyHex,
         rpcUrl,
         tier,
+        ...(flags['request-key'] === true ? { requestKey: deps.requestKey(cfg.walletId) } : {}),
         ...(burnTxHash && burnTxAmount ? { burnTx: { txHash: burnTxHash, amountAtomic: burnTxAmount } } : {}),
         ...(!burnTxHash && burnTxAmount ? { burnAmountAtomic: burnTxAmount } : {}),
         ...(peFacts.length > 0 ? { peFacts } : {}),
@@ -606,6 +612,7 @@ export async function cmdRespond(flags: Flags, lists: Lists = {}, depsIn?: Parti
         burn_id: out.burnId,
         burn_tx: out.txHash,
         burn_amount_atomic: out.burnAmountAtomic,
+        ...(flags['request-key'] === true ? { request_key_thumbprint: deps.requestKey(cfg.walletId).thumbprint } : {}),
         ...(disclosures ? { disclosures: disclosures.map((d) => ({ request: d.request, election: d.election, records: (d.records ?? []).length })) } : {}),
       };
     } catch (err) {
@@ -685,8 +692,10 @@ export async function cmdPresent(flags: Flags, lists: Lists = {}, depsIn?: Parti
       challenge,
       ...(tier === 'pe_fact' ? { peFacts } : { disclosure: { redact: [], predicates: [...predicates] }, ...(disclosures ? { disclosures } : {}) }),
       ...(env && isSignedChallenge(env) ? { challengeEnvelope: env, requesterVerdict: verdict } : {}),
+      ...(flags['request-key'] === true ? { requestKey: deps.requestKey(cfg.walletId) } : {}),
     });
-    return { status: 'ok', requester: line, verdict: verdict.status, tier: out.tier, token: out.token, presentation_id: burnId, ...(disclosures ? { disclosures: disclosures.map((d) => ({ request: d.request, election: d.election, records: (d.records ?? []).length })) } : {}) };
+    return { status: 'ok', requester: line, verdict: verdict.status, tier: out.tier, token: out.token, presentation_id: burnId,
+      ...(flags['request-key'] === true ? { request_key_thumbprint: deps.requestKey(cfg.walletId).thumbprint } : {}), ...(disclosures ? { disclosures: disclosures.map((d) => ({ request: d.request, election: d.election, records: (d.records ?? []).length })) } : {}) };
   } catch (err) {
     return fail(err);
   }
@@ -728,6 +737,8 @@ export async function cmdVerifyPresentation(flags: Flags, lists: Lists = {}, dep
       ...(challenge !== undefined ? { expectedChallenge: challenge } : {}),
       ...(predicates.length > 0 ? { expectedPredicates: predicates } : {}),
       ...(expectedPresenter !== undefined ? { expectedPresenter } : {}),
+      ...(flags['require-device-binding'] === true ? { requireDeviceBinding: true } : {}),
+      ...(str(flags, 'request-key-thumbprint') !== undefined ? { expectedRequestKeyThumbprint: str(flags, 'request-key-thumbprint') } : {}),
       jwksUrl: `${relayUrl()}/v1/present/jwks`,
       ...(rpcUrl ? { rpcUrl } : {}),
       requireOnchain,
@@ -754,6 +765,10 @@ export async function cmdVerifyPresentation(flags: Flags, lists: Lists = {}, dep
       sub: result.sub,
       requester: result.requester,
       challenge_expires_at: result.challengeExpiresAt,
+      device: result.device,
+      session_content: result.sessionContent,
+      request_key_thumbprint: result.requestKeyThumbprint,
+      standing_handle: result.standingHandle,
       onchain_checked: result.onchainChecked,
       ...(result.predicates ? { predicates: result.predicates } : {}),
       ...(result.standing ? { standing: result.standing } : {}),
@@ -858,7 +873,14 @@ REQUESTER
       move it, --accept-again to disable). pe_fact is checked ON-CHAIN on Base by
       default (--rpc-url, default https://mainnet.base.org; --no-onchain opts out).
       Predicates are answered only by the reputation tier. Prints presentation_id,
-      requester, predicate results, and standing. Exits non-zero when refused.
+      requester, predicate results, standing, and the gate facts: device (bound or
+      not; scheme, non_exportability attested|asserted, continuity_days,
+      witnessed_share_bps), session_content (clean|tainted|unknown),
+      request_key_thumbprint and standing_handle. Exits non-zero when refused.
+      --require-device-binding refuses an unbound presentation
+      (device_binding_required; implied by a challenge that required it).
+      --request-key-thumbprint <tp> refuses one bound to another request key
+      (request_key_mismatch).
 
 PRESENTER (every path verifies the challenge BEFORE any burn)
   provian check-challenge --challenge-json <json|@file> [--as <your 0x address>]
@@ -869,7 +891,7 @@ PRESENTER (every path verifies the challenge BEFORE any burn)
       REFUSED (exit non-zero).
 
   provian respond --challenge-json <json|@file> [--tier reputation|pe_fact]
-                  [--pe <pe_id>]... --rpc-url <Base RPC> [--yes]
+                  [--pe <pe_id>]... --rpc-url <Base RPC> [--yes] [--request-key]
       verify → print the requester → confirm (skip with --yes) → burn the tier
       floor → present. Prints the token, presentation_id, and the burn tx. Tier
       defaults to reputation when the challenge names predicates, else pe_fact
@@ -879,13 +901,22 @@ PRESENTER (every path verifies the challenge BEFORE any burn)
       Base. Only a PE whose day is anchored can be presented.
 
   provian present --burn-id <id> --challenge-json <json|@file>
-                  [--tier pe_fact|reputation] [--pe <pe_id>]...
+                  [--tier pe_fact|reputation] [--pe <pe_id>]... [--request-key]
       Present against a burn you already made (provian burn). Verifies the
       challenge first. Legacy: --audience + --challenge instead of --challenge-json
       (shown UNVERIFIED).
 
   respond / present sign with the sovereign key from PROVIAN_AGENT_PRIVATE_KEY or
   --from-stdin (never argv) and need agent credentials.
+
+  DEVICE BINDING: on a machine whose registered device for this wallet has a
+  hardware key (Mac Secure Enclave, or a registered TPM attestation key) the
+  presentation carries a device statement signed over its exact binding, with
+  the observer's session verdict for PROVIAN_SESSION_ID. A challenge that
+  requires device binding is refused (device_binding_unavailable) before any
+  burn when there is none. PROVIAN_DEVICE_STATEMENT=none turns statements off.
+  --request-key binds this wallet's Ed25519 request-signing key (kept in
+  ~/.provian/request-keys/) so the token can ride in signed HTTP requests.
 
 PREDICATES (--predicate, repeatable; quote them in the shell)
   'work.total>=10'  'work.total>10'  'work.total<=10'  'work.total<10'  'work.total=10'
