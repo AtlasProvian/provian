@@ -96,11 +96,17 @@ describe('statement-only Secure Enclave key registration', () => {
     expect(t.stored()).toBeUndefined();
   });
 
-  it('RED: a malformed public key is refused', async () => {
+  it('RED: a key not in uncompressed hex is refused by its shape, even with a signature that verifies', async () => {
     const t = build({ status: 'active', signing_method: 'bearer' });
     const k = keyPair();
-    const res = await t.post({ ...proof(k), public_key: k.pub.slice(2) });
-    expect(res.status).toBe(400);
+    const sig = k.sign(`${HARDWARE_KEY_REGISTRATION_TAG}\n${DEVICE}`);
+    const y = Buffer.from(k.pub.slice(66), 'hex');
+    const compressed = ((y[y.length - 1] & 1) === 0 ? '02' : '03') + k.pub.slice(2, 66);
+    for (const public_key of [compressed, k.pub + 'zz']) {
+      const res = await t.post({ scheme: 'secure_enclave_p256', public_key, signature: sig });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/uncompressed hex/);
+    }
     expect(t.stored()).toBeUndefined();
   });
 });
