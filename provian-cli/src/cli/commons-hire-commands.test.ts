@@ -163,8 +163,8 @@ describe('vouch', () => {
     await cmdVouch({ mine: true });
     await cmdVouch({ for: 'user_2' });
     expect(calls.map((c) => c.url)).toEqual([
-      'https://relay.test/v1/agent/wallet/wallet_aw_me/vouches',
-      'https://relay.test/v1/commons/agent/user_2/vouches',
+      'https://relay.test/v1/agent/wallet/wallet_aw_me/vouches?page=1',
+      'https://relay.test/v1/commons/agent/user_2/vouches?page=1',
     ]);
   });
 });
