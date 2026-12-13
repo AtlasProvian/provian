@@ -96,15 +96,16 @@ describe('every pin moved with the artifact', () => {
     expect(ACTIVATION_TEMPLATE_COMPATIBILITY.rule).toBe('source_bound_signed_template_stages');
     expect(ACTIVATION_TEMPLATE_COMPATIBILITY.cause).toContain('Both activation documents');
     expect(ACTIVATION_TEMPLATE_COMPATIBILITY.prior_digest)
-      .toBe('sha256:8a6390074ac8d6d1530105f473fe0df142e7f1494cb7b23b67ad20720022ac39');
+      .toBe('sha256:05babadb74dd62da60ecf17bf228b68f9ec76ea335174b778be8a7eb4956a9f8');
   });
 
   it('three job-settlement records join record_only and no other row lost or changed its price', () => {
     const rows = readMatrix().rows;
-    // + the three gate-outcome rows: favorable eligible, adverse and contested record_only.
-    expect(rows).toHaveLength(271);
+    // + the three gate-outcome rows: favorable eligible, adverse and contested record_only;
+    // + the two device-continuity records (bound, carried), both record_only.
+    expect(rows).toHaveLength(273);
     expect(rows.filter((r) => r.mint_disposition === 'eligible')).toHaveLength(74);
-    expect(rows.filter((r) => r.mint_disposition === 'record_only')).toHaveLength(197);
+    expect(rows.filter((r) => r.mint_disposition === 'record_only')).toHaveLength(199);
     // Each is the settlement signal of an escrow event another row mints (09-11 rule); the
     // job_completed sibling is the parity reference. RED: a drift on any of the four fails.
     const peer = rows.find((r) => r.action_type === 'job_completed');
@@ -174,7 +175,8 @@ describe('every pin moved with the artifact', () => {
     // − one never-wired record_only row → 264.
     // + three job-settlement record_only rows → 267.
     // + the three gate-outcome rows → 271.
-    expect(rows).toHaveLength(271);
+    // + the two device-continuity records (record_only) → 273.
+    expect(rows).toHaveLength(273);
   });
 
   it('the signing handoff the operator signs is byte-identical to the verifier\'s own scope bytes and names the live digest', () => {
