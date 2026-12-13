@@ -15,6 +15,7 @@ import {
   issuePresentationChallenge,
   verifyPresentationToken,
   decodePresentationToken,
+  compactPresentationToken,
   PROVIAN_BASE_PE_ANCHOR,
   PRESENTATION_ISSUER,
   PRESENTATION_PEFACT_TYP,
@@ -221,6 +222,25 @@ describe('pe_fact ON-CHAIN verify — pinned anchor + leaf binding + RED control
     expect((readContractMock.mock.calls[0][0] as { address: string }).address.toLowerCase()).toBe(PROVIAN_BASE_PE_ANCHOR.toLowerCase());
   });
 
+  it('a caller-supplied readAnchor answers the read on the PINNED anchor; RED: false refuses, a presenter-named contract never reaches it', async () => {
+    readContractMock.mockReset();
+    const calls: Array<{ anchorAddress: string; batchId: string; leaf: string }> = [];
+    const readAnchor = async (c: { anchorAddress: string; batchId: string; leaf: string }) => { calls.push(c); return true; };
+    const { presentation, challenge } = buildAnchored({ claimedHash: HASH_A, leafHash: HASH_A });
+    const ok = await verifyPresentationToken(presentation, { expectedAudience: AUD, expectedChallenge: challenge, jwks: COSIGN.jwks, rpcUrl: 'http://127.0.0.1:1', readAnchor, nowSeconds: NOW + 10, ...fresh() });
+    expect(ok.valid).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].anchorAddress).toBe(PROVIAN_BASE_PE_ANCHOR.toLowerCase());
+    expect(readContractMock).not.toHaveBeenCalled();
+    const no = await verifyPresentationToken(presentation, { expectedAudience: AUD, expectedChallenge: challenge, jwks: COSIGN.jwks, rpcUrl: 'http://127.0.0.1:1', readAnchor: async () => false, nowSeconds: NOW + 10, ...fresh() });
+    expect(no).toEqual({ valid: false, reason: 'pe_fact_proof_onchain_invalid' });
+    calls.length = 0;
+    const named = buildAnchored({ claimedHash: HASH_A, leafHash: HASH_A, contractAddress: '0x' + 'de'.repeat(20) });
+    const refused = await verifyPresentationToken(named.presentation, { expectedAudience: AUD, expectedChallenge: named.challenge, jwks: COSIGN.jwks, rpcUrl: 'http://127.0.0.1:1', readAnchor, nowSeconds: NOW + 10, ...fresh() });
+    expect(refused).toEqual({ valid: false, reason: 'pe_fact_anchor_untrusted' });
+    expect(calls).toHaveLength(0);
+  });
+
   it('RED (defect 1): a presenter-named anchor contract is REFUSED even if it would return true', async () => {
     // The attacker points anchor.contract_address at a contract of its own whose
     // verifyPE returns true. Pinning must refuse it WITHOUT ever reading the chain.
@@ -361,6 +381,21 @@ describe('reputation verify (JWKS) — reachable + RED controls', () => {
     const r = await verifyPresentationToken(presentation, { expectedAudience: AUD, expectedChallenge: challenge, jwks, nowSeconds: NOW + 10, requireOnchain: false, ...fresh() });
     expect(r.valid).toBe(true);
     if (r.valid) expect(r.tier).toBe('reputation');
+  });
+
+  it('the compact token (no duplicate payload) decodes to the same payload and verifies; RED: an altered JWS payload does not', async () => {
+    const { presentation, challenge, jwks } = buildReputationPresentation();
+    const full = Buffer.from(JSON.stringify(presentation)).toString('base64url');
+    const compact = compactPresentationToken(full);
+    expect(compact.length).toBeLessThan(full.length);
+    expect(decodePresentationToken(compact)?.payload).toEqual(presentation.payload);
+    const r = await verifyPresentationToken(compact, { expectedAudience: AUD, expectedChallenge: challenge, jwks, nowSeconds: NOW + 10, requireOnchain: false, ...fresh() });
+    expect(r.valid).toBe(true);
+    const [h, p, sig] = presentation.provian_jws!.split('.');
+    const altered = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p, 'base64url').toString()), aud: 'gate.attacker' })).toString('base64url');
+    const forged = Buffer.from(JSON.stringify({ tier: 'reputation', provian_jws: `${h}.${altered}.${sig}` })).toString('base64url');
+    const bad = await verifyPresentationToken(forged, { expectedAudience: 'gate.attacker', expectedChallenge: challenge, jwks, nowSeconds: NOW + 10, requireOnchain: false, ...fresh() });
+    expect(bad.valid).toBe(false);
   });
 
   it('RED: an unknown kid is refused (reputation_jws_unknown_kid)', async () => {
@@ -538,6 +573,18 @@ describe('named disclosure verify (reputation tier) — reachable + RED controls
     expect(onchain.valid).toBe(true);
     if (onchain.valid) expect(onchain.onchainChecked).toBe(true);
     expect(readContractMock).toHaveBeenCalled();
+  });
+
+  it('a compact token keeps its disclosure proofs and a disclosed record still verifies; RED: without them it does not', async () => {
+    const { presentation, challenge, requests } = await buildDisclosurePresentation();
+    const full = Buffer.from(JSON.stringify(presentation)).toString('base64url');
+    const compact = compactPresentationToken(full);
+    expect(compact.length).toBeLessThan(full.length);
+    const r = await verifyPresentationToken(compact, verifyOpts(challenge, requests, { requireOnchain: false }));
+    expect(r.valid).toBe(true);
+    const stripped = Buffer.from(JSON.stringify({ tier: 'reputation', provian_jws: presentation.provian_jws })).toString('base64url');
+    const bad = await verifyPresentationToken(stripped, verifyOpts(challenge, requests, { requireOnchain: false }));
+    expect(bad).toEqual({ valid: false, reason: 'disclosure_record_invalid' });
   });
 
   it('a DECLINED answer verifies as declined — the gate decides; nothing is disclosed', async () => {

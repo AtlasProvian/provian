@@ -26,6 +26,7 @@
  */
 import { createHash, randomBytes, sign as edSign, verify as edVerify, createPublicKey } from 'crypto';
 import { guardedFetcher } from './guarded-fetch';
+import { compactPresentationToken } from './presentation-verify';
 import type { HostResolver } from './egress-guard';
 import { ProvianError } from './errors';
 import {
@@ -303,7 +304,8 @@ export function createSignedFetch(opts: SignedFetchOptions): (input: string | UR
       if (isRefusedVerdict(verdict)) throw new ChallengeRefusedError(verdict);
       if (!isSignedChallenge(envelope)) throw new ChallengeRefusedError({ status: 'invalid', reason: 'bad_requester', envelope });
       const { token } = await opts.present(envelope, { requestKey: opts.requestKey, verdict });
-      extra[PRESENTATION_HEADER] = token;
+      // The compact token: a request header must stay well inside common header limits.
+      extra[PRESENTATION_HEADER] = compactPresentationToken(token);
       extra[REQUEST_KEY_HEADER] = Buffer.from(JSON.stringify(opts.requestKey.publicJwk), 'utf8').toString('base64url');
     }
 

@@ -411,6 +411,7 @@ export {
   parseChallengePayload,
   verifyPresentationToken,
   decodePresentationToken,
+  compactPresentationToken,
   PROVIAN_BASE_PE_ANCHOR,
   DEFAULT_BASE_RPC_URL,
   DEFAULT_PROVIAN_JWKS_URL,

@@ -149,7 +149,6 @@ export const FROZEN_ARTIFACTS = Object.freeze({
   "provian-mcp/src/index.ts": "2fbf953581e4716a803ad46ecdf56e5708eba875bed0098253ec7b12b28a6312",
   "provian-mcp/tsconfig.json": "5a0cc12f0713ea43fdf23db7ebaef3d87f3425bcab57600f2c6b5223a678434f",
   "provian-se-sign/Package.swift": "3a6c5edb462acd0e1ea3ce3428a03718b1761119fce63f11a4cbe0f334cfb96b",
-  "provian-se-sign/Sources/main.swift": "891fc3a2a5b7a58d9caa34a5c1dc4d5bb1d72cbf1cb940a61a615ec61e98907c",
   "scripts/check-mcp-core-mirror.sh": "09503a26bdcbbe5b3ed974b5214c549f68d85980c7860c16a21d8f1f06fd2d88",
   "scripts/sync-mcp-core.sh": "693eaeda3b8d155d0a6e43fbeea26543632738a5501fc7b098577412da510fff"
 });

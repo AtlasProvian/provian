@@ -6492,7 +6492,9 @@ A presentation may bind an Ed25519 request-signing key: the present body carries
 `request_key_thumbprint`. The presentation then rides inside an HTTP Message Signature (RFC 9421,
 the signature Web Bot Auth uses: `tag="web-bot-auth"`, `alg="ed25519"`, `keyid` = the thumbprint;
 covered components `@method`, `@authority`, `@path`, `@query`, `content-digest`, and the
-`provian-presentation` header that carries the token on the first request). A gate verifies the
+`provian-presentation` header that carries the token on the first request — the COMPACT token,
+`base64url({ tier, provian_jws })`, since the full form repeats the signed payload outside the JWS;
+verifiers read the payload from the JWS). A gate verifies the
 request signature under the bound key, checks the thumbprint against the presentation, and after an
 allow opens a window keyed by that key: later requests in the window need only the signature, so a
 copied session identifier alone gets nothing. A request with no presentation and no live window

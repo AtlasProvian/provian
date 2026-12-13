@@ -327,6 +327,13 @@ export interface VerifyPresentationOptions {
    *  `requireOnchain` is on (the default). With `requireOnchain: false` and no rpcUrl the chain is
    *  not read and `onchainChecked` is false. */
   rpcUrl?: string;
+  /**
+   * The PEAnchor read itself, for a verifier that reads Base through its own client (an operator's
+   * node, or a test's stub). It answers `verifyPE(batchId, leaf, proof)` on `anchorAddress` — always
+   * the pinned PEAnchor; a proof naming another contract is refused before it is called. Default:
+   * the SDK's own read of `rpcUrl` through its egress guard.
+   */
+  readAnchor?: (call: { rpcUrl: string; anchorAddress: string; batchId: string; leaf: string; proof: readonly string[] }) => Promise<boolean>;
   /** Require the on-chain check for pe_fact (refuse when it cannot run or fails). Default TRUE;
    * opt out explicitly with `requireOnchain: false`. */
   requireOnchain?: boolean;
@@ -462,14 +469,38 @@ async function meterActAnchoredLeaf(envelopeHash: string, leafRaw: unknown): Pro
   return expected !== null && expected === leafValue.toLowerCase() ? expected : null;
 }
 
-/** Decode an opaque base64url presentation token to a structured presentation. */
+/**
+ * Decode an opaque base64url presentation token to a structured presentation. A reputation token may
+ * be COMPACT — `{ tier, provian_jws }` without the duplicate `payload` (what the `provian-presentation`
+ * request header carries) — and its payload is then read from the JWS. Nothing is trusted from that
+ * read: verification checks the JWS and compares the payload with it.
+ */
 export function decodePresentationToken(token: string): Presentation | null {
   try {
     const obj = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
-    return isRecord(obj) ? (obj as unknown as Presentation) : null;
+    if (!isRecord(obj)) return null;
+    if (obj.tier === 'reputation' && obj.payload === undefined && typeof obj.provian_jws === 'string') {
+      const parts = obj.provian_jws.split('.');
+      if (parts.length !== 3) return null;
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      if (!isRecord(payload)) return null;
+      return { ...obj, payload } as unknown as Presentation;
+    }
+    return obj as unknown as Presentation;
   } catch {
     return null;
   }
+}
+
+/**
+ * The compact form of a reputation token — `{ tier, provian_jws }`, about half the size, because the
+ * full form repeats the signed payload outside the JWS. The disclosure proofs, which the JWS does not
+ * carry, are kept. Any other token is returned unchanged.
+ */
+export function compactPresentationToken(token: string): string {
+  const p = decodePresentationToken(token) as unknown as Record<string, unknown> | null;
+  if (!p || p.tier !== 'reputation' || typeof p.provian_jws !== 'string') return token;
+  return Buffer.from(JSON.stringify({ tier: 'reputation', provian_jws: p.provian_jws, ...(p.disclosure_proofs !== undefined ? { disclosure_proofs: p.disclosure_proofs } : {}) }), 'utf8').toString('base64url');
 }
 
 /** Normalize an uncompressed secp256k1 hex key to bare 128-hex (matches backend). */
@@ -1069,7 +1100,7 @@ export async function verifyPresentationToken(
       const onchain = rpcUrl
         ? async (batchId: string, leaf: string, proof: string[]): Promise<boolean> => (await verifyProofsOnchain(
           [{ pe_id: '', envelope_hash: '', anchored: true, anchor: { batch_id: batchId }, leaf: { leaf_value: leaf }, merkle_proof: proof }],
-          rpcUrl, anchorAddress, opts.fetchFn,
+          rpcUrl, anchorAddress, opts.fetchFn, opts.readAnchor,
         )) === null
         : null;
       const checked = await checkDisclosedRecords(disclosures, presentation.disclosure_proofs, onchain);
@@ -1153,7 +1184,7 @@ export async function verifyPresentationToken(
   let onchainChecked = false;
   if (rpcUrl) {
     const anchorAddress = opts.peAnchorAddress ?? PROVIAN_BASE_PE_ANCHOR;
-    const reason = await verifyProofsOnchain(proofs, rpcUrl, anchorAddress, opts.fetchFn);
+    const reason = await verifyProofsOnchain(proofs, rpcUrl, anchorAddress, opts.fetchFn, opts.readAnchor);
     if (reason) return { valid: false, reason };
     onchainChecked = proofs.length > 0;
   }
@@ -1188,9 +1219,10 @@ async function verifyProofsOnchain(
   rpcUrl: string,
   anchorAddress: string,
   _fetchFn?: typeof fetch,
+  readAnchor?: VerifyPresentationOptions['readAnchor'],
 ): Promise<PresentationRefusal | null> {
   const { createPublicClient, http } = await import('viem');
-  const client = createPublicClient({ transport: http(rpcUrl, { fetchFn: guardedFetcher(_fetchFn) }) });
+  const client = readAnchor ? null : createPublicClient({ transport: http(rpcUrl, { fetchFn: guardedFetcher(_fetchFn) }) });
   const pinned = anchorAddress.toLowerCase();
   const abi = [{
     type: 'function', name: 'verifyPE', stateMutability: 'view',
@@ -1209,12 +1241,14 @@ async function verifyProofsOnchain(
       return 'pe_fact_anchor_untrusted';
     }
     try {
-      const ok = await client.readContract({
-        address: pinned as `0x${string}`,
-        abi,
-        functionName: 'verifyPE',
-        args: [batchId as `0x${string}`, leafValue as `0x${string}`, proof.merkle_proof as `0x${string}`[]],
-      });
+      const ok = readAnchor
+        ? await readAnchor({ rpcUrl, anchorAddress: pinned, batchId, leaf: leafValue, proof: proof.merkle_proof as string[] })
+        : await client!.readContract({
+          address: pinned as `0x${string}`,
+          abi,
+          functionName: 'verifyPE',
+          args: [batchId as `0x${string}`, leafValue as `0x${string}`, proof.merkle_proof as `0x${string}`[]],
+        });
       if (ok !== true) return 'pe_fact_proof_onchain_invalid';
     } catch {
       return 'pe_fact_proof_onchain_invalid';

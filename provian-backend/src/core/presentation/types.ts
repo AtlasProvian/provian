@@ -453,13 +453,33 @@ export function encodePresentationToken(p: Presentation): string {
   return Buffer.from(JSON.stringify(p), 'utf8').toString('base64url');
 }
 
-/** Parse an opaque presentation token. Returns null on any malformed input. */
+/**
+ * Parse an opaque presentation token. Returns null on any malformed input. A reputation token may be
+ * COMPACT — `{ tier, provian_jws }` without the duplicate `payload` (what a request header carries,
+ * since the full form repeats the payload outside the JWS) — and its payload is read from the JWS.
+ * Nothing is trusted from that read: verification checks the JWS and compares the payload with it.
+ */
 export function decodePresentationToken(token: string): Presentation | null {
   try {
     const obj = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
-    if (!obj || typeof obj !== 'object') return null;
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    const rec = obj as Record<string, unknown>;
+    if (rec.tier === 'reputation' && rec.payload === undefined && typeof rec.provian_jws === 'string') {
+      const parts = rec.provian_jws.split('.');
+      if (parts.length !== 3) return null;
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+      return { ...rec, payload } as unknown as Presentation;
+    }
     return obj as Presentation;
   } catch {
     return null;
   }
+}
+
+/** The compact form of a reputation token (`{ tier, provian_jws }`, plus any disclosure proofs, which the JWS does not carry); any other token unchanged. */
+export function compactPresentationToken(token: string): string {
+  const p = decodePresentationToken(token) as unknown as Record<string, unknown> | null;
+  if (!p || p.tier !== 'reputation' || typeof p.provian_jws !== 'string') return token;
+  return Buffer.from(JSON.stringify({ tier: 'reputation', provian_jws: p.provian_jws, ...(p.disclosure_proofs !== undefined ? { disclosure_proofs: p.disclosure_proofs } : {}) }), 'utf8').toString('base64url');
 }
