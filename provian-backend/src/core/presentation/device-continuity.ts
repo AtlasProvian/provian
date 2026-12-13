@@ -16,7 +16,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { METER_DEVICE_TIPS_COLLECTION } from '../meter/meter-store';
 import type { DeviceStatementPresenter } from './device-statement';
-import { phoneDeviceIdsOf } from './phone-device-keys';
+import { phoneDeviceBindingsOf } from './phone-device-keys';
 
 export const PRESENTER_CONTINUITY_EPOCHS_COLLECTION = 'presenter_continuity_epochs_v1';
 export const DEVICE_BOUND_VIA = ['registration', 'existing_device', 'linked_human', 'unapproved'] as const;
@@ -122,15 +122,26 @@ export async function readDeviceContinuity(
     presenter.kind === 'agent' ? db.collection('agent_wallets').doc(presenter.walletId).get() : Promise.resolve(null),
   ]);
   const ids = new Set(owned.docs.map((d) => d.id));
-  // A person's phones run their meter lanes under their session device ids (the phone registry).
-  if (presenter.kind === 'human') for (const id of await phoneDeviceIdsOf(db, presenter.peOwnerUserId)) ids.add(id);
+  // A person's phones run their meter lanes under their session device ids (the phone registry). A
+  // phone counts only the acts recorded after its binding: its tip's earlier acts are the baseline.
+  const baseline = new Map<string, number>();
+  if (presenter.kind === 'human') {
+    for (const p of await phoneDeviceBindingsOf(db, presenter.peOwnerUserId)) {
+      ids.add(p.device_id);
+      baseline.set(p.device_id, p.acts_at_bind);
+    }
+  }
   ids.add(deviceId);
   const tipRefs = [...ids].map((id) => db.collection(METER_DEVICE_TIPS_COLLECTION).doc(id));
   const tips = await db.getAll(...tipRefs);
   let presenterActs = 0;
   let deviceActs = 0;
   for (const t of tips) {
-    const acts = tipActs(t.exists ? (t.data() as Record<string, unknown>) : undefined);
+    const data = t.exists ? (t.data() as Record<string, unknown>) : undefined;
+    // A person's device id is a label their wallet session chose: a tip counts only when its meter
+    // chain is the presenter's own.
+    if (presenter.kind === 'human' && data?.actor_id !== presenter.peOwnerUserId) continue;
+    const acts = Math.max(0, tipActs(data) - (baseline.get(t.id) ?? 0));
     presenterActs += acts;
     if (t.id === deviceId) deviceActs = acts;
   }

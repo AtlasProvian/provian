@@ -150,6 +150,9 @@ function policyClasses(user: string): Array<[string, Expect, string]> {
     [`continuity_approval_requests_v1/cap_${user}`, 'gone', '§4.1 a continuity approval addressed to the person'],
     [`human_approval_requests_v1/${user}_req`, 'gone', '§4.16 approval request (plaintext description)'],
     [`presentation_requests_v1/${user}_pres`, 'gone', '§4.18 presentation request (Tier-3 note)'],
+    [`gate_outcomes_v1/go_${user}`, 'gone', '§4.18 a gate outcome about the person, with any contest they wrote'],
+    [`gate_outcome_stats_v1/${hw}`, 'gone', '§4.18 the person\'s gate-outcome counts'],
+    [`gate_outcome_pairs_v1/${hw}__adverse__gate`, 'gone', '§4.18 a gate-outcome pair marker'],
     [`commons_message_keys/${hw}`, 'gone', '§4.17 published message key'],
     [`commons_profiles/${hw}`, 'deactivated', '§4.7 human Commons profile'],
     // The app keys a person's profile and message key by their user id (commons-auth walletId = user id).
@@ -208,6 +211,9 @@ function seedUser(fake: FakeFirestore, user: string): void {
   set(`continuity_approval_requests_v1/cap_${user}`, { human_user_id: user, agent_wallet_id: 'aw_x', status: 'pending' });
   set(`human_approval_requests_v1/${user}_req`, { human_user_id: user, action_description: 'pay the plumber' });
   set(`presentation_requests_v1/${user}_pres`, { human_user_id: user, note: 'private note' });
+  set(`gate_outcomes_v1/go_${user}`, { presenter_wallet_id: hw, outcome: 'violated_policy', contest: { statement: 'I did not' } });
+  set(`gate_outcome_stats_v1/${hw}`, { wallet_id: hw, adverse_gates: 1 });
+  set(`gate_outcome_pairs_v1/${hw}__adverse__gate`, { wallet_id: hw, group: 'adverse', gate_domain: 'gate.example' });
   set(`commons_message_keys/${hw}`, { pubkey_b64u: 'k', key_version: 1 });
   set(`commons_profiles/${hw}`, {
     wallet_id: hw, participant_type: 'human', status: 'active', display_name: 'Ana', bio: 'I fix bikes',
@@ -356,6 +362,33 @@ describe('deleteUserRelayData — the Privacy Policy\'s deletion, record class b
     expect(fake.store.get('commons_published_pes/u1_pub')).toMatchObject({ profile_inactive: true });
     for (const [key, value] of NOT_THEIRS) expect(fake.store.get(key)).toEqual(value);
     expect(violations(fake, 'u2').length).toBe(policyClasses('u2').filter(([, w]) => w !== 'kept').length);
+  });
+
+  it('a further approver on someone else\'s gate-written request leaves only a tombstone there (RED: untouched before)', async () => {
+    const fake = createFakeFirestore();
+    seedUser(fake, 'u1');
+    const parent = {
+      request_id: 'apr_x', kind: 'gate_action', agent_wallet_id: 'aw_x', human_user_id: 'other', status: 'pending',
+      approvers: [
+        { ref: 'linked_human', wallet_id: 'w_other', user_id: 'other', address: '0x' + '2'.repeat(40) },
+        { ref: 'wallet:hw_u1', wallet_id: 'hw_u1', user_id: 'u1', address: '0x' + '1'.repeat(40) },
+      ],
+      approvals: [
+        { approver_wallet_id: 'w_other', approver_address: '0x' + '2'.repeat(40), decision: 'approved', signature: '0xother', signed_at_ms: T0, approval_pe_id: null },
+        { approver_wallet_id: 'hw_u1', approver_address: '0x' + '1'.repeat(40), decision: 'approved', signature: '0xmine', signed_at_ms: T0, approval_pe_id: null },
+      ],
+    };
+    fake.store.set('human_approval_requests_v1/apr_x', parent);
+    fake.store.set('human_approval_requests_v1/apr_x_a1', { request_id: 'apr_x_a1', kind: 'gate_action_slot', parent_request_id: 'apr_x', human_user_id: 'u1', status: 'answered' });
+    expect(JSON.stringify(fake.store.get('human_approval_requests_v1/apr_x'))).toContain('0xmine');
+    await deleteUserRelayData('u1', depsFor(fake, { devices: [], auth: [] }));
+    const after = fake.store.get('human_approval_requests_v1/apr_x') as typeof parent;
+    expect(fake.store.has('human_approval_requests_v1/apr_x_a1')).toBe(false);
+    expect(JSON.stringify(after)).not.toContain('0xmine');
+    expect(JSON.stringify(after)).not.toContain('hw_u1');
+    expect(JSON.stringify(after)).not.toContain('1'.repeat(40));
+    expect(after.approvers[0]).toEqual(parent.approvers[0]);
+    expect(after.approvals).toEqual([parent.approvals[0]]);
   });
 
   it('a request that fails part-way is finished by sending it again (idempotent), with the auth record kept until then', async () => {

@@ -44,9 +44,11 @@ import {
   rotationCarryMessage,
   verifyRotationCosign,
 } from './continuity-approvals';
-import { continuityFloorMs, PRESENTER_CONTINUITY_EPOCHS_COLLECTION } from './device-continuity';
+import { continuityFloorMs, PRESENTER_CONTINUITY_EPOCHS_COLLECTION, readDeviceContinuity } from './device-continuity';
 import { deviceStatementMessage, verifyDeviceStatement, type DeviceStatementCore } from './device-statement';
-import { bindPhoneDeviceKey, PHONE_DEVICE_KEYS_COLLECTION } from './phone-device-keys';
+import { bindPhoneDeviceKey, PHONE_DEVICE_KEYS_COLLECTION, revokePhoneDeviceKey } from './phone-device-keys';
+import { METER_DEVICE_TIPS_COLLECTION } from '../meter/meter-store';
+import { STANDING_FEED_EVENTS_COLLECTION } from '../standing-feed/events';
 import { APP_OUTPUT_KEYS_COLLECTION } from '../pvt/output-signing-keys';
 import { appOutputKeyId } from '../meter/output-signature';
 
@@ -232,6 +234,76 @@ describe('phone device keys', () => {
     // RED: an agent cannot present a phone registry entry.
     expect((await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, AGENT, st, binding)).ok).toBe(false);
     expect(fake.store.has(`${PHONE_DEVICE_KEYS_COLLECTION}/u1__phone1`)).toBe(true);
+  });
+});
+
+describe('phone bindings carry nothing they cannot prove', () => {
+  const HUMAN = { kind: 'human' as const, walletId: 'w1', peOwnerUserId: 'u1' };
+  function seedKey(userId: string) {
+    const k = p256();
+    const id = appOutputKeyId(k.hex);
+    put(`${APP_OUTPUT_KEYS_COLLECTION}/${id}`, { schema_version: 'app-output-key/v1', key_id: id, public_key: k.hex, owner_user_id: userId, status: 'active', created_at_ms: NOW });
+    return { ...k, id };
+  }
+  it('RED: a second key cannot be added to a phone bound with one (no field filling, either kind)', async () => {
+    put(`${PHONE_DEVICE_KEYS_COLLECTION}/u1__phone1`, { owner_type: 'human', owner_user_id: 'u1', device_id: 'phone1', status: 'active', app_attest_key_id: 'aa1', bound_via: 'registration', continuity_origin_ms: NOW - 400 * 86_400_000, acts_at_bind: 0, created_at: NOW });
+    const attacker = seedKey('u1');
+    expect(await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone1', appKeyId: attacker.id, nowMs: NOW }))
+      .toEqual({ ok: false, reason: 'already_bound_to_another_key' });
+    expect(get(`${PHONE_DEVICE_KEYS_COLLECTION}/u1__phone1`)?.app_key_id).toBeUndefined();
+    expect(await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone9', appKeyId: attacker.id, appAttestKeyId: 'aa2', nowMs: NOW }))
+      .toEqual({ ok: false, reason: 'one_key_per_phone' });
+    // The same key again is a no-op, not a refusal.
+    const own = seedKey('u1');
+    await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone2', appKeyId: own.id, nowMs: NOW });
+    expect((await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone2', appKeyId: own.id, nowMs: NOW + 5 })).ok).toBe(true);
+  });
+  it('RED: binding a device id that already has history carries none of it; a foreign meter chain never counts', async () => {
+    put(`${METER_DEVICE_TIPS_COLLECTION}/phone1`, { device_id: 'phone1', actor_id: 'u1', witnessed_acts: 40, first_witnessed_ms: NOW - 400 * 86_400_000 });
+    const k = seedKey('u1');
+    const r = await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone1', appKeyId: k.id, nowMs: NOW });
+    expect(r.ok && r.doc.acts_at_bind).toBe(40);
+    expect(r.ok && r.doc.continuity_origin_ms).toBe(NOW);
+    const doc = get(`${PHONE_DEVICE_KEYS_COLLECTION}/u1__phone1`) as Record<string, unknown>;
+    let c = await readDeviceContinuity(db, HUMAN, 'phone1', doc, NOW + 3 * 86_400_000);
+    expect(c.witnessed_acts).toBe(0);
+    expect(c.continuity_days).toBe(3);
+    put(`${METER_DEVICE_TIPS_COLLECTION}/phone1`, { device_id: 'phone1', actor_id: 'u1', witnessed_acts: 50 });
+    // A registered machine of the person whose tip carries ANOTHER actor's chain.
+    put('devices/mac1', { owner_type: 'human', owner_user_id: 'u1', status: 'active' });
+    put(`${METER_DEVICE_TIPS_COLLECTION}/mac1`, { device_id: 'mac1', actor_id: 'u2', witnessed_acts: 1000 });
+    c = await readDeviceContinuity(db, HUMAN, 'phone1', doc, NOW + 3 * 86_400_000);
+    expect(c.witnessed_acts).toBe(10);
+    expect(c.witnessed_share_bps).toBe(10_000);
+  });
+  it('a person can revoke a phone; it can never state or re-bind again, and the feed learns of it', async () => {
+    const prev = process.env.STANDING_FEED_HANDLE_SECRET;
+    process.env.STANDING_FEED_HANDLE_SECRET = 'a'.repeat(64);
+    try {
+      const k = seedKey('u1');
+      await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone1', appKeyId: k.id, nowMs: NOW });
+      expect(await revokePhoneDeviceKey(db, { userId: 'u2', walletId: 'w2', deviceId: 'phone1', nowMs: NOW })).toEqual({ ok: false, reason: 'not_found' });
+      expect(await revokePhoneDeviceKey(db, { userId: 'u1', walletId: 'w1', deviceId: 'phone1', nowMs: NOW + 1 })).toEqual({ ok: true });
+      expect(get(`${PHONE_DEVICE_KEYS_COLLECTION}/u1__phone1`)?.status).toBe('revoked');
+      const events = [...fake.store.entries()].filter(([path, d]) => path.startsWith(`${STANDING_FEED_EVENTS_COLLECTION}/`) && (d as { kind?: unknown }).kind === 'device_revoked');
+      expect(events).toHaveLength(1);
+      const core: DeviceStatementCore = { v: 1, device_id: 'phone1', scheme: 'android_key', binding_sha256: crypto.createHash('sha256').update('b').digest('hex'), iat: Math.floor(NOW / 1000) };
+      expect(await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, HUMAN, { ...core, signature: k.sign(deviceStatementMessage(core)) }, 'b'))
+        .toEqual({ ok: false, reason: 'device_revoked' });
+      expect(await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone1', appKeyId: k.id, nowMs: NOW + 2 })).toEqual({ ok: false, reason: 'device_revoked' });
+      expect(await revokePhoneDeviceKey(db, { userId: 'u1', walletId: 'w1', deviceId: 'phone1', nowMs: NOW + 3 })).toEqual({ ok: false, reason: 'already_revoked' });
+    } finally {
+      if (prev === undefined) delete process.env.STANDING_FEED_HANDLE_SECRET; else process.env.STANDING_FEED_HANDLE_SECRET = prev;
+    }
+  });
+  it('RED: the two device registries see each other — a phone after a machine, or a machine after a phone, starts unapproved', async () => {
+    put('devices/mac1', { owner_type: 'human', owner_user_id: 'u1', status: 'active', bound_via: 'registration' });
+    const k = seedKey('u1');
+    const r = await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone1', appKeyId: k.id, nowMs: NOW });
+    expect(r.ok && r.doc.bound_via).toBe('unapproved');
+    fake.store.delete('devices/mac1');
+    expect((await initialDeviceBinding(db, HUMAN, NOW, 'mac2')).bound_via).toBe('unapproved');
+    expect((await initialDeviceBinding(db, { kind: 'human', walletId: 'w3', peOwnerUserId: 'u3' }, NOW, 'mac3')).bound_via).toBe('registration');
   });
 });
 

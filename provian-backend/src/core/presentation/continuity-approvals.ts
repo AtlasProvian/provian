@@ -16,6 +16,7 @@
  * transaction as the change: `device_continuity_bound` (a device bound by a bound device or the
  * linked human) and `continuity_carried` (a key rotation carried).
  */
+import { PHONE_DEVICE_KEYS_COLLECTION } from './phone-device-keys';
 import crypto from 'crypto';
 import { ethers } from 'ethers';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
@@ -70,8 +71,14 @@ export async function initialDeviceBinding(
     }
   }
   const owned = await ownerQuery(db, presenter).where('status', '==', 'active').limit(2).get();
-  const others = owned.docs.filter((d) => d.id !== deviceId);
-  return { bound_via: others.length === 0 ? 'registration' : 'unapproved', continuity_origin_ms: nowMs };
+  let others = owned.docs.filter((d) => d.id !== deviceId).length;
+  // A person's bound phones are their devices too (the phone registry).
+  if (presenter.kind === 'human' && others === 0) {
+    const phones = await db.collection(PHONE_DEVICE_KEYS_COLLECTION).where('owner_user_id', '==', presenter.peOwnerUserId)
+      .where('status', '==', 'active').limit(2).get();
+    others = phones.docs.filter((d) => (d.data() as { device_id?: unknown }).device_id !== deviceId).length;
+  }
+  return { bound_via: others === 0 ? 'registration' : 'unapproved', continuity_origin_ms: nowMs };
 }
 
 /**

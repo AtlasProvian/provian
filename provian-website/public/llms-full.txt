@@ -6452,6 +6452,15 @@ through it to the requester, the challenge, the moment, the burn and the present
   signs for it (`POST /v1/agent/wallet/:id/devices/:device_id/bind`) or the linked human approves it
   in the app. A stolen wallet key and API key cannot carry continuity to a new device or through a
   rotation.
+- **Phones.** A phone has no device record; its meter lane runs under the device id its wallet
+  session names, and the phone binds that id to ONE hardware key (`POST /v1/wallet/device-keys/bind`:
+  its App Attest key, or its registered app key). The binding is write-once as a whole: no later call
+  replaces the key or adds a second one. Its continuity is measured from the binding and its
+  witnessed share counts only acts recorded after it, so a device id that already had history carries
+  none of it. A phone bound while the person has another bound device starts `unapproved`. The
+  person revokes a lost phone with `POST /v1/wallet/device-keys/:device_id/revoke`; the binding can
+  never be made again, its statements are refused `device_revoked`, and the standing feed carries
+  the revocation.
 - **Requiring it.** A signed challenge may carry `require: { device_binding: true }` (committed
   by a `require=device_binding` line in its signing string). The relay refuses an unbound
   presentation `device_binding_required` before the burn is consumed; the SDK refuses before
@@ -6466,7 +6475,11 @@ origins_unwitnessed }` — comes from the observer's own record of the session b
 tool output, tool descriptions from MCP servers the device does not know), `unknown` when the
 observer has no coverage, `clean` otherwise. It is never taken from the presenter body; without
 it the presentation states `unknown`. The statement is signed by a device key the presenter's own
-account can use, so session content is as strong as that account boundary.
+account can use, so session content is as strong as that account boundary: an agent running under
+the same account as the observer can drive the signer itself, including naming another session the
+observer recorded. A gate that needs more than that boundary treats `clean` as a step-up signal,
+not proof — the reference policy passes `clean` and steps `tainted` and `unknown` up to a
+gate-written approval.
 
 ## Request-bound presentations
 

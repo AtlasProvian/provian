@@ -1,4 +1,7 @@
 import { PHONE_DEVICE_KEYS_COLLECTION } from '../presentation/phone-device-keys';
+import { eraseApproverFromGateRequests } from '../pe/gate-approval-request-store';
+import { GATE_OUTCOMES_COLLECTION, GATE_OUTCOME_PAIRS_COLLECTION } from '../gates/outcome';
+import { GATE_OUTCOME_STATS_COLLECTION } from '../gates/outcome-stats';
 import { CONTINUITY_APPROVALS_COLLECTION } from '../presentation/continuity-approvals';
 import { randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
@@ -54,7 +57,13 @@ type WorkerDeps = Omit<DeleteUserDataDeps, 'endBeneficiaryLinks' | 'leaveCommons
   endBeneficiaryLinkPage(userId: string, guard: (tx: Transaction) => Promise<void>): Promise<boolean>;
 };
 
-const ownerForgeCollections = [GITHUB_WALLET_LINKS_COLLECTION, FORGE_IDENTITY_LINKS_COLLECTION, GITHUB_IDENTITY_SESSIONS_COLLECTION];
+const ownerForgeCollections: ReadonlyArray<readonly [string, string]> = [
+  [GITHUB_WALLET_LINKS_COLLECTION, 'wallet_id'], [FORGE_IDENTITY_LINKS_COLLECTION, 'wallet_id'],
+  [GITHUB_IDENTITY_SESSIONS_COLLECTION, 'wallet_id'],
+  // Gate outcome records about the person (the gate's signed record and any contest they wrote).
+  [GATE_OUTCOMES_COLLECTION, 'presenter_wallet_id'], [GATE_OUTCOME_PAIRS_COLLECTION, 'wallet_id'],
+  [GATE_OUTCOME_STATS_COLLECTION, 'wallet_id'],
+];
 
 function move(progress: Progress, phase: Phase): Progress {
   return { userId: progress.userId, generation: progress.generation, phase, after: null, retentionUntil: progress.retentionUntil ?? 0 };
@@ -131,6 +140,8 @@ async function runStep(deps: WorkerDeps, progress: Progress, started: number, gu
   if (phase === 'records' || phase === 'meter_records') {
     const specs = phase === 'records' ? accountRecords(userId) : meterRecords(userId);
     const index = progress.substep ?? 0;
+    // Before the person's approval slots go, strip them from the gate-written requests others hold.
+    if (phase === 'records' && index === 0 && after === null) await eraseApproverFromGateRequests(db, userId, guard);
     if (!specs[index]) return move(progress, phase === 'records' ? 'location_fence' : 'mailbox_index');
     const page = await erase(specs[index]);
     return page.next ? { ...progress, after: page.next } : { ...progress, after: null, substep: index + 1 };
@@ -146,9 +157,9 @@ async function runStep(deps: WorkerDeps, progress: Progress, started: number, gu
   if (phase === 'wallet_records') {
     const target = progress.walletId ?? userId;
     const substep = progress.substep ?? 0;
-    const name = ownerForgeCollections[substep];
-    if (name) {
-      const page = await erase(owned(name, 'wallet_id', target));
+    const entry = ownerForgeCollections[substep];
+    if (entry) {
+      const page = await erase(owned(entry[0], entry[1], target));
       return page.next ? { ...progress, after: page.next } : { ...progress, after: null, substep: substep + 1 };
     }
     const profile = db.collection(COMMONS_COLLECTIONS.PROFILES).doc(target);

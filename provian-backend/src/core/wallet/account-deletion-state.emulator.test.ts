@@ -82,6 +82,14 @@ suite('account deletion receipt', () => {
         ownedApproval.set({ human_user_id: id, agent_wallet_id: 'wallet_aw_agent' }),
         otherApproval.set({ human_user_id: 'other-person', agent_wallet_id: 'wallet_aw_agent' }),
         ownedDelivery.set({ test: true }), otherDelivery.set({ test: true }),
+        db.collection('gate_outcomes_v1').doc('go_owned').set({ presenter_wallet_id: linkedWallet, contest: { statement: 'mine' } }),
+        db.collection('gate_outcomes_v1').doc('go_other').set({ presenter_wallet_id: 'wallet_other' }),
+        db.collection('gate_outcome_stats_v1').doc(linkedWallet).set({ wallet_id: linkedWallet, adverse_gates: 1 }),
+        db.collection('gate_outcome_pairs_v1').doc(`${linkedWallet}__adverse__g`).set({ wallet_id: linkedWallet }),
+        approvals.doc('apr_shared').set({ human_user_id: 'other-person', kind: 'gate_action',
+          approvers: [{ ref: 'linked_human', wallet_id: 'w_o', user_id: 'other-person', address: '0xo' }, { ref: 'r', wallet_id: linkedWallet, user_id: id, address: '0xmine' }],
+          approvals: [{ approver_wallet_id: linkedWallet, approver_address: '0xmine', decision: 'approved', signature: '0xsig', signed_at_ms: 1, approval_pe_id: null }] }),
+        approvals.doc('apr_shared_a1').set({ human_user_id: id, kind: 'gate_action_slot', parent_request_id: 'apr_shared', status: 'answered' }),
         ...Array.from({ length: 27 }, (_, n) => links.doc(`owned-${n}`).set({ wallet_id: linkedWallet, provider_user_id: `fixture-${n}` })),
       ]);
 
@@ -115,6 +123,15 @@ suite('account deletion receipt', () => {
       expect((await ownedDelivery.get()).exists).toBe(false);
       expect((await otherApproval.get()).exists).toBe(true);
       expect((await otherDelivery.get()).exists).toBe(true);
+      expect((await db.collection('gate_outcomes_v1').doc('go_owned').get()).exists).toBe(false);
+      expect((await db.collection('gate_outcomes_v1').doc('go_other').get()).exists).toBe(true);
+      expect((await db.collection('gate_outcome_stats_v1').doc(linkedWallet).get()).exists).toBe(false);
+      expect((await db.collection('gate_outcome_pairs_v1').doc(`${linkedWallet}__adverse__g`).get()).exists).toBe(false);
+      expect((await approvals.doc('apr_shared_a1').get()).exists).toBe(false);
+      const shared = JSON.stringify((await approvals.doc('apr_shared').get()).data());
+      expect(shared).toContain('other-person');
+      expect(shared).not.toContain('0xmine');
+      expect(shared).not.toContain('0xsig');
     } finally {
       await raw.terminate();
       if (oldKey === undefined) delete process.env.RELAY_SIGNING_KEY;

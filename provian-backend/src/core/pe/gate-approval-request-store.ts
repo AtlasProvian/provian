@@ -290,3 +290,45 @@ export async function projectHumanApprovalInbox(
   }
   return out;
 }
+
+/** The tombstone an erased approver leaves in a request others still hold. */
+export const ERASED_APPROVER = 'erased';
+
+/**
+ * Account deletion: strip a person from every gate-written request they were a FURTHER approver on
+ * (the request lives on under its first approver). Their approver entry becomes a tombstone and their
+ * signed answer is removed, so neither the request nor its receipt keeps their wallet, address or
+ * signature. Idempotent. A request they were the first approver of is deleted with their records.
+ */
+export async function eraseApproverFromGateRequests(
+  db: Firestore,
+  userId: string,
+  guard?: (txn: FirebaseFirestore.Transaction) => Promise<void>,
+): Promise<number> {
+  const slots = await db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION)
+    .where('human_user_id', '==', userId).where('kind', '==', GATE_APPROVAL_SLOT_KIND).limit(500).get();
+  let redacted = 0;
+  for (const slot of slots.docs) {
+    const parentId = (slot.data() as { parent_request_id?: unknown }).parent_request_id;
+    if (typeof parentId !== 'string' || parentId.length === 0) continue;
+    const ref = db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION).doc(parentId);
+    const changed = await db.runTransaction(async (txn) => {
+      if (guard) await guard(txn);
+      const snap = await txn.get(ref);
+      if (!snap.exists) return false;
+      const rec = snap.data() as HumanApprovalRequestRecord;
+      const approvers = rec.approvers ?? [];
+      const gone = new Set(approvers.filter((a) => a.user_id === userId).map((a) => a.wallet_id));
+      if (gone.size === 0) return false;
+      txn.update(ref, {
+        approvers: approvers.map((a) => (a.user_id === userId
+          ? { ref: ERASED_APPROVER, wallet_id: ERASED_APPROVER, user_id: ERASED_APPROVER, address: ERASED_APPROVER }
+          : a)),
+        approvals: (rec.approvals ?? []).filter((x) => !gone.has(x.approver_wallet_id)),
+      });
+      return true;
+    });
+    if (changed) redacted += 1;
+  }
+  return redacted;
+}

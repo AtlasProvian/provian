@@ -29,7 +29,7 @@ import {
   type ContinuitySubject,
 } from '../core/presentation/continuity-approvals';
 import { resolveHumanWallet } from '../core/presentation/principal';
-import { bindPhoneDeviceKey } from '../core/presentation/phone-device-keys';
+import { bindPhoneDeviceKey, listPhoneDeviceKeys, revokePhoneDeviceKey } from '../core/presentation/phone-device-keys';
 import { verifyTpm2Quote } from '../core/hardware/tpm2';
 import { sendPush, pruneUserTokens } from '../core/notifications/pushDispatcher';
 import type { PeGenerationDeps } from '../core/agent-bank/pe-utils';
@@ -163,11 +163,52 @@ export function createHumanContinuityRouter(deps: PeGenerationDeps): Router {
       const appAttestKeyId = typeof b.app_attest_key_id === 'string' && b.app_attest_key_id.length <= 256 ? b.app_attest_key_id : undefined;
       const appKeyId = typeof b.app_key_id === 'string' && b.app_key_id.length <= 128 ? b.app_key_id : undefined;
       const r = await bindPhoneDeviceKey(db, { userId, deviceId, appAttestKeyId, appKeyId, nowMs: Date.now() });
-      if (!r.ok) { res.status(r.reason === 'already_bound_to_another_key' ? 409 : 400).json({ error: 'device_key_bind_refused', reason: r.reason }); return; }
+      if (!r.ok) { res.status(r.reason === 'already_bound_to_another_key' || r.reason === 'device_revoked' ? 409 : 400).json({ error: 'device_key_bind_refused', reason: r.reason }); return; }
       res.json({ device_id: deviceId, bound_via: r.doc.bound_via, app_attest_key_id: r.doc.app_attest_key_id ?? null, app_key_id: r.doc.app_key_id ?? null });
     } catch (error) {
       console.error('[Continuity] phone key bind error:', error);
       res.status(500).json({ error: 'Failed to bind device keys' });
+    }
+  });
+
+  // The person's phone bindings (the phone's own device list).
+  router.get('/device-keys', async (req: Request, res: Response) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Authentication required' }); return; }
+      const rows = await listPhoneDeviceKeys(db, userId);
+      res.set('Cache-Control', 'no-store').json({
+        current_device_id: req.user?.device_id ?? null,
+        phones: rows.map((d) => ({
+          device_id: d.device_id,
+          status: d.status,
+          key_kind: d.app_attest_key_id ? 'app_attest' : 'app_key',
+          bound_via: d.bound_via,
+          bound_at_ms: d.created_at,
+          ...(typeof d.revoked_at === 'number' ? { revoked_at_ms: d.revoked_at } : {}),
+        })),
+      });
+    } catch (error) {
+      console.error('[Continuity] phone key list error:', error);
+      res.status(500).json({ error: 'Failed to list device keys' });
+    }
+  });
+
+  // Revoke one of the person's phone bindings (a lost or replaced phone). Permanent for that device id.
+  router.post('/device-keys/:device_id/revoke', async (req: Request, res: Response) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Authentication required' }); return; }
+      const deviceId = req.params.device_id;
+      if (typeof deviceId !== 'string' || !DEVICE_ID_RE.test(deviceId)) { res.status(400).json({ error: 'invalid device_id' }); return; }
+      const human = await resolveHumanWallet(db, userId);
+      if (!human.ok) { res.status(human.status).json({ error: human.error }); return; }
+      const r = await revokePhoneDeviceKey(db, { userId, walletId: human.walletId, deviceId, nowMs: Date.now() });
+      if (!r.ok) { res.status(r.reason === 'not_found' ? 404 : 409).json({ error: 'device_key_revoke_refused', reason: r.reason }); return; }
+      res.json({ device_id: deviceId, status: 'revoked' });
+    } catch (error) {
+      console.error('[Continuity] phone key revoke error:', error);
+      res.status(500).json({ error: 'Failed to revoke device key' });
     }
   });
 

@@ -1,4 +1,7 @@
 import { PHONE_DEVICE_KEYS_COLLECTION } from '../presentation/phone-device-keys';
+import { eraseApproverFromGateRequests } from '../pe/gate-approval-request-store';
+import { GATE_OUTCOMES_COLLECTION, GATE_OUTCOME_PAIRS_COLLECTION } from '../gates/outcome';
+import { GATE_OUTCOME_STATS_COLLECTION } from '../gates/outcome-stats';
 import { CONTINUITY_APPROVALS_COLLECTION } from '../presentation/continuity-approvals';
 import { beginLocationErasure, eraseActorLocationCopies } from '../jurisdiction/location-copy-erasure';
 
@@ -175,6 +178,9 @@ export async function deleteUserRelayData(userId: string, deps: DeleteUserDataDe
   // existing link before the account/auth disappear. A failed unlink leaves deletion retryable.
   await deps.endBeneficiaryLinks(userId);
 
+  // A further approver on someone else's gate-written request leaves only a tombstone there.
+  await eraseApproverFromGateRequests(db, userId);
+
   // 2. Bindings and person-addressed records (deleted in pages).
   const ops: Array<(batch: WriteBatch) => void> = [];
   const del = (ref: DocumentReference) => { ops.push((batch) => { batch.delete(ref); }); deleted += 1; };
@@ -190,9 +196,12 @@ export async function deleteUserRelayData(userId: string, deps: DeleteUserDataDe
   for (const ref of await refsWhere(db, PRESENTATION_REQUESTS_COLLECTION, 'human_user_id', userId)) del(ref);
   // Proven forge identities are keyed by the human wallet (the account id too, for safety).
   for (const walletId of new Set([userId, ...humanWallets.docs.map((w) => w.id)])) {
-    for (const name of [GITHUB_WALLET_LINKS_COLLECTION, FORGE_IDENTITY_LINKS_COLLECTION, GITHUB_IDENTITY_SESSIONS_COLLECTION]) {
+    for (const name of [GITHUB_WALLET_LINKS_COLLECTION, FORGE_IDENTITY_LINKS_COLLECTION, GITHUB_IDENTITY_SESSIONS_COLLECTION,
+      GATE_OUTCOME_PAIRS_COLLECTION, GATE_OUTCOME_STATS_COLLECTION]) {
       for (const ref of await refsWhere(db, name, 'wallet_id', walletId)) del(ref);
     }
+    // Gate outcome records about the person (the gate's signed record and any contest they wrote).
+    for (const ref of await refsWhere(db, GATE_OUTCOMES_COLLECTION, 'presenter_wallet_id', walletId)) del(ref);
   }
   await commitInChunks(db, ops.splice(0));
 
