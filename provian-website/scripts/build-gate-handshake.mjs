@@ -43,7 +43,10 @@ function must(cond, what) {
   if (!cond) throw new Error(`contrast record check failed: ${what}`)
 }
 must(record.kind === 'provian-reference-gate.illustrative-contrast.v1' && record.illustrative === true, 'an illustrative contrast record')
-const NAMES = Object.fromEntries(record.examples.map((e) => [e.policy.slug, e.policy.name]))
+const NAMES = Object.fromEntries(record.examples.slice(0, 5).map((e) => [e.policy.slug, e.policy.name]))
+// The five original worked examples lead the record, onboarding first; the capability examples that
+// follow them (device binding, request signatures, gate-written approvals, the standing feed, session
+// content, gate outcomes, graduated enforcement) are not animated here.
 must(JSON.stringify(Object.keys(NAMES)) === JSON.stringify(['counterparty-onboarding', 'payment-rail', 'repository-merge', 'mission-critical-action', 'sensitive-site']), 'the five worked examples, onboarding first')
 const ex = record.examples.find((e) => e.policy.slug === SLUG)
 const P = Object.fromEntries(record.presenters.map((p) => [p.id, p]))
