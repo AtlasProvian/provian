@@ -29,23 +29,30 @@ export interface HumanApprovalMetadata {
    * re-seal for the SAME request reprices to 0 (see `humanApprovalVerifiedFields`).
    */
   readonly request_id: string | null;
+  /**
+   * The gate domain whose signed action this approval answers (a gate-written request); null for
+   * an agent-described request. With it, `subject_hash` is the gate action's `action_sha256`.
+   */
+  readonly gate_domain?: string | null;
 }
 
 const WALLET_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const PE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,240}$/;
 const SHA256_RE = /^(?:sha256:)?[0-9a-f]{64}$/i;
+/** A gate domain: a lowercase DNS hostname (the same shape the requester key fetch accepts). */
+const GATE_DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 /** The approval-request id shape minted by buildApprovalRequest (`apr_` + 16 random bytes hex). */
 export const APPROVAL_REQUEST_ID_RE = /^apr_[0-9a-f]{32}$/;
 
 /**
  * Parse an untrusted `approval_metadata` body into its canonical, metadata-only form — or null
- * (fail-closed) when anything is missing, malformed, or carries a key outside the four allowed.
+ * (fail-closed) when anything is missing, malformed, or carries a key outside the allowed six.
  */
 export function parseHumanApprovalMetadata(raw: unknown): HumanApprovalMetadata | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
   for (const key of Object.keys(o)) {
-    if (!['agent_wallet_id', 'decision', 'subject_pe_id', 'subject_hash', 'request_id'].includes(key)) return null;
+    if (!['agent_wallet_id', 'decision', 'subject_pe_id', 'subject_hash', 'request_id', 'gate_domain'].includes(key)) return null;
   }
   const agentWalletId = typeof o.agent_wallet_id === 'string' ? o.agent_wallet_id.trim() : '';
   if (!WALLET_ID_RE.test(agentWalletId)) return null;
@@ -67,12 +74,20 @@ export function parseHumanApprovalMetadata(raw: unknown): HumanApprovalMetadata 
     if (typeof o.request_id !== 'string' || !APPROVAL_REQUEST_ID_RE.test(o.request_id)) return null;
     requestId = o.request_id;
   }
+  let gateDomain: string | null = null;
+  if (o.gate_domain !== undefined && o.gate_domain !== null) {
+    if (typeof o.gate_domain !== 'string' || !GATE_DOMAIN_RE.test(o.gate_domain)) return null;
+    // A gate approval answers one request and binds the gate's action hash: both are required.
+    if (requestId === null || subjectHash === null) return null;
+    gateDomain = o.gate_domain;
+  }
   return {
     agent_wallet_id: agentWalletId,
     decision,
     subject_pe_id: subjectPeId,
     subject_hash: subjectHash,
     request_id: requestId,
+    gate_domain: gateDomain,
   };
 }
 

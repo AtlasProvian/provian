@@ -29,6 +29,7 @@ import {
   readApprovalRequestInTransaction,
   claimApprovalRequestInTransaction,
   stampApprovalRequestSealInTransaction,
+  stampGateApproverSealInTransaction,
 } from '../pe/human-approval-request-store';
 import {
   humanApprovalVerifiedFields,
@@ -78,7 +79,16 @@ export function createApprovalSealHooks(input: {
       },
     secondaryWrite: (txn) => {
       if (approval === null || verdict === null || !verdict.ok) return;
-      if (verdict.verified.claim === 'pending') {
+      if (verdict.verified.claim === 'gate_approver') {
+        // One addressed approver of a gate-written request: stamp THEIR seal (and its decision);
+        // the request's status moves only with signed answers.
+        stampGateApproverSealInTransaction(txn, db, {
+          requestId: verdict.verified.requestId,
+          approverWalletId: verdict.verified.approverWalletId ?? '',
+          approvalPeId,
+          decision: approval.decision,
+        });
+      } else if (verdict.verified.claim === 'pending') {
         claimApprovalRequestInTransaction(txn, db, {
           requestId: verdict.verified.requestId,
           approvalPeId,

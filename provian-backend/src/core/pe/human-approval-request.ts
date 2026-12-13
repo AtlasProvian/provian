@@ -21,7 +21,29 @@ import { createHash, randomBytes } from 'crypto';
 
 export const HUMAN_APPROVAL_REQUESTS_COLLECTION = 'human_approval_requests_v1';
 
-export type ApprovalRequestStatus = 'pending' | 'satisfied' | 'expired';
+/** `rejected` is reached only by a gate-written request (any addressed approver rejecting). */
+export type ApprovalRequestStatus = 'pending' | 'satisfied' | 'rejected' | 'expired';
+
+/** One addressed approver of a gate-written request, resolved by the relay at creation. */
+export interface GateApprover {
+  /** The envelope's own ref (`linked_human` or `wallet:<id>`). */
+  readonly ref: string;
+  readonly wallet_id: string;
+  readonly user_id: string;
+  /** Lowercase EVM address the approver's EIP-191 signature must recover to. */
+  readonly address: string;
+}
+
+/** One approver's signed answer to a gate-written request. */
+export interface GateApproval {
+  readonly approver_wallet_id: string;
+  readonly approver_address: string;
+  readonly decision: 'approved' | 'rejected';
+  /** EIP-191 signature over the gate approval message. */
+  readonly signature: string;
+  readonly signed_at_ms: number;
+  readonly approval_pe_id: string | null;
+}
 
 /** How long a request stays actionable before it expires (7 days — the presentation/handshake window). */
 export const APPROVAL_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -47,6 +69,20 @@ export interface HumanApprovalRequestRecord {
   readonly decision: 'approved' | 'rejected' | null;
   /** The relay PE that sealed (minted) this approval; set once, by the batch commit. */
   readonly sealed_by_pe_id?: string | null;
+  /** Present only on a gate-written request (see ./gate-action). */
+  readonly kind?: 'gate_action';
+  /** The gate's signed envelope, verbatim, so each approver's phone re-verifies the domain signature. */
+  readonly gate_action?: Record<string, unknown>;
+  readonly gate_domain?: string;
+  /** Equals `action_description_sha256` on a gate-written request. */
+  readonly action_sha256?: string;
+  readonly approvers_required?: 1 | 2;
+  readonly approvers?: readonly GateApprover[];
+  readonly approvals?: readonly GateApproval[];
+  /** Per approver wallet id: the relay PE that sealed that approver's approval (one seal each). */
+  readonly sealed_approvers?: Readonly<Record<string, string>>;
+  /** Per approver wallet id: the decision that approver's sealed PE carries. */
+  readonly sealed_decisions?: Readonly<Record<string, 'approved' | 'rejected'>>;
 }
 
 export interface BuildApprovalRequestInput {
@@ -119,13 +155,14 @@ export function approvalPeSatisfiesRequest(
     && approval.subject_hash === request.action_description_sha256;
 }
 
-/** The public/agent-facing projection — the description text is NEVER included here. */
+/** The public/agent-facing projection — the description (or gate text) is NEVER included here. */
 export function toAgentFacingRequest(r: HumanApprovalRequestRecord): {
   request_id: string; agent_wallet_id: string; action_description_sha256: string;
   subject_pe_id: string | null; status: ApprovalRequestStatus; created_at_ms: number;
   expires_at_ms: number; satisfied_by_pe_id: string | null; decision: 'approved' | 'rejected' | null;
+  kind?: 'gate_action'; gate_domain?: string; action_sha256?: string; required?: number; approvals?: number;
 } {
-  return {
+  const base = {
     request_id: r.request_id,
     agent_wallet_id: r.agent_wallet_id,
     action_description_sha256: r.action_description_sha256,
@@ -135,5 +172,14 @@ export function toAgentFacingRequest(r: HumanApprovalRequestRecord): {
     expires_at_ms: r.expires_at_ms,
     satisfied_by_pe_id: r.satisfied_by_pe_id,
     decision: r.decision,
+  };
+  if (r.kind !== 'gate_action') return base;
+  return {
+    ...base,
+    kind: 'gate_action',
+    gate_domain: r.gate_domain ?? '',
+    action_sha256: r.action_sha256 ?? r.action_description_sha256,
+    required: r.approvers_required ?? 1,
+    approvals: (r.approvals ?? []).filter((a) => a.decision === 'approved').length,
   };
 }

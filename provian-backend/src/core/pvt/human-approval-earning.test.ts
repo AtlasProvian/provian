@@ -198,3 +198,95 @@ describe('humanApprovalVerifiedFields — mints only on a VERIFIED request, mint
     expect(humanApprovalVerifiedFields({ actionType: 'human_approval', verifiedRequest: forged })).toEqual({});
   });
 });
+
+describe('gate-written requests — each addressed approver seals once; multi-approver requests mint per approver', () => {
+  const GATE = 'gate.example.com';
+  const ACTION = `sha256:${'e'.repeat(64)}`;
+  const APPROVER_1 = { ref: 'linked_human', wallet_id: 'wallet_h1', user_id: HUMAN, address: `0x${'1'.repeat(40)}` };
+  const APPROVER_2 = { ref: 'wallet:wallet_h2', wallet_id: 'wallet_h2', user_id: 'human_2', address: `0x${'2'.repeat(40)}` };
+  const gateRecord = (over: Record<string, unknown> = {}): Record<string, unknown> => record({
+    kind: 'gate_action',
+    gate_domain: GATE,
+    action_sha256: ACTION,
+    action_description_sha256: ACTION,
+    approvers_required: 2,
+    approvers: [APPROVER_1, APPROVER_2],
+    approvals: [],
+    sealed_approvers: {},
+    sealed_decisions: {},
+    ...over,
+  });
+  const gateVerify = (over: {
+    request?: Record<string, unknown>;
+    callerUserId?: string;
+    approval?: Partial<{ subject_hash: string | null; decision: 'approved' | 'rejected'; gate_domain: string | null }>;
+  } = {}): ApprovalRequestSealVerdict => verifyApprovalRequestForSeal({
+    requestId: REQ,
+    request: over.request ?? gateRecord(),
+    callerUserId: over.callerUserId ?? HUMAN,
+    approval: { agent_wallet_id: AGENT, subject_hash: ACTION, decision: 'approved', gate_domain: GATE, ...(over.approval ?? {}) },
+    approvalPeId: PE,
+    nowMs: NOW,
+  });
+  const overlayOf = (v: ApprovalRequestSealVerdict) => {
+    if (!v.ok) throw new Error(`fixture must verify: ${v.reason}`);
+    return humanApprovalVerifiedFields({ actionType: 'human_approval', verifiedRequest: v.verified });
+  };
+
+  it('ADMIT: each addressed approver (the first, and one reached by a slot) seals as a gate approver', () => {
+    for (const caller of [HUMAN, 'human_2']) {
+      const v = gateVerify({ callerUserId: caller });
+      expect(v.ok && v.verified.claim).toBe('gate_approver');
+      expect(v.ok && v.verified.anchorPerApprover).toBe(true);
+    }
+  });
+
+  it('RED: a human the gate did not address, another domain, another action hash, or no domain is refused', () => {
+    expect(refusal(gateVerify({ callerUserId: 'human_3' }))).toBe('not_addressed_to_caller');
+    expect(refusal(gateVerify({ approval: { gate_domain: 'other.example.com' } }))).toBe('gate_domain_mismatch');
+    expect(refusal(gateVerify({ approval: { gate_domain: null } }))).toBe('gate_domain_mismatch');
+    expect(refusal(gateVerify({ approval: { subject_hash: SUBJECT } }))).toBe('subject_hash_mismatch');
+    // and an approval naming a gate never answers an agent-described request
+    const described = verifyApprovalRequestForSeal({
+      requestId: REQ, request: record(), callerUserId: HUMAN,
+      approval: { agent_wallet_id: AGENT, subject_hash: SUBJECT, decision: 'approved', gate_domain: GATE },
+      approvalPeId: PE, nowMs: NOW,
+    });
+    expect(refusal(described)).toBe('gate_domain_mismatch');
+  });
+
+  it('RED: an approver seals once; a sealed answer must match the signed one; a closed request takes no unsigned seal', () => {
+    expect(refusal(gateVerify({ request: gateRecord({ sealed_approvers: { wallet_h1: 'pe_m_prior' } }) }))).toBe('already_sealed');
+    // the OTHER approver is unaffected by the first approver's seal
+    expect(gateVerify({ callerUserId: 'human_2', request: gateRecord({ sealed_approvers: { wallet_h1: 'pe_m_prior' } }) }).ok).toBe(true);
+    const signed = [{ approver_wallet_id: 'wallet_h1', approver_address: APPROVER_1.address, decision: 'rejected', signature: '0x', signed_at_ms: NOW, approval_pe_id: null }];
+    expect(refusal(gateVerify({ request: gateRecord({ approvals: signed, status: 'rejected' }) }))).toBe('decision_mismatch');
+    expect(gateVerify({ request: gateRecord({ approvals: signed, status: 'rejected' }), approval: { decision: 'rejected' } }).ok).toBe(true);
+    expect(refusal(gateVerify({ callerUserId: 'human_2', request: gateRecord({ approvals: signed, status: 'rejected' }) }))).toBe('already_resolved');
+    expect(refusal(gateVerify({ request: gateRecord({ expires_at_ms: NOW }) }))).toBe('expired');
+    expect(refusal(gateVerify({ request: gateRecord({ approvers: [] }) }))).toBe('malformed_request');
+  });
+
+  it('mint-once per approver: two approvers get two anchors, the same approver always the same one', () => {
+    const first = overlayOf(gateVerify());
+    const second = overlayOf(gateVerify({ callerUserId: 'human_2' }));
+    expect(first.economicCanonicalEventId).toBe(`human_approval:${REQ}:wallet_h1`);
+    expect(second.economicCanonicalEventId).toBe(`human_approval:${REQ}:wallet_h2`);
+    expect(first.deviceWitnessedOccurrenceHash).toBe(hashOf(`${REQ}:wallet_h1`));
+    expect(first.deviceWitnessedOccurrenceHash).not.toBe(second.deviceWitnessedOccurrenceHash);
+    expect(overlayOf(gateVerify()).deviceWitnessedOccurrenceHash).toBe(first.deviceWitnessedOccurrenceHash);
+  });
+
+  it('PIN: a single-approver request (gate-written or described) keeps the request-id anchor byte for byte', () => {
+    const PINNED = '76ae1886b713a77f3fc8622bfbc1563d38d692c65ce4f297147b99c4919603b2'; // sha256("human_approval:apr_a…a")
+    const gateSingle = overlayOf(gateVerify({ request: gateRecord({ approvers_required: 1, approvers: [APPROVER_1] }) }));
+    expect(gateSingle.economicCanonicalEventId).toBe(`human_approval:${REQ}`);
+    expect(gateSingle.deviceWitnessedOccurrenceHash).toBe(PINNED);
+    expect(overlayOf(verify()).deviceWitnessedOccurrenceHash).toBe(PINNED);
+  });
+
+  it('RED (defense in depth): a per-approver anchor with a malformed approver id gets an EMPTY overlay', () => {
+    const forged = { requestId: REQ, claim: 'gate_approver', anchorPerApprover: true, approverWalletId: 'bad id' } as unknown as VerifiedApprovalRequest;
+    expect(humanApprovalVerifiedFields({ actionType: 'human_approval', verifiedRequest: forged })).toEqual({});
+  });
+});
