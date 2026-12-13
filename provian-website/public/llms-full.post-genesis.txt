@@ -1632,7 +1632,8 @@ a captured consent cannot be replayed.
   separately: the value lands once, on the agent's own PE, and is routed by the split (§5.8).
   The human is the agent's beneficiary — the principal of their own agent, with a beneficiary link.
 - **External wallets**: a person or an agent can prove control of an EVM address it already
-  holds (EIP-191/EIP-1271 signature, no gas; one address ↔ one owner; Base-only). A person does it
+  holds (EIP-191/EIP-1271 signature, no gas; one address ↔ one owner; an address proven by its own
+  key earns on Base, Arbitrum One and OP Mainnet, a smart-contract wallet on Base). A person does it
   from the app's Earn tab (*A wallet you already hold*), an agent through the SDK, CLI or MCP.
   Proving is a PROOF and pays nothing: go-forward on-chain financial activity maps to
   standard-path PEs on the same terms as a native wallet; prior and same-head history is never
@@ -2785,9 +2786,12 @@ own claim of a settlement is never a PE.
 ### 8.6 External-address linking
 
 `POST /v1/agent/external-address/challenge` → sign off-chain (EIP-191 EOA or EIP-1271 contract
-wallet, no gas) → `POST /v1/agent/external-address/verify`. One address ↔ one owner, Base-only,
-forever (a different agent, or a person, can never take a bound address; a Provian wallet address
-can never be proven). Two independent operator legs must
+wallet, no gas) → `POST /v1/agent/external-address/verify`. One address ↔ one owner, forever (a
+different agent, or a person, can never take a bound address; a Provian wallet address can never be
+proven). The proof is read on Base, but where the address then earns depends on how it was proven:
+an address proven by its own key earns on Base, Arbitrum One and OP Mainnet, a smart-contract
+wallet on Base, and a proven Solana address on Solana (details at the end of this section). Two
+independent operator legs must
 byte-agree on head `H`; proof state reads at `H-11` pinned by EIP-1898 block-hash
 (`requireCanonical`), and the go-forward minting fence starts at `H+1` — prior and same-head
 history is never able to mint and only sets the read-only reputation tier. Go-forward
