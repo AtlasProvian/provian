@@ -7,7 +7,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { createHash } from 'crypto';
-import { appendHardwareKeyMarker, hardwareKeyRegistrationNonceHex, readDeviceStatementCredentials, registerTpmHardwareKey } from './device-statement';
+import { p256 } from '@noble/curves/p256';
+import { appendHardwareKeyMarker, hardwareKeyRegistrationNonceHex, readDeviceStatementCredentials, registerSecureEnclaveHardwareKey, registerTpmHardwareKey, resolveDeviceStatementSource } from './device-statement';
 
 let dir: string;
 let file: string;
@@ -51,5 +52,45 @@ describe('registerTpmHardwareKey', () => {
     const fetchImpl = (async () => { called = true; return { status: 201, json: async () => ({}) }; }) as unknown as typeof fetch;
     await expect(registerTpmHardwareKey({ credentialsPath: file, quote: async () => null, fetchImpl })).rejects.toMatchObject({ code: 'TPM_UNAVAILABLE' });
     expect(called).toBe(false);
+  });
+});
+
+describe('registerSecureEnclaveHardwareKey', () => {
+  // A stand-in for provian-se-sign: a P-256 key that signs the 32-byte hash it is given.
+  const priv = p256.utils.randomPrivateKey();
+  const pubHex = Buffer.from(p256.getPublicKey(priv, false)).toString('hex');
+  const run = (_b: string, args: string[]): string => {
+    if (args[0] === '--generate') return JSON.stringify({ publicKeyX: pubHex.slice(2, 66), publicKeyY: pubHex.slice(66) });
+    const hash = args[args.indexOf('--hash') + 1];
+    const sig = p256.sign(hash, priv, { prehash: false, lowS: true });
+    return JSON.stringify({ r: sig.r.toString(16).padStart(64, '0'), s: sig.s.toString(16).padStart(64, '0') });
+  };
+
+  it('proves the key over the registration nonce, records scheme and alias, and statements then use it', async () => {
+    let sent: { body: Record<string, unknown> } | null = null;
+    const fetchImpl = (async (_url: string, init: { body: string }) => {
+      sent = { body: JSON.parse(init.body) };
+      return { status: 201, json: async () => ({}) };
+    }) as unknown as typeof fetch;
+    const r = await registerSecureEnclaveHardwareKey({ credentialsPath: file, seSignBinary: '/bin/se', run, keyAlias: 'provian-statement-t1', fetchImpl });
+    expect(r).toEqual({ registered: true });
+    expect(sent!.body.scheme).toBe('secure_enclave_p256');
+    expect(sent!.body.public_key).toBe(pubHex);
+    const sig = Buffer.from(sent!.body.signature as string, 'base64url');
+    const digest = createHash('sha256').update('provian-device-hardware-key-v1\ndev_1').digest();
+    expect(p256.verify(sig, digest, Buffer.from(pubHex, "hex"), { prehash: false })).toBe(true);
+    const creds = readDeviceStatementCredentials(file);
+    expect(creds).toMatchObject({ hardwareKey: 'secure_enclave_p256', hardwareKeyAlias: 'provian-statement-t1' });
+    const source = resolveDeviceStatementSource({ walletId: 'aw_1', readCredentials: () => ({ ...creds!, agentWalletId: 'aw_1' }), seSignBinary: '/bin/se', platform: 'darwin', env: {} });
+    expect(source?.scheme).toBe('secure_enclave_p256');
+    expect(await registerSecureEnclaveHardwareKey({ credentialsPath: file, seSignBinary: '/bin/se', run, fetchImpl })).toEqual({ registered: false, reason: 'hardware_key_already_registered' });
+  });
+
+  it('RED: a relay refusal never writes the marker; RED: a marker without an alias names no key', async () => {
+    const fetchImpl = (async () => ({ status: 400, json: async () => ({ error: 'hardware_key_not_verified', reason: 'signature_invalid' }) })) as unknown as typeof fetch;
+    expect(await registerSecureEnclaveHardwareKey({ credentialsPath: file, seSignBinary: '/bin/se', run, fetchImpl })).toEqual({ registered: false, reason: 'signature_invalid' });
+    expect(readDeviceStatementCredentials(file)?.hardwareKey).toBeUndefined();
+    fs.appendFileSync(file, 'PROVIAN_HARDWARE_KEY=secure_enclave_p256\n');
+    expect(readDeviceStatementCredentials(file)?.hardwareKey).toBeUndefined();
   });
 });

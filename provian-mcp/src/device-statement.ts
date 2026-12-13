@@ -4,7 +4,8 @@
  *
  * The same statement the agent SDK produces (`@provian/agent-sdk` device-statement.ts), for the
  * same device: `~/.provian/credentials` must name an agent device of THIS wallet whose signing
- * method is `secure_enclave_p256`; the signature is `provian-se-sign` over sha256(message), raw
+ * method is `secure_enclave_p256`, or that registered a statement-only Secure Enclave key
+ * (`PROVIAN_HARDWARE_KEY=secure_enclave_p256` with `PROVIAN_HARDWARE_KEY_ALIAS`); the signature is `provian-se-sign` over sha256(message), raw
  * 64-byte r||s, base64url. Any other device (a bearer device, another wallet's, a human's) yields
  * no statement. The session block is the observer's verdict for `PROVIAN_SESSION_ID` (read from
  * `~/.provian/session-content/`), never one the agent supplies.
@@ -98,10 +99,16 @@ function sourceFor(walletId: string, opts: LocalDeviceStatementOptions): { devic
   if ((opts.platform ?? process.platform) !== 'darwin') return null;
   const v = readEnvFile(opts.credentialsPath ?? DEVICE_CREDS_PATH);
   if (!v || v.PROVIAN_OWNER_TYPE !== 'agent' || v.PROVIAN_AGENT_WALLET_ID !== walletId) return null;
-  if ((v.PROVIAN_SIGNING_METHOD ?? '').toLowerCase() !== 'secure_enclave_p256' || !v.PROVIAN_SIGNING_KEY_ALIAS || !v.PROVIAN_DEVICE_ID) return null;
+  // The device's signing key, or the statement-only Secure Enclave key a bearer device registered.
+  const alias = (v.PROVIAN_SIGNING_METHOD ?? '').toLowerCase() === 'secure_enclave_p256' && v.PROVIAN_SIGNING_KEY_ALIAS
+    ? v.PROVIAN_SIGNING_KEY_ALIAS
+    : (v.PROVIAN_HARDWARE_KEY ?? '').toLowerCase() === 'secure_enclave_p256' && /^[A-Za-z0-9._-]{1,128}$/.test(v.PROVIAN_HARDWARE_KEY_ALIAS ?? '')
+      ? v.PROVIAN_HARDWARE_KEY_ALIAS
+      : null;
+  if (!alias || !v.PROVIAN_DEVICE_ID) return null;
   const binary = opts.seSignBinary !== undefined ? opts.seSignBinary : findSeSign(env);
   if (!binary) return null;
-  return { deviceId: v.PROVIAN_DEVICE_ID, alias: v.PROVIAN_SIGNING_KEY_ALIAS, binary };
+  return { deviceId: v.PROVIAN_DEVICE_ID, alias, binary };
 }
 
 const defaultRun: SeSignRunner = (binary, args) => {

@@ -234,7 +234,7 @@ provian verify --token <token> --challenge-json @challenge.json [--expected-pres
 
 ### Device-bound and request-bound presentations
 
-On a machine whose registered device for this wallet has a hardware key (a Mac Secure Enclave key, or a TPM attestation key recorded as `PROVIAN_HARDWARE_KEY=tpm2_quote` in `~/.provian/credentials`), `respond` and `present` attach a device statement signed over the exact presentation binding, carrying the observer's session verdict (`clean` / `tainted` / `unknown`) for `PROVIAN_SESSION_ID`. A bearer device attaches none. A challenge that requires device binding (`require=device_binding`; `check-challenge` prints `requires_device_binding`) is refused `device_binding_unavailable` before any burn when there is none. `PROVIAN_DEVICE_STATEMENT=none` turns statements off.
+On a machine whose registered device for this wallet has a hardware key (a Mac Secure Enclave key, or a statement key registered once with `provian hardware-key --secure-enclave` or `--tpm` and recorded as `PROVIAN_HARDWARE_KEY` in `~/.provian/credentials`), `respond` and `present` attach a device statement signed over the exact presentation binding, carrying the observer's session verdict (`clean` / `tainted` / `unknown`) for `PROVIAN_SESSION_ID`. A bearer device attaches none. A challenge that requires device binding (`require=device_binding`; `check-challenge` prints `requires_device_binding`) is refused `device_binding_unavailable` before any burn when there is none. `PROVIAN_DEVICE_STATEMENT=none` turns statements off.
 
 ```bash
 provian respond --challenge-json @challenge.json --rpc-url <Base RPC> --request-key   # bind this wallet's Ed25519 request key (rkey= binding line)

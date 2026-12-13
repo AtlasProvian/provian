@@ -43,6 +43,13 @@ describe('local device statements (stdio)', () => {
     expect(produceLocalDeviceStatement('wallet_aw_2', 'b', { ...base, credentialsPath: creds(AGENT_SE) })).toBeNull();
   });
 
+  it('a bearer device with a statement-only Secure Enclave key signs with that key; RED: the marker without an alias names none', () => {
+    const base = { env: {}, platform: 'darwin' as const, seSignBinary: '/bin/se' };
+    const bearer = { ...AGENT_SE, PROVIAN_SIGNING_METHOD: 'bearer', PROVIAN_SIGNING_KEY_ALIAS: '' };
+    expect(hasLocalDeviceStatementSource('wallet_aw_1', { ...base, credentialsPath: creds({ ...bearer, PROVIAN_HARDWARE_KEY: 'secure_enclave_p256', PROVIAN_HARDWARE_KEY_ALIAS: 'provian-statement-1' }) })).toBe(true);
+    expect(hasLocalDeviceStatementSource('wallet_aw_1', { ...base, credentialsPath: creds({ ...bearer, PROVIAN_HARDWARE_KEY: 'secure_enclave_p256' }) })).toBe(false);
+  });
+
   it('RED: malformed signer output throws (never attached)', () => {
     expect(() => produceLocalDeviceStatement('wallet_aw_1', 'b', { env: {}, platform: 'darwin', seSignBinary: '/bin/se', credentialsPath: creds(AGENT_SE), run: () => '{"r":"ab","s":"cd"}' })).toThrow(/malformed/);
   });

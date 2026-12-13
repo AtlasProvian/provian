@@ -6432,7 +6432,11 @@ through it to the requester, the challenge, the moment, the burn and the present
   binding_sha256, iat, session? }` plus its proof. Signed message:
   `provian-device-statement-v1\n` + canonical JSON of the statement without its proof.
   Schemes: `secure_enclave_p256` (a registered device's P-256 key — the Mac Secure Enclave via
-  provian-se-sign, or a phone's app key; raw r‖s, base64url), `android_key` (the same signature;
+  provian-se-sign, or a phone's app key; raw r‖s, base64url; a device that authenticates by bearer,
+  as an agent's device does, registers a statement-only Secure Enclave key with
+  `POST /v1/devices/me/hardware-key` `{ scheme: "secure_enclave_p256", public_key, signature }`, the
+  signature over `provian-device-hardware-key-v1\n<device_id>` — `provian hardware-key
+  --secure-enclave`, and agent registration on a Mac does it once), `android_key` (the same signature;
   on a registered device it requires a key attestation verified at registration),
   `apple_app_attest` (an App Attest assertion whose clientDataHash is sha256 of the message, by the
   key bound to that phone), `tpm2_quote` (a quote whose qualifying data is sha256 of the message,

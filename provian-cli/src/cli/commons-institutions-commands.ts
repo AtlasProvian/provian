@@ -29,6 +29,7 @@ import {
   readReplyPolicy,
   replyPolicyInstruction,
   registerTpmHardwareKey,
+  registerSecureEnclaveHardwareKey,
 } from '@provian/agent-sdk';
 import { resolveSovereignPrivateKey } from './sovereign-key-intake';
 
@@ -1092,10 +1093,16 @@ export async function cmdApprovalReceipt(flags: Record<string, string | boolean>
 
 /** `provian hardware-key --tpm` — register this machine's TPM attestation key so its presentations are device-bound, once. */
 export async function cmdHardwareKey(flags: Record<string, string | boolean>): Promise<CommandResult> {
-  if (flags.help || flags.tpm !== true) {
-    return { usage: 'provian hardware-key --tpm', note: 'Registers this machine\'s TPM attestation key with Provian, once. Presentations from this device then carry a TPM-attested device statement.' };
+  if (flags.help || (flags.tpm !== true) === (flags['secure-enclave'] !== true)) {
+    return {
+      usage: 'provian hardware-key --tpm | --secure-enclave',
+      note: 'Registers a hardware key for this device\'s statements with Provian, once: --tpm the TPM attestation key '
+        + '(statements are TPM-attested), --secure-enclave a Mac Secure Enclave key (statements are hardware-signed, '
+        + 'non-exportability asserted). Presentations from this device then carry a device statement.',
+    };
   }
   try {
+    if (flags['secure-enclave'] === true) return await registerSecureEnclaveHardwareKey();
     return await registerTpmHardwareKey();
   } catch (err) {
     return errorResult(err);

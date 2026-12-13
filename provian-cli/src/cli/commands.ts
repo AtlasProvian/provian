@@ -526,7 +526,7 @@ Commons communication — the gate handshake in Provian's own room: a presentati
   request-approval  Ask your linked human to approve something
   approvals       Your approval requests and their decision
   approval-receipt  The signed receipt for a gate-written approval
-  hardware-key    Register this machine's TPM attestation key (--tpm), once
+  hardware-key    Register this device's statement key, once: TPM (--tpm) or Mac Secure Enclave (--secure-enclave)
   outcomes        Outcomes gates recorded about your presentations
   contest-outcome Contest an outcome a gate recorded
 

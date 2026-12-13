@@ -38,6 +38,18 @@ const DEVICE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
 export const HARDWARE_KEY_REGISTRATION_TAG = 'provian-device-hardware-key-v1';
 
+/** Verify a raw r||s (base64url) P-256 signature over a message (ECDSA, SHA-256). */
+async function verifyP256RawMessage(publicKeyHex: string, signatureB64url: string, message: string): Promise<boolean> {
+  try {
+    const sig = Buffer.from(signatureB64url, 'base64url');
+    if (sig.length !== 64) return false;
+    const key = await crypto.webcrypto.subtle.importKey('raw', Buffer.from(publicKeyHex, 'hex'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return await crypto.webcrypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, new Uint8Array(sig), new TextEncoder().encode(message));
+  } catch {
+    return false;
+  }
+}
+
 /** The nonce a TPM quote registering a device's attestation key must carry. */
 export function hardwareKeyRegistrationNonce(deviceId: string): Buffer {
   return crypto.createHash('sha256').update(`${HARDWARE_KEY_REGISTRATION_TAG}\n${deviceId}`, 'utf8').digest();
@@ -252,6 +264,30 @@ export function createDeviceHardwareKeyRouter(deps: { db: Firestore }): Router {
       const device = req.device;
       if (!device) { res.status(401).json({ error: 'Device authentication required' }); return; }
       const b = (req.body ?? {}) as Record<string, unknown>;
+      if (b.scheme === 'secure_enclave_p256') {
+        // A statement-only Secure Enclave key for a device that authenticates by bearer: proven by a
+        // signature over the same registration nonce, one key per device, for good.
+        const pub = typeof b.public_key === 'string' ? b.public_key.replace(/^0x/, '').toLowerCase() : '';
+        if (!/^04[0-9a-f]{128}$/.test(pub) || typeof b.signature !== 'string') {
+          res.status(400).json({ error: 'scheme secure_enclave_p256 with public_key (uncompressed hex) and signature is required' });
+          return;
+        }
+        if (!(await verifyP256RawMessage(pub, b.signature, `${HARDWARE_KEY_REGISTRATION_TAG}\n${device.device_id}`))) {
+          res.status(400).json({ error: 'hardware_key_not_verified', reason: 'signature_invalid' });
+          return;
+        }
+        const ref = db.collection('devices').doc(device.device_id);
+        const outcome = await db.runTransaction(async (txn) => {
+          const d = ((await txn.get(ref)).data() ?? {}) as Record<string, unknown>;
+          if (d.status !== 'active') return 'device_revoked';
+          if (d.hardware_key !== undefined || d.signing_method === 'secure_enclave_p256') return 'hardware_key_already_registered';
+          txn.update(ref, { hardware_key: { scheme: 'secure_enclave_p256', public_key: pub, registered_at_ms: Date.now() } });
+          return 'ok';
+        });
+        if (outcome !== 'ok') { res.status(409).json({ error: outcome }); return; }
+        res.status(201).json({ device_id: device.device_id, hardware_key: { scheme: 'secure_enclave_p256', public_key: pub } });
+        return;
+      }
       if (b.scheme !== 'tpm2_quote' || typeof b.quote !== 'string' || typeof b.signature !== 'string' || typeof b.ak_public !== 'string'
         || !Array.isArray(b.ak_cert_chain) || !b.ak_cert_chain.every((c) => typeof c === 'string') || b.ak_cert_chain.length === 0 || b.ak_cert_chain.length > 8) {
         res.status(400).json({ error: 'scheme tpm2_quote with quote, signature, ak_public and ak_cert_chain is required' });

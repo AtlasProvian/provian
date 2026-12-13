@@ -307,6 +307,26 @@ describe('phone bindings carry nothing they cannot prove', () => {
   });
 });
 
+describe('a statement-only Secure Enclave key on a bearer device', () => {
+  it('verifies an agent statement under the registered key, stated asserted; RED: no key, another key, or android_key', async () => {
+    const k = p256();
+    put('devices/dev_bearer', { owner_type: 'agent', owner_wallet_id: 'aw1', status: 'active', signing_method: 'bearer',
+      hardware_key: { scheme: 'secure_enclave_p256', public_key: k.hex, registered_at_ms: NOW } });
+    const core: DeviceStatementCore = { v: 1, device_id: 'dev_bearer', scheme: 'secure_enclave_p256', binding_sha256: crypto.createHash('sha256').update('b').digest('hex'), iat: Math.floor(NOW / 1000) };
+    const ok = await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, AGENT, { ...core, signature: k.sign(deviceStatementMessage(core)) }, 'b');
+    expect(ok.ok && ok.verified.non_exportability).toBe('asserted');
+    const other = p256();
+    expect(await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, AGENT, { ...core, signature: other.sign(deviceStatementMessage(core)) }, 'b'))
+      .toEqual({ ok: false, reason: 'device_statement_signature_invalid' });
+    const android: DeviceStatementCore = { ...core, scheme: 'android_key' };
+    expect(await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, AGENT, { ...android, signature: k.sign(deviceStatementMessage(android)) }, 'b'))
+      .toEqual({ ok: false, reason: 'device_key_mismatch' });
+    put('devices/dev_bearer', { owner_type: 'agent', owner_wallet_id: 'aw1', status: 'active', signing_method: 'bearer' });
+    expect(await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, AGENT, { ...core, signature: k.sign(deviceStatementMessage(core)) }, 'b'))
+      .toEqual({ ok: false, reason: 'device_key_mismatch' });
+  });
+});
+
 describe('TPM device statements', () => {
   type TestKey = { node: crypto.KeyObject; web: webcrypto.CryptoKeyPair };
   let root: X509Certificate; let leaf: X509Certificate; let akKey: TestKey;

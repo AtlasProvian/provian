@@ -254,11 +254,17 @@ export async function verifyDeviceStatement(
     && typeof evidence.security_level === 'string' && ANDROID_HARDWARE_LEVELS.has(evidence.security_level);
 
   if (statement.scheme === 'secure_enclave_p256' || statement.scheme === 'android_key') {
-    if (device.signing_method !== 'secure_enclave_p256' || typeof device.signing_public_key !== 'string') {
-      return { ok: false, reason: 'device_key_mismatch' };
-    }
-    if (statement.scheme === 'android_key' && !androidAttested) return { ok: false, reason: 'device_key_mismatch' };
-    if (!(await verifyP256Raw(device.signing_public_key, statement.signature ?? '', message))) {
+    // The device's signing key, or — for a device that authenticates by bearer — the statement-only
+    // Secure Enclave key it registered with `POST /v1/devices/me/hardware-key`.
+    const hk = device.hardware_key as { scheme?: unknown; public_key?: unknown } | undefined;
+    const key = device.signing_method === 'secure_enclave_p256' && typeof device.signing_public_key === 'string'
+      ? device.signing_public_key
+      : statement.scheme === 'secure_enclave_p256' && hk?.scheme === 'secure_enclave_p256' && typeof hk.public_key === 'string'
+        ? hk.public_key
+        : null;
+    if (key === null) return { ok: false, reason: 'device_key_mismatch' };
+    if (statement.scheme === 'android_key' && (!androidAttested || device.signing_method !== 'secure_enclave_p256')) return { ok: false, reason: 'device_key_mismatch' };
+    if (!(await verifyP256Raw(key, statement.signature ?? '', message))) {
       return { ok: false, reason: 'device_statement_signature_invalid' };
     }
     return { ok: true, verified: {

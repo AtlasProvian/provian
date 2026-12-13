@@ -21,12 +21,14 @@
  * The `session` block comes from the observer's own session ledger (session-content.ts), never
  * from the agent: with no session context it is omitted and the relay reads `unknown`.
  */
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
+import os from 'os';
 import fs from 'fs';
 import path from 'path';
 import { canonicalJson, tpm2QuoteProvider, type HardwareWitnessProvider } from './hardware-witness';
 import { execFileSync } from './quiet-child';
 import { ProvianError } from './errors';
+import { guardedFetcher } from './guarded-fetch';
 import { getCredentialsPath, readCredentialsFile, type ProvianCredentials } from './scripts/credentials';
 import { currentSessionId, readSessionContent, type DeviceStatementSession } from './session-content';
 
@@ -191,23 +193,32 @@ export function tpmStatementSource(opts: { deviceId: string; quote?: HardwareWit
 }
 
 /** The device credentials a statement source is resolved from (the shared file, plus the
- *  `PROVIAN_HARDWARE_KEY=tpm2_quote` line that records a TPM attestation key the relay registered). */
-export type DeviceStatementCredentials = Partial<ProvianCredentials> & { hardwareKey?: 'tpm2_quote' };
+ *  `PROVIAN_HARDWARE_KEY=<scheme>` line that records a statement key the relay registered — a TPM
+ *  attestation key, or a Secure Enclave key named by `PROVIAN_HARDWARE_KEY_ALIAS`). */
+export type DeviceStatementCredentials = Partial<ProvianCredentials> & {
+  hardwareKey?: 'tpm2_quote' | 'secure_enclave_p256';
+  hardwareKeyAlias?: string;
+};
 
 /** Read `~/.provian/credentials` for statement resolution (same file, same 0600 rule). */
 export function readDeviceStatementCredentials(filePath = getCredentialsPath()): DeviceStatementCredentials | null {
   const creds = readCredentialsFile(filePath);
   if (!creds) return null;
-  let hardwareKey: 'tpm2_quote' | undefined;
+  let hardwareKey: DeviceStatementCredentials['hardwareKey'];
+  let hardwareKeyAlias: string | undefined;
   try {
     for (const raw of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
       const m = /^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY\s*=\s*["']?([A-Za-z0-9_]+)["']?\s*$/.exec(raw);
       if (m && m[1].toLowerCase() === 'tpm2_quote') hardwareKey = 'tpm2_quote';
+      if (m && m[1].toLowerCase() === 'secure_enclave_p256') hardwareKey = 'secure_enclave_p256';
+      const a = /^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY_ALIAS\s*=\s*["']?([A-Za-z0-9._-]{1,128})["']?\s*$/.exec(raw);
+      if (a) hardwareKeyAlias = a[1];
     }
   } catch {
-    // the file was readable a moment ago; without the line there is no TPM key
+    // the file was readable a moment ago; without the line there is no hardware key
   }
-  return { ...creds, ...(hardwareKey ? { hardwareKey } : {}) };
+  if (hardwareKey === 'secure_enclave_p256' && !hardwareKeyAlias) hardwareKey = undefined;
+  return { ...creds, ...(hardwareKey ? { hardwareKey } : {}), ...(hardwareKey === 'secure_enclave_p256' ? { hardwareKeyAlias } : {}) };
 }
 
 /**
@@ -231,11 +242,14 @@ export function resolveDeviceStatementSource(opts: {
   if (creds.hardwareKey === 'tpm2_quote') {
     return tpmStatementSource({ deviceId: creds.deviceId, ...(opts.tpmQuote ? { quote: opts.tpmQuote } : {}) });
   }
-  if (creds.signingMethod === 'secure_enclave_p256' && creds.signingKeyAlias) {
+  const keyAlias = creds.signingMethod === 'secure_enclave_p256' && creds.signingKeyAlias
+    ? creds.signingKeyAlias
+    : creds.hardwareKey === 'secure_enclave_p256' ? creds.hardwareKeyAlias : undefined;
+  if (keyAlias) {
     if ((opts.platform ?? process.platform) !== 'darwin') return null;
     const binary = opts.seSignBinary !== undefined ? opts.seSignBinary : findSeSignBinary(env);
     if (!binary) return null;
-    return secureEnclaveStatementSource({ deviceId: creds.deviceId, keyAlias: creds.signingKeyAlias, seSignBinary: binary });
+    return secureEnclaveStatementSource({ deviceId: creds.deviceId, keyAlias, seSignBinary: binary });
   }
   return null;
 }
@@ -301,7 +315,7 @@ export async function registerTpmHardwareKey(opts: RegisterTpmHardwareKeyOptions
   if (!q || q.scheme !== 'tpm2_quote' || !q.quote || !q.signature || !q.ak_public || !Array.isArray(q.ak_cert_chain) || q.ak_cert_chain.length === 0) {
     throw new ProvianError('this machine has no usable TPM attestation key (tpm2-tools and an AK certificate are required)', 'TPM_UNAVAILABLE');
   }
-  const doFetch = opts.fetchImpl ?? fetch;
+  const doFetch = opts.fetchImpl ?? guardedFetcher();
   const res = await doFetch(`${creds.relayUrl.replace(/\/+$/, '')}/v1/devices/me/hardware-key`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', Authorization: `DeviceKey ${creds.deviceKey}:${creds.deviceSecret}` },
@@ -315,9 +329,73 @@ export async function registerTpmHardwareKey(opts: RegisterTpmHardwareKeyOptions
   return { registered: false, ak_spki_sha256: null, reason: body.reason ?? body.error ?? `http_${res.status}` };
 }
 
-/** Append the marker line once (the credentials file keeps its 0600 mode). */
-export function appendHardwareKeyMarker(filePath: string): void {
+/** Append the marker line(s) once (the credentials file keeps its 0600 mode). */
+export function appendHardwareKeyMarker(
+  filePath: string,
+  scheme: 'tpm2_quote' | 'secure_enclave_p256' = 'tpm2_quote',
+  keyAlias?: string,
+): void {
   const text = fs.readFileSync(filePath, 'utf8');
   if (/^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY\s*=/m.test(text)) return;
-  fs.appendFileSync(filePath, `${text.endsWith('\n') ? '' : '\n'}PROVIAN_HARDWARE_KEY=tpm2_quote\n`, { mode: 0o600 });
+  const lines = [`PROVIAN_HARDWARE_KEY=${scheme}`, ...(scheme === 'secure_enclave_p256' && keyAlias ? [`PROVIAN_HARDWARE_KEY_ALIAS=${keyAlias}`] : [])];
+  fs.appendFileSync(filePath, `${text.endsWith('\n') ? '' : '\n'}${lines.join('\n')}\n`, { mode: 0o600 });
+}
+
+export interface RegisterSecureEnclaveHardwareKeyOptions {
+  readonly credentialsPath?: string;
+  /** The provian-se-sign binary (defaults to PATH, then ~/.provian/bin). */
+  readonly seSignBinary?: string;
+  /** Test seam: run the signer. */
+  readonly run?: (binary: string, args: string[]) => string;
+  /** Test seam: the key alias (defaults to a fresh `provian-statement-<uuid>`). */
+  readonly keyAlias?: string;
+  /** Test seam: fetch. */
+  readonly fetchImpl?: typeof fetch;
+}
+
+/**
+ * Give a bearer device a Secure Enclave key for device statements (Mac only): create a key that
+ * signs without a prompt, prove it over the registration nonce at `POST /v1/devices/me/hardware-key`,
+ * then record it in the credentials file. The device keeps authenticating as before; the key signs
+ * only device statements, at presentation time. One key per device, for good.
+ */
+export async function registerSecureEnclaveHardwareKey(
+  opts: RegisterSecureEnclaveHardwareKeyOptions = {},
+): Promise<{ registered: boolean; reason?: string }> {
+  const filePath = opts.credentialsPath ?? getCredentialsPath();
+  const creds = readDeviceStatementCredentials(filePath);
+  if (!creds || !creds.deviceId || !creds.deviceKey || !creds.deviceSecret || !creds.relayUrl) {
+    throw new ProvianError('no registered device on this machine (run provian setup first)', 'DEVICE_NOT_REGISTERED');
+  }
+  if (creds.hardwareKey || creds.signingMethod === 'secure_enclave_p256') return { registered: false, reason: 'hardware_key_already_registered' };
+  const binary = opts.seSignBinary ?? findSeSignBinary() ?? (() => {
+    const fallback = path.join(os.homedir(), '.provian', 'bin', 'provian-se-sign');
+    try { fs.accessSync(fallback, fs.constants.X_OK); return fallback; } catch { return null; }
+  })();
+  if (!binary) throw new ProvianError('provian-se-sign is not installed on this Mac', 'SECURE_ENCLAVE_UNAVAILABLE');
+  const run = opts.run ?? ((b: string, args: string[]) =>
+    execFileSync(b, args, { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 }) as string);
+  const keyAlias = opts.keyAlias ?? `provian-statement-${randomUUID()}`;
+  let pub: string;
+  try {
+    const g = JSON.parse(run(binary, ['--generate', '--key-alias', keyAlias, '--no-user-presence'])) as { publicKeyX?: string; publicKeyY?: string };
+    if (!g.publicKeyX || !g.publicKeyY || !/^[0-9a-fA-F]{64}$/.test(g.publicKeyX) || !/^[0-9a-fA-F]{64}$/.test(g.publicKeyY)) throw new Error('incomplete key');
+    pub = `04${g.publicKeyX}${g.publicKeyY}`.toLowerCase();
+  } catch (err) {
+    throw new ProvianError(`Secure Enclave key generation failed: ${(err as Error).message}`, 'SECURE_ENCLAVE_UNAVAILABLE');
+  }
+  const signature = await secureEnclaveStatementSource({ deviceId: creds.deviceId, keyAlias, seSignBinary: binary, run })
+    .sign(`${HARDWARE_KEY_REGISTRATION_TAG}\n${creds.deviceId}`);
+  const doFetch = opts.fetchImpl ?? guardedFetcher();
+  const res = await doFetch(`${creds.relayUrl.replace(/\/+$/, '')}/v1/devices/me/hardware-key`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: `DeviceKey ${creds.deviceKey}:${creds.deviceSecret}` },
+    body: JSON.stringify({ scheme: 'secure_enclave_p256', public_key: pub, signature: (signature as { signature: string }).signature }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { error?: string; reason?: string };
+  if (res.status === 201) {
+    appendHardwareKeyMarker(filePath, 'secure_enclave_p256', keyAlias);
+    return { registered: true };
+  }
+  return { registered: false, reason: body.reason ?? body.error ?? `http_${res.status}` };
 }

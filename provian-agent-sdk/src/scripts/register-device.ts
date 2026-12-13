@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { registerSecureEnclaveHardwareKey } from '../device-statement';
 import { guardedFetch as fetch, guardedFetcher } from '../guarded-fetch';
 /**
  * register-device - One-command setup for Provian device registration
@@ -1037,6 +1038,22 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
     // ~/.zshrc / ~/.bashrc; move any such copy out (the file now holds it) and leave the rest of
     // each startup file as it was.
     migrateDeviceSecretOutOfProfiles({ log: (line) => console.log(line) });
+
+    // An agent device on a Mac authenticates by bearer (its requests are not signed by the Secure
+    // Enclave), but its presentations can carry a hardware-signed device statement: give it a
+    // statement-only Secure Enclave key, once. Best-effort; pricing is unchanged.
+    if (isAgentDevice && isMacHost() && signingMethod !== 'secure_enclave_p256') {
+      const seBinary = resolveSeSignBinary();
+      if (seBinary) {
+        try {
+          const hk = await registerSecureEnclaveHardwareKey({ credentialsPath, seSignBinary: seBinary });
+          if (hk.registered) console.log('  Device statements: signed by this Mac\'s Secure Enclave.\n');
+          else console.log(`  Note: the Secure Enclave statement key was not registered (${hk.reason ?? 'unknown'}).\n`);
+        } catch (err) {
+          console.log(`  Note: the Secure Enclave statement key was not registered (${(err as Error).message}).\n`);
+        }
+      }
+    }
 
     if (credentialsOnly) {
       console.log(`  Credentials saved to ${credentialsPath} (mode 0600). Nothing else was installed.`);

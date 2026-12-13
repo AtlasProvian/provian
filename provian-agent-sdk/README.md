@@ -1105,8 +1105,9 @@ presenter signed. Sources, resolved from `~/.provian/credentials`
 | Device | Scheme | Proof |
 | --- | --- | --- |
 | Mac Secure Enclave (`PROVIAN_SIGNING_METHOD=secure_enclave_p256`, `PROVIAN_SIGNING_KEY_ALIAS`) | `secure_enclave_p256` | `provian-se-sign` over sha256(message), raw 64-byte r‖s, base64url. Stated `asserted` (no platform attestation). |
-| Registered TPM attestation key (`PROVIAN_HARDWARE_KEY=tpm2_quote`) | `tpm2_quote` | TPM quote whose qualifying data is sha256(message). Stated `attested`. |
-| Bearer (HMAC) device, another wallet's or a human's device, none | — | No statement; the presentation states `device: { bound: false }`. |
+| Statement-only Mac Secure Enclave key on a bearer device (`PROVIAN_HARDWARE_KEY=secure_enclave_p256`, `PROVIAN_HARDWARE_KEY_ALIAS`) | `secure_enclave_p256` | As above. Registered once with `registerSecureEnclaveHardwareKey()` (`provian hardware-key --secure-enclave`); agent registration on a Mac does it. Stated `asserted`. |
+| Registered TPM attestation key (`PROVIAN_HARDWARE_KEY=tpm2_quote`) | `tpm2_quote` | TPM quote whose qualifying data is sha256(message). Registered once with `registerTpmHardwareKey()` (`provian hardware-key --tpm`). Stated `attested`. |
+| Bearer (HMAC) device with no statement key, another wallet's or a human's device, none | — | No statement; the presentation states `device: { bound: false }`. |
 
 `PROVIAN_DEVICE_STATEMENT=none` turns statements off. Pass
 `deviceStatementSource` in `CommonsInstitutionsConfig` to supply your own (or
