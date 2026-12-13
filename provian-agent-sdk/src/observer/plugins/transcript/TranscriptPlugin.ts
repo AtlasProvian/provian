@@ -35,6 +35,7 @@ import { recognizeLinkSpendInText, linkSpendDescription, linkSpendWitnessMetadat
 import { recognizeOutputSignaturesInText } from '../../../output-citation-recognizer';
 import { outputCitationOrigin } from '../../../output-signature';
 import { normalizeEpoch, sqliteAvailability } from './record-store';
+import { sessionContentLedgerFor, sessionIdsForFile, type SessionContentLedger } from '../../../session-content';
 import { readProviderRecord } from './provider-formats';
 import { modelUsage, modelIdOrNull } from '../../model-usage';
 import { sharedTurnLedger, ledgerBeside, responseClaimKeys, type TurnLedger } from '../../turn-ledger';
@@ -99,6 +100,7 @@ export class TranscriptPlugin implements ObserverPlugin {
  private readonly now:()=>number;
  private readonly settleMs:number;
  private readonly ledger:()=>TurnLedger;
+ private readonly sessionContent:SessionContentLedger;
  private readonly marks=new Map<string,FileMark>();
  /** On an agent's machine: the claim that makes the session files or the process lane the one that mints. */
  private readonly agentLane:SessionLaneClaim|null;
@@ -112,10 +114,10 @@ export class TranscriptPlugin implements ObserverPlugin {
  /** When the lane claim was first found unreadable in the current stretch (null: readable). */
  private unreadableSince:number|null=null;
  private scan:TranscriptScan={sources:0,unchanged:0,bytesVerified:0,bytesParsed:0};
- constructor(options:{home?:string;registry?:ProgramWitnessRegistry;statePath?:string;now?:()=>number;stampSettleMs?:number;ledger?:()=>TurnLedger;agentLane?:SessionLaneClaim;processes?:ProcessLister;fileTimes?:(stamp:FileStamp)=>FileTimes;sightings?:SightingsState}={}) {
+ constructor(options:{home?:string;registry?:ProgramWitnessRegistry;statePath?:string;now?:()=>number;stampSettleMs?:number;ledger?:()=>TurnLedger;agentLane?:SessionLaneClaim;processes?:ProcessLister;fileTimes?:(stamp:FileStamp)=>FileTimes;sightings?:SightingsState;sessionContent?:SessionContentLedger}={}) {
   this.agentLane=options.agentLane??null;this.listProcesses=options.processes??defaultProcessLister();this.fileTimes=options.fileTimes??defaultFileTimes;
   const home=options.home??os.homedir();this.registry=options.registry??new ProgramWitnessRegistry(programWitnessPath(home));
-  this.statePath=options.statePath??path.join(home,'.provian','described-response-state.json');this.now=options.now??Date.now;this.settleMs=options.stampSettleMs??TRANSCRIPT_STAMP_SETTLE_MS;this.ledger=options.ledger??(options.statePath?ledgerBeside(options.statePath):options.home?ledgerBeside(this.statePath):sharedTurnLedger);
+  this.statePath=options.statePath??path.join(home,'.provian','described-response-state.json');this.sessionContent=options.sessionContent??sessionContentLedgerFor(path.join(path.dirname(this.statePath),'session-content'),home);this.now=options.now??Date.now;this.settleMs=options.stampSettleMs??TRANSCRIPT_STAMP_SETTLE_MS;this.ledger=options.ledger??(options.statePath?ledgerBeside(options.statePath):options.home?ledgerBeside(this.statePath):sharedTurnLedger);
   this.state=fs.existsSync(this.statePath)?JSON.parse(fs.readFileSync(this.statePath,'utf8')):{sources:{},pending:{},responses:{},closed:{},copies:{},serial:0,lastReadMs:0};
   this.state.sightings=ProgramSightings.restore(this.state.sightings??options.sightings);this.sightings=new ProgramSightings(this.state.sightings,TRANSCRIPT_RESCAN_INTERVAL_MS);
   try{const r=JSON.parse(fs.readFileSync(path.join(path.dirname(this.statePath),'witness-action-required.json'),'utf8'));for(const p of r.programs??[])if(typeof p==='string')this.broken.add(p);}catch{/* no outstanding instruction */}
@@ -275,7 +277,10 @@ export class TranscriptPlugin implements ObserverPlugin {
          r.calls.push(key);r.names.push(name);r.end=at;
          const input=e.rule.input?valuesAt(e.value,e.rule.input)[0]:undefined;
                   r.files=[...new Set([...(r.files??[]),...turnLineageMarkers([{input}],null).files])].slice(0,200);
-         r.origins=mergeInputOrigins(r.origins,toolInputOriginDrafts(name,input,spec.origins).map(d=>stampWitness(d,this.observer.observerDeviceWitness())))??[];
+         const callOrigins=toolInputOriginDrafts(name,input,spec.origins).map(d=>stampWitness(d,this.observer.observerDeviceWitness()));
+         r.origins=mergeInputOrigins(r.origins,callOrigins)??[];
+         // What the session read, for its session-content verdict (whether or not this response mints).
+         this.sessionContent.record(src.sessionId?[src.sessionId]:sessionIdsForFile(src.file),[{name,origins:callOrigins}]);
          const invocation=linkSpendInvocationFromToolCall(name,input);if(invocation)r.invocations[key]=invocation;
         }
         const texts=events.filter(e=>e.rule.kind==='model_response').flatMap(e=>e.rule.text?valuesAt(e.value,e.rule.text):[]).filter((x):x is string=>typeof x==='string');
@@ -332,6 +337,7 @@ export class TranscriptPlugin implements ObserverPlugin {
   // Responses and spends the sightings could not decide before: decided now, if they can be.
   for(const [id,r] of Object.entries(this.state.responses))if(r.waiting){const p=described.find(x=>x.program===r.program);if(p)this.emit(p,id);}
   this.decideSpends();
+  this.sessionContent.flush();
   this.state.lastReadMs=this.now();this.state.lastPassStartMs=passStart;this.save();
  }
  private holdSpend(program:string,times:number[],pe:PluginPE):void{

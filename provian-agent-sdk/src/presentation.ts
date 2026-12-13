@@ -284,6 +284,10 @@ export interface PresentationRequestBody {
   challenge_envelope?: ChallengeEnvelope;
   /** pipelining: the burn by its tx — the relay records it in this call once it is mined (one Base block). */
   burn?: { tx_hash: string; amount_atomic: string; chain: string };
+  /** A bound Ed25519 request-signing key (public JWK only). */
+  request_key?: { jwk: { kty: 'OKP'; crv: 'Ed25519'; x: string } };
+  /** A device statement committed to this binding (device-statement.ts), attached after signing. */
+  device_statement?: unknown;
 }
 
 /**
@@ -325,6 +329,9 @@ export interface BuildPresentationParams {
    * `audience`/`challenge`.
    */
   challengeEnvelope?: ChallengeEnvelope;
+  /** An Ed25519 request-signing key to bind (its RFC 7638 thumbprint is signed into the binding as
+   *  `rkey=`, and its public JWK rides as `request_key`). */
+  requestKey?: { publicJwk: { kty: 'OKP'; crv: 'Ed25519'; x: string }; thumbprint: string };
 }
 
 const REQ_ADDRESS_RE = /^0x[0-9a-f]{40}$/;
@@ -399,6 +406,7 @@ export function buildAgentPresentationRequest(params: BuildPresentationParams): 
     tier: params.tier, presenterAddress: address, aud: params.audience, chal: params.challenge,
     iat, exp, jti, burnId, claimsDigest: digest,
     ...(signed ? { requester: signed.requester, chalExp: signed.chalExp } : {}),
+    ...(params.requestKey ? { requestKeyThumbprint: params.requestKey.thumbprint } : {}),
   });
 
   const pop: PresenterPop = { scheme: 'ecdsa_sha256_secp256k1', signature: signMessage(key, binding), pubkey: publicKey };
@@ -422,5 +430,6 @@ export function buildAgentPresentationRequest(params: BuildPresentationParams): 
     }
   }
   if (signed && params.challengeEnvelope) body.challenge_envelope = params.challengeEnvelope;
+  if (params.requestKey) body.request_key = { jwk: { kty: 'OKP', crv: 'Ed25519', x: params.requestKey.publicJwk.x } };
   return { body, binding };
 }

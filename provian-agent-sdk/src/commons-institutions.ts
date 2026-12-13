@@ -23,6 +23,8 @@ import {sealPrivatePricing} from './meter/private-pricing';
 
 import type { Transport } from 'viem';
 import { ProvianError } from './errors';
+import { DeviceBindingUnavailableError, deviceStatementFor, resolveDeviceStatementSource, type DeviceStatementSource } from './device-statement';
+import type { RequestKey } from './request-key';
 import { buildAgentPresentationRequest, burnIdForTx, resolveBurnId, type BuildPresentationParams, type PresentationTier, type PredicateRequest, type PeFact, type DisclosureDirective, type DisclosureAnswerInput } from './presentation';
 import type { CanonicalDisclosureRequest } from './disclosure-request';
 import { findDisclosureRecords } from './meter/disclose';
@@ -464,6 +466,15 @@ export interface CommonsInstitutionsConfig {
    * browsers).
    */
   fetch?: typeof fetch;
+  /**
+   * The device statement source for presentations. Absent: this machine's registered device for this
+   * wallet, when its key is hardware (Mac Secure Enclave or a registered TPM attestation key) — see
+   * device-statement.ts. `null`: never attach a statement.
+   */
+  deviceStatementSource?: DeviceStatementSource | null;
+  /** The harness session this agent runs in (default: `PROVIAN_SESSION_ID`): the observer's verdict on
+   *  it rides in the device statement. */
+  sessionId?: string;
 }
 
 function authHeaders(config: CommonsInstitutionsConfig): Record<string, string> {
@@ -1707,6 +1718,17 @@ async function retryWhileVerifierCatchesUp<T>(fn: () => Promise<T>, opts: { atte
 }
 
 export class CommonsInstitutions {
+  private resolvedStatementSource: DeviceStatementSource | null | undefined;
+
+  /** The device statement source presentations use (resolved once; null when there is none). */
+  deviceStatementSource(): DeviceStatementSource | null {
+    if (this.config.deviceStatementSource !== undefined) return this.config.deviceStatementSource;
+    if (this.resolvedStatementSource === undefined) {
+      try { this.resolvedStatementSource = resolveDeviceStatementSource({ walletId: this.config.walletId }); } catch { this.resolvedStatementSource = null; }
+    }
+    return this.resolvedStatementSource;
+  }
+
   constructor(private readonly config: CommonsInstitutionsConfig) {
     if (!config.relayUrl) {
       throw new ProvianValidationError('relayUrl is required');
@@ -3529,6 +3551,8 @@ export class CommonsInstitutions {
       /** the verdict already computed for `challengeEnvelope` (skips a second verification). */
       requesterVerdict?: ChallengeVerdict;
       fetchRequesterKeys?: FetchRequesterKeys;
+      /** Bind this Ed25519 request-signing key (request-key.ts) so the presentation can ride in signed HTTP requests. */
+      requestKey?: RequestKey;
     },
   ): Promise<{ tier: PresentationTier; presentation: unknown; token: string }> {
     if (!params.privateKeyHex) throw new ProvianValidationError('privateKeyHex is required to sign the presentation');
@@ -3551,9 +3575,23 @@ export class CommonsInstitutions {
         await this.checkChallengeBeforeBurn(env, { privateKeyHex: params.privateKeyHex, fetchRequesterKeys: params.fetchRequesterKeys, nowSeconds: params.nowSeconds });
       }
     }
-    const { requesterVerdict: _v, fetchRequesterKeys: _f, ...buildParams } = params;
+    const { requesterVerdict: _v, fetchRequesterKeys: _f, requestKey, ...buildParams } = params;
     void _v; void _f;
-    const { body } = buildAgentPresentationRequest(buildParams);
+    // A signed challenge that requires device binding: refuse before anything is sent when this agent
+    // has no hardware statement source (the relay would refuse it, with the burn unconsumed).
+    const required = env !== undefined && isSignedChallenge(env) && env.require?.device_binding === true;
+    const source = this.deviceStatementSource();
+    if (required && !source) throw new DeviceBindingUnavailableError();
+    const { body, binding } = buildAgentPresentationRequest({
+      ...buildParams,
+      ...(requestKey ? { requestKey: { publicJwk: requestKey.publicJwk, thumbprint: requestKey.thumbprint } } : {}),
+    });
+    const statement = await deviceStatementFor(source, binding, {
+      required,
+      ...(this.config.sessionId !== undefined ? { sessionId: this.config.sessionId } : {}),
+      ...(params.nowSeconds !== undefined ? { nowSeconds: params.nowSeconds } : {}),
+    });
+    if (statement) body.device_statement = statement;
     // with `burnTx` the relay holds this call until the burn is mined. A connection that
     // drops during that wait is re-sent as-is (same burn, same binding): the record is idempotent
     // and the burn is consumed at most once, so a retry can only complete the same presentation.
@@ -3732,6 +3770,8 @@ export class CommonsInstitutions {
       disclosureArchive?: ArchivedPeSource;
       /** Explicit answers (overrides `disclose`): the caller found the records itself. */
       disclosures?: readonly DisclosureAnswerInput[];
+      /** Bind this request-signing key (the presentation then rides in signed HTTP requests). */
+      requestKey?: RequestKey;
     },
   ): Promise<{
     token: string;
@@ -3749,6 +3789,11 @@ export class CommonsInstitutions {
     }
     if (!opts.privateKeyHex) throw new ProvianValidationError('privateKeyHex is required to burn and sign the presentation');
     if (!opts.rpcUrl) throw new ProvianValidationError('rpcUrl is required to broadcast the burn');
+    // A signed challenge requiring device binding is refused BEFORE any burn when this agent has no
+    // hardware device statement source.
+    if (isSignedChallenge(parsed) && parsed.require?.device_binding === true && !this.deviceStatementSource()) {
+      throw new DeviceBindingUnavailableError();
+    }
 
     const predicates: PredicateRequest[] = [...(parsed.predicates ?? [])];
     const asked: CanonicalDisclosureRequest[] = [...(parsed.disclosures ?? [])];
@@ -3827,6 +3872,7 @@ export class CommonsInstitutions {
       disclosure,
       // The signed envelope rides to /present so the relay issues a v2 presentation.
       ...(isSignedChallenge(parsed) ? { challengeEnvelope: parsed, requesterVerdict } : {}),
+      ...(opts.requestKey ? { requestKey: opts.requestKey } : {}),
     });
 
     return {
