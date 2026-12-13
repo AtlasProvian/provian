@@ -365,7 +365,7 @@
     "provian-backend/src/core/meter/meter-corroboration.ts": "8ce6981622eabec21ca67ad4906ce9998be5b493d93eaa9704d4a9e0648a4b7d",
     "provian-backend/src/core/meter/meter-cost-growth.test.ts": "8706198fd82cc5c65e646f4ce3172d901ea8ce5544c0f1d05401dd26b8984c73",
     "provian-backend/src/core/meter/meter-cost-growth.ts": "ed4a652ec5412562ccf19d5dae08822dbfba4139d9399610c7d54fb6eb10ebee",
-    "provian-backend/src/core/meter/meter-cost.emulator.test.ts": "752682ef4914f8921f8685e354bb944fa61456a361a9a567539b9b192dd5a58f",
+    "provian-backend/src/core/meter/meter-cost.emulator.test.ts": "dda3a9e1521c84656ebb44cfc595292061a4f30f50b120d2e4f26b167ec89876",
     "provian-backend/src/core/meter/meter-demotion-hold.ts": "625dfac8d875269d4cced1b6a8e6f12e2c2c58305636782ef31177cf03677556",
     "provian-backend/src/core/meter/meter-fact-proof.ts": "bc90ff4765b971a77055dd9332fdf64f1a11c6dcffa3304b032844b0cdb772db",
     "provian-backend/src/core/meter/meter-hash.ts": "cc65574729876ef1dcc47c50c8bc6dedd1507ec08eebb7e4f8ebf14821a31005",
