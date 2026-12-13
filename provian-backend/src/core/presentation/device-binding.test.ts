@@ -28,7 +28,7 @@ import { STANDING_ALWAYS_PRESENT_FIELDS } from './vocabulary-fields';
 import type { CommerceAttestationPublicJwk } from './jws-key-material';
 import { signChallengeEnvelope, type ChallengeEnvelope } from './challenge';
 import { bindingSha256, deviceStatementMessage, parseDeviceStatement, type DeviceStatementCore } from './device-statement';
-import { computeContinuity } from './device-continuity';
+import { computeContinuity, continuityFloorMs } from './device-continuity';
 import { jwkThumbprint } from './request-key';
 import { deviceRef, presenterHandle } from '../standing-feed/handles';
 import { hashEnvelopeHashLeaf } from '../pvt/merkle';
@@ -316,20 +316,28 @@ describe('a signed challenge that requires device binding', () => {
 describe('continuity', () => {
   const device = { created_at: 1_000 * DAY };
   it('counts days from the origin and the share of witnessed work', () => {
-    expect(computeContinuity({ device, deviceActs: 1, presenterActs: 4, epoch: null, nowMs: 1_010 * DAY + 5 })).toEqual({
+    expect(computeContinuity({ device, deviceActs: 1, presenterActs: 4, floorMs: null, nowMs: 1_010 * DAY + 5 })).toEqual({
       continuity_days: 10, witnessed_share_bps: 2500, witnessed_acts: 1, bound_via: 'registration',
     });
   });
   it('RED: an unapproved key rotation restarts the clock', () => {
-    expect(computeContinuity({ device, deviceActs: 1, presenterActs: 1, epoch: { epoch: 1, started_ms: 1_008 * DAY, carried: false }, nowMs: 1_010 * DAY }).continuity_days).toBe(2);
+    const floor = continuityFloorMs({ rotation_count: 1, last_rotated_at: 1_008 * DAY }, { epoch: 1, started_ms: 1_008 * DAY, floor_ms: 1_008 * DAY, floor_before_ms: null });
+    expect(computeContinuity({ device, deviceActs: 1, presenterActs: 1, floorMs: floor, nowMs: 1_010 * DAY }).continuity_days).toBe(2);
   });
   it('an approved rotation carries continuity', () => {
-    expect(computeContinuity({ device, deviceActs: 1, presenterActs: 1, epoch: { epoch: 1, started_ms: 1_008 * DAY, carried: true }, nowMs: 1_010 * DAY }).continuity_days).toBe(10);
+    const floor = continuityFloorMs({ rotation_count: 1, last_rotated_at: 1_008 * DAY }, { epoch: 1, started_ms: 1_008 * DAY, floor_ms: null, floor_before_ms: null, carried_via: 'existing_device' });
+    expect(computeContinuity({ device, deviceActs: 1, presenterActs: 1, floorMs: floor, nowMs: 1_010 * DAY }).continuity_days).toBe(10);
+  });
+  it('RED: a rotation the epoch record has not caught up with clips at the last rotation (fail-safe)', () => {
+    const floor = continuityFloorMs({ rotation_count: 2, last_rotated_at: 1_009 * DAY }, { epoch: 1, started_ms: 1_008 * DAY, floor_ms: null, floor_before_ms: null, carried_via: 'existing_device' });
+    expect(floor).toBe(1_009 * DAY);
+    expect(continuityFloorMs({ rotation_count: 1 }, null)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(computeContinuity({ device, deviceActs: 1, presenterActs: 1, floorMs: Number.MAX_SAFE_INTEGER, nowMs: 1_010 * DAY }).continuity_days).toBe(0);
   });
   it('a device approved by a bound device starts at the approver origin; an unapproved one at its own', () => {
-    expect(computeContinuity({ device: { created_at: 1_009 * DAY, continuity_origin_ms: 1_000 * DAY, bound_via: 'existing_device' }, deviceActs: 0, presenterActs: 0, epoch: null, nowMs: 1_010 * DAY }))
+    expect(computeContinuity({ device: { created_at: 1_009 * DAY, continuity_origin_ms: 1_000 * DAY, bound_via: 'existing_device' }, deviceActs: 0, presenterActs: 0, floorMs: null, nowMs: 1_010 * DAY }))
       .toMatchObject({ continuity_days: 10, bound_via: 'existing_device', witnessed_share_bps: 0 });
-    expect(computeContinuity({ device: { created_at: 1_009 * DAY, bound_via: 'unapproved' }, deviceActs: 0, presenterActs: 0, epoch: null, nowMs: 1_010 * DAY }))
+    expect(computeContinuity({ device: { created_at: 1_009 * DAY, bound_via: 'unapproved' }, deviceActs: 0, presenterActs: 0, floorMs: null, nowMs: 1_010 * DAY }))
       .toMatchObject({ continuity_days: 1, bound_via: 'unapproved' });
   });
 });

@@ -1,3 +1,4 @@
+import { recordRotationEpoch, verifyRotationCosign } from '../core/presentation/continuity-approvals';
 import { observeActorSession } from '../core/jurisdiction/mint-compliance';
 import {readGenesisActivation} from '../core/pvt/genesis-activation-store';
 import { declaredParticipantClass } from '../core/identity/participant-class';
@@ -5690,9 +5691,31 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
         // (falls back to readAgreedBaseHead when the test seam is absent).
         readBaseHead: deps.readBaseRegistrationHead,
       });
+      // Device continuity: a rotation co-signed by an already-bound hardware device carries the
+      // presenter's continuity; any other rotation restarts every device's clock. A co-sign that was
+      // offered and does not verify refuses the rotation (it never silently drops to uncarried).
+      const nextEpoch = plan.expected.rotationCount + 1;
+      let carriedVia: 'existing_device' | null = null;
+      const cosign = (body as { bound_device_cosign?: unknown }).bound_device_cosign;
+      if (cosign !== undefined) {
+        const c = cosign as Record<string, unknown> | null;
+        const ok = c !== null && typeof c === 'object' && typeof c.device_id === 'string' && typeof c.signature === 'string'
+          && await verifyRotationCosign(db, { kind: 'agent', walletId: wallet_id, peOwnerUserId: wallet.agent_id ?? '' }, {
+            deviceId: c.device_id, signature: c.signature, oldAddress: plan.expected.oldAddress, newAddress, epoch: nextEpoch,
+          });
+        if (!ok) {
+          res.status(400).json({ error: 'agent_wallet_key_rotation_invalid_request', reason: 'bound_device_cosign_invalid' });
+          return;
+        }
+        carriedVia = 'existing_device';
+      }
       const result = await executeKeyRotationTransition(deps, plan);
       // Best-effort cache invalidation for the retired prefix.
       await cache.del(`agent_wallet:${wallet.api_key_prefix}`).catch(() => {});
+      // A failed write here understates continuity (the reader clips at the wallet's last rotation).
+      await recordRotationEpoch(db, wallet_id, { epoch: nextEpoch, startedMs: now, carriedVia }).catch((err: unknown) => {
+        console.error('[AgentWallet] continuity epoch record failed (reader clips at last rotation):', err);
+      });
       const response: RotateKeyResponse = {
         wallet_id,
         old_address: result.oldAddress,

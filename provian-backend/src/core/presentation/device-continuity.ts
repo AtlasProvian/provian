@@ -16,6 +16,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { METER_DEVICE_TIPS_COLLECTION } from '../meter/meter-store';
 import type { DeviceStatementPresenter } from './device-statement';
+import { phoneDeviceIdsOf } from './phone-device-keys';
 
 export const PRESENTER_CONTINUITY_EPOCHS_COLLECTION = 'presenter_continuity_epochs_v1';
 export const DEVICE_BOUND_VIA = ['registration', 'existing_device', 'linked_human', 'unapproved'] as const;
@@ -24,11 +25,35 @@ const DAY_MS = 86_400_000;
 /** The most devices one presenter's share is summed over (the device list is bounded far below this). */
 const MAX_PRESENTER_DEVICES = 100;
 
-export interface PresenterContinuityEpoch {
+/**
+ * The presenter's current key epoch as the continuity reader sees it. `floor_ms` is the moment before
+ * which no device's continuity counts (null: no rotation ever clipped it).
+ *
+ * Written after each rotation (`recordRotationEpoch`): an approved rotation keeps the floor it had
+ * before; an unapproved one moves the floor to the rotation. If that record is missing or behind the
+ * wallet's rotation count (a write that failed, a recovery rekey), the reader clips at the wallet's
+ * last rotation — the safe side.
+ */
+export interface PresenterContinuityEpochDoc {
   readonly epoch: number;
   readonly started_ms: number;
-  /** True when the rotation that opened this epoch was approved by a bound device or the linked human. */
-  readonly carried: boolean;
+  readonly floor_ms: number | null;
+  /** The floor in force before this epoch — what an approval of this epoch restores. */
+  readonly floor_before_ms: number | null;
+  readonly carried_via?: 'existing_device' | 'linked_human';
+}
+
+/** Resolve the floor from the wallet's rotation state and the epoch record. Pure; exported for tests. */
+export function continuityFloorMs(
+  wallet: { rotation_count?: unknown; last_rotated_at?: unknown } | null,
+  epochDoc: Partial<PresenterContinuityEpochDoc> | null,
+): number | null {
+  const count = typeof wallet?.rotation_count === 'number' && Number.isSafeInteger(wallet.rotation_count) ? wallet.rotation_count : 0;
+  if (count <= 0) return epochDoc?.floor_ms ?? null;
+  if (epochDoc && epochDoc.epoch === count) return typeof epochDoc.floor_ms === 'number' ? epochDoc.floor_ms : null;
+  const last = num(wallet?.last_rotated_at);
+  // Unknown rotation moment: no continuity is claimed at all (floor = now is applied by the caller).
+  return last ?? Number.MAX_SAFE_INTEGER;
 }
 
 export interface DeviceContinuity {
@@ -55,12 +80,12 @@ export function computeContinuity(input: {
   readonly device: Readonly<Record<string, unknown>>;
   readonly deviceActs: number;
   readonly presenterActs: number;
-  readonly epoch: PresenterContinuityEpoch | null;
+  readonly floorMs: number | null;
   readonly nowMs: number;
 }): DeviceContinuity {
   const origin = continuityOriginMs(input.device);
   let from = origin ?? input.nowMs;
-  if (input.epoch && !input.epoch.carried && input.epoch.started_ms > from) from = input.epoch.started_ms;
+  if (input.floorMs !== null && input.floorMs > from) from = Math.min(input.floorMs, input.nowMs);
   const days = Math.max(0, Math.floor((input.nowMs - from) / DAY_MS));
   const share = input.presenterActs > 0 ? Math.floor((input.deviceActs * 10_000) / input.presenterActs) : 0;
   return {
@@ -91,11 +116,14 @@ export async function readDeviceContinuity(
   const devices = presenter.kind === 'agent'
     ? db.collection('devices').where('owner_wallet_id', '==', presenter.walletId).where('owner_type', '==', 'agent')
     : db.collection('devices').where('owner_user_id', '==', presenter.peOwnerUserId).where('owner_type', '==', 'human');
-  const [owned, epochSnap] = await Promise.all([
+  const [owned, epochSnap, walletSnap] = await Promise.all([
     devices.limit(MAX_PRESENTER_DEVICES).get(),
     db.collection(PRESENTER_CONTINUITY_EPOCHS_COLLECTION).doc(presenter.walletId).get(),
+    presenter.kind === 'agent' ? db.collection('agent_wallets').doc(presenter.walletId).get() : Promise.resolve(null),
   ]);
   const ids = new Set(owned.docs.map((d) => d.id));
+  // A person's phones run their meter lanes under their session device ids (the phone registry).
+  if (presenter.kind === 'human') for (const id of await phoneDeviceIdsOf(db, presenter.peOwnerUserId)) ids.add(id);
   ids.add(deviceId);
   const tipRefs = [...ids].map((id) => db.collection(METER_DEVICE_TIPS_COLLECTION).doc(id));
   const tips = await db.getAll(...tipRefs);
@@ -106,9 +134,7 @@ export async function readDeviceContinuity(
     presenterActs += acts;
     if (t.id === deviceId) deviceActs = acts;
   }
-  const e = epochSnap.exists ? (epochSnap.data() as Record<string, unknown>) : null;
-  const epoch: PresenterContinuityEpoch | null = e && num(e.epoch) !== null && num(e.started_ms) !== null
-    ? { epoch: num(e.epoch)!, started_ms: num(e.started_ms)!, carried: e.carried === true }
-    : null;
-  return computeContinuity({ device, deviceActs, presenterActs, epoch, nowMs });
+  const epochDoc = epochSnap.exists ? (epochSnap.data() as Partial<PresenterContinuityEpochDoc>) : null;
+  const wallet = walletSnap && walletSnap.exists ? (walletSnap.data() as { rotation_count?: unknown; last_rotated_at?: unknown }) : null;
+  return computeContinuity({ device, deviceActs, presenterActs, floorMs: continuityFloorMs(wallet, epochDoc), nowMs });
 }
