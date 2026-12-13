@@ -53,8 +53,8 @@ export const STANDING_FEED_BUCKET_ENV = 'STANDING_FEED_BUCKET';
 
 /**
  * Seconds a reader (or Google's edge cache) may keep each file. The head is rewritten every run, so
- * it is short; a segment is written once (only the empty first segment is ever replaced), so it may
- * be kept longer. A gate's staleness limit is far above both.
+ * it is short; a segment after the first is written once, so it may be kept longer; the first
+ * segment is not kept at all (see put). A gate's staleness limit is far above both.
  */
 export const FEED_HEAD_MAX_AGE_SECONDS = 30;
 export const FEED_SEGMENT_MAX_AGE_SECONDS = 300;
@@ -72,7 +72,11 @@ export class BucketStandingFeedSink implements StandingFeedSink {
 
   async put(relativePath: string, body: string): Promise<void> {
     if (!isStandingFeedPath(relativePath)) throw new Error(`standing feed path refused: ${relativePath}`);
-    const maxAge = relativePath === FEED_HEAD_PATH ? FEED_HEAD_MAX_AGE_SECONDS : FEED_SEGMENT_MAX_AGE_SECONDS;
+    // The head is rewritten every run. The first segment is the one file replaced after it is first
+    // written (the empty segment of a feed with no events yet), so it is never kept; every later
+    // segment is written once.
+    const maxAge = relativePath === FEED_HEAD_PATH ? FEED_HEAD_MAX_AGE_SECONDS
+      : relativePath === feedSegmentPath(1) ? 0 : FEED_SEGMENT_MAX_AGE_SECONDS;
     await this.bucket.save(relativePath, body, { contentType: 'application/json', cacheControl: `public, max-age=${maxAge}, no-transform` });
   }
 }

@@ -166,12 +166,16 @@ describe('standing feed publisher', () => {
     expect(asked).toEqual(['provian-ai-standing-feed']);
     await sink!.put(FEED_HEAD_PATH, 'h.e.ad');
     await sink!.put(feedSegmentPath(1), 's.e.g');
+    await sink!.put(feedSegmentPath(201), 's.e.g2');
+    // The first segment can be replaced (the empty segment of a feed with no events), so it is never
+    // kept; a later segment is written once.
     expect(saved).toEqual([
       { path: 'feed/v1/head.json', body: 'h.e.ad', contentType: 'application/json', cacheControl: 'public, max-age=30, no-transform' },
-      { path: 'feed/v1/segments/000000000001.json', body: 's.e.g', contentType: 'application/json', cacheControl: 'public, max-age=300, no-transform' },
+      { path: 'feed/v1/segments/000000000001.json', body: 's.e.g', contentType: 'application/json', cacheControl: 'public, max-age=0, no-transform' },
+      { path: 'feed/v1/segments/000000000201.json', body: 's.e.g2', contentType: 'application/json', cacheControl: 'public, max-age=300, no-transform' },
     ]);
     await expect(sink!.put('feed/v1/../../index.html', 'x')).rejects.toThrow('refused');
     await expect(sink!.put('index.html', 'x')).rejects.toThrow('refused');
-    expect(saved).toHaveLength(2);
+    expect(saved).toHaveLength(3);
   });
 });
