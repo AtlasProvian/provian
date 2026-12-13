@@ -49,6 +49,8 @@ fi
 # the human-controlled source of truth; GCP Secret Manager is the runtime source.
 MANAGED_SECRET_KEYS=(
     GITHUB_APP_PRIVATE_KEY
+    # The keyed secret behind standing-feed handles and device references (32 random bytes, hex).
+    STANDING_FEED_HANDLE_SECRET
     BASE_RPC_URL_SECONDARY
     BASE_TRACE_RPC_URL_SECONDARY
     PVT_MINTER_KEY
@@ -140,6 +142,7 @@ managed_secret_name() {
         GOOGLE_PLAY_SERVICE_ACCOUNT_JSON) echo "google-play-service-account-json" ;;
         RECOURSE_GAS_KEY) echo "recourse-gas-key" ;;
         ALCHEMY_NOTIFY_AUTH_TOKEN) echo "alchemy-notify-auth-token" ;;
+        STANDING_FEED_HANDLE_SECRET) echo "standing-feed-handle-secret" ;;
         *) return 1 ;;
     esac
 }
