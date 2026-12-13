@@ -552,6 +552,8 @@ export const STANDING_ALWAYS_PRESENT_FIELDS: readonly string[] = [
   'standing.bond_active',
   'standing.open_bond_claims_against',
   'standing.invalidation_active',
+  'standing.adverse_gate_outcomes',
+  'standing.contested_gate_outcomes',
   'standing.adverse_events_30d',
   'standing.adverse_events_90d',
   'standing.adverse_events_365d',

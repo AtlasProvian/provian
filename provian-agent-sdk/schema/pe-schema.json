@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.3.2",
-  "pricing_template_sha256": "sha256:ddfd75a20dbbe981c4c6bd92d557f4d6144341f209fa13cf5cfe772b951d93ad",
+  "schema_version": "2.4.0",
+  "pricing_template_sha256": "sha256:0445695de49311dd197c1fe101fa33d81880a13a904278231b49c597f1148a32",
   "summary": "A Provenance Envelope (v2) is metadata-only, witnessed, and kept by its owner: the device that observed the act builds, hashes, chains and keeps it, and sends the relay only its act record inside one signed batch per day (and right before any presentation or on-demand payout). The relay prices the acts, mints, keeps running totals and the daily on-chain fingerprint, and keeps no PE. This document is the single source for building or reading one on any path.",
   "pe_fields": [
     {
@@ -984,7 +984,8 @@
       "decision",
       "subject_pe_id",
       "subject_hash",
-      "request_id"
+      "request_id",
+      "gate_domain"
     ],
     "privacy": "The approved action is carried as a hash-only digest (subject_hash), never the text; keys are allowlisted and the parser fails closed.",
     "earning": "eligible — a biometric-signed human approval mints at its witness-class base (device_tier at minimum, hardware_rooted 4.0× on App Attest), mint-once on the approval request id. The agent’s subsequent PE cites it as a `pe:` origin and Accountability counts it."

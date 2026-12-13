@@ -72,7 +72,7 @@ describe('CommonsInstitutions.listPresentationRequests', () => {
     const institutions = new CommonsInstitutions({ ...BASE_CONFIG, fetch });
     const rows = await institutions.listPresentationRequests('challenged');
     expect(calls[0].method).toBe('GET');
-    expect(calls[0].url).toBe('https://relay.test/v1/agent/wallet/wallet_aw_test/presentation-requests?status=challenged');
+    expect(calls[0].url).toBe('https://relay.test/v1/agent/wallet/wallet_aw_test/presentation-requests?status=challenged&page=1');
     expect(rows[0]).not.toHaveProperty('note');
     expect(rows[0].audience).toBe('aud');
     expect(rows[0].challenge).toBe('chal');

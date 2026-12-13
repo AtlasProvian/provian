@@ -18,6 +18,7 @@ import {
   PROVIAN_BASE_PE_ANCHOR,
   PRESENTATION_ISSUER,
   PRESENTATION_PEFACT_TYP,
+  STANDING_ALWAYS_PRESENT_FIELDS,
 } from './presentation-verify';
 import { createMemorySeenStore } from './challenge';
 import { actLeafOf, actRecordOf, batchLeafOf, merkleProofOf } from './meter-wire';
@@ -334,7 +335,7 @@ describe('reputation verify (JWKS) — reachable + RED controls', () => {
       presenter_address: PRESENTER_ADDR.toLowerCase(), aud: AUD, chal: challenge,
       iat: body.iat, exp: body.exp, jti: body.jti, burn_id: body.burn_id, presenter_pop: body.pop,
       reputation: {
-        facts: { 'standing.adverse_events': 0, 'standing.bond_active': 0, 'standing.open_bond_claims_against': 0, 'standing.invalidation_active': 0, 'standing.adverse_events_30d': 0, 'standing.adverse_events_90d': 0, 'standing.adverse_events_365d': 0 },
+        facts: Object.fromEntries(STANDING_ALWAYS_PRESENT_FIELDS.map((f) => [f, 0])),
         predicates: [], redacted: ['pe_count'],
       },
     };
@@ -505,7 +506,7 @@ describe('named disclosure verify (reputation tier) — reachable + RED controls
       presenter_address: PRESENTER_ADDR.toLowerCase(), aud: AUD, chal: challenge,
       iat: body.iat, exp: body.exp, jti: body.jti, burn_id: body.burn_id, presenter_pop: body.pop,
       reputation: {
-        facts: { 'standing.adverse_events': 0, 'standing.bond_active': 0, 'standing.open_bond_claims_against': 0, 'standing.invalidation_active': 0, 'standing.adverse_events_30d': 0, 'standing.adverse_events_90d': 0, 'standing.adverse_events_365d': 0 },
+        facts: Object.fromEntries(STANDING_ALWAYS_PRESENT_FIELDS.map((f) => [f, 0])),
         predicates: [], redacted: [],
       },
       disclosures: signedAnswers,

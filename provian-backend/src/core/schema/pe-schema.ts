@@ -62,8 +62,11 @@ import {
  * records from signed daily batches and keeps no PE.
  * 2.1.0 (signed outputs,): an input_origins entry may carry `signature` (the
  * producer's signature over an output's hash, class `out:`); consumption counts signed citations
- * only, and the relay keeps no output-digest index. */
-export const PE_SCHEMA_VERSION = '2.3.2';
+ * only, and the relay keeps no output-digest index.
+ * 2.4.0 (gate hardening): presentations state device binding, session content, a bound request key
+ * and the standing-feed handle; the vocabulary adds the device, session and gate-outcome facts;
+ * a human approval may carry the gate domain that wrote the action. */
+export const PE_SCHEMA_VERSION = '2.4.0';
 
 type FieldAssignment = 'relay_assigned' | 'submitter';
 type FieldPrivacy = 'clear' | 'hash_only' | 'coarse';
@@ -402,7 +405,7 @@ export function buildPeSchema(): PeSchemaDocument {
     },
     human_approval: {
       action_type: 'human_approval',
-      metadata_keys: ['agent_wallet_id', 'decision', 'subject_pe_id', 'subject_hash', 'request_id'],
+      metadata_keys: ['agent_wallet_id', 'decision', 'subject_pe_id', 'subject_hash', 'request_id', 'gate_domain'],
       privacy: 'The approved action is carried as a hash-only digest (subject_hash), never the text; keys are allowlisted and the parser fails closed.',
       earning: 'eligible — a biometric-signed human approval mints at its witness-class base (device_tier at minimum, hardware_rooted 4.0× on App Attest), mint-once on the approval request id. The agent’s subsequent PE cites it as a `pe:` origin and Accountability counts it.',
     },
