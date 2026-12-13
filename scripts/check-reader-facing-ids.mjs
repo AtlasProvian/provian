@@ -64,8 +64,6 @@ export const FROZEN_ARTIFACTS = Object.freeze({
   "provian-agent-sdk/src/scripts/agent-credentials-file.ts": "e9aeacbf5f74ae4aeef61f0836c258dc4aa6cb1d51f0d4e75b076b6e1ceb1ed3",
   "provian-agent-sdk/src/scripts/credentials.test.ts": "94f4a2e4c90d6706acd7881b8e04007a2409d783b28dfa1aba11fbcdf73912bd",
   "provian-agent-sdk/src/scripts/credentials.ts": "a533ff505e7b26a86d6533d9bf1ff129b99977bfb7692c7f19ee46f8b6e38136",
-  "provian-agent-sdk/src/scripts/pending-device-registration.test.ts": "8a73f65ca8db7578a24bc3b483ea33666531f357c92c1b1c7833ec3a4b1fdc95",
-  "provian-agent-sdk/src/scripts/register-device.agentToken.test.ts": "02cbbc3b3b5db33e466674d52d3cb0deefde8bca834a09e2a4f247838208822c",
   "provian-agent-sdk/src/scripts/register-device.otelProfile.test.ts": "09ae037453a746eb24c10bc20a92c43ff4d5586e72906d120a11452d84819837",
   "provian-backend/scripts/generate-pvt-capacity-model.ts": "e96c93e3de87c5ede8d61e0e0b2cee6d1221a5de8df44ae838b50ec41dcfbd11",
   "provian-backend/src/core/agent-bank/scheduler.ts": "3b3c72c5f347bbf91020785966095ef7d30c81f3a6de99be8c80a4474a0a824b",

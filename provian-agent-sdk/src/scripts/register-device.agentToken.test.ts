@@ -109,6 +109,7 @@ describe('register-device response identity binding', () => {
     device_key: pending.device_key,
     device_secret: pending.device_secret,
     owner_wallet_id: 'wallet_aw_owner',
+    owner_type: 'agent',
     registration_pe_id: `pe_device_register_${'e'.repeat(64)}`,
   };
 
@@ -123,5 +124,21 @@ describe('register-device response identity binding', () => {
     expect(isExactDeviceRegistrationResponse({ ...valid, owner_wallet_id: '' }, pending)).toBe(false);
     expect(isExactDeviceRegistrationResponse({ ...valid, owner_wallet_id: 'human_owner' }, pending)).toBe(false);
     expect(isExactDeviceRegistrationResponse({ ...valid, registration_pe_id: 'pe_wrong' }, pending)).toBe(false);
+  });
+
+  // The credentials are labelled from the relay's answer: the owner type is read from the response,
+  // and the owner wallet shape is checked against THAT owner type, never against the flag.
+  it('the relay names the owner type; a human registration the relay recorded as an agent is labelled agent', () => {
+    const asHuman = { ...pending, context: { ...pending.context, owner_type: 'human' as const } };
+    expect(isExactDeviceRegistrationResponse(valid, asHuman)).toBe(true);
+    expect(isExactDeviceRegistrationResponse({ ...valid, owner_type: 'human', owner_wallet_id: 'human_owner' }, pending)).toBe(true);
+  });
+
+  it('RED: a response without a recognized owner type, or with an agent owner type and a non-agent wallet, is refused', () => {
+    const { owner_type: _omit, ...noOwnerType } = valid;
+    void _omit;
+    expect(isExactDeviceRegistrationResponse(noOwnerType, pending)).toBe(false);
+    expect(isExactDeviceRegistrationResponse({ ...valid, owner_type: 'robot' }, pending)).toBe(false);
+    expect(isExactDeviceRegistrationResponse({ ...valid, owner_type: 'agent', owner_wallet_id: 'human_owner' }, pending)).toBe(false);
   });
 });

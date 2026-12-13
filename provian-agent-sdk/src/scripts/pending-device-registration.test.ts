@@ -118,6 +118,16 @@ describe('durable SDK device registration identity', () => {
     expect(fs.existsSync(pendingPath)).toBe(false);
   });
 
+  it('the relay names the owner: credentials labelled agent from its answer clear a registration started as human', () => {
+    const pending = loadOrCreatePendingDeviceRegistration(context, pendingPath);
+    // RED: labelled agent without the agent wallet the relay named, or an owner type that is neither.
+    expect(() => clearPendingDeviceRegistration(pending.registration_id, { ...exactInstalled(pending), ownerType: 'agent' }, pendingPath)).toThrow(/do not match/);
+    expect(() => clearPendingDeviceRegistration(pending.registration_id, { ...exactInstalled(pending), ownerType: 'robot' as never }, pendingPath)).toThrow(/do not match/);
+    expect(fs.existsSync(pendingPath)).toBe(true);
+    clearPendingDeviceRegistration(pending.registration_id, { ...exactInstalled(pending), ownerType: 'agent', agentWalletId: 'wallet_aw_relaynamed' }, pendingPath);
+    expect(fs.existsSync(pendingPath)).toBe(false);
+  });
+
   it('finishes a completed local registration without requiring another relay attempt', () => {
     const pending = loadOrCreatePendingDeviceRegistration(context, pendingPath);
     expect(reconcileInstalledDeviceRegistration(exactInstalled(pending), pendingPath)).toBe(true);

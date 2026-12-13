@@ -301,7 +301,9 @@ function installedMatchesPending(
     && installed.relayUrl === pending.context.relay_url
     && typeof installed.deviceId === 'string'
     && /^dev_[a-f0-9]{64}$/.test(installed.deviceId)
-    && installed.ownerType === pending.context.owner_type
+    // The owner type is the relay's answer (register-device labels the credentials from it), not
+    // the one this registration was started under; the echoed key and secret identify it.
+    && (installed.ownerType === 'agent' || installed.ownerType === 'human')
     && (installed.ownerType !== 'agent'
       || (typeof installed.agentWalletId === 'string'
         && /^wallet_aw_[A-Za-z0-9_-]+$/.test(installed.agentWalletId)))

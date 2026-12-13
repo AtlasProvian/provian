@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { registerSecureEnclaveHardwareKey } from '../device-statement';
+import { ensureDeviceStatementKey } from '../device-statement';
 import { guardedFetch as fetch, guardedFetcher } from '../guarded-fetch';
 /**
  * register-device - One-command setup for Provian device registration
@@ -122,6 +122,8 @@ export interface DeviceRegistrationResponse {
   device_key: string;
   device_secret: string;
   owner_wallet_id: string;
+  /** Whose device the relay registered: the credentials are labelled from this, never from the flag. */
+  owner_type: 'human' | 'agent';
   registration_pe_id: string;
 }
 
@@ -136,8 +138,9 @@ export function isExactDeviceRegistrationResponse(
     && response.device_key === pending.device_key
     && response.device_secret === pending.device_secret
     && response.device_name === pending.context.device_name
+    && (response.owner_type === 'agent' || response.owner_type === 'human')
     && typeof response.owner_wallet_id === 'string'
-    && (pending.context.owner_type === 'agent'
+    && (response.owner_type === 'agent'
       ? /^wallet_aw_[A-Za-z0-9_-]+$/.test(response.owner_wallet_id)
       : /^[A-Za-z0-9_-]{1,256}$/.test(response.owner_wallet_id))
     && typeof response.registration_pe_id === 'string'
@@ -985,6 +988,14 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
     console.log(`  Owner wallet: ${result.owner_wallet_id}`);
     console.log(`  Registration PE: ${result.registration_pe_id}\n`);
 
+    // The relay decides whose device this is. The credentials file, the hardware key and the setup
+    // below follow its answer, never the flag this command was run with.
+    const registeredOwnerType = result.owner_type;
+    const registeredAsAgent = registeredOwnerType === 'agent';
+    if (registeredOwnerType !== ownerType) {
+      console.log(`  Note: the relay registered this as ${registeredAsAgent ? 'an agent' : 'a human'} device, so it is set up as one.\n`);
+    }
+
     // -----------------------------------------------------------------------
     // Step 2: Write credentials to machine-local file
     // -----------------------------------------------------------------------
@@ -999,7 +1010,7 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
     // response's owner_wallet_id verbatim and ignore any client-supplied hint.
     // The authoritative response wins in every agent mode; a local wallet-id
     // hint must never relabel credentials for a different economic identity.
-    const persistedAgentWalletId = isAgentDevice ? result.owner_wallet_id : undefined;
+    const persistedAgentWalletId = registeredAsAgent ? result.owner_wallet_id : undefined;
     // The relay has now named the owning agent: a device of a DIFFERENT agent is not replaced.
     if (persistedAgentWalletId) {
       const refusal = deviceReplacementRefusal(readCredentialsFile(credentialsPath), { ownerType: 'agent', agentWalletId: persistedAgentWalletId });
@@ -1019,7 +1030,7 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
       deviceId: result.device_id,
       registrationId: pendingRegistration.registration_id,
       deviceName: result.device_name,
-      ownerType,
+      ownerType: registeredOwnerType,
       ...(persistedAgentWalletId ? { agentWalletId: persistedAgentWalletId } : {}),
       signingMethod,
       ...(signingKeyAlias ? { signingKeyAlias } : {}),
@@ -1039,19 +1050,20 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
     // each startup file as it was.
     migrateDeviceSecretOutOfProfiles({ log: (line) => console.log(line) });
 
-    // An agent device on a Mac authenticates by bearer (its requests are not signed by the Secure
-    // Enclave), but its presentations can carry a hardware-signed device statement: give it a
-    // statement-only Secure Enclave key, once. Best-effort; pricing is unchanged.
-    if (isAgentDevice && isMacHost() && signingMethod !== 'secure_enclave_p256') {
-      const seBinary = resolveSeSignBinary();
-      if (seBinary) {
-        try {
-          const hk = await registerSecureEnclaveHardwareKey({ credentialsPath, seSignBinary: seBinary });
-          if (hk.registered) console.log('  Device statements: signed by this Mac\'s Secure Enclave.\n');
-          else console.log(`  Note: the Secure Enclave statement key was not registered (${hk.reason ?? 'unknown'}).\n`);
-        } catch (err) {
-          console.log(`  Note: the Secure Enclave statement key was not registered (${(err as Error).message}).\n`);
+    // An agent device authenticates by bearer, but its presentations carry a device statement signed
+    // inside its own hardware: the Mac's Secure Enclave, or the TPM on Windows and Linux. Give it a
+    // statement-only hardware key now; if this machine has the hardware and the key could not be
+    // made, the SDK tries again before every presentation. Pricing is unchanged.
+    if (registeredAsAgent && signingMethod !== 'secure_enclave_p256') {
+      try {
+        const hk = await ensureDeviceStatementKey({ credentialsPath });
+        if (hk.status === 'registered' || hk.status === 'present') {
+          console.log(`  Device statements: signed inside this machine's ${hk.scheme === 'secure_enclave_p256' ? 'Secure Enclave' : hk.scheme ? 'TPM' : 'hardware'}.\n`);
+        } else if (hk.status === 'unavailable') {
+          console.log(`  Note: no hardware statement key yet (${hk.reason}).\n`);
         }
+      } catch (err) {
+        console.log(`  Note: no hardware statement key yet (${(err as Error).message}).\n`);
       }
     }
 
@@ -1068,7 +1080,7 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
     // the OTel block (it points at the local receiver and holds no secret);
     // every device loses any stale model-proxy block.
     // -----------------------------------------------------------------------
-    if (isAgentDevice) {
+    if (registeredAsAgent) {
       const written = writeOTelToExistingProfiles({ modelProxy: 'remove' });
       console.log(`  OTel environment written to ${written.join(', ')}.\n`);
     } else {
@@ -1105,7 +1117,7 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
     // once the user has accepted or declined, the config value is pinned
     // and this is a no-op on subsequent runs.
     // -----------------------------------------------------------------------
-    if (!isAgentDevice) {
+    if (!registeredAsAgent) {
       try {
         const consent = await runLLMSessionConsent({
           rl,
@@ -1130,7 +1142,7 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
     let observerStatus: string = 'not started';
     // Only agent devices advertise the OTLP receiver. Human devices never
     // capture tool calls or repoint model traffic.
-    const otelActive = isAgentDevice;
+    const otelActive = registeredAsAgent;
     const observerEnv: Record<string, string> = {};
     if (otelActive) {
       observerEnv.OTEL_EXPORTER_OTLP_ENDPOINT = `http://localhost:${OTLP_DEFAULT_PORT}`;
@@ -1214,7 +1226,7 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
         console.log(`    ${cliCommand('start')}`);
       }
     }
-    if (isAgentDevice) for (const line of witnessSetupLines('  ')) console.log(line);
+    if (registeredAsAgent) for (const line of witnessSetupLines('  ')) console.log(line);
     console.log('');
 
     // -----------------------------------------------------------------------
@@ -1224,7 +1236,7 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
     console.log('  │  Your machine is now part of the Provian network │');
     console.log('  └──────────────────────────────────────────────────┘\n');
     console.log(`  Device:   ${result.device_name}`);
-    console.log(`  Owner:    ${result.owner_wallet_id} (${ownerType})`);
+    console.log(`  Owner:    ${result.owner_wallet_id} (${registeredOwnerType})`);
     console.log(`  Creds:    ${credentialsPath}`);
     console.log(`  Hook:     Global (all repos)`);
     console.log(`  Observer: ${observerStatus}`);
@@ -1238,7 +1250,7 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
       }
     } catch { /* advisory only */ }
     console.log('');
-    if (isAgentDevice) {
+    if (registeredAsAgent) {
       console.log('  Agent device: PEs are attributed to the agent wallet. An unlinked');
       console.log('  agent keeps its contributor share. A verified active beneficiary link');
       console.log('  seals the configured BPS per PE (default 20% agent / 80% human;');
