@@ -54,6 +54,7 @@ import {
   GenesisIngressError,
 } from '../core/pvt/genesis-ingress';
 import { advanceRelayAct, priceRelayAct, readRelayActIntake } from '../core/meter/meter-relay-authored';
+import { stageStandingFeedEvent } from '../core/standing-feed/events';
 import { getDeviceRegistrationId } from './middleware/device-registration-id';
 import { verifyAndroidRegistrationChain } from '../core/attestation';
 import { makeAgentProvenanceUrl } from '../provenance-links';
@@ -1100,8 +1101,36 @@ export function createDeviceRouter(deps: DeviceRouterDeps): Router {
         return;
       }
 
-      // Revoke the device
-      await db.collection('devices').doc(device_id).update({ status: 'revoked' });
+      // Revoke the device. The standing feed learns of it in the same commit (a gate holding a
+      // window bound to this device ends it); the revocation and its feed event land together.
+      const revokedAtMs = Date.now();
+      const deviceRef = db.collection('devices').doc(device_id);
+      const alreadyRevoked = await db.runTransaction(async (txn) => {
+        const fresh = await txn.get(deviceRef);
+        const freshData = fresh.data() as Record<string, unknown> | undefined;
+        if (!fresh.exists || freshData?.status === 'revoked') return true;
+        // The presenter's key epoch: an agent's rotation count, a person's is always 0.
+        let epoch = 0;
+        if (ownerType === 'agent') {
+          const aw = await txn.get(db.collection('agent_wallets').doc(ownerId));
+          const rc = aw.exists ? (aw.data() as Record<string, unknown>).rotation_count : 0;
+          epoch = typeof rc === 'number' && Number.isSafeInteger(rc) && rc >= 0 ? rc : 0;
+        }
+        txn.update(deviceRef, { status: 'revoked' });
+        stageStandingFeedEvent(txn, db, {
+          kind: 'device_revoked',
+          presenterWalletId: device.owner_wallet_id || ownerId,
+          epoch,
+          deviceId: device_id,
+          atMs: revokedAtMs,
+          sourceId: `${device_id}|${revokedAtMs}`,
+        });
+        return false;
+      });
+      if (alreadyRevoked) {
+        res.status(400).json({ error: 'Device is already revoked' });
+        return;
+      }
 
       // Invalidate cache
       await invalidateDeviceCache(db, device_id);

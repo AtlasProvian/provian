@@ -109,8 +109,8 @@ describe('proposed launch identifier recognition', () => {
   });
 
   test('runtime known-set is limited to the live cut line plus verified emitters', () => {
-    expect(KNOWN_LAUNCH_EMITTER_IDENTIFIERS).toHaveLength(241); // +5 Commons communication emitters
-    expect(new Set(KNOWN_LAUNCH_EMITTER_IDENTIFIERS).size).toBe(241); // +link_spend; +5
+    expect(KNOWN_LAUNCH_EMITTER_IDENTIFIERS).toHaveLength(244); // +5 Commons communication emitters; +3 gate outcomes
+    expect(new Set(KNOWN_LAUNCH_EMITTER_IDENTIFIERS).size).toBe(244); // +link_spend; +5
     const proposalOnly = PROPOSED_LAUNCH_ACTION_IDENTIFIERS.find(
       (actionType) => !KNOWN_LAUNCH_EMITTER_IDENTIFIERS.includes(actionType),
     );
@@ -121,7 +121,7 @@ describe('proposed launch identifier recognition', () => {
   });
 
   test('every source-verified addition is present in both proposal and inert runtime recognition', () => {
-    expect(VALIDATED_LAUNCH_EMITTER_ADDITIONS).toHaveLength(79); // +5 Commons communication emitters
+    expect(VALIDATED_LAUNCH_EMITTER_ADDITIONS).toHaveLength(82); // +5 Commons communication emitters; +3 gate outcomes
     for (const actionType of VALIDATED_LAUNCH_EMITTER_ADDITIONS) {
       expect(isProposedLaunchActionIdentifier(actionType)).toBe(true);
       expect(isKnownLaunchEmitterIdentifier(actionType)).toBe(true);

@@ -62,7 +62,7 @@ const FROZEN_LLMS_MACHINE_SURFACES_SHA256 = '36934ea846404dbda0fe71f38e58a51cea3
  * monetary template declares that same admission rule.
  */
 const FROZEN_ACTION_POLICY_MATRIX_CONTENT_SHA256 =
-  'sha256:1f8e965f7b481ffa2f76e261bfc266b4d34c07b4cc77040dc07a62c920defb01';
+  'sha256:8919ba84aad9d5692aaedf3f4069e641e8b783ff544f333e531ea51b699ed2cc';
 
 /**
  * Byte-for-byte the generator's serializer

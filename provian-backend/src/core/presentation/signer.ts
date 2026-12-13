@@ -117,7 +117,7 @@ function b64url(input: Buffer | string): string {
  * drift. Shared by every Provian presentation signature so the wire format cannot
  * diverge between the reputation JWS and the pe_fact co-sign.
  */
-function signCompactJws(payload: unknown, key: PresentationSigningKey, typ: string): string {
+export function signCompactJws(payload: unknown, key: PresentationSigningKey, typ: string): string {
   const header = { alg: 'EdDSA', kid: key.kid, typ };
   const headerB64 = b64url(JSON.stringify(header));
   const payloadB64 = b64url(JSON.stringify(payload));

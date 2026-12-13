@@ -1,6 +1,6 @@
 {
   "schema_version": "2.3.2",
-  "pricing_template_sha256": "sha256:05babadb74dd62da60ecf17bf228b68f9ec76ea335174b778be8a7eb4956a9f8",
+  "pricing_template_sha256": "sha256:ddfd75a20dbbe981c4c6bd92d557f4d6144341f209fa13cf5cfe772b951d93ad",
   "summary": "A Provenance Envelope (v2) is metadata-only, witnessed, and kept by its owner: the device that observed the act builds, hashes, chains and keeps it, and sends the relay only its act record inside one signed batch per day (and right before any presentation or on-demand payout). The relay prices the acts, mints, keeps running totals and the daily on-chain fingerprint, and keeps no PE. This document is the single source for building or reading one on any path.",
   "pe_fields": [
     {
@@ -707,12 +707,28 @@
             "standing.bond_active",
             "standing.open_bond_claims_against",
             "standing.invalidation_active",
+            "standing.adverse_gate_outcomes",
+            "standing.contested_gate_outcomes",
             "standing.<adverse_type>",
             "standing.adverse_events_30d",
             "standing.adverse_events_90d",
             "standing.adverse_events_365d"
           ],
-          "note": "ALWAYS PRESENT and non-redactable (windowed standing fields included); adverse events by type + bond status."
+          "note": "ALWAYS PRESENT and non-redactable (windowed standing fields included); adverse events by type + bond status. standing.adverse_gate_outcomes counts adverse outcomes gates reported under their domain keys for presentations issued to them (it is also one of the adverse types summed in standing.adverse_events); standing.contested_gate_outcomes counts the outcomes this actor contested — a contest shows beside its outcome and removes nothing."
+        },
+        {
+          "group": "outcomes",
+          "fields": [
+            "outcomes.favorable_gates",
+            "outcomes.adverse_gates",
+            "outcomes.favorable_gates_30d",
+            "outcomes.favorable_gates_90d",
+            "outcomes.favorable_gates_365d",
+            "outcomes.adverse_gates_30d",
+            "outcomes.adverse_gates_90d",
+            "outcomes.adverse_gates_365d"
+          ],
+          "note": "Distinct gate domains that reported a favorable (completed, paid) or adverse (violated_policy, exceeded_scope, harmful_output, security_incident) outcome, signed by the gate’s domain key, for a presentation issued against that gate’s own challenge; a gate that is one of the presenter’s own domains is refused. Windows count gates whose latest report falls inside the window."
         },
         {
           "group": "accountability",
@@ -809,6 +825,12 @@
           "standing.adverse_events_30d",
           "standing.adverse_events_90d",
           "standing.adverse_events_365d",
+          "outcomes.favorable_gates_30d",
+          "outcomes.favorable_gates_90d",
+          "outcomes.favorable_gates_365d",
+          "outcomes.adverse_gates_30d",
+          "outcomes.adverse_gates_90d",
+          "outcomes.adverse_gates_365d",
           "presentations.produced_30d",
           "presentations.produced_90d",
           "presentations.produced_365d"

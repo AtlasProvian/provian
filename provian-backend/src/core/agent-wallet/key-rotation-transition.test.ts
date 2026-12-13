@@ -481,6 +481,41 @@ describe('agent wallet key-rotation transition (beneficiary routing machinery)',
       .toBe(false);
   });
 
+  test('the rotation stages a key_rotated feed event under the OLD epoch handle, in the same commit', async () => {
+    const saved = process.env.STANDING_FEED_HANDLE_SECRET;
+    process.env.STANDING_FEED_HANDLE_SECRET = 'ef'.repeat(32);
+    try {
+      const { app, fake } = buildRoute();
+      const walletId = await createWallet(app);
+      const { deps } = bankDeps(fake);
+      const plan = await planFor(fake, walletId);
+      await executeKeyRotationTransition(deps, plan);
+      const { presenterHandle } = await import('../standing-feed/handles');
+      const { standingFeedEventId } = await import('../standing-feed/events');
+      const event = fake.store.get(`standing_feed_events_v1/${standingFeedEventId({ kind: 'key_rotated', sourceId: plan.rotationId })}`);
+      expect(event).toEqual({ kind: 'key_rotated', handle: presenterHandle(Buffer.from('ef'.repeat(32), 'hex'), walletId, 0), at_ms: plan.now, sequenced: false });
+    } finally {
+      if (saved === undefined) delete process.env.STANDING_FEED_HANDLE_SECRET; else process.env.STANDING_FEED_HANDLE_SECRET = saved;
+    }
+  });
+
+  test('RED: a rotation whose feed write fails rolls back entirely (no rotation without its event)', async () => {
+    const saved = process.env.STANDING_FEED_HANDLE_SECRET;
+    process.env.STANDING_FEED_HANDLE_SECRET = 'ef'.repeat(32);
+    try {
+      const { app, fake } = buildRoute({ failTxnWriteTo: 'standing_feed_events_v1' });
+      const walletId = await createWallet(app);
+      const walletBefore = structuredClone(fake.store.get(`agent_wallets/${walletId}`));
+      const { deps } = bankDeps(fake);
+      const plan = await planFor(fake, walletId);
+      await expect(executeKeyRotationTransition(deps, plan)).rejects.toThrow();
+      expect(fake.store.get(`agent_wallets/${walletId}`)).toEqual(walletBefore);
+      expect([...fake.store.keys()].some((k) => k.startsWith('standing_feed_events_v1/'))).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env.STANDING_FEED_HANDLE_SECRET; else process.env.STANDING_FEED_HANDLE_SECRET = saved;
+    }
+  });
+
   test('rejects when the new address is already claimed by any native wallet', async () => {
     const { app, fake } = buildRoute();
     const walletId = await createWallet(app);

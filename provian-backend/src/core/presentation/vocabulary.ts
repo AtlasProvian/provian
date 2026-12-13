@@ -21,6 +21,7 @@
  * accountability.* human beneficiary attached; human-directed share of turns; approvals cited/given
  * composition.* model families used; environment classes; attested regions; attested launch
  * measurements
+ * outcomes.* distinct gate domains that reported a favorable / adverse outcome (+ windows)
  * presentations.* produced (lifetime, recent, windows)
  * actor.* kind
  *
@@ -50,6 +51,7 @@ import {
   HUMAN_APPROVAL_TYPES,
   INBOUND_FINANCIAL_TYPES,
   PROMISE_FULFILLED_TYPES,
+  GATE_OUTCOME_CONTESTED_TYPES,
   type ActorStatsDayBucket,
   type ActorStatsDoc,
 } from '../pvt/actor-stats';
@@ -64,6 +66,7 @@ import {
 import { countPresentationsProducedSince, PRESENTATION_ACTIVITY_RECENT_WINDOW_MS } from '../commons/presentation-activity';
 import { readInvalidationFloorStrict } from '../rail/invalidation';
 import { WITNESS_CLASSES } from '../pvt/policy/evidence-class';
+import { emptyGateOutcomeStats, gatesInWindow, readGateOutcomeStats, type GateOutcomeStatsDoc } from '../gates/outcome-stats';
 import {
   isPredicateOnlyField,
   PAYMENT_VOLUME_FIELD,
@@ -229,6 +232,8 @@ export function assembleVocabulary(input: {
   readonly presentationsProduced: number;
   readonly presentationsRecent: number;
   readonly presentationsWindowed: Readonly<Record<VocabularyWindow, number>>;
+  /** Distinct gates that reported outcomes for this presenter (absent: an observed none). */
+  readonly gateOutcomes?: GateOutcomeStatsDoc;
 }): VocabularyFacts {
   const { stats, nowMs } = input;
   const facts: Record<string, number> = {};
@@ -326,6 +331,12 @@ export function assembleVocabulary(input: {
   facts['standing.bond_active'] = input.bondActive > 0 ? 1 : 0;
   facts['standing.open_bond_claims_against'] = input.openBondClaimsAgainst;
   facts['standing.invalidation_active'] = input.invalidationActive > 0 ? 1 : 0;
+  facts['standing.contested_gate_outcomes'] = sumTypes(stats, GATE_OUTCOME_CONTESTED_TYPES);
+
+  // Outcomes — distinct gate domains that reported a favorable / adverse outcome for this presenter.
+  const gateOutcomes = input.gateOutcomes ?? emptyGateOutcomeStats(input.principal.walletId);
+  facts['outcomes.favorable_gates'] = gateOutcomes.favorable_gates;
+  facts['outcomes.adverse_gates'] = gateOutcomes.adverse_gates;
 
   // Accountability
   facts['accountability.human_beneficiary'] = input.humanBeneficiary > 0 ? 1 : 0;
@@ -392,6 +403,8 @@ export function assembleVocabulary(input: {
     facts[`money.promise_fulfillment_rate_bps${sfx}`] = rateBps(pf, pd);
     facts[`${PAYMENT_VOLUME_FIELD}${sfx}`] = atomicUsdcToUsdNumber(pay.toString());
     facts[`standing.adverse_events${sfx}`] = adv;
+    facts[`outcomes.favorable_gates${sfx}`] = gatesInWindow(gateOutcomes.favorable_recent, nowMs, w);
+    facts[`outcomes.adverse_gates${sfx}`] = gatesInWindow(gateOutcomes.adverse_recent, nowMs, w);
     facts[`presentations.produced${sfx}`] = input.presentationsWindowed[w];
     setShares(facts, `share.witness${sfx}`, mergeMaps(buckets, (b) => b.wc), n);
     setShares(facts, `share.model${sfx}`, mergeMaps(buckets, (b) => b.m), n);
@@ -422,7 +435,7 @@ export async function computeActorVocabulary(deps: VocabularyDeps, principal: Vo
 
   const [
     stats, consumption, outEdges, produced, recent, p30, p90, p365, floor,
-    registeredDevices, bondActive, openBondClaimsAgainst, humanBeneficiary, linkedAgents,
+    registeredDevices, bondActive, openBondClaimsAgainst, humanBeneficiary, linkedAgents, gateOutcomes,
   ] = await Promise.all([
     strictRead('actor_stats', () => readActorStats(db, actorId)),
     // The actor's whole citation history, from its per-pair counts (never its edges, which live
@@ -454,6 +467,8 @@ export async function computeActorVocabulary(deps: VocabularyDeps, principal: Vo
     principal.kind === 'human'
       ? countWhere(db, 'linked_agents', 'agent_wallets', [['linked_human_user_id', principal.peOwnerUserId]])
       : Promise.resolve(0),
+    // One document per presenter, maintained when each outcome is recorded (bounded read).
+    strictRead('gate_outcomes', () => readGateOutcomeStats(db, principal.walletId)),
   ]);
 
   // A v1 document upgraded in place has only partial v2 history (days / measurements / payment
@@ -482,6 +497,7 @@ export async function computeActorVocabulary(deps: VocabularyDeps, principal: Vo
     presentationsProduced: produced,
     presentationsRecent: recent,
     presentationsWindowed: { 30: p30, 90: p90, 365: p365 },
+    gateOutcomes,
   });
 }
 

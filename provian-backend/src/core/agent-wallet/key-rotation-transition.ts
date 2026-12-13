@@ -53,6 +53,7 @@ import type {
 
 import type { AgentBankDeps } from '../agent-bank/types';
 import { generatePE } from '../agent-bank/pe-utils';
+import { stageStandingFeedEvent } from '../standing-feed/events';
 import { invalidateHandshakes } from '../rail/invalidation';
 import type { AgentWalletDocument } from './types';
 import type { ApiCredentials } from './api-key';
@@ -677,6 +678,15 @@ export async function executeKeyRotationTransition(
     atomicEntityWrite: (txn, peId, context) => {
       if (!captured || !context) fail('transition_read_state_missing');
       writeTransition(txn, plan, captured, peId, context.newHash);
+      // The standing feed learns of the rotation in the same commit, under the OLD key epoch's
+      // handle — the handle the gates holding sessions under the old key received.
+      stageStandingFeedEvent(txn, deps.db, {
+        kind: 'key_rotated',
+        presenterWalletId: plan.expected.walletId,
+        epoch: plan.expected.rotationCount,
+        atMs: plan.now,
+        sourceId: plan.rotationId,
+      });
       if (recourse) {
         if (!recovery) throw new Error('recourse_recovery_read_state_missing');
         recovery.write(txn);

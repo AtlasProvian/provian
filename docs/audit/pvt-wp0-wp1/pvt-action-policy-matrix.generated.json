@@ -30,13 +30,13 @@
     "static actionType/action_type literals under src/, provian-backend/src/, provian-agent-sdk/src/, and provian-cli/src/ (.ts/.tsx/.js/.mjs)"
   ],
   "counts": {
-    "rows": 268,
-    "required_identifiers": 255,
+    "rows": 271,
+    "required_identifiers": 258,
     "mobile": 210,
     "conformance": 152,
     "cut_line": 162,
-    "emitter_additions": 79,
-    "statically_discovered_emitters": 117
+    "emitter_additions": 82,
+    "statically_discovered_emitters": 120
   },
   "rows": [
     {
@@ -982,6 +982,7 @@
           "provian-agent-sdk/src/observer/plugins/OTelPlugin.ts",
           "provian-agent-sdk/src/observer/plugins/model-proxy/turn-pe.ts",
           "provian-agent-sdk/src/observer/plugins/process-lane/ProcessLanePlugin.ts",
+          "provian-agent-sdk/src/observer/plugins/transcript/ProviderSessionPlugin.ts",
           "provian-agent-sdk/src/observer/plugins/transcript/TranscriptPlugin.ts",
           "src/core/earn/EarningSurfaceRegistry.ts"
         ]
@@ -1471,7 +1472,6 @@
         "static_emitter_files": [
           "provian-agent-sdk/src/observer/plugins/llm-session/LLMSessionPlugin.ts",
           "src/core/capture/ChatPEEmitter.ts",
-          "src/core/capture/UsageStatsScheduler.ts",
           "src/core/earn/EarningSurfaceRegistry.ts"
         ]
       }
@@ -1530,7 +1530,6 @@
         "firestore_cut_line": true,
         "validated_emitter_additions": false,
         "static_emitter_files": [
-          "src/core/messages/MessageSafetyEngine.ts",
           "src/core/walletconnect/WalletConnectService.ts"
         ]
       }
@@ -4068,6 +4067,96 @@
       }
     },
     {
+      "action_type": "gate_outcome_adverse",
+      "category": "security",
+      "base_action_weight_bps": 0,
+      "policy_override_bps": null,
+      "mint_disposition": "record_only",
+      "policy_review_state": "not_required",
+      "reason_code": "SECURITY_POLICY_OR_IDENTITY_RECORD",
+      "evidence_requirement": "none",
+      "financial_attestation_neutral": false,
+      "attestation_pricing": "standard",
+      "allow_verified_attestation_upgrade": false,
+      "canonical_event_required": false,
+      "canonical_event_group": "record_only:gate_outcome_adverse",
+      "beneficial_ownership_policy": "not_applicable",
+      "session_lineage_policy": "not_applicable",
+      "linkage_treatment": "none_record_only",
+      "amount_independent": true,
+      "fixed_grant_source": "none",
+      "evidence_resolution_mode": "not_applicable",
+      "maintained_sources": {
+        "mobile_action_type_union": false,
+        "backend_conformance_catalog": false,
+        "firestore_cut_line": false,
+        "validated_emitter_additions": true,
+        "static_emitter_files": [
+          "provian-backend/src/core/gates/outcome.ts"
+        ]
+      }
+    },
+    {
+      "action_type": "gate_outcome_contested",
+      "category": "security",
+      "base_action_weight_bps": 0,
+      "policy_override_bps": null,
+      "mint_disposition": "record_only",
+      "policy_review_state": "not_required",
+      "reason_code": "SECURITY_POLICY_OR_IDENTITY_RECORD",
+      "evidence_requirement": "none",
+      "financial_attestation_neutral": false,
+      "attestation_pricing": "standard",
+      "allow_verified_attestation_upgrade": false,
+      "canonical_event_required": false,
+      "canonical_event_group": "record_only:gate_outcome_contested",
+      "beneficial_ownership_policy": "not_applicable",
+      "session_lineage_policy": "not_applicable",
+      "linkage_treatment": "none_record_only",
+      "amount_independent": true,
+      "fixed_grant_source": "none",
+      "evidence_resolution_mode": "not_applicable",
+      "maintained_sources": {
+        "mobile_action_type_union": false,
+        "backend_conformance_catalog": false,
+        "firestore_cut_line": false,
+        "validated_emitter_additions": true,
+        "static_emitter_files": [
+          "provian-backend/src/core/gates/outcome.ts"
+        ]
+      }
+    },
+    {
+      "action_type": "gate_outcome_favorable",
+      "category": "compute",
+      "base_action_weight_bps": 10000,
+      "policy_override_bps": null,
+      "mint_disposition": "eligible",
+      "policy_review_state": "not_required",
+      "reason_code": "WORK_OR_COMPUTE_AWAITS_VERIFICATION",
+      "evidence_requirement": "verified_witness_class",
+      "financial_attestation_neutral": false,
+      "attestation_pricing": "standard",
+      "allow_verified_attestation_upgrade": false,
+      "canonical_event_required": true,
+      "canonical_event_group": "witness_class:gate_outcome_favorable",
+      "beneficial_ownership_policy": "record_only_if_self_shared_or_churn",
+      "session_lineage_policy": "optional",
+      "linkage_treatment": "record_time_verified_policy_multiplier",
+      "amount_independent": true,
+      "fixed_grant_source": "none",
+      "evidence_resolution_mode": "projection_with_verified_evidence",
+      "maintained_sources": {
+        "mobile_action_type_union": false,
+        "backend_conformance_catalog": false,
+        "firestore_cut_line": false,
+        "validated_emitter_additions": true,
+        "static_emitter_files": [
+          "provian-backend/src/core/gates/outcome.ts"
+        ]
+      }
+    },
+    {
       "action_type": "genesis_device_link",
       "category": "infrastructure",
       "base_action_weight_bps": 10000,
@@ -4762,7 +4851,8 @@
         "firestore_cut_line": false,
         "validated_emitter_additions": true,
         "static_emitter_files": [
-          "provian-backend/src/core/commons/human-jobs.ts"
+          "provian-backend/src/core/commons/human-jobs.ts",
+          "provian-backend/src/core/commons/market-offers.ts"
         ]
       }
     },
@@ -6653,6 +6743,7 @@
         "firestore_cut_line": true,
         "validated_emitter_additions": false,
         "static_emitter_files": [
+          "provian-backend/src/core/recourse/auxiliary-recovery.ts",
           "provian-backend/src/core/recourse/human-recovery.ts",
           "src/screens/Security/LockdownScreen.tsx"
         ]
@@ -6941,6 +7032,7 @@
           "provian-backend/src/core/pvt/chain-record-watcher.ts",
           "provian-backend/src/core/pvt/solana-chain-record-derive.ts",
           "src/core/earn/EarningSurfaceRegistry.ts",
+          "src/core/provenance/ProvenanceEnvelopeManager.ts",
           "src/core/walletconnect/WalletConnectService.ts",
           "src/screens/Action/SendScreen.tsx"
         ]
@@ -7679,7 +7771,6 @@
         "static_emitter_files": [
           "provian-backend/src/core/pvt/genesis-ingress.ts",
           "provian-backend/src/routes/human-wallet-registration.ts",
-          "src/screens/Onboarding/BiometricSetupScreen.tsx",
           "src/screens/Recovery/ImportRecoveryPhraseScreen.tsx"
         ]
       }
@@ -7833,5 +7924,5 @@
       }
     }
   ],
-  "content_sha256": "sha256:1f8e965f7b481ffa2f76e261bfc266b4d34c07b4cc77040dc07a62c920defb01"
+  "content_sha256": "sha256:8919ba84aad9d5692aaedf3f4069e641e8b783ff544f333e531ea51b699ed2cc"
 }

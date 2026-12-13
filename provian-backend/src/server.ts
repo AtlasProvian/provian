@@ -158,6 +158,9 @@ import { buildPeSchema } from './core/schema/pe-schema';
 import { createAgentContinuityRouter, createDeviceHardwareKeyRouter, createHumanContinuityRouter } from './routes/continuity';
 import { createWalletPresentationRouter } from './routes/wallet-presentation';
 import { createApprovalReceiptRouter } from './core/pe/gate-approval-receipt';
+import { createGateOutcomesRouter } from './routes/gate-outcomes';
+import { createAgentOutcomesRouter } from './routes/outcomes-agent';
+import { createWalletOutcomesRouter } from './routes/outcomes-wallet';
 import { createDeviceOutputKeyRouter, createWalletOutputKeyHandler } from './routes/output-signing-keys';
 import { createSetupRouter } from './routes/setup';
 import { createComputerPairingRouter } from './routes/computer-pairing';
@@ -3810,6 +3813,12 @@ mountPvtPublicReads(app, agentBankDeps);
  * the person's own. Mounted above the `/v1/wallet` catch-all.
  */
 app.use('/v1/wallet', createPersonExternalAddressRouter({ agentBankDeps, authenticate }));
+// Gates as witnesses: a gate posts a signed outcome record for a presentation issued to it
+// (public; bounded per IP and per gate), and the presenter lists and contests its outcomes.
+// The person's routes carry wallet auth per route, above the `/v1/wallet` catch-all.
+app.use('/v1/gates', createGateOutcomesRouter({ ...agentBankDeps, cache }));
+app.use('/v1/wallet', createWalletOutcomesRouter({ ...agentBankDeps, authenticate }));
+app.use('/v1/agent/wallet', createAgentOutcomesRouter({ ...agentBankDeps, authenticateAgent: authenticateAgent as unknown as express.RequestHandler }));
 app.use('/v1/recourse', createRecourseRouter(agentBankDeps, authenticateDeviceOwner));
 /**
  * POST /v1/wallet/solana-address/challenge | /verify, GET /v1/wallet/solana-addresses — a PERSON
@@ -4597,6 +4606,39 @@ app.post('/v1/internal/scheduler/standing-reconcile', async (req, res) => {
     });
   } catch (error) {
     console.error('[Scheduler] Standing reconcile error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Standing feed — sequence the staged standing events into the next signed segment and rewrite the
+// signed head. Gates poll the published files, never the relay. Unknown = block: no signing key, no
+// configured sink, or a malformed staged event answers an error with nothing sequenced.
+app.post('/v1/internal/scheduler/standing-feed-publish', async (req, res) => {
+  if (!await authenticateScheduler(req)) {
+    res.status(403).json({ error: 'Unauthorized' });
+    return;
+  }
+  try {
+    const { resolveStandingFeedSink } = await import('./core/standing-feed/sink');
+    const { publishStandingFeed, StandingFeedPublishError } = await import('./core/standing-feed/publisher');
+    const sink = resolveStandingFeedSink();
+    if (!sink) {
+      res.status(503).json({ error: 'standing_feed_sink_unconfigured' });
+      return;
+    }
+    try {
+      const report = await publishStandingFeed({ db: agentBankDeps.db, sink });
+      res.json(report);
+    } catch (error) {
+      if (error instanceof StandingFeedPublishError) {
+        console.error('[Scheduler] Standing feed publish refused:', error.reason);
+        res.status(503).json({ error: error.reason });
+        return;
+      }
+      throw error;
+    }
+  } catch (error) {
+    console.error('[Scheduler] Standing feed publish error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

@@ -35,8 +35,10 @@
  * gate (which reads the vocabulary).
  */
 
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import type { WitnessClass } from './policy/evidence-class';
+import { loadStandingHandleSecret } from '../standing-feed/handles';
+import { stageStandingFeedEvent } from '../standing-feed/events';
 import { normalizeWitnessClass } from './policy/evidence-class';
 import { assertBaseUsdcTransferEvidence } from '../onchain/economic-discovery';
 import { normalizeCounterparty } from '../meter/counterparty-pairs';
@@ -92,6 +94,8 @@ export const STANDING_TYPE_FIELDS: ReadonlyArray<readonly [string, readonly stri
   // two relay-witnessed events, each counted once on the LOSING party (see countsAsAdverse).
   ['standing.hire_disputes_lost', ['escrow_resolved']],
   ['standing.challenges_upheld_against', ['commons_challenge_resolved']],
+  // An adverse outcome a gate reported, under its domain key, for a presentation issued to it.
+  ['standing.adverse_gate_outcomes', ['gate_outcome_adverse']],
 ];
 
 /** Every adverse action type (the union of {@link STANDING_TYPE_FIELDS}) — `standing.adverse_events`. */
@@ -184,6 +188,8 @@ export const PROMISE_FULFILLED_TYPES: readonly string[] = ['promise_settled', 'p
 export const PROMISE_DEFAULTED_TYPES: readonly string[] = ['promise_defaulted'];
 export const ESCROW_COMPLETED_TYPES: readonly string[] = ['escrow_completed'];
 export const HUMAN_APPROVAL_TYPES: readonly string[] = ['human_approval'];
+/** A presenter's contest of a gate's outcome record (`standing.contested_gate_outcomes`). */
+export const GATE_OUTCOME_CONTESTED_TYPES: readonly string[] = ['gate_outcome_contested'];
 /**
  * Inbound financial acts — `money.witnessed_inbound`. A `receive`
  * is derived ONLY by the chain lanes (the inbound USDC watcher, the chain-record lane's inbound
@@ -205,6 +211,7 @@ export const VOCABULARY_NAMED_TYPES: ReadonlySet<string> = new Set([
   ...ESCROW_COMPLETED_TYPES,
   ...HUMAN_APPROVAL_TYPES,
   ...INBOUND_FINANCIAL_TYPES,
+  ...GATE_OUTCOME_CONTESTED_TYPES,
 ]);
 
 // =============================================================================
@@ -983,6 +990,93 @@ function coerceStats(actorId: string, raw: unknown): ActorStatsDoc {
  */
 export const ACTOR_STATS_APPLIED_COLLECTION = 'actor_stats_applied';
 
+// =============================================================================
+// The standing feed — an adverse event counted here is published in the same commit
+// =============================================================================
+
+/**
+ * Adverse types whose source stages its own, more specific feed event (a gate's adverse outcome
+ * stages `adverse_outcome`), so the count here never stages a second one.
+ */
+export const SELF_STAGED_ADVERSE_TYPES: ReadonlySet<string> = new Set(['gate_outcome_adverse']);
+
+/**
+ * True when this bump counts one adverse event against its actor and the standing feed must carry
+ * an `adverse_event` for it. Decided by the SAME rule that moves `adverse_by_type`, so the counter
+ * and the feed can never disagree.
+ */
+export function isAdverseFeedBump(bump: ActorStatsBump): boolean {
+  if (bump.continuity === true) return false;
+  const typeKey = statsKey(bump.actionType);
+  return typeKey !== null && !SELF_STAGED_ADVERSE_TYPES.has(typeKey) && countsAsAdverse(typeKey, bump.composition);
+}
+
+/** The presenter identity a feed handle is derived from: the wallet id and its current key epoch. */
+export interface FeedPresenter {
+  readonly walletId: string;
+  readonly epoch: number;
+}
+
+function epochOf(data: Record<string, unknown> | undefined): number {
+  const rc = data?.rotation_count;
+  return typeof rc === 'number' && Number.isSafeInteger(rc) && rc >= 0 ? rc : 0;
+}
+
+/**
+ * Resolve an economic actor id (an agent's `agent_id`, a person's `user_id`, or an agent wallet id)
+ * to the presenter wallet its presentations name, INSIDE the caller's transaction (reads only, so
+ * it runs before the transaction's writes). Null when the actor has no wallet a presentation could
+ * name — then no gate can hold its handle and there is nothing to publish.
+ */
+export async function readFeedPresenter(
+  txn: Pick<Transaction, 'get'>,
+  db: Pick<Firestore, 'collection'>,
+  actorId: string,
+): Promise<FeedPresenter | null> {
+  const byAgentId = await txn.get(db.collection('agent_wallets').where('agent_id', '==', actorId).limit(1));
+  if (!byAgentId.empty) {
+    const doc = byAgentId.docs[0];
+    return { walletId: doc.id, epoch: epochOf(doc.data() as Record<string, unknown>) };
+  }
+  const byWalletId = await txn.get(db.collection('agent_wallets').doc(actorId));
+  if (byWalletId.exists) return { walletId: actorId, epoch: epochOf(byWalletId.data() as Record<string, unknown>) };
+  const human = await txn.get(db.collection('wallets').where('user_id', '==', actorId).where('type', '==', 'human').limit(1));
+  if (!human.empty) return { walletId: human.docs[0].id, epoch: 0 };
+  return null;
+}
+
+/** Stage one `adverse_event` per adverse bump (the caller resolved the presenter in its reads). */
+export function stageAdverseFeedEvents(
+  txn: Pick<Transaction, 'set'>,
+  db: Pick<Firestore, 'collection'>,
+  presenter: FeedPresenter | null,
+  bumps: readonly ActorStatsBump[],
+  nowMs: number,
+  env: Record<string, string | undefined> = process.env,
+): number {
+  if (presenter === null) return 0;
+  let staged = 0;
+  for (const bump of bumps) {
+    if (!isAdverseFeedBump(bump)) continue;
+    const sourceId = typeof bump.peId === 'string' && bump.peId.length > 0
+      ? bump.peId
+      : `${bump.actorId}|${bump.actionType}|${bump.timestampMs}`;
+    if (stageStandingFeedEvent(txn, db, {
+      kind: 'adverse_event',
+      presenterWalletId: presenter.walletId,
+      epoch: presenter.epoch,
+      atMs: Number.isSafeInteger(bump.timestampMs) && bump.timestampMs > 0 ? Math.min(bump.timestampMs, nowMs) : nowMs,
+      sourceId,
+    }, env)) staged += 1;
+  }
+  return staged;
+}
+
+/** True when the feed is configured and any of these bumps must stage an adverse event. */
+export function needsFeedPresenter(bumps: readonly ActorStatsBump[], env: Record<string, string | undefined> = process.env): boolean {
+  return bumps.some(isAdverseFeedBump) && loadStandingHandleSecret(env) !== null;
+}
+
 export async function bumpActorStats(db: Firestore, bump: ActorStatsBump, nowMs: number = Date.now()): Promise<ActorStatsDoc> {
   return (await bumpActorStatsWithOutcome(db, bump, nowMs)).doc;
 }
@@ -1020,9 +1114,12 @@ export async function bumpActorStatsWithOutcome(
       if (markerRef) txn.set(markerRef, { actor_id: bump.actorId, by: 'fold', at_ms: nowMs });
       return { doc: current, applied: false };
     }
+    // An adverse event counted here is published to the standing feed in this same commit.
+    const presenter = needsFeedPresenter([bump]) ? await readFeedPresenter(txn, db, bump.actorId) : null;
     const next = applyActorStatsBump(current, bump, nowMs);
     txn.set(ref, serializeActorStats(next));
     if (markerRef) txn.set(markerRef, { actor_id: bump.actorId, by: 'bump', at_ms: nowMs });
+    stageAdverseFeedEvents(txn, db, presenter, [bump], nowMs);
     return { doc: next, applied: true };
   });
 }
