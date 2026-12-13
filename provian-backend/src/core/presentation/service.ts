@@ -125,6 +125,12 @@ export interface PresenterPrincipal {
 
 export interface ProducePresentationCommon {
   readonly principal: PresenterPrincipal;
+  /**
+   * The read-only pre-burn preflight. A device statement commits to the burn, so a preflight cannot
+   * carry one: it skips only the device-binding requirement, which issuance enforces before the
+   * burn is consumed.
+   */
+  readonly proofPreflight?: boolean;
   readonly burnId: string;
   /** Requester (audience) — requester-supplied. */
   readonly audience: string;
@@ -304,7 +310,7 @@ async function resolveGateFacts(
     };
     // Session content comes only from the observer's signed statement — never from the presenter body.
     sessionContent = verdict.verified.session?.content ?? 'unknown';
-  } else if (input.challengeEnvelope?.require?.device_binding === true && isSignedChallenge(input.challengeEnvelope)) {
+  } else if (!input.proofPreflight && input.challengeEnvelope?.require?.device_binding === true && isSignedChallenge(input.challengeEnvelope)) {
     return fail(400, 'the requester requires a device-bound presentation; present a device statement (the burn was not consumed)', 'device_binding_required');
   }
   let standingHandle: string | undefined;
@@ -609,6 +615,7 @@ async function preparePresentationFromRequest(
 
   const common = {
     principal,
+    ...(proofPreflight ? { proofPreflight: true } : {}),
     challengeEnvelope,
     ...(deviceStatement ? { deviceStatement } : {}),
     ...(requestKey ? { requestKey } : {}),

@@ -37,7 +37,7 @@ jest.mock('../meter/meter-fact-proof', () => ({
   ...jest.requireActual<typeof import('../meter/meter-fact-proof')>('../meter/meter-fact-proof'),
   proveMeterFact: jest.fn(),
 }));
-import { producePresentationFromRequest, type PresenterPrincipal } from './service';
+import { preflightPresentationFromRequest, producePresentationFromRequest, type PresenterPrincipal } from './service';
 
 // ─── keys ────────────────────────────────────────────────────────────────────
 function makeEd25519Env(kid = 'test-presentation-key-1') {
@@ -142,6 +142,7 @@ interface Opts {
   requestKey?: ReturnType<typeof makeRequestKey>;
   envelope?: ChallengeEnvelope;
   fetchRequesterKeys?: (d: string) => Promise<{ kty: string; crv?: string; x?: string; kid: string }[]>;
+  preflight?: boolean;
 }
 async function present(opts: Opts = {}) {
   seedBurn();
@@ -176,11 +177,9 @@ async function present(opts: Opts = {}) {
     body.device_statement = { ...core, signature: sig };
   }
   const principal: PresenterPrincipal = { kind: 'agent', walletId: 'aw1', address: agent.address, peOwnerUserId: 'agent1', publicKeyHex: agent.pubkeyHex, standing: {} };
-  return producePresentationFromRequest(
-    { db: makeDb(store), env: ed.env, vocabulary: async () => VOCAB, nowSecondsForTest: now, ...(opts.fetchRequesterKeys ? { fetchRequesterKeys: opts.fetchRequesterKeys } : {}) } as never,
-    principal,
-    body,
-  );
+  const deps = { db: makeDb(store), env: ed.env, vocabulary: async () => VOCAB, nowSecondsForTest: now, ...(opts.fetchRequesterKeys ? { fetchRequesterKeys: opts.fetchRequesterKeys } : {}) } as never;
+  if (opts.preflight) return (await preflightPresentationFromRequest(deps, principal, body)) as unknown as Awaited<ReturnType<typeof producePresentationFromRequest>>;
+  return producePresentationFromRequest(deps, principal, body);
 }
 
 beforeEach(() => {
@@ -295,6 +294,14 @@ describe('a signed challenge that requires device binding', () => {
     const r = await present({ statement: 'none', envelope: env, fetchRequesterKeys: fetch });
     expect(!r.ok && r.reason).toBe('device_binding_required');
     expect(consumed()).toBe(false);
+  });
+
+  it('the pre-burn preflight passes an unbound request (a statement commits to the burn), and issuance still refuses it', async () => {
+    const { env, fetch } = envelope();
+    expect(await present({ statement: 'none', envelope: env, fetchRequesterKeys: fetch, preflight: true })).toEqual({ ok: true });
+    expect(consumed()).toBe(false);
+    const r = await present({ statement: 'none', envelope: env, fetchRequesterKeys: fetch });
+    expect(!r.ok && r.reason).toBe('device_binding_required');
   });
 
   it('a bound presentation is issued', async () => {
