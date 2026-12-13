@@ -39,6 +39,7 @@ import {
   isDeviceOwnerType,
 } from './middleware/device-auth';
 import { burnPendingDeviceSetupToken } from './middleware/device-register-auth';
+import { initialDeviceBinding } from '../core/presentation/continuity-approvals';
 import type { DeviceDocument, DeviceType } from './middleware/device-auth';
 
 import type { RecordPEAccrualParams } from '../pvt-accrual';
@@ -668,8 +669,16 @@ export function createRegisterDeviceHandler(deps: DeviceRouterDeps): RequestHand
         }
       }
 
+      // Device continuity: the owner's first active device binds at registration; any later one
+      // starts unapproved, at its own registration, until a bound device or the linked human approves it.
+      const continuity = await initialDeviceBinding(db, ownerType === 'agent'
+        ? { kind: 'agent', walletId: ownerWalletId, peOwnerUserId: ownerId }
+        : { kind: 'human', walletId: ownerWalletId, peOwnerUserId: ownerId }, now, deviceId);
+
       // --- Build device document ---
-      const deviceDoc: DeviceDocument & { network_class: string } = {
+      const deviceDoc: DeviceDocument & { network_class: string; bound_via: string; continuity_origin_ms: number } = {
+        bound_via: continuity.bound_via,
+        continuity_origin_ms: continuity.continuity_origin_ms,
         network_class: await ownerParticipantClass(db, ownerWalletId ?? ownerId),
         device_id: deviceId,
         device_name: device_name.trim(),

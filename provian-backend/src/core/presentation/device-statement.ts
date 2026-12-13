@@ -34,6 +34,8 @@ import { verifyAppleAppAttestAssertion } from '../hardware/apple-app-attest-asse
 import { appleAssertionDepsFor } from '../hardware/app-attest-register';
 import { firestoreAppAttestKeyStore } from '../hardware/app-attest-keys';
 import type { HardwareVerifyContext } from '../hardware/types';
+import { PHONE_DEVICE_KEYS_COLLECTION, phoneDeviceDocId } from './phone-device-keys';
+import { readAppOutputKey } from '../pvt/output-signing-keys';
 
 export const DEVICE_STATEMENT_TAG = 'provian-device-statement-v1';
 export const DEVICE_STATEMENT_VERSION = 1;
@@ -214,11 +216,40 @@ export async function verifyDeviceStatement(
     return { ok: false, reason: 'device_statement_stale' };
   }
   const snap = await deps.db.collection('devices').doc(statement.device_id).get();
-  if (!snap.exists) return { ok: false, reason: 'device_not_registered' };
-  const device = (snap.data() ?? {}) as Record<string, unknown>;
+  let device: Record<string, unknown>;
+  let phone = false;
+  if (snap.exists) {
+    device = (snap.data() ?? {}) as Record<string, unknown>;
+  } else if (presenter.kind === 'human') {
+    // A phone: its device id is bound to its hardware keys in the phone registry (write-once).
+    const p = await deps.db.collection(PHONE_DEVICE_KEYS_COLLECTION).doc(phoneDeviceDocId(presenter.peOwnerUserId, statement.device_id)).get();
+    if (!p.exists) return { ok: false, reason: 'device_not_registered' };
+    device = (p.data() ?? {}) as Record<string, unknown>;
+    phone = true;
+  } else {
+    return { ok: false, reason: 'device_not_registered' };
+  }
   if (device.status !== 'active') return { ok: false, reason: 'device_revoked' };
   if (!deviceBelongsTo(device, presenter)) return { ok: false, reason: 'device_not_presenters' };
   const message = deviceStatementMessage(statement);
+  if (phone && (statement.scheme === 'secure_enclave_p256' || statement.scheme === 'android_key')) {
+    // The phone's registered P-256 app key. Android: attested when the wallet's key attestation
+    // verified at a hardware level; an iPhone app key without App Attest is asserted.
+    if (typeof device.app_key_id !== 'string') return { ok: false, reason: 'device_hardware_key_not_registered' };
+    const key = await readAppOutputKey(deps.db as Firestore, device.app_key_id);
+    if (!key || key.actorId !== presenter.peOwnerUserId) return { ok: false, reason: 'device_key_mismatch' };
+    let attested = false;
+    if (statement.scheme === 'android_key') {
+      const w = await deps.db.collection('wallets').doc(presenter.peOwnerUserId).get();
+      attested = w.exists && (w.data() as Record<string, unknown>).attested_security_level === 'hardware';
+      if (!attested) return { ok: false, reason: 'device_key_mismatch' };
+    }
+    const hex = key.publicKey.replace(/^0x/, '');
+    if (!(await verifyP256Raw(hex.length === 128 ? `04${hex}` : hex, statement.signature ?? '', message))) {
+      return { ok: false, reason: 'device_statement_signature_invalid' };
+    }
+    return { ok: true, verified: { device_id: statement.device_id, scheme: statement.scheme, non_exportability: attested ? 'attested' : 'asserted', session: statement.session ?? null, device } };
+  }
   const nonce = crypto.createHash('sha256').update(message, 'utf8').digest();
 
   const evidence = device.attestation_evidence as { method?: unknown; security_level?: unknown } | undefined;

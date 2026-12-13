@@ -1,3 +1,4 @@
+import { recordRotationEpoch, verifyRotationCosign } from '../core/presentation/continuity-approvals';
 import { observeActorSession } from '../core/jurisdiction/mint-compliance';
 import {readGenesisActivation} from '../core/pvt/genesis-activation-store';
 import { declaredParticipantClass } from '../core/identity/participant-class';
@@ -188,6 +189,8 @@ import { computeActorVocabulary, isVocabularyUnavailableError, selfViewOfVocabul
 import { encodePresentationToken } from '../core/presentation/types';
 import { buildApprovalRequest, toAgentFacingRequest, type ApprovalRequestStatus } from '../core/pe/human-approval-request';
 import { writeApprovalRequest, readAgentApprovalPage, pushApprovalRequestToHuman } from '../core/pe/human-approval-request-store';
+import { createGateApprovalRequest } from '../core/pe/gate-approval-request-store';
+import { fetchRequesterKeysGuarded } from '../core/presentation/requester-keys';
 import { decodeKeysetCursor } from '../core/pagination/keyset-cursor';
 import { rateLimitIpKey } from '../rate-limit-bucket';
 import {
@@ -4957,12 +4960,42 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
   // An agent asks its LINKED HUMAN to approve a described action. The
   // description text goes only to that human (Tier-3); the sealed approval PE will
   // carry only sha256(description). The agent later cites the approval PE (`pe:`).
+  //
+  // Or the agent carries a GATE-WRITTEN action (`gate_action`, exactly one of the two): the gate
+  // signed the action with its domain key and named its approvers. The relay verifies the domain
+  // signature, that it names this agent, and its window; stores it for every approver; and pushes
+  // to each. The agent-facing answer never carries the gate's text.
   router.post('/:wallet_id/request-approval', authenticateAgent, async (req: Request, res: Response) => {
     try {
       const { wallet_id } = req.params;
       const aw = req.agentWallet;
       if (!aw || aw.id !== wallet_id) {
         res.status(403).json({ error: 'Access denied - wallet_id mismatch' });
+        return;
+      }
+      const hasGateAction = req.body?.gate_action !== undefined && req.body?.gate_action !== null;
+      const hasDescription = req.body?.action_description !== undefined && req.body?.action_description !== null;
+      if (hasGateAction && hasDescription) {
+        res.status(400).json({ error: 'send exactly one of action_description or gate_action', reason: 'ambiguous_request' });
+        return;
+      }
+      if (hasGateAction) {
+        if (req.body?.subject_pe_id !== undefined && req.body?.subject_pe_id !== null) {
+          res.status(400).json({ error: 'a gate action carries no subject_pe_id', reason: 'malformed' });
+          return;
+        }
+        const created = await createGateApprovalRequest(
+          { db, fetchRequesterKeys: (domain) => fetchRequesterKeysGuarded(domain), nowMs: Date.now() },
+          { agent: aw, gateAction: req.body.gate_action },
+        );
+        if (!created.ok) {
+          res.status(created.status).json({ error: 'gate action refused', reason: created.reason });
+          return;
+        }
+        res.status(created.created ? 201 : 200).json({
+          request: toAgentFacingRequest(created.record),
+          ...(created.created ? {} : { idempotent: true }),
+        });
         return;
       }
       const humanUserId = (aw as { linked_human_user_id?: string | null }).linked_human_user_id ?? '';
@@ -5000,7 +5033,7 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
         return;
       }
       const statusFilter = typeof req.query.status === 'string'
-        && ['pending', 'satisfied', 'expired'].includes(req.query.status)
+        && ['pending', 'satisfied', 'rejected', 'expired'].includes(req.query.status)
         ? (req.query.status as ApprovalRequestStatus) : undefined;
       const cursor = decodeKeysetCursor(req.query.cursor);
       if (req.query.cursor !== undefined && !cursor) { res.status(400).json({ error: 'Invalid cursor' }); return; }
@@ -5690,9 +5723,31 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
         // (falls back to readAgreedBaseHead when the test seam is absent).
         readBaseHead: deps.readBaseRegistrationHead,
       });
+      // Device continuity: a rotation co-signed by an already-bound hardware device carries the
+      // presenter's continuity; any other rotation restarts every device's clock. A co-sign that was
+      // offered and does not verify refuses the rotation (it never silently drops to uncarried).
+      const nextEpoch = plan.expected.rotationCount + 1;
+      let carriedVia: 'existing_device' | null = null;
+      const cosign = (body as { bound_device_cosign?: unknown }).bound_device_cosign;
+      if (cosign !== undefined) {
+        const c = cosign as Record<string, unknown> | null;
+        const ok = c !== null && typeof c === 'object' && typeof c.device_id === 'string' && typeof c.signature === 'string'
+          && await verifyRotationCosign(db, { kind: 'agent', walletId: wallet_id, peOwnerUserId: wallet.agent_id ?? '' }, {
+            deviceId: c.device_id, signature: c.signature, oldAddress: plan.expected.oldAddress, newAddress, epoch: nextEpoch,
+          });
+        if (!ok) {
+          res.status(400).json({ error: 'agent_wallet_key_rotation_invalid_request', reason: 'bound_device_cosign_invalid' });
+          return;
+        }
+        carriedVia = 'existing_device';
+      }
       const result = await executeKeyRotationTransition(deps, plan);
       // Best-effort cache invalidation for the retired prefix.
       await cache.del(`agent_wallet:${wallet.api_key_prefix}`).catch(() => {});
+      // A failed write here understates continuity (the reader clips at the wallet's last rotation).
+      await recordRotationEpoch(db, wallet_id, { epoch: nextEpoch, startedMs: now, carriedVia }).catch((err: unknown) => {
+        console.error('[AgentWallet] continuity epoch record failed (reader clips at last rotation):', err);
+      });
       const response: RotateKeyResponse = {
         wallet_id,
         old_address: result.oldAddress,

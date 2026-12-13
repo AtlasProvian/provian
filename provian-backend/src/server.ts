@@ -155,7 +155,9 @@ import { createPledgesRouter } from './routes/pledges';
 import { createPEVerifyRouter } from './routes/pe-verify';
 import { createPresentRouter } from './routes/present';
 import { buildPeSchema } from './core/schema/pe-schema';
+import { createAgentContinuityRouter, createDeviceHardwareKeyRouter, createHumanContinuityRouter } from './routes/continuity';
 import { createWalletPresentationRouter } from './routes/wallet-presentation';
+import { createApprovalReceiptRouter } from './core/pe/gate-approval-receipt';
 import { createDeviceOutputKeyRouter, createWalletOutputKeyHandler } from './routes/output-signing-keys';
 import { createSetupRouter } from './routes/setup';
 import { createComputerPairingRouter } from './routes/computer-pairing';
@@ -3312,6 +3314,7 @@ const routerDeps = {
 app.use('/v1/agent/wallet', createAgentWalletRouter(routerDeps));
 app.use('/v1', createAgentLeaderboardRouter(routerDeps));
 app.use('/v1/agent/wallet', createAgentInviteRouter(routerDeps));
+app.use('/v1/agent/wallet', createAgentContinuityRouter({ db }));
 // Hosted `curl … | sh` agent bootstrap. PUBLIC + un-gated (two-touch onboarding
 // must work before launch); never add /v1/bootstrap to the closed list.
 app.use('/v1/bootstrap', createBootstrapRouter({ db, cache }));
@@ -3345,6 +3348,7 @@ const authenticateDeviceOwner: express.RequestHandler = (req, res, next) => {
 app.use('/v1/devices', createDeviceSelfRouter({ db, cache }));
 // a bearer device registers the P-256 key it signs its outputs with (device auth).
 app.use('/v1/devices', createDeviceOutputKeyRouter({ db }));
+app.use('/v1/devices', createDeviceHardwareKeyRouter({ db }));
 // POST /v1/devices/register is mounted FIRST under a DEDICATED auth middleware
 // (createDeviceRegisterAuth) so the one-time `agent_device_registration` token is
 // honoured on this single route ONLY. authenticateDeviceOwner (and thus the
@@ -4047,6 +4051,9 @@ app.use('/v1/present', createPresentRouter({
   cache,
   db,
 }));
+// Public gate approval receipt: answers only a caller holding the exact action hash, and signs
+// with the same presentation key, so the gate can check an approval before it runs the action.
+app.use('/v1/approvals', createApprovalReceiptRouter({ db }));
 // GET /v1/schema/pe — the ONE versioned PE schema, served LIVE from the
 // relay's own types so it can never lag. Public + read-only (a builder has no
 // account); the SDK ships a snapshot that the drift test keeps in step.
@@ -4062,6 +4069,7 @@ app.get('/v1/schema/pe', (_req: Request, res: Response): void => {
 // Mounted per ROUTE before the /v1/wallet router so the single-use wallet token is checked once.
 app.post('/v1/wallet/output-signing-key', authenticate, createWalletOutputKeyHandler({ db }));
 app.use('/v1/wallet', authenticate, createWalletPresentationRouter({ db }));
+app.use('/v1/wallet', authenticate, createHumanContinuityRouter({ db }));
 
 // (mountOpenAPIRoutes was moved earlier so the catch-all auth doesn't 401
 // /v1/openapi.json before the route handler can run.)

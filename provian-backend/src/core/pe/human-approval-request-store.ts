@@ -108,6 +108,8 @@ export async function resolveApprovalRequest(
     if (!snap.exists) { out = { ok: false, status: 404, error: 'request not found' }; return; }
     const rec = snap.data() as HumanApprovalRequestRecord;
     if (rec.human_user_id !== params.humanUserId) { out = { ok: false, status: 403, error: 'not your approval request' }; return; }
+    // A gate-written request is answered only with the approver's signature (resolveGateApproval).
+    if (rec.kind === 'gate_action') { out = { ok: false, status: 400, error: 'gate approval requires a signed answer' }; return; }
     if (rec.status === 'satisfied') { out = { ok: true, record: rec }; return; } // idempotent
     // A lapsed request cannot be answered: the seal-time check accepts a request
     // already satisfied by the sealing envelope, so resolving must itself require a live request.
@@ -169,6 +171,23 @@ export function stampApprovalRequestSealInTransaction(
 ): void {
   txn.update(db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION).doc(params.requestId), {
     sealed_by_pe_id: params.approvalPeId,
+  });
+}
+
+/**
+ * Seal-time stamp for one approver of a gate-written request: records the relay PE that sealed
+ * that approver's approval and its decision, so that approver can never seal (or mint) again and a
+ * later signed answer must carry the same decision.
+ */
+export function stampGateApproverSealInTransaction(
+  txn: FirebaseFirestore.Transaction,
+  db: Pick<Firestore, 'collection'>,
+  params: { requestId: string; approverWalletId: string; approvalPeId: string; decision: 'approved' | 'rejected' },
+): void {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(params.approverWalletId)) throw new Error('gate approver wallet id is malformed');
+  txn.update(db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION).doc(params.requestId), {
+    [`sealed_approvers.${params.approverWalletId}`]: params.approvalPeId,
+    [`sealed_decisions.${params.approverWalletId}`]: params.decision,
   });
 }
 
