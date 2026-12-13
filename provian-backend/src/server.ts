@@ -156,6 +156,7 @@ import { createPEVerifyRouter } from './routes/pe-verify';
 import { createPresentRouter } from './routes/present';
 import { buildPeSchema } from './core/schema/pe-schema';
 import { createWalletPresentationRouter } from './routes/wallet-presentation';
+import { createApprovalReceiptRouter } from './core/pe/gate-approval-receipt';
 import { createDeviceOutputKeyRouter, createWalletOutputKeyHandler } from './routes/output-signing-keys';
 import { createSetupRouter } from './routes/setup';
 import { createComputerPairingRouter } from './routes/computer-pairing';
@@ -4047,6 +4048,9 @@ app.use('/v1/present', createPresentRouter({
   cache,
   db,
 }));
+// Public gate approval receipt: answers only a caller holding the exact action hash, and signs
+// with the same presentation key, so the gate can check an approval before it runs the action.
+app.use('/v1/approvals', createApprovalReceiptRouter({ db }));
 // GET /v1/schema/pe — the ONE versioned PE schema, served LIVE from the
 // relay's own types so it can never lag. Public + read-only (a builder has no
 // account); the SDK ships a snapshot that the drift test keeps in step.
