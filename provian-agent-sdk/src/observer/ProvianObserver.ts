@@ -3,6 +3,7 @@ import { ProvianClient } from '../ProvianClient';
 import { SUBMIT_OBSERVED_PE } from '../observed-submit';
 import { SessionManager } from './SessionManager';
 import { autoHardwareWitnessProvider } from '../hardware-witness';
+import { ensureDeviceStatementKey } from '../device-statement';
 import { DeduplicationRegistry } from './DeduplicationRegistry';
 import type { ObserverPlugin, PECommitOutcome } from './plugins/PluginInterface';
 import type { ComputeTelemetry, DeviceActionReport, ExecutionEnv, OriginWitness } from '../types';
@@ -277,6 +278,15 @@ export class ProvianObserver {
     this.tickTimer = setInterval(() => this.runTick(), this.config.tickIntervalMs);
     this.pruneTimer = setInterval(() => this.dedup.prune(), 10 * 60 * 1000);
     await this.startMeter();
+    // An agent device binds its presentations with a hardware statement key (the Secure Enclave on a
+    // Mac, the TPM on Windows and Linux). Make it once, at start, if the machine has the hardware and
+    // the device has none yet. Never blocks the daemon or fails it.
+    void ensureDeviceStatementKey()
+      .then((r) => {
+        if (r.status === 'registered') this.log('info', 'device statement key registered', { scheme: r.scheme });
+        else if (r.status === 'unavailable') this.log('info', 'no hardware device statement key', { reason: r.reason });
+      })
+      .catch(() => { /* the SDK tries again before a presentation */ });
   }
 
   /**

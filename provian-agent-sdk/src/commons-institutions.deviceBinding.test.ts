@@ -37,7 +37,7 @@ function challenge(require?: { device_binding: true }): ChallengeEnvelope {
 }
 
 interface Call { url: string; method: string; body: Record<string, unknown> | undefined }
-function make(source: DeviceStatementSource | null, preflight: { status: number; body: unknown } = { status: 200, body: { ok: true } }): { institutions: CommonsInstitutions; calls: Call[] } {
+function make(source: DeviceStatementSource | null | undefined, preflight: { status: number; body: unknown } = { status: 200, body: { ok: true } }, extra: Partial<CommonsInstitutionsConfig> = {}): { institutions: CommonsInstitutions; calls: Call[] } {
   const calls: Call[] = [];
   const routes: Record<string, unknown> = {
     [`/v1/agent/wallet/${WALLET}/present/preflight`]: { ok: true },
@@ -50,7 +50,7 @@ function make(source: DeviceStatementSource | null, preflight: { status: number;
     if (p === `/v1/agent/wallet/${WALLET}/present/preflight`) return new Response(JSON.stringify(preflight.body), { status: preflight.status });
     return p in routes ? new Response(JSON.stringify(routes[p]), { status: 200 }) : new Response('{}', { status: 404 });
   }) as typeof fetch;
-  const config: CommonsInstitutionsConfig = { relayUrl: 'https://relay.test', walletId: WALLET, apiKey: 'pvn_live_abc', apiSecret: 'pvns_' + 'x'.repeat(64), fetch: f, deviceStatementSource: source, sessionId: undefined };
+  const config: CommonsInstitutionsConfig = { relayUrl: 'https://relay.test', walletId: WALLET, apiKey: 'pvn_live_abc', apiSecret: 'pvns_' + 'x'.repeat(64), fetch: f, ...(source !== undefined ? { deviceStatementSource: source } : {}), sessionId: undefined, ...extra };
   const institutions = new CommonsInstitutions(config);
   vi.spyOn(institutions, 'presentationFloorAtomic').mockResolvedValue(5n * 10n ** 18n);
   return { institutions, calls };
@@ -147,5 +147,43 @@ describe('device binding on the present path', () => {
     const body = presentPosts(calls)[0].body as Record<string, unknown>;
     expect(body.request_key).toEqual({ jwk: { kty: 'OKP', crv: 'Ed25519', x: rk.publicJwk.x } });
     expect(JSON.stringify(body.request_key)).not.toContain('"d"');
+  });
+});
+
+describe('a device with no statement key gets one before it presents', () => {
+  it('no key yet → the SDK registers this device\'s hardware key, then the presentation is device-bound', async () => {
+    const source = recordingSource();
+    const ensure = vi.fn(async () => ({ status: 'registered' as const, scheme: 'secure_enclave_p256' as const }));
+    const { institutions, calls } = make(undefined, undefined, { ensureDeviceStatementKey: ensure });
+    // Before the key exists the resolver finds nothing; after registration it finds the new key.
+    vi.spyOn(institutions, 'deviceStatementSource').mockReturnValueOnce(null).mockReturnValue(source);
+    vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    await institutions.respondToChallenge(challenge({ device_binding: true }), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW });
+    expect(ensure).toHaveBeenCalledTimes(1);
+    expect(ensure).toHaveBeenCalledWith(WALLET);
+    expect(presentPosts(calls)[0].body?.device_statement).toMatchObject({ device_id: 'dev_agent' });
+  });
+
+  it('RED: a machine without usable hardware → refused before the burn, and the attempt is made once', async () => {
+    const ensure = vi.fn(async () => ({ status: 'unavailable' as const, reason: 'this machine has no TPM' }));
+    const { institutions, calls } = make(undefined, undefined, { ensureDeviceStatementKey: ensure });
+    vi.spyOn(institutions, 'deviceStatementSource').mockReturnValue(null);
+    const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    for (let i = 0; i < 2; i++) {
+      const err = await institutions.respondToChallenge(challenge({ device_binding: true }), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
+    }
+    expect(ensure).toHaveBeenCalledTimes(1);
+    expect(burn).not.toHaveBeenCalled();
+    expect(presentPosts(calls)).toHaveLength(0);
+  });
+
+  it('RED: a source the caller configured (even none) is used as given; no key is registered', async () => {
+    const ensure = vi.fn(async () => ({ status: 'registered' as const, scheme: 'tpm_p256' as const }));
+    const { institutions } = make(null, undefined, { ensureDeviceStatementKey: ensure });
+    vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    const err = await institutions.respondToChallenge(challenge({ device_binding: true }), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
+    expect(ensure).not.toHaveBeenCalled();
   });
 });

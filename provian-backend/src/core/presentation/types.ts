@@ -249,7 +249,7 @@ export type PresentationDeviceFacts =
   | { readonly bound: false }
   | {
     readonly bound: true;
-    readonly scheme: 'secure_enclave_p256' | 'android_key' | 'apple_app_attest' | 'tpm2_quote';
+    readonly scheme: 'secure_enclave_p256' | 'android_key' | 'apple_app_attest' | 'tpm2_quote' | 'tpm_p256';
     /** `attested` only where an attestation proves the key cannot leave the hardware. */
     readonly non_exportability: 'attested' | 'asserted';
     /** Days the device has witnessed this presenter's work (clipped at an unapproved key rotation). */

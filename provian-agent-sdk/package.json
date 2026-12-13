@@ -78,7 +78,7 @@
     "lint": "npm run typecheck",
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest",
-    "prepack": "npm run build && node scripts/build-helper.js && node ../scripts/sdk-shrinkwrap.mjs --stage",
+    "prepack": "npm run build && node scripts/build-helper.js && node scripts/build-se-sign.mjs && node ../scripts/sdk-shrinkwrap.mjs --stage",
     "postpack": "node ../scripts/sdk-shrinkwrap.mjs --unstage",
     "prepublishOnly": "npm run build",
     "postinstall": "node scripts/postinstall-helper.js",

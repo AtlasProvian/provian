@@ -113,11 +113,16 @@ jobs:
           mkdir -p bin/helpers/darwin
           cp -R native/darwin/foreground-helper/ProvianForegroundHelper.app bin/helpers/darwin/
 
+      # The Secure Enclave signer every Mac agent binds its presentations with (universal, ad-hoc signed).
+      - name: Build provian-se-sign into bin/helpers/darwin
+        working-directory: provian-agent-sdk
+        run: node scripts/build-se-sign.mjs --require
+
       # Tar to preserve the .app bundle structure, executable bit, and the
       # ad-hoc signature (upload-artifact alone does not preserve these).
       - name: Tar the .app bundle
         working-directory: provian-agent-sdk/bin/helpers/darwin
-        run: tar -cf darwin-helper.tar ProvianForegroundHelper.app
+        run: tar -cf darwin-helper.tar ProvianForegroundHelper.app provian-se-sign
 
       - name: Upload macOS helper artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -214,6 +219,8 @@ jobs:
             || { echo "::error::macOS helper missing from tarball"; exit 1; }
           grep -q 'package/bin/helpers/win32/ProvianForegroundHelper.exe' contents.txt \
             || { echo "::error::Windows helper missing from tarball"; exit 1; }
+          grep -q 'package/bin/helpers/darwin/provian-se-sign' contents.txt \
+            || { echo "::error::provian-se-sign missing from tarball"; exit 1; }
           echo "Both helper binaries present in the tarball."
           git diff --exit-code -- package.json
           test ! -e npm-shrinkwrap.json

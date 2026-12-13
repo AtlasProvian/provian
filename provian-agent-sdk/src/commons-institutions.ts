@@ -23,7 +23,7 @@ import {sealPrivatePricing} from './meter/private-pricing';
 
 import type { Transport } from 'viem';
 import { ProvianError } from './errors';
-import { DeviceBindingUnavailableError, deviceStatementFor, resolveDeviceStatementSource, type DeviceStatementSource } from './device-statement';
+import { DeviceBindingUnavailableError, deviceStatementFor, ensureDeviceStatementKey, resolveDeviceStatementSource, type DeviceStatementSource, type EnsureDeviceStatementKeyResult } from './device-statement';
 import type { RequestKey } from './request-key';
 import { buildAgentPresentationRequest, burnIdForTx, resolveBurnId, type BuildPresentationParams, type PresentationTier, type PredicateRequest, type PeFact, type DisclosureDirective, type DisclosureAnswerInput } from './presentation';
 import type { CanonicalDisclosureRequest } from './disclosure-request';
@@ -472,6 +472,12 @@ export interface CommonsInstitutionsConfig {
    * device-statement.ts. `null`: never attach a statement.
    */
   deviceStatementSource?: DeviceStatementSource | null;
+  /**
+   * Gives this agent's device a hardware statement key when it has none (defaults to the SDK's own:
+   * the Secure Enclave on a Mac, the TPM on Windows and Linux). Not called when
+   * `deviceStatementSource` is set.
+   */
+  ensureDeviceStatementKey?: (walletId: string) => Promise<EnsureDeviceStatementKeyResult>;
   /** The harness session this agent runs in (default: `PROVIAN_SESSION_ID`): the observer's verdict on
    *  it rides in the device statement. */
   sessionId?: string;
@@ -1727,6 +1733,27 @@ export class CommonsInstitutions {
       try { this.resolvedStatementSource = resolveDeviceStatementSource({ walletId: this.config.walletId }); } catch { this.resolvedStatementSource = null; }
     }
     return this.resolvedStatementSource;
+  }
+
+  private ensuredStatementKey: Promise<DeviceStatementSource | null> | undefined;
+
+  /**
+   * The statement source, first giving this device a hardware key if it has none. A machine with
+   * the hardware binds its presentations even when the key could not be made at registration; the
+   * attempt is made once per instance.
+   */
+  async ensureDeviceStatementSource(): Promise<DeviceStatementSource | null> {
+    const source = this.deviceStatementSource();
+    if (source || this.config.deviceStatementSource !== undefined) return source;
+    this.ensuredStatementKey ??= (async () => {
+      const ensure = this.config.ensureDeviceStatementKey ?? ((walletId: string) => ensureDeviceStatementKey({ walletId }));
+      let result: EnsureDeviceStatementKeyResult;
+      try { result = await ensure(this.config.walletId); } catch { return null; }
+      if (result.status !== 'registered' && result.status !== 'present') return null;
+      this.resolvedStatementSource = undefined;
+      return this.deviceStatementSource();
+    })();
+    return this.ensuredStatementKey;
   }
 
   constructor(private readonly config: CommonsInstitutionsConfig) {
@@ -3580,7 +3607,7 @@ export class CommonsInstitutions {
     // A signed challenge that requires device binding: refuse before anything is sent when this agent
     // has no hardware statement source (the relay would refuse it, with the burn unconsumed).
     const required = env !== undefined && isSignedChallenge(env) && env.require?.device_binding === true;
-    const source = this.deviceStatementSource();
+    const source = await this.ensureDeviceStatementSource();
     if (required && !source) throw new DeviceBindingUnavailableError();
     const { body, binding } = buildAgentPresentationRequest({
       ...buildParams,
@@ -3745,7 +3772,7 @@ export class CommonsInstitutions {
     // before anything burns (the relay verifies it exactly as it will at present time).
     const env=build.challengeEnvelope;
     const required=env!==undefined&&isSignedChallenge(env)&&env.require?.device_binding===true;
-    const statement=await deviceStatementFor(this.deviceStatementSource(),binding,{
+    const statement=await deviceStatementFor(await this.ensureDeviceStatementSource(),binding,{
       required,
       ...(this.config.sessionId!==undefined?{sessionId:this.config.sessionId}:{}),
       ...(nowSeconds!==undefined?{nowSeconds}:{}),
@@ -3802,7 +3829,7 @@ export class CommonsInstitutions {
     if (!opts.rpcUrl) throw new ProvianValidationError('rpcUrl is required to broadcast the burn');
     // A signed challenge requiring device binding is refused BEFORE any burn when this agent has no
     // hardware device statement source.
-    if (isSignedChallenge(parsed) && parsed.require?.device_binding === true && !this.deviceStatementSource()) {
+    if (isSignedChallenge(parsed) && parsed.require?.device_binding === true && !(await this.ensureDeviceStatementSource())) {
       throw new DeviceBindingUnavailableError();
     }
 

@@ -57,6 +57,15 @@ describe('statement-only Secure Enclave key registration', () => {
     expect(t.stored()).toMatchObject({ scheme: 'secure_enclave_p256', public_key: k.pub });
   });
 
+  it('a TPM-resident key registers the same way, under its own scheme', async () => {
+    const t = build({ status: 'active', signing_method: 'bearer' });
+    const k = keyPair();
+    const res = await t.post({ ...proof(k), scheme: 'tpm_p256' });
+    expect(res.status).toBe(201);
+    expect(t.stored()).toMatchObject({ scheme: 'tpm_p256', public_key: k.pub });
+    expect((await t.post({ ...proof(keyPair()), scheme: 'tpm_p256' })).status).toBe(409);
+  });
+
   it('RED: a second key is refused (write-once) and the first stays', async () => {
     const t = build({ status: 'active', signing_method: 'bearer' });
     const first = keyPair();

@@ -221,6 +221,33 @@ describe('device statement at issuance', () => {
     expect(v.valid).toBe(true);
   });
 
+  it('a TPM-resident key a bearer device registered binds the device and is stated asserted, never attested', async () => {
+    seedDevice({ signing_method: 'bearer', signing_public_key: undefined, hardware_key: { scheme: 'tpm_p256', public_key: device.publicKeyHex } });
+    const r = await present({ statement: { scheme: 'tpm_p256' } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.presentation.payload.device).toMatchObject({ bound: true, scheme: 'tpm_p256', non_exportability: 'asserted' });
+    const v = await verifyPresentation(r.presentation, { publicKeys: ed.publicKeys, expectedAudience: 'gate.example', expectedChallenge: CHAL, requireDeviceBinding: true });
+    expect(v.valid).toBe(true);
+  });
+
+  it('RED: a tpm_p256 statement from a device whose key is a Secure Enclave key, or with no TPM key on file, is refused, burn unconsumed', async () => {
+    seedDevice({ signing_method: 'bearer', signing_public_key: undefined, hardware_key: { scheme: 'secure_enclave_p256', public_key: device.publicKeyHex } });
+    const r1 = await present({ statement: { scheme: 'tpm_p256' } });
+    expect(!r1.ok && r1.reason).toBe('device_hardware_key_not_registered');
+    seedDevice();
+    const r2 = await present({ statement: { scheme: 'tpm_p256' } });
+    expect(!r2.ok && r2.reason).toBe('device_hardware_key_not_registered');
+    expect(consumed()).toBe(false);
+  });
+
+  it('RED: a Secure Enclave statement cannot use a key registered as tpm_p256', async () => {
+    seedDevice({ signing_method: 'bearer', signing_public_key: undefined, hardware_key: { scheme: 'tpm_p256', public_key: device.publicKeyHex } });
+    const r = await present();
+    expect(!r.ok && r.reason).toBe('device_key_mismatch');
+    expect(consumed()).toBe(false);
+  });
+
   it('an Android key attested at a hardware level is stated attested', async () => {
     seedDevice({ attestation_evidence: { method: 'android_key_attestation', security_level: 'StrongBox', boot_state: 'Verified', verified_at: 1 } });
     const r = await present({ statement: { scheme: 'android_key' } });

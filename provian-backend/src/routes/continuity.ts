@@ -264,12 +264,14 @@ export function createDeviceHardwareKeyRouter(deps: { db: Firestore }): Router {
       const device = req.device;
       if (!device) { res.status(401).json({ error: 'Device authentication required' }); return; }
       const b = (req.body ?? {}) as Record<string, unknown>;
-      if (b.scheme === 'secure_enclave_p256') {
-        // A statement-only Secure Enclave key for a device that authenticates by bearer: proven by a
-        // signature over the same registration nonce, one key per device, for good.
+      if (b.scheme === 'secure_enclave_p256' || b.scheme === 'tpm_p256') {
+        // A statement-only key for a device that authenticates by bearer — a Mac Secure Enclave key or
+        // a key created inside the machine's TPM: proven by a signature over the same registration
+        // nonce, one key per device, for good.
+        const scheme = b.scheme;
         const pub = typeof b.public_key === 'string' ? b.public_key.replace(/^0x/, '').toLowerCase() : '';
         if (!/^04[0-9a-f]{128}$/.test(pub) || typeof b.signature !== 'string') {
-          res.status(400).json({ error: 'scheme secure_enclave_p256 with public_key (uncompressed hex) and signature is required' });
+          res.status(400).json({ error: `scheme ${scheme} with public_key (uncompressed hex) and signature is required` });
           return;
         }
         if (!(await verifyP256RawMessage(pub, b.signature, `${HARDWARE_KEY_REGISTRATION_TAG}\n${device.device_id}`))) {
@@ -281,11 +283,11 @@ export function createDeviceHardwareKeyRouter(deps: { db: Firestore }): Router {
           const d = ((await txn.get(ref)).data() ?? {}) as Record<string, unknown>;
           if (d.status !== 'active') return 'device_revoked';
           if (d.hardware_key !== undefined || d.signing_method === 'secure_enclave_p256') return 'hardware_key_already_registered';
-          txn.update(ref, { hardware_key: { scheme: 'secure_enclave_p256', public_key: pub, registered_at_ms: Date.now() } });
+          txn.update(ref, { hardware_key: { scheme, public_key: pub, registered_at_ms: Date.now() } });
           return 'ok';
         });
         if (outcome !== 'ok') { res.status(409).json({ error: outcome }); return; }
-        res.status(201).json({ device_id: device.device_id, hardware_key: { scheme: 'secure_enclave_p256', public_key: pub } });
+        res.status(201).json({ device_id: device.device_id, hardware_key: { scheme, public_key: pub } });
         return;
       }
       if (b.scheme !== 'tpm2_quote' || typeof b.quote !== 'string' || typeof b.signature !== 'string' || typeof b.ak_public !== 'string'

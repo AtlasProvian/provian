@@ -18,6 +18,9 @@
  *     App Attest key bound to this device.
  *   - `tpm2_quote` — a TPM quote whose qualifying data = sha256(message), by the attestation key
  *     registered for this device.
+ *   - `tpm_p256` — a non-exportable P-256 key created inside the machine's TPM (Windows' platform
+ *     key provider, or tpm2-tools on Linux) and registered for this device. Raw r||s like the Mac
+ *     key. No certificate chain vouches for it, so it is `asserted`, never `attested`.
  *
  * Non-exportability is stated as proven only where an attestation proves it: Android key
  * attestation at a hardware security level, App Attest, a TPM key chained to a pinned root. A Mac
@@ -39,7 +42,7 @@ import { readAppOutputKey } from '../pvt/output-signing-keys';
 
 export const DEVICE_STATEMENT_TAG = 'provian-device-statement-v1';
 export const DEVICE_STATEMENT_VERSION = 1;
-export const DEVICE_STATEMENT_SCHEMES = ['secure_enclave_p256', 'android_key', 'apple_app_attest', 'tpm2_quote'] as const;
+export const DEVICE_STATEMENT_SCHEMES = ['secure_enclave_p256', 'android_key', 'apple_app_attest', 'tpm2_quote', 'tpm_p256'] as const;
 export type DeviceStatementScheme = (typeof DEVICE_STATEMENT_SCHEMES)[number];
 export const SESSION_CONTENT_VALUES = ['clean', 'tainted', 'unknown'] as const;
 export type SessionContent = (typeof SESSION_CONTENT_VALUES)[number];
@@ -154,7 +157,7 @@ export function parseDeviceStatement(raw: unknown): DeviceStatement | null {
     v: 1, device_id: r.device_id, scheme, binding_sha256: r.binding_sha256, iat: r.iat,
     ...(session ? { session } : {}),
   };
-  if (scheme === 'secure_enclave_p256' || scheme === 'android_key') {
+  if (scheme === 'secure_enclave_p256' || scheme === 'android_key' || scheme === 'tpm_p256') {
     if (!isStr(r.signature, 256)) return null;
     return { ...base, signature: r.signature };
   }
@@ -252,6 +255,17 @@ export async function verifyDeviceStatement(
   const evidence = device.attestation_evidence as { method?: unknown; security_level?: unknown } | undefined;
   const androidAttested = evidence?.method === 'android_key_attestation'
     && typeof evidence.security_level === 'string' && ANDROID_HARDWARE_LEVELS.has(evidence.security_level);
+
+  if (statement.scheme === 'tpm_p256') {
+    // A TPM-resident key this device registered with `POST /v1/devices/me/hardware-key`. Nothing
+    // chains it to a pinned root, so it is asserted.
+    const hk = device.hardware_key as { scheme?: unknown; public_key?: unknown } | undefined;
+    if (hk?.scheme !== 'tpm_p256' || typeof hk.public_key !== 'string') return { ok: false, reason: 'device_hardware_key_not_registered' };
+    if (!(await verifyP256Raw(hk.public_key, statement.signature ?? '', message))) {
+      return { ok: false, reason: 'device_statement_signature_invalid' };
+    }
+    return { ok: true, verified: { device_id: statement.device_id, scheme: 'tpm_p256', non_exportability: 'asserted', session: statement.session ?? null, device } };
+  }
 
   if (statement.scheme === 'secure_enclave_p256' || statement.scheme === 'android_key') {
     // The device's signing key, or — for a device that authenticates by bearer — the statement-only

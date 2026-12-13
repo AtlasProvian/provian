@@ -30,6 +30,8 @@ import {
   replyPolicyInstruction,
   registerTpmHardwareKey,
   registerSecureEnclaveHardwareKey,
+  registerTpmP256HardwareKey,
+  ensureDeviceStatementKey,
 } from '@provian/agent-sdk';
 import { resolveSovereignPrivateKey } from './sovereign-key-intake';
 
@@ -1091,19 +1093,28 @@ export async function cmdApprovalReceipt(flags: Record<string, string | boolean>
   }
 }
 
-/** `provian hardware-key --tpm` — register this machine's TPM attestation key so its presentations are device-bound, once. */
+/**
+ * `provian hardware-key` — give this device a hardware key for its statements with Provian, once, so
+ * its presentations are device-bound. With no flag it registers the strongest the machine has.
+ */
 export async function cmdHardwareKey(flags: Record<string, string | boolean>): Promise<CommandResult> {
-  if (flags.help || (flags.tpm !== true) === (flags['secure-enclave'] !== true)) {
+  const chosen = ['tpm', 'tpm-key', 'secure-enclave'].filter((f) => flags[f] === true);
+  if (flags.help || chosen.length > 1) {
     return {
-      usage: 'provian hardware-key --tpm | --secure-enclave',
-      note: 'Registers a hardware key for this device\'s statements with Provian, once: --tpm the TPM attestation key '
-        + '(statements are TPM-attested), --secure-enclave a Mac Secure Enclave key (statements are hardware-signed, '
-        + 'non-exportability asserted). Presentations from this device then carry a device statement.',
+      usage: 'provian hardware-key [--secure-enclave | --tpm | --tpm-key]',
+      note: 'Registers a hardware key for this device\'s statements with Provian, once. With no flag it uses the '
+        + 'strongest this machine has: a Mac\'s Secure Enclave; on Linux the TPM attestation key when the TPM carries '
+        + 'a certified one (statements are TPM-attested), otherwise a key made inside the TPM; on Windows a key made '
+        + 'inside the TPM. --secure-enclave, --tpm (attestation key) and --tpm-key (TPM-resident key) choose one. '
+        + 'Keys that are not attested are stated asserted non-exportable. Presentations from this device then carry '
+        + 'a device statement.',
     };
   }
   try {
     if (flags['secure-enclave'] === true) return await registerSecureEnclaveHardwareKey();
-    return await registerTpmHardwareKey();
+    if (flags.tpm === true) return await registerTpmHardwareKey();
+    if (flags['tpm-key'] === true) return await registerTpmP256HardwareKey();
+    return await ensureDeviceStatementKey();
   } catch (err) {
     return errorResult(err);
   }

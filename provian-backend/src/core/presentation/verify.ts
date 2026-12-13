@@ -275,7 +275,7 @@ function presenterIdMismatch(opts: VerifyPresentationOptions, verifiedSub: strin
 }
 
 /** Structural + freshness + binding checks common to both tiers. */
-const DEVICE_SCHEMES = new Set(['secure_enclave_p256', 'android_key', 'apple_app_attest', 'tpm2_quote']);
+const DEVICE_SCHEMES = new Set(['secure_enclave_p256', 'android_key', 'apple_app_attest', 'tpm2_quote', 'tpm_p256']);
 const BOUND_VIA = new Set(['registration', 'existing_device', 'linked_human', 'unapproved']);
 const SESSION_CONTENT = new Set(['clean', 'tainted', 'unknown']);
 const THUMBPRINT_RE = /^[A-Za-z0-9_-]{43}$/;

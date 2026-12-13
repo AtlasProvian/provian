@@ -1107,7 +1107,16 @@ presenter signed. Sources, resolved from `~/.provian/credentials`
 | Mac Secure Enclave (`PROVIAN_SIGNING_METHOD=secure_enclave_p256`, `PROVIAN_SIGNING_KEY_ALIAS`) | `secure_enclave_p256` | `provian-se-sign` over sha256(message), raw 64-byte r‖s, base64url. Stated `asserted` (no platform attestation). |
 | Statement-only Mac Secure Enclave key on a bearer device (`PROVIAN_HARDWARE_KEY=secure_enclave_p256`, `PROVIAN_HARDWARE_KEY_ALIAS`) | `secure_enclave_p256` | As above. Registered once with `registerSecureEnclaveHardwareKey()` (`provian hardware-key --secure-enclave`); agent registration on a Mac does it. Stated `asserted`. |
 | Registered TPM attestation key (`PROVIAN_HARDWARE_KEY=tpm2_quote`) | `tpm2_quote` | TPM quote whose qualifying data is sha256(message). Registered once with `registerTpmHardwareKey()` (`provian hardware-key --tpm`). Stated `attested`. |
+| TPM-resident key on a bearer device (`PROVIAN_HARDWARE_KEY=tpm_p256`, `PROVIAN_HARDWARE_KEY_ALIAS`) | `tpm_p256` | A non-exportable P-256 key created inside the TPM (Windows: the Microsoft Platform Crypto Provider; Linux: tpm2-tools, wrapped blobs in `~/.provian/tpm-keys/<alias>/`), raw 64-byte r‖s over sha256(message), base64url. Registered once with `registerTpmP256HardwareKey()` (`provian hardware-key --tpm-key`). Stated `asserted`. |
 | Bearer (HMAC) device with no statement key, another wallet's or a human's device, none | — | No statement; the presentation states `device: { bound: false }`. |
+
+An agent device gets its statement key automatically (`ensureDeviceStatementKey()`, or
+`provian hardware-key` with no flag): the strongest key the machine has — the Mac Secure Enclave
+(provian-se-sign ships in the package and is put at `~/.provian/bin`), on Linux the certified
+attestation key of a cloud vTPM else a TPM-resident key, on Windows a TPM-resident key. Agent
+registration makes it, the observer daemon makes it at start if it is missing, and
+`CommonsInstitutions` makes it before a presentation if it is still missing. On Linux the TPM needs
+tpm2-tools and a user in the `tss` group; when a key cannot be made the result says why.
 
 `PROVIAN_DEVICE_STATEMENT=none` turns statements off. Pass
 `deviceStatementSource` in `CommonsInstitutionsConfig` to supply your own (or

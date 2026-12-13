@@ -256,7 +256,7 @@ export type PresentationDeviceFacts =
   | { readonly bound: false }
   | {
     readonly bound: true;
-    readonly scheme: 'secure_enclave_p256' | 'android_key' | 'apple_app_attest' | 'tpm2_quote';
+    readonly scheme: 'secure_enclave_p256' | 'android_key' | 'apple_app_attest' | 'tpm2_quote' | 'tpm_p256';
     /** `attested` only where an attestation proves the key cannot leave the hardware. */
     readonly non_exportability: 'attested' | 'asserted';
     readonly continuity_days: number;
@@ -771,7 +771,7 @@ async function checkDisclosedRecords(
   return { refusal: null, onchain };
 }
 
-const DEVICE_SCHEMES = new Set(['secure_enclave_p256', 'android_key', 'apple_app_attest', 'tpm2_quote']);
+const DEVICE_SCHEMES = new Set(['secure_enclave_p256', 'android_key', 'apple_app_attest', 'tpm2_quote', 'tpm_p256']);
 const BOUND_VIA = new Set(['registration', 'existing_device', 'linked_human', 'unapproved']);
 const SESSION_CONTENT = new Set(['clean', 'tainted', 'unknown']);
 const THUMBPRINT_RE = /^[A-Za-z0-9_-]{43}$/;

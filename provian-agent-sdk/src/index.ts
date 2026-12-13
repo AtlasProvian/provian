@@ -486,6 +486,9 @@ export {
   DEVICE_STATEMENT_ENV,
   registerTpmHardwareKey,
   registerSecureEnclaveHardwareKey,
+  registerTpmP256HardwareKey,
+  ensureDeviceStatementKey,
+  tpmKeyStatementSource,
   hardwareKeyRegistrationNonceHex,
   HARDWARE_KEY_REGISTRATION_TAG,
 } from './device-statement';

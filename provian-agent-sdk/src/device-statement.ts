@@ -31,12 +31,14 @@ import { ProvianError } from './errors';
 import { guardedFetcher } from './guarded-fetch';
 import { getCredentialsPath, readCredentialsFile, type ProvianCredentials } from './scripts/credentials';
 import { currentSessionId, readSessionContent, type DeviceStatementSession } from './session-content';
+import { installSeSign } from './se-sign-install';
+import { newTpmKeyAlias, sha256Hex, tpmKeyBackendFor, TPM_KEY_ALIAS_RE, type TpmKeyBackend } from './tpm-key';
 
 export const DEVICE_STATEMENT_TAG = 'provian-device-statement-v1';
 /** The environment switch: `none` turns automatic device statements off for this process. */
 export const DEVICE_STATEMENT_ENV = 'PROVIAN_DEVICE_STATEMENT';
 
-export type DeviceStatementScheme = 'secure_enclave_p256' | 'tpm2_quote';
+export type DeviceStatementScheme = 'secure_enclave_p256' | 'tpm2_quote' | 'tpm_p256';
 
 /** The signed core (the relay's `DeviceStatementCore`, member for member). */
 export interface DeviceStatementCore {
@@ -117,7 +119,7 @@ export async function buildDeviceStatement(
   };
   const proof = await source.sign(deviceStatementMessage(core));
   if ('signature' in proof) {
-    if (source.scheme !== 'secure_enclave_p256' || Buffer.from(proof.signature, 'base64url').length !== 64) {
+    if ((source.scheme !== 'secure_enclave_p256' && source.scheme !== 'tpm_p256') || Buffer.from(proof.signature, 'base64url').length !== 64) {
       throw new ProvianError('device statement signature is not a raw 64-byte P-256 signature', 'DEVICE_STATEMENT_SIGN_FAILED');
     }
     return { ...deviceStatementCore(core), signature: proof.signature };
@@ -127,8 +129,14 @@ export async function buildDeviceStatement(
 }
 
 /** Locate `provian-se-sign` on PATH without starting a program. */
-export function findSeSignBinary(env: NodeJS.ProcessEnv = process.env): string | null {
-  for (const dir of (env.PATH ?? '').split(path.delimiter)) {
+export function findSeSignBinary(env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): string | null {
+  const dirs = [
+    ...(env.PATH ?? '').split(path.delimiter),
+    // Where the installer puts it, and the copy this package ships for Macs.
+    path.join(home, '.provian', 'bin'),
+    path.join(__dirname, '..', 'bin', 'helpers', 'darwin'),
+  ];
+  for (const dir of dirs) {
     if (!dir) continue;
     const candidate = path.join(dir, 'provian-se-sign');
     try { fs.accessSync(candidate, fs.constants.X_OK); return candidate; } catch { /* next */ }
@@ -176,6 +184,19 @@ export function secureEnclaveStatementSource(opts: {
 }
 
 /** The TPM source: a quote by the registered attestation key, qualifying data = sha256(message). */
+/** A TPM-resident P-256 key (`tpm_p256`): raw r||s over sha256(message), stated asserted. */
+export function tpmKeyStatementSource(opts: { deviceId: string; keyAlias: string; backend: TpmKeyBackend }): DeviceStatementSource {
+  return {
+    deviceId: opts.deviceId,
+    scheme: 'tpm_p256',
+    async sign(message: string) {
+      const raw = opts.backend.signDigest(opts.keyAlias, sha256Hex(message));
+      if (raw.length !== 64) throw new ProvianError('the TPM returned no P-256 signature', 'TPM_SIGN_FAILED');
+      return { signature: raw.toString('base64url') };
+    },
+  };
+}
+
 export function tpmStatementSource(opts: { deviceId: string; quote?: HardwareWitnessProvider }): DeviceStatementSource {
   const quote = opts.quote ?? tpm2QuoteProvider();
   return {
@@ -196,7 +217,7 @@ export function tpmStatementSource(opts: { deviceId: string; quote?: HardwareWit
  *  `PROVIAN_HARDWARE_KEY=<scheme>` line that records a statement key the relay registered — a TPM
  *  attestation key, or a Secure Enclave key named by `PROVIAN_HARDWARE_KEY_ALIAS`). */
 export type DeviceStatementCredentials = Partial<ProvianCredentials> & {
-  hardwareKey?: 'tpm2_quote' | 'secure_enclave_p256';
+  hardwareKey?: 'tpm2_quote' | 'secure_enclave_p256' | 'tpm_p256';
   hardwareKeyAlias?: string;
 };
 
@@ -211,14 +232,17 @@ export function readDeviceStatementCredentials(filePath = getCredentialsPath()):
       const m = /^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY\s*=\s*["']?([A-Za-z0-9_]+)["']?\s*$/.exec(raw);
       if (m && m[1].toLowerCase() === 'tpm2_quote') hardwareKey = 'tpm2_quote';
       if (m && m[1].toLowerCase() === 'secure_enclave_p256') hardwareKey = 'secure_enclave_p256';
+      if (m && m[1].toLowerCase() === 'tpm_p256') hardwareKey = 'tpm_p256';
       const a = /^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY_ALIAS\s*=\s*["']?([A-Za-z0-9._-]{1,128})["']?\s*$/.exec(raw);
       if (a) hardwareKeyAlias = a[1];
     }
   } catch {
     // the file was readable a moment ago; without the line there is no hardware key
   }
-  if (hardwareKey === 'secure_enclave_p256' && !hardwareKeyAlias) hardwareKey = undefined;
-  return { ...creds, ...(hardwareKey ? { hardwareKey } : {}), ...(hardwareKey === 'secure_enclave_p256' ? { hardwareKeyAlias } : {}) };
+  // A key the device holds by alias (a Secure Enclave key, a TPM-resident key) is no key without it.
+  const byAlias = hardwareKey === 'secure_enclave_p256' || hardwareKey === 'tpm_p256';
+  if (byAlias && !hardwareKeyAlias) hardwareKey = undefined;
+  return { ...creds, ...(hardwareKey ? { hardwareKey } : {}), ...(hardwareKey && byAlias ? { hardwareKeyAlias } : {}) };
 }
 
 /**
@@ -232,6 +256,8 @@ export function resolveDeviceStatementSource(opts: {
   seSignBinary?: string | null;
   platform?: NodeJS.Platform;
   tpmQuote?: HardwareWitnessProvider;
+  /** Test seam: the TPM-resident key backend (defaults to this platform's). */
+  tpmKey?: TpmKeyBackend | null;
 }): DeviceStatementSource | null {
   const env = opts.env ?? process.env;
   if ((env[DEVICE_STATEMENT_ENV] ?? '').trim().toLowerCase() === 'none') return null;
@@ -241,6 +267,11 @@ export function resolveDeviceStatementSource(opts: {
   if (creds.ownerType !== 'agent' || creds.agentWalletId !== opts.walletId) return null;
   if (creds.hardwareKey === 'tpm2_quote') {
     return tpmStatementSource({ deviceId: creds.deviceId, ...(opts.tpmQuote ? { quote: opts.tpmQuote } : {}) });
+  }
+  if (creds.hardwareKey === 'tpm_p256') {
+    const backend = opts.tpmKey !== undefined ? opts.tpmKey : tpmKeyBackendFor(opts.platform ?? process.platform);
+    if (!backend || !creds.hardwareKeyAlias || !TPM_KEY_ALIAS_RE.test(creds.hardwareKeyAlias)) return null;
+    return tpmKeyStatementSource({ deviceId: creds.deviceId, keyAlias: creds.hardwareKeyAlias, backend });
   }
   const keyAlias = creds.signingMethod === 'secure_enclave_p256' && creds.signingKeyAlias
     ? creds.signingKeyAlias
@@ -332,12 +363,12 @@ export async function registerTpmHardwareKey(opts: RegisterTpmHardwareKeyOptions
 /** Append the marker line(s) once (the credentials file keeps its 0600 mode). */
 export function appendHardwareKeyMarker(
   filePath: string,
-  scheme: 'tpm2_quote' | 'secure_enclave_p256' = 'tpm2_quote',
+  scheme: 'tpm2_quote' | 'secure_enclave_p256' | 'tpm_p256' = 'tpm2_quote',
   keyAlias?: string,
 ): void {
   const text = fs.readFileSync(filePath, 'utf8');
   if (/^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY\s*=/m.test(text)) return;
-  const lines = [`PROVIAN_HARDWARE_KEY=${scheme}`, ...(scheme === 'secure_enclave_p256' && keyAlias ? [`PROVIAN_HARDWARE_KEY_ALIAS=${keyAlias}`] : [])];
+  const lines = [`PROVIAN_HARDWARE_KEY=${scheme}`, ...(scheme !== 'tpm2_quote' && keyAlias ? [`PROVIAN_HARDWARE_KEY_ALIAS=${keyAlias}`] : [])];
   fs.appendFileSync(filePath, `${text.endsWith('\n') ? '' : '\n'}${lines.join('\n')}\n`, { mode: 0o600 });
 }
 
@@ -398,4 +429,126 @@ export async function registerSecureEnclaveHardwareKey(
     return { registered: true };
   }
   return { registered: false, reason: body.reason ?? body.error ?? `http_${res.status}` };
+}
+
+// =============================================================================
+// A TPM-resident statement key (Windows, Linux), and choosing one automatically
+// =============================================================================
+
+export interface RegisterTpmKeyOptions {
+  readonly credentialsPath?: string;
+  /** Test seam: the TPM key backend (defaults to this platform's). */
+  readonly backend?: TpmKeyBackend;
+  readonly keyAlias?: string;
+  readonly fetchImpl?: typeof fetch;
+  readonly platform?: NodeJS.Platform;
+}
+
+/**
+ * Give a bearer device a non-exportable P-256 key inside its TPM for device statements
+ * (`tpm_p256`, stated asserted): create it, prove it over the registration nonce at
+ * `POST /v1/devices/me/hardware-key`, then record it in the credentials file. One key per device.
+ */
+export async function registerTpmP256HardwareKey(opts: RegisterTpmKeyOptions = {}): Promise<{ registered: boolean; reason?: string }> {
+  const filePath = opts.credentialsPath ?? getCredentialsPath();
+  const creds = readDeviceStatementCredentials(filePath);
+  if (!creds || !creds.deviceId || !creds.deviceKey || !creds.deviceSecret || !creds.relayUrl) {
+    throw new ProvianError('no registered device on this machine (run provian setup first)', 'DEVICE_NOT_REGISTERED');
+  }
+  if (creds.hardwareKey || creds.signingMethod === 'secure_enclave_p256') return { registered: false, reason: 'hardware_key_already_registered' };
+  const backend = opts.backend ?? tpmKeyBackendFor(opts.platform ?? process.platform);
+  if (!backend) throw new ProvianError('this platform has no TPM key provider', 'TPM_UNAVAILABLE');
+  const keyAlias = opts.keyAlias ?? newTpmKeyAlias();
+  let pub: string;
+  let signature: string;
+  try {
+    pub = backend.create(keyAlias);
+    signature = backend.signDigest(keyAlias, sha256Hex(`${HARDWARE_KEY_REGISTRATION_TAG}\n${creds.deviceId}`)).toString('base64url');
+  } catch (err) {
+    throw new ProvianError(`the TPM did not create a key: ${(err as Error).message}`, 'TPM_UNAVAILABLE');
+  }
+  const doFetch = opts.fetchImpl ?? guardedFetcher();
+  const res = await doFetch(`${creds.relayUrl.replace(/\/+$/, '')}/v1/devices/me/hardware-key`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: `DeviceKey ${creds.deviceKey}:${creds.deviceSecret}` },
+    body: JSON.stringify({ scheme: 'tpm_p256', public_key: pub, signature }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { error?: string; reason?: string };
+  if (res.status === 201) {
+    appendHardwareKeyMarker(filePath, 'tpm_p256', keyAlias);
+    return { registered: true };
+  }
+  return { registered: false, reason: body.reason ?? body.error ?? `http_${res.status}` };
+}
+
+export type EnsureDeviceStatementKeyResult =
+  | { readonly status: 'present' | 'not_agent' | 'no_device'; readonly scheme?: DeviceStatementScheme }
+  | { readonly status: 'registered'; readonly scheme: DeviceStatementScheme }
+  | { readonly status: 'unavailable'; readonly reason: string };
+
+export interface EnsureDeviceStatementKeyOptions {
+  readonly credentialsPath?: string;
+  /** Only this agent wallet's device: a device registered to anyone else is left alone. */
+  readonly walletId?: string;
+  readonly platform?: NodeJS.Platform;
+  readonly env?: NodeJS.ProcessEnv;
+  /** Test seams. */
+  readonly registerSecureEnclave?: () => Promise<{ registered: boolean; reason?: string }>;
+  readonly registerTpmQuote?: () => Promise<{ registered: boolean; reason?: string }>;
+  readonly registerTpmKey?: () => Promise<{ registered: boolean; reason?: string }>;
+  readonly seSignBinary?: string | null;
+}
+
+/**
+ * Make sure this agent device has a hardware statement key, registering the strongest the machine
+ * has: a Mac's Secure Enclave; on Linux an attested TPM quote key (a cloud vTPM with an AK
+ * certificate), else a TPM-resident key; on Windows a TPM-resident key. A device that already has
+ * one is left as it is. Never throws: a machine without usable hardware reports why.
+ */
+export async function ensureDeviceStatementKey(opts: EnsureDeviceStatementKeyOptions = {}): Promise<EnsureDeviceStatementKeyResult> {
+  const env = opts.env ?? process.env;
+  if ((env[DEVICE_STATEMENT_ENV] ?? '').trim().toLowerCase() === 'none') return { status: 'unavailable', reason: 'turned off' };
+  const filePath = opts.credentialsPath ?? getCredentialsPath();
+  const creds = readDeviceStatementCredentials(filePath);
+  if (!creds || !creds.deviceId) return { status: 'no_device' };
+  if (creds.ownerType !== 'agent') return { status: 'not_agent' };
+  if (opts.walletId !== undefined && creds.agentWalletId !== opts.walletId) return { status: 'not_agent' };
+  if (creds.signingMethod === 'secure_enclave_p256') return { status: 'present', scheme: 'secure_enclave_p256' };
+  if (creds.hardwareKey) return { status: 'present', scheme: creds.hardwareKey };
+  const platform = opts.platform ?? process.platform;
+  const reasons: string[] = [];
+  const attempt = async (scheme: DeviceStatementScheme, fn: () => Promise<{ registered: boolean; reason?: string }>): Promise<EnsureDeviceStatementKeyResult | null> => {
+    try {
+      const r = await fn();
+      if (r.registered) return { status: 'registered', scheme };
+      if (r.reason === 'hardware_key_already_registered') {
+        const now = readDeviceStatementCredentials(filePath);
+        return { status: 'present', ...(now?.hardwareKey ? { scheme: now.hardwareKey } : {}) };
+      }
+      reasons.push(`${scheme}: ${r.reason ?? 'refused'}`);
+    } catch (err) {
+      reasons.push(`${scheme}: ${(err as Error).message}`);
+    }
+    return null;
+  };
+  if (platform === 'darwin') {
+    // The signer ships with Provian (installer bundle, npm package): put it in place if it is not.
+    let binary = opts.seSignBinary !== undefined ? opts.seSignBinary : findSeSignBinary(env);
+    if (!binary && opts.seSignBinary === undefined) {
+      try { binary = installSeSign(); } catch { binary = null; }
+    }
+    if (!binary && !opts.registerSecureEnclave) return { status: 'unavailable', reason: 'provian-se-sign is not installed' };
+    const r = await attempt('secure_enclave_p256', opts.registerSecureEnclave ?? (() => registerSecureEnclaveHardwareKey({ credentialsPath: filePath, ...(binary ? { seSignBinary: binary } : {}) })));
+    if (r) return r;
+  } else if (platform === 'linux' || platform === 'win32') {
+    if (platform === 'linux') {
+      const q = await attempt('tpm2_quote', opts.registerTpmQuote ?? (() => registerTpmHardwareKey({ credentialsPath: filePath })));
+      if (q) return q;
+    }
+    const k = await attempt('tpm_p256', opts.registerTpmKey ?? (() => registerTpmP256HardwareKey({ credentialsPath: filePath, platform })));
+    if (k) return k;
+  } else {
+    reasons.push(`no hardware key provider on ${platform}`);
+  }
+  return { status: 'unavailable', reason: reasons.join('; ') };
 }

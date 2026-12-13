@@ -1,13 +1,18 @@
 /**
- * Device statements for the local stdio server: the registered device's Mac Secure Enclave key
- * signs `provian-device-statement-v1\n<canonicalJson(core)>` for one presentation binding.
+ * Device statements for the local stdio server: the registered device's own hardware signs
+ * `provian-device-statement-v1\n<canonicalJson(core)>` for one presentation binding.
  *
  * The same statement the agent SDK produces (`@provian/agent-sdk` device-statement.ts), for the
- * same device: `~/.provian/credentials` must name an agent device of THIS wallet whose signing
- * method is `secure_enclave_p256`, or that registered a statement-only Secure Enclave key
- * (`PROVIAN_HARDWARE_KEY=secure_enclave_p256` with `PROVIAN_HARDWARE_KEY_ALIAS`); the signature is `provian-se-sign` over sha256(message), raw
- * 64-byte r||s, base64url. Any other device (a bearer device, another wallet's, a human's) yields
- * no statement. The session block is the observer's verdict for `PROVIAN_SESSION_ID` (read from
+ * same device: `~/.provian/credentials` must name an agent device of THIS wallet with a hardware
+ * key, and the key decides the scheme:
+ *   - `secure_enclave_p256` (Mac): the device's signing key, or the statement-only key named by
+ *     `PROVIAN_HARDWARE_KEY=secure_enclave_p256` + `PROVIAN_HARDWARE_KEY_ALIAS`; `provian-se-sign`
+ *     signs sha256(message), raw 64-byte r||s, base64url.
+ *   - `tpm_p256` (Windows, Linux): the TPM-resident key named by `PROVIAN_HARDWARE_KEY=tpm_p256` +
+ *     `PROVIAN_HARDWARE_KEY_ALIAS`; raw r||s over sha256(message).
+ *   - `tpm2_quote` (Linux cloud vTPM): `PROVIAN_HARDWARE_KEY=tpm2_quote`; a quote by the certified
+ *     attestation key whose qualifying data is sha256(message).
+ * Any other device (a bearer device, another wallet's, a human's) yields no statement. The session block is the observer's verdict for `PROVIAN_SESSION_ID` (read from
  * `~/.provian/session-content/`), never one the agent supplies.
  */
 import * as fs from 'fs';
@@ -17,6 +22,7 @@ import { createHash } from 'crypto';
 import { canonicalJson } from './core/disclosure-request';
 import { spawnSync } from './quiet-child';
 import { DEVICE_CREDS_PATH } from './device-credentials';
+import { linuxTpmQuote, linuxTpmSign, TPM_KEY_ALIAS_RE, windowsTpmSign, type ProgramRunner } from './tpm-statement';
 
 export const DEVICE_STATEMENT_TAG = 'provian-device-statement-v1';
 const SESSION_COVERAGE_MAX_LAG_MS = 15 * 60 * 1000;
@@ -49,8 +55,9 @@ function readEnvFile(file: string): Record<string, string> | null {
   }
 }
 
-function findSeSign(env: NodeJS.ProcessEnv): string | null {
-  for (const dir of (env.PATH ?? '').split(path.delimiter)) {
+function findSeSign(env: NodeJS.ProcessEnv, home: string): string | null {
+  // PATH, then where the Provian installer and the agent SDK put it.
+  for (const dir of [...(env.PATH ?? '').split(path.delimiter), path.join(home, '.provian', 'bin')]) {
     if (!dir) continue;
     const candidate = path.join(dir, 'provian-se-sign');
     try { fs.accessSync(candidate, fs.constants.X_OK); return candidate; } catch { /* next */ }
@@ -84,6 +91,9 @@ export interface LocalDeviceStatementOptions {
   readonly platform?: NodeJS.Platform;
   readonly seSignBinary?: string | null;
   readonly run?: SeSignRunner;
+  /** Test seam: runs the TPM programs (PowerShell on Windows, tpm2-tools on Linux). */
+  readonly runProgram?: ProgramRunner;
+  readonly home?: string;
   readonly sessionContentDir?: string;
   readonly nowSeconds?: number;
 }
@@ -93,22 +103,36 @@ export function hasLocalDeviceStatementSource(walletId: string, opts: LocalDevic
   return sourceFor(walletId, opts) !== null;
 }
 
-function sourceFor(walletId: string, opts: LocalDeviceStatementOptions): { deviceId: string; alias: string; binary: string } | null {
+type StatementSource =
+  | { readonly scheme: 'secure_enclave_p256'; readonly deviceId: string; readonly alias: string; readonly binary: string }
+  | { readonly scheme: 'tpm_p256'; readonly deviceId: string; readonly alias: string; readonly platform: 'win32' | 'linux' }
+  | { readonly scheme: 'tpm2_quote'; readonly deviceId: string };
+
+function sourceFor(walletId: string, opts: LocalDeviceStatementOptions): StatementSource | null {
   const env = opts.env ?? process.env;
   if ((env.PROVIAN_DEVICE_STATEMENT ?? '').trim().toLowerCase() === 'none') return null;
-  if ((opts.platform ?? process.platform) !== 'darwin') return null;
+  const platform = opts.platform ?? process.platform;
   const v = readEnvFile(opts.credentialsPath ?? DEVICE_CREDS_PATH);
-  if (!v || v.PROVIAN_OWNER_TYPE !== 'agent' || v.PROVIAN_AGENT_WALLET_ID !== walletId) return null;
+  if (!v || v.PROVIAN_OWNER_TYPE !== 'agent' || v.PROVIAN_AGENT_WALLET_ID !== walletId || !v.PROVIAN_DEVICE_ID) return null;
+  const deviceId = v.PROVIAN_DEVICE_ID;
+  const hardwareKey = (v.PROVIAN_HARDWARE_KEY ?? '').toLowerCase();
+  const hardwareAlias = v.PROVIAN_HARDWARE_KEY_ALIAS ?? '';
+  if (hardwareKey === 'tpm_p256') {
+    if ((platform !== 'win32' && platform !== 'linux') || !TPM_KEY_ALIAS_RE.test(hardwareAlias)) return null;
+    return { scheme: 'tpm_p256', deviceId, alias: hardwareAlias, platform };
+  }
+  if (hardwareKey === 'tpm2_quote') return platform === 'linux' ? { scheme: 'tpm2_quote', deviceId } : null;
+  if (platform !== 'darwin') return null;
   // The device's signing key, or the statement-only Secure Enclave key a bearer device registered.
   const alias = (v.PROVIAN_SIGNING_METHOD ?? '').toLowerCase() === 'secure_enclave_p256' && v.PROVIAN_SIGNING_KEY_ALIAS
     ? v.PROVIAN_SIGNING_KEY_ALIAS
-    : (v.PROVIAN_HARDWARE_KEY ?? '').toLowerCase() === 'secure_enclave_p256' && /^[A-Za-z0-9._-]{1,128}$/.test(v.PROVIAN_HARDWARE_KEY_ALIAS ?? '')
-      ? v.PROVIAN_HARDWARE_KEY_ALIAS
+    : hardwareKey === 'secure_enclave_p256' && /^[A-Za-z0-9._-]{1,128}$/.test(hardwareAlias)
+      ? hardwareAlias
       : null;
-  if (!alias || !v.PROVIAN_DEVICE_ID) return null;
-  const binary = opts.seSignBinary !== undefined ? opts.seSignBinary : findSeSign(env);
+  if (!alias) return null;
+  const binary = opts.seSignBinary !== undefined ? opts.seSignBinary : findSeSign(env, opts.home ?? homedir());
   if (!binary) return null;
-  return { deviceId: v.PROVIAN_DEVICE_ID, alias, binary };
+  return { scheme: 'secure_enclave_p256', deviceId, alias, binary };
 }
 
 const defaultRun: SeSignRunner = (binary, args) => {
@@ -118,7 +142,7 @@ const defaultRun: SeSignRunner = (binary, args) => {
 };
 
 /**
- * Sign a statement for one binding with this machine's Secure Enclave device key, or null when this
+ * Sign a statement for one binding with this machine's hardware device key, or null when this
  * wallet has no hardware source here. Throws when a source exists and does not sign.
  */
 export function produceLocalDeviceStatement(walletId: string, binding: string, opts: LocalDeviceStatementOptions = {}): Record<string, unknown> | null {
@@ -129,13 +153,25 @@ export function produceLocalDeviceStatement(walletId: string, binding: string, o
   const core: Record<string, unknown> = {
     v: 1,
     device_id: src.deviceId,
-    scheme: 'secure_enclave_p256',
+    scheme: src.scheme,
     binding_sha256: createHash('sha256').update(binding, 'utf8').digest('hex'),
     iat: opts.nowSeconds ?? Math.floor(Date.now() / 1000),
     ...(sessionId ? { session: readSessionContent(sessionId, { ...(opts.sessionContentDir ? { dir: opts.sessionContentDir } : {}) }) } : {}),
   };
   const message = `${DEVICE_STATEMENT_TAG}\n${canonicalJson(core)}`;
   const digest = createHash('sha256').update(message, 'utf8').digest('hex');
+  if (src.scheme === 'tpm2_quote') {
+    const q = linuxTpmQuote(digest, { ...(opts.runProgram ? { run: opts.runProgram } : {}) });
+    if (!q) throw new Error('the TPM produced no quote');
+    return { ...core, tpm: q };
+  }
+  if (src.scheme === 'tpm_p256') {
+    const raw = src.platform === 'win32'
+      ? windowsTpmSign(src.alias, digest, opts.runProgram)
+      : linuxTpmSign(src.alias, digest, { ...(opts.runProgram ? { run: opts.runProgram } : {}), ...(opts.home ? { home: opts.home } : {}) });
+    if (raw.length !== 64) throw new Error('the TPM returned no P-256 signature');
+    return { ...core, signature: raw.toString('base64url') };
+  }
   const out = (opts.run ?? defaultRun)(src.binary, ['--sign', '--key-alias', src.alias, '--hash', digest]);
   const parsed = JSON.parse(out) as { r?: unknown; s?: unknown };
   const hex64 = /^[0-9a-fA-F]{64}$/;

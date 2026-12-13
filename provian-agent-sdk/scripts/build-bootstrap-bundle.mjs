@@ -3,6 +3,13 @@
 // script downloads it and runs `node agent.js` — no npm, no dependency install.
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync } from 'fs';
+import { execFileSync } from 'child_process';
+
+// The Mac Secure Enclave signer rides inside the bundle (the release signature covers it), so a Mac
+// agent binds its presentations from the first install. Built here on a Mac; a bundle without it
+// is not built.
+execFileSync(process.execPath, ['scripts/build-se-sign.mjs', '--require'], { stdio: 'inherit' });
+const SE_SIGN_B64 = readFileSync('bin/helpers/darwin/provian-se-sign').toString('base64');
 
 // embed the deployment artifacts contract-addresses.ts resolves, so the act
 // verbs work on a box that has only this one file (no deployments/ directory).
@@ -27,6 +34,7 @@ await build({
     // the hosted bundle renders every CLI command as its installed
     // `~/.provian/bin/provian` command (src/cli-command.ts); the npm-side literals fold away.
     __PROVIAN_HOSTED_BUNDLE__: 'true',
+    __PROVIAN_SE_SIGN_B64__: JSON.stringify(SE_SIGN_B64),
   },
   // Node built-ins stay external; everything else (crypto libs, http client) is
   // inlined so the file runs stand-alone. No shebang: the hosted sh script runs
