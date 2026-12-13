@@ -28,6 +28,7 @@ import {
   reconcileInstalledDeviceRegistration,
 } from './device-credentials';
 import { signEip191Message } from './eip191';
+import { hasLocalDeviceStatementSource, produceLocalDeviceStatement } from './device-statement';
 import { sealToRecoveryAnchor } from './core/recovery-seal';
 import { signPoPChallenge, derivePublicKeyFromPrivateKey } from './core/crypto';
 import {
@@ -105,6 +106,8 @@ export function buildLocalContext(env: NodeJS.ProcessEnv = process.env): ToolCon
       });
     },
     signEip191: signEip191Message,
+    produceDeviceStatement: (walletId, binding) => produceLocalDeviceStatement(walletId, binding, { env }),
+    hasDeviceStatementSource: (walletId) => hasLocalDeviceStatementSource(walletId, { env }),
     withLocalSovereignIdentity: (fn) => {
       const passphrase = env.PROVIAN_KEYSTORE_PASSPHRASE;
       if (!passphrase) {

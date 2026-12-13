@@ -149,6 +149,15 @@ export interface ToolContext {
    * durable key material and is handed pre-signed fields instead. Throws when no
    * completed local identity exists (run create_wallet first).
    */
+  /**
+   * Local mode only: sign a device statement for one presentation binding with this machine's
+   * registered hardware device key (the agent's own device; Mac Secure Enclave). Returns null when
+   * this wallet has no hardware device here; throws when one exists and does not sign. Absent on the
+   * hosted endpoint, which holds no device.
+   */
+  produceDeviceStatement?: (walletId: string, binding: string) => Record<string, unknown> | null;
+  /** Local mode only: does this wallet have a hardware device statement source on this machine? */
+  hasDeviceStatementSource?: (walletId: string) => boolean;
   withLocalSovereignIdentity?: <T>(
     fn: (id: {
       address: string;
