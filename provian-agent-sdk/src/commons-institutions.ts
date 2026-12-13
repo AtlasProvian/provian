@@ -3738,8 +3738,19 @@ export class CommonsInstitutions {
   }
 
   /** Check exactly what issuance will verify, before any irreversible burn. */
-  async preflightPresentation(params: Omit<BuildPresentationParams,'burnId'|'burnTx'>): Promise<void> {
-    const {body}=buildAgentPresentationRequest({...params,burnId:'0'.repeat(64)});
+  async preflightPresentation(params: Omit<BuildPresentationParams,'burnId'|'burnTx'> & { nowSeconds?: number }): Promise<void> {
+    const {nowSeconds,...build}=params;
+    const {body,binding}=buildAgentPresentationRequest({...build,burnId:'0'.repeat(64)});
+    // The device statement rides the preflight too, so a revoked or foreign device is refused
+    // before anything burns (the relay verifies it exactly as it will at present time).
+    const env=build.challengeEnvelope;
+    const required=env!==undefined&&isSignedChallenge(env)&&env.require?.device_binding===true;
+    const statement=await deviceStatementFor(this.deviceStatementSource(),binding,{
+      required,
+      ...(this.config.sessionId!==undefined?{sessionId:this.config.sessionId}:{}),
+      ...(nowSeconds!==undefined?{nowSeconds}:{}),
+    });
+    if(statement) body.device_statement=statement;
     const result=await requestJSON(this.config,`/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/present/preflight`,{method:'POST',body});
     if(result.ok!==true) throw new ProvianValidationError('presentation_proof_invalid:preflight_not_accepted');
   }
@@ -3835,7 +3846,9 @@ export class CommonsInstitutions {
     await this.preflightPresentation({privateKeyHex:opts.privateKeyHex,tier,audience:parsed.audience,challenge:parsed.challenge,
       ttlSeconds:opts.ttlSeconds, peFacts:tier==='pe_fact'?peFacts:undefined,
       disclosure:tier==='reputation'?{redact:[],predicates}:undefined,disclosures,
-      ...(isSignedChallenge(parsed)?{challengeEnvelope:parsed}:{}),});
+      ...(isSignedChallenge(parsed)?{challengeEnvelope:parsed}:{}),
+      ...(opts.requestKey?{requestKey:{publicJwk:opts.requestKey.publicJwk,thumbprint:opts.requestKey.thumbprint}}:{}),
+      ...(opts.nowSeconds!==undefined?{nowSeconds:opts.nowSeconds}:{}),});
 
 
     // pipelining: broadcast, then ONE present call carrying the burn's tx — the relay records

@@ -264,6 +264,15 @@ describe('device statement at issuance', () => {
     expect(consumed()).toBe(false);
   });
 
+  it('the pre-burn preflight verifies a statement: a live device passes; RED: a revoked one is refused before any burn', async () => {
+    seedDevice();
+    expect(await present({ preflight: true })).toEqual({ ok: true });
+    seedDevice({ status: 'revoked' });
+    const r = await present({ preflight: true });
+    expect(!r.ok && r.reason).toBe('device_revoked');
+    expect(consumed()).toBe(false);
+  });
+
   it('RED: a stale statement is refused', async () => {
     seedDevice();
     const r = await present({ statement: { iat: now - 3600 } });

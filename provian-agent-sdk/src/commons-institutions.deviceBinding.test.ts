@@ -37,7 +37,7 @@ function challenge(require?: { device_binding: true }): ChallengeEnvelope {
 }
 
 interface Call { url: string; method: string; body: Record<string, unknown> | undefined }
-function make(source: DeviceStatementSource | null): { institutions: CommonsInstitutions; calls: Call[] } {
+function make(source: DeviceStatementSource | null, preflight: { status: number; body: unknown } = { status: 200, body: { ok: true } }): { institutions: CommonsInstitutions; calls: Call[] } {
   const calls: Call[] = [];
   const routes: Record<string, unknown> = {
     [`/v1/agent/wallet/${WALLET}/present/preflight`]: { ok: true },
@@ -47,6 +47,7 @@ function make(source: DeviceStatementSource | null): { institutions: CommonsInst
     const url = String(input);
     calls.push({ url, method: String(init?.method ?? 'GET'), body: init?.body ? openTestPrivateRequest(JSON.parse(String(init.body)), url, init?.headers) as Record<string, unknown> : undefined });
     const p = url.replace('https://relay.test', '').split('?')[0];
+    if (p === `/v1/agent/wallet/${WALLET}/present/preflight`) return new Response(JSON.stringify(preflight.body), { status: preflight.status });
     return p in routes ? new Response(JSON.stringify(routes[p]), { status: 200 }) : new Response('{}', { status: 404 });
   }) as typeof fetch;
   const config: CommonsInstitutionsConfig = { relayUrl: 'https://relay.test', walletId: WALLET, apiKey: 'pvn_live_abc', apiSecret: 'pvns_' + 'x'.repeat(64), fetch: f, deviceStatementSource: source, sessionId: undefined };
@@ -55,6 +56,7 @@ function make(source: DeviceStatementSource | null): { institutions: CommonsInst
   return { institutions, calls };
 }
 const presentPosts = (calls: Call[]) => calls.filter((c) => c.method === 'POST' && c.url.endsWith('/present'));
+const preflightPosts = (calls: Call[]) => calls.filter((c) => c.method === 'POST' && c.url.endsWith('/present/preflight'));
 
 function recordingSource(): DeviceStatementSource & { messages: string[] } {
   const messages: string[] = [];
@@ -102,8 +104,30 @@ describe('device binding on the present path', () => {
       requester: { type: 'domain', id: env.requester!.id }, chalExp: env.expiresAt!,
     });
     expect(st.binding_sha256).toBe(createHash('sha256').update(binding, 'utf8').digest('hex'));
-    expect(source.messages).toHaveLength(1);
-    expect(source.messages[0]).toContain(`"binding_sha256":"${String(st.binding_sha256)}"`);
+    // One statement for the preflight, one for /present; the /present one commits to this binding.
+    expect(source.messages).toHaveLength(2);
+    expect(source.messages[1]).toContain(`"binding_sha256":"${String(st.binding_sha256)}"`);
+  });
+
+  it('the preflight carries a statement too, so the relay checks the device before anything burns', async () => {
+    const source = recordingSource();
+    const { institutions, calls } = make(source);
+    vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW });
+    const pre = preflightPosts(calls)[0].body as Record<string, unknown>;
+    expect(pre.device_statement).toMatchObject({ v: 1, device_id: 'dev_agent', scheme: 'secure_enclave_p256' });
+    expect(pre.burn_id).toBe('0'.repeat(64));
+  });
+
+  it('RED: the relay refuses the device at preflight (revoked) → nothing burned, nothing presented', async () => {
+    const source = recordingSource();
+    const { institutions, calls } = make(source, { status: 403, body: { error: 'the device statement did not verify (device_revoked); the burn was not consumed', reason: 'device_revoked' } });
+    const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    const err = await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(preflightPosts(calls)).toHaveLength(1);
+    expect(burn).not.toHaveBeenCalled();
+    expect(presentPosts(calls)).toHaveLength(0);
   });
 
   it('an optional binding: a source that fails to sign presents without a statement', async () => {
