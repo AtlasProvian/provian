@@ -6342,6 +6342,8 @@ no PVT charge, 60 requests per IP per minute. It is **stateless** and records no
 | `challenge_envelope` | The envelope you issued, verbatim (object or JSON string). It carries every expectation: audience, challenge, predicates, addressed presenter, deadline, and requester. **Preferred.** |
 | `audience` + `challenge` (+ `predicates`) | The legacy form of the same expectations. One of the two forms is required; if both are sent they must agree |
 | `expected_presenter` | Optional: the presenter's 0x address or wallet id. Filled from `challenge_envelope.presenter` when present |
+| `require_device_binding` | Optional `true`: refuse unless the presentation states a verified device binding. Implied when `challenge_envelope` carries `require: { device_binding: true }` |
+| `expected_request_key_thumbprint` | Optional: the RFC 7638 thumbprint of the key that signed the HTTP request carrying the presentation; must equal the key the presentation bound |
 
 **What it checks, for both tiers:** the Provian signature (the reputation JWS, or the
 PE-fact co-sign) against the Provian JWKS; the token's version and binding fields; the
@@ -6350,8 +6352,11 @@ requester a v2 presentation names equals your signed envelope's; the token windo
 (`iat`/`exp`, at most 15 minutes, 60 seconds of clock skew); the challenge deadline
 (the signed `chal_exp` of a v2 presentation, and your envelope's `expiresAt`) — the
 presentation must still be inside it and must have been issued by it; the presenter's
-live-key signature over the binding. For PE facts it also checks every embedded anchor
-proof against the PEAnchor contract on Base.
+live-key signature over the binding (including the `rkey=` line when the presentation bound a
+request key); that the device, session-content, request-key and standing-handle facts are
+well-formed, and — on a PE-fact token, whose payload is outside Provian's JWS — that they equal
+the ones Provian co-signed. For PE facts it also checks every embedded anchor proof against the
+PEAnchor contract on Base.
 
 **Predicates.** Verify checks that **every predicate you expected is answered** —
 same field, op, and threshold or set, canonically. It **does not reject extra
@@ -6378,9 +6383,17 @@ predicate answers.
   ],
   "standing": { "standing.adverse_events": 0, "…": 0 },
   "disclosed": { "…": 0 },
-  "redacted": []
+  "redacted": [],
+  "device": { "bound": true, "scheme": "tpm2_quote", "non_exportability": "attested", "continuity_days": 212, "witnessed_share_bps": 9400, "bound_via": "registration", "device_ref": "…" },
+  "session_content": "clean",
+  "request_key_thumbprint": "…",
+  "standing_handle": "…"
 }
 ```
+
+The last four fields appear on presentations that carry them (every presentation issued since
+device binding exists states `device`, `{ "bound": false }` when it is not device-bound, and
+`session_content`, `unknown` without an observer's statement).
 
 A PE-fact result carries `valid`, `tier`, `onchain_checked` (`true` once the anchor
 proofs verified on Base), `presentation_id`, `presenter_address`, `sub`, `requester`,
@@ -6395,7 +6408,8 @@ token never satisfies a wallet-id `expected_presenter`. Match presenters by
 A refusal is `{ "valid": false, "reason": "<code>" }` — among them `audience_mismatch`,
 `challenge_mismatch`, `expired`, `challenge_expired`, `presenter_mismatch`,
 `requester_mismatch`, `predicates_unanswered`, `predicates_require_reputation_tier`,
-`standing_withheld`, `bad_presenter_pop`, `reputation_jws_*`, and `pe_fact_*`. A malformed request is a `400`.
+`standing_withheld`, `bad_presenter_pop`, `device_binding_required`, `request_key_mismatch`,
+`gate_facts_mismatch`, `reputation_jws_*`, and `pe_fact_*`. A malformed request is a `400`.
 
 **`valid: true` is a statement about the token, not an admission decision.** A valid
 presentation can carry `result: false` — the relay signs the true answer either way.
@@ -6406,6 +6420,109 @@ the presenter, and accept the `presentation_id` once.
 the SDK's `verifyPresentationToken` locally: a reputation presentation needs only the
 JWKS; a PE-fact presentation also reads the PEAnchor contract on Base (the SDK does this
 by default through `https://mainnet.base.org`, or your `rpcUrl`).
+
+## Device-bound presentations
+
+A presentation proves possession of the presenter's wallet key, which is a file on the
+presenter's machine. A **device statement** adds a fresh signature from the secure hardware of a
+device that witnessed the presenter's own work, committed to the exact presentation binding (and
+through it to the requester, the challenge, the moment, the burn and the presenter key).
+
+- **Statement** (`device_statement` on the present body): `{ v: 1, device_id, scheme,
+  binding_sha256, iat, session? }` plus its proof. Signed message:
+  `provian-device-statement-v1\n` + canonical JSON of the statement without its proof.
+  Schemes: `secure_enclave_p256` (a registered device's P-256 key — the Mac Secure Enclave via
+  provian-se-sign, or a phone's app key; raw r‖s, base64url), `android_key` (the same signature;
+  on a registered device it requires a key attestation verified at registration),
+  `apple_app_attest` (an App Attest assertion whose clientDataHash is sha256 of the message, by the
+  key bound to that phone), `tpm2_quote` (a quote whose qualifying data is sha256 of the message,
+  by the attestation key registered for that device with `POST /v1/devices/me/hardware-key`).
+- **What the relay states**, under its signature: `device: { bound, scheme, non_exportability,
+  continuity_days, witnessed_share_bps, bound_via, device_ref }`. `non_exportability` is
+  `attested` only where an attestation proves the key cannot leave the hardware (App Attest, a TPM
+  key chained to a pinned root, an attested Android hardware key); a Mac Secure Enclave key or a
+  phone app key is `asserted`. Without a statement the presentation states `{ bound: false }`.
+- **Continuity** is computed by the relay, never supplied: the days since the device's continuity
+  origin, clipped at the presenter's last key rotation unless a bound device co-signed it or the
+  linked human carried it, and the device's share of the work the presenter's devices witnessed.
+  A device registered while its owner already has an active device starts `unapproved`, at its own
+  registration; it carries the presenter's continuity only when an already-bound hardware device
+  signs for it (`POST /v1/agent/wallet/:id/devices/:device_id/bind`) or the linked human approves it
+  in the app. A stolen wallet key and API key cannot carry continuity to a new device or through a
+  rotation.
+- **Requiring it.** A signed challenge may carry `require: { device_binding: true }` (committed
+  by a `require=device_binding` line in its signing string). The relay refuses an unbound
+  presentation `device_binding_required` before the burn is consumed; the SDK refuses before
+  burning when it has no statement source.
+- Vocabulary: `device.bound` (0/1), `device.continuity_days`, `device.witnessed_share_bps`,
+  `device.non_exportability` (0 none, 1 asserted, 2 attested), `session.content` (0 unknown,
+  1 tainted, 2 clean). These are presentation facts; they change no price.
+
+**Session content.** The statement's `session` block — `{ ref_sha256, content, origins_seen,
+origins_unwitnessed }` — comes from the observer's own record of the session behind the action:
+`tainted` when the session read outside content that was not witnessed (web pages, email, files,
+tool output, tool descriptions from MCP servers the device does not know), `unknown` when the
+observer has no coverage, `clean` otherwise. It is never taken from the presenter body; without
+it the presentation states `unknown`. The statement is signed by a device key the presenter's own
+account can use, so session content is as strong as that account boundary.
+
+## Request-bound presentations
+
+A presentation may bind an Ed25519 request-signing key: the present body carries
+`request_key: { jwk }`, the binding gains `rkey=<RFC 7638 thumbprint>`, and the payload states
+`request_key_thumbprint`. The presentation then rides inside an HTTP Message Signature (RFC 9421,
+the signature Web Bot Auth uses: `tag="web-bot-auth"`, `alg="ed25519"`, `keyid` = the thumbprint;
+covered components `@method`, `@authority`, `@path`, `@query`, `content-digest`, and the
+`provian-presentation` header that carries the token on the first request). A gate verifies the
+request signature under the bound key, checks the thumbprint against the presentation, and after an
+allow opens a window keyed by that key: later requests in the window need only the signature, so a
+copied session identifier alone gets nothing. A request with no presentation and no live window
+gets `401` with a signed challenge in `WWW-Authenticate: Provian challenge=…`, or `402` with the
+x402 payment requirements and `extensions["provian-presentation"].challenge` when the resource is
+also paid. The SDK's `signedFetch` answers both in one retry.
+
+## Gate-written approvals
+
+A gate can author the exact action it will execute and sign it under its domain key:
+`{ v: 1, kind: "provian-gate-action", gate, kid, action_class, text, fields, agent, approvers:
+{ required, from }, nonce, iat, exp, sig }`, signed message `provian-gate-action-v1\n` + canonical
+JSON without `sig`; `action_sha256` = `sha256:` + hex sha256 of canonical JSON of `{gate,
+action_class, text, fields, agent, approvers, nonce, iat, exp}`. The agent carries it to
+`POST /v1/agent/wallet/:id/request-approval { gate_action }` and cannot change it. Each approver's
+phone re-verifies the gate's signature, shows the gate's text and its verified domain, and signs
+`provian-gate-approval-v1\n<gate>\n<action_sha256>\n<request_id>\n<decision>` with the person's
+wallet. A gate may require two approvers. The gate reads a Provian-signed receipt at
+`GET /v1/approvals/:request_id/receipt?action_sha256=…` (typ `provian-approval-receipt+jwt`),
+recomputes `action_sha256` from the action it is about to run, checks every approver's signature
+and the count, and executes only on a match.
+
+## The standing feed
+
+Key rotations, device revocations and adverse standing events are published as a signed,
+hash-chained, append-only feed of static files that gates poll from a CDN, never from the relay:
+`feed/v1/head.json` and `feed/v1/segments/<first seq, 12 digits>.json`, each a compact JWS (typ
+`provian-standing-feed+jwt`, the Provian JWKS, `iss: "https://provian.ai"`). Entries are
+`{ seq, at, handle, kind, device_ref?, prev }` with `prev` = `sha256:` of the previous entry's
+canonical JSON. An entry names a presenter only by the `standing_handle` (and a device only by the
+`device_ref`) that presentations carry — keyed values that mean nothing to anyone who never
+received one. A rotation is published under the old key's handle. A gate ends the sessions a
+rotation or revocation names, re-runs its policy on an adverse event, and accepts only fresh
+presentations while its copy of the feed is stale.
+
+## Gate outcomes
+
+A gate that admitted an action may sign an outcome record under its domain key —
+`{ v: 1, kind: "provian-gate-outcome", gate, kid, presentation_id, outcome, occurred_at,
+detail_sha256?, sig }`, signed message `provian-gate-outcome-v1\n` + canonical JSON without
+`sig` — and post it to `POST /v1/gates/outcomes`. The relay accepts it only when that presentation
+was issued against the gate's own signed challenge, its burn was consumed, the outcome is within 30
+days of it, the gate is not one of the presenter's own domains, and it is the first for that
+presentation's favorable or adverse group. `completed` and `paid` are favorable; `violated_policy`,
+`exceeded_scope`, `harmful_output` and `security_incident` are adverse, join Standing
+(`standing.adverse_gate_outcomes`, always present) and enter the feed. The presenter can contest an
+outcome; the contest shows beside it (`standing.contested_gate_outcomes`). Vocabulary:
+`outcomes.favorable_gates` and `outcomes.adverse_gates` (with 30/90/365-day windows), counted by
+distinct gate domain.
 
 ## The replay model
 
