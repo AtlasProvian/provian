@@ -6,6 +6,7 @@
  * vacuously: the valid envelope verifies, a single approval of a 1-of-1 satisfies, the right hash
  * reads a receipt that verifies under the presentation key.
  */
+import { GATE_STAFF_COLLECTION, gateStaffId } from '../gates/presenter-domains';
 import crypto from 'crypto';
 import express from 'express';
 import request from 'supertest';
@@ -192,6 +193,19 @@ describe('createGateApprovalRequest — verify, resolve approvers, store once', 
     const again = await create(w, env);
     expect(again.ok && again.created).toBe(false);
     expect(again.ok && again.record.request_id).toBe(rec.request_id);
+  });
+
+  it('the gate records who approves for it: the further approver, never the agent\'s own linked human', async () => {
+    const w = world();
+    await createdOrThrow(w, twoOfTwo());
+    expect(w.fake.store.get(`${GATE_STAFF_COLLECTION}/${gateStaffId(GATE, 'human_2')}`)).toEqual({ gate_domain: GATE, user_id: 'human_2', wallet_id: 'wallet_h2', last_named_at_ms: NOW_MS });
+    // RED: the linked human approving this agent's own action is not recorded as gate staff.
+    expect(w.fake.store.get(`${GATE_STAFF_COLLECTION}/${gateStaffId(GATE, 'human_1')}`)).toBeUndefined();
+    // RED: a refused envelope records no one.
+    const w2 = world();
+    const bad = { ...signed(twoOfTwo()), text: 'altered after signing' };
+    expect((await create(w2, bad)).ok).toBe(false);
+    expect([...w2.fake.store.keys()].some((k) => k.startsWith(`${GATE_STAFF_COLLECTION}/`))).toBe(false);
   });
 
   it('the agent-facing projection never carries the gate text', async () => {

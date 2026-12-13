@@ -28,6 +28,7 @@ import {
   type HumanApprovalRequestRecord,
 } from './human-approval-request';
 import { approvalSignalRef, pushApprovalRequestToHuman } from './human-approval-request-store';
+import { GATE_STAFF_COLLECTION, gateStaffId, gateStaffRows } from '../gates/presenter-domains';
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const SIGNATURE_RE = /^0x[0-9a-fA-F]{130}$/;
@@ -135,6 +136,14 @@ export async function createGateApprovalRequest(
     for (const slot of slots) txn.set(db.collection(HUMAN_APPROVAL_REQUESTS_COLLECTION).doc(slot.request_id), slot);
     for (const approver of resolved.approvers) {
       txn.set(approvalSignalRef(db, approver.user_id), { version: FieldValue.increment(1) }, { merge: true });
+    }
+    // A person the gate names to approve for someone else's agent approves for the gate: the gate's
+    // outcomes about that person's own agents never count (presenter-domains.ts).
+    for (const row of gateStaffRows({
+      gateDomain: verdict.envelope.gate, approvers: resolved.approvers,
+      agentLinkedHumanUserId: input.agent.linked_human_user_id, nowMs,
+    })) {
+      txn.set(db.collection(GATE_STAFF_COLLECTION).doc(gateStaffId(row.gate_domain, row.user_id)), row);
     }
     stored = record;
     created = true;

@@ -37,7 +37,7 @@ import {
   readGateOutcomeStats,
   type GateOutcomeKind,
 } from './outcome';
-import { forgePagesDomains, gateIsPresenterDomain, resolvePresenterDomains } from './presenter-domains';
+import { forgePagesDomains, gateIsPresenterDomain, gateStaffId, gateStaffRows, GATE_STAFF_COLLECTION, resolvePresenterDomains } from './presenter-domains';
 
 const GATE = 'gate.example.com';
 const BURN = 'a'.repeat(64);
@@ -148,6 +148,57 @@ describe('the presenter domain set', () => {
     // RED: an unrelated gate, and a lookalike suffix, are not the presenter's.
     expect(gateIsPresenterDomain('bob.github.io', set.domains)).toBe(false);
     expect(gateIsPresenterDomain('xalice.github.io', set.domains)).toBe(false);
+  });
+
+  it('the linked human\'s other agents\' forge pages are the presenter\'s too', async () => {
+    const db = createFakeFirestore();
+    db.store.set('agent_wallets/wallet_aw_1', { agent_id: 'agent-ext', linked_human_user_id: 'user-1' });
+    db.store.set('agent_wallets/wallet_aw_2', { agent_id: 'agent-sib', linked_human_user_id: 'user-1' });
+    db.store.set('service_installs/i2', { user_id: 'wallet_aw_2', forge_account_login: 'sibling' });
+    const set = await resolvePresenterDomains(db as unknown as Firestore, { kind: 'agent', walletId: 'wallet_aw_1', actorId: 'agent-ext' });
+    expect(gateIsPresenterDomain('sibling.github.io', set.domains)).toBe(true);
+    // RED: the same install under an agent of another person is not.
+    db.store.set('agent_wallets/wallet_aw_2', { agent_id: 'agent-sib', linked_human_user_id: 'user-2' });
+    const other = await resolvePresenterDomains(db as unknown as Firestore, { kind: 'agent', walletId: 'wallet_aw_1', actorId: 'agent-ext' });
+    expect(gateIsPresenterDomain('sibling.github.io', other.domains)).toBe(false);
+  });
+
+  it('a gate that named the linked human to approve for another agent is held by that person: excluded for all of the person\'s agents', async () => {
+    const db = createFakeFirestore();
+    db.store.set('agent_wallets/wallet_aw_1', { agent_id: 'agent-ext', linked_human_user_id: 'user-1' });
+    db.store.set('agent_wallets/wallet_aw_2', { agent_id: 'agent-sib', linked_human_user_id: 'user-1' });
+    db.store.set('agent_wallets/wallet_aw_9', { agent_id: 'agent-far', linked_human_user_id: 'user-9' });
+    // evil.example named user-1 as an approver for agent-far (not user-1's agent).
+    for (const row of gateStaffRows({ gateDomain: 'Evil.Example', approvers: [{ user_id: 'user-1', wallet_id: 'w_user1' }], agentLinkedHumanUserId: 'user-9', nowMs: NOW })) {
+      db.store.set(`${GATE_STAFF_COLLECTION}/${gateStaffId(row.gate_domain, row.user_id)}`, { ...row });
+    }
+    const mine = await resolvePresenterDomains(db as unknown as Firestore, { kind: 'agent', walletId: 'wallet_aw_1', actorId: 'agent-ext' });
+    const sibling = await resolvePresenterDomains(db as unknown as Firestore, { kind: 'agent', walletId: 'wallet_aw_2', actorId: 'agent-sib' });
+    const person = await resolvePresenterDomains(db as unknown as Firestore, { kind: 'human', walletId: 'w_user1', actorId: 'user-1' });
+    expect(gateIsPresenterDomain('evil.example', mine.domains)).toBe(true);
+    expect(gateIsPresenterDomain('api.evil.example', sibling.domains)).toBe(true);
+    expect(gateIsPresenterDomain('evil.example', person.domains)).toBe(true);
+    // RED: the agent the gate asked about belongs to someone else; for that agent the gate is independent.
+    const far = await resolvePresenterDomains(db as unknown as Firestore, { kind: 'agent', walletId: 'wallet_aw_9', actorId: 'agent-far' });
+    expect(gateIsPresenterDomain('evil.example', far.domains)).toBe(false);
+  });
+
+  it('RED: a gate asking an agent\'s own linked human to approve that agent says nothing about who holds the gate', () => {
+    expect(gateStaffRows({ gateDomain: 'shop.example', approvers: [{ user_id: 'user-1', wallet_id: 'w1' }], agentLinkedHumanUserId: 'user-1', nowMs: NOW })).toEqual([]);
+    expect(gateStaffRows({ gateDomain: 'shop.example', approvers: [{ user_id: 'user-1', wallet_id: 'w1' }, { user_id: 'user-3', wallet_id: 'w3' }], agentLinkedHumanUserId: 'user-1', nowMs: NOW }))
+      .toEqual([{ gate_domain: 'shop.example', user_id: 'user-3', wallet_id: 'w3', last_named_at_ms: NOW }]);
+  });
+
+  it('end to end: a favorable outcome from a gate the presenter\'s person approves for is refused gate_is_presenter', async () => {
+    const { db, deps } = world();
+    db.store.set('agent_wallets/wallet_aw_1', { agent_id: 'agent-ext', rotation_count: 1, address: '0x' + '1'.repeat(40), linked_human_user_id: 'user-1' });
+    expect(await refusal(acceptGateOutcome(deps, sign({}), NOW))).toBe('accepted');
+    const { db: db2, deps: deps2 } = world();
+    db2.store.set('agent_wallets/wallet_aw_1', { agent_id: 'agent-ext', rotation_count: 1, address: '0x' + '1'.repeat(40), linked_human_user_id: 'user-1' });
+    db2.store.set(`${GATE_STAFF_COLLECTION}/${gateStaffId(GATE, 'user-1')}`, { gate_domain: GATE, user_id: 'user-1', wallet_id: 'w1', last_named_at_ms: NOW });
+    sealed.length = 0;
+    expect(await refusal(acceptGateOutcome(deps2, sign({}), NOW))).toBe('gate_is_presenter');
+    expect(sealed).toHaveLength(0);
   });
 });
 

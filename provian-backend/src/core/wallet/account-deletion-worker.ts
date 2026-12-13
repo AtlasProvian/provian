@@ -1,4 +1,5 @@
 import { PHONE_DEVICE_KEYS_COLLECTION } from '../presentation/phone-device-keys';
+import { GATE_STAFF_COLLECTION } from '../gates/presenter-domains';
 import { eraseApproverFromGateRequests } from '../pe/gate-approval-request-store';
 import { GATE_OUTCOMES_COLLECTION, GATE_OUTCOME_PAIRS_COLLECTION } from '../gates/outcome';
 import { GATE_OUTCOME_STATS_COLLECTION } from '../gates/outcome-stats';
@@ -86,6 +87,7 @@ function accountRecords(userId: string): ErasureSpec[] {
         ? pendingApprovalRef(db, row.agent_wallet_id, id) : null,
     }),
     owned(PRESENTATION_REQUESTS_COLLECTION, 'human_user_id', userId),
+    owned(GATE_STAFF_COLLECTION, 'user_id', userId),
     ...[...USER_DATA_LEGACY_COLLECTIONS, PASSKEY_BACKUPS_COLLECTION, DEVICE_AUTH_SECRETS_COLLECTION]
       .map(name => owned(name, 'user_id', userId)),
   ];

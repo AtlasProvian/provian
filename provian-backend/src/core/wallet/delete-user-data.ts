@@ -1,4 +1,5 @@
 import { PHONE_DEVICE_KEYS_COLLECTION } from '../presentation/phone-device-keys';
+import { GATE_STAFF_COLLECTION } from '../gates/presenter-domains';
 import { eraseApproverFromGateRequests } from '../pe/gate-approval-request-store';
 import { GATE_OUTCOMES_COLLECTION, GATE_OUTCOME_PAIRS_COLLECTION } from '../gates/outcome';
 import { GATE_OUTCOME_STATS_COLLECTION } from '../gates/outcome-stats';
@@ -193,6 +194,7 @@ export async function deleteUserRelayData(userId: string, deps: DeleteUserDataDe
   for (const ref of await refsWhere(db, PHONE_DEVICE_KEYS_COLLECTION, 'owner_user_id', userId)) del(ref);
   for (const ref of await refsWhere(db, CONTINUITY_APPROVALS_COLLECTION, 'human_user_id', userId)) del(ref);
   for (const ref of await refsWhere(db, HUMAN_APPROVAL_REQUESTS_COLLECTION, 'human_user_id', userId)) del(ref);
+  for (const ref of await refsWhere(db, GATE_STAFF_COLLECTION, 'user_id', userId)) del(ref);
   for (const ref of await refsWhere(db, PRESENTATION_REQUESTS_COLLECTION, 'human_user_id', userId)) del(ref);
   // Proven forge identities are keyed by the human wallet (the account id too, for safety).
   for (const walletId of new Set([userId, ...humanWallets.docs.map((w) => w.id)])) {
