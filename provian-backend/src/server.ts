@@ -157,6 +157,7 @@ import { createPresentRouter } from './routes/present';
 import { buildPeSchema } from './core/schema/pe-schema';
 import { createAgentContinuityRouter, createDeviceHardwareKeyRouter, createHumanContinuityRouter } from './routes/continuity';
 import { createWalletPresentationRouter } from './routes/wallet-presentation';
+import { mountWalletTokenRouters } from './routes/wallet-token-routers';
 import { createApprovalReceiptRouter } from './core/pe/gate-approval-receipt';
 import { createGateOutcomesRouter } from './routes/gate-outcomes';
 import { createAgentOutcomesRouter } from './routes/outcomes-agent';
@@ -4077,8 +4078,8 @@ app.get('/v1/schema/pe', (_req: Request, res: Response): void => {
 // a phone registers its PE-attestation key as its output signing key (wallet auth).
 // Mounted per ROUTE before the /v1/wallet router so the single-use wallet token is checked once.
 app.post('/v1/wallet/output-signing-key', authenticate, createWalletOutputKeyHandler({ db }));
-app.use('/v1/wallet', authenticate, createWalletPresentationRouter({ db }));
-app.use('/v1/wallet', authenticate, createHumanContinuityRouter(agentBankDeps));
+// One authenticate for both routers: the phone's wallet token is single-use (see wallet-token-routers).
+mountWalletTokenRouters(app, authenticate, [createWalletPresentationRouter({ db }), createHumanContinuityRouter(agentBankDeps)]);
 
 // (mountOpenAPIRoutes was moved earlier so the catch-all auth doesn't 401
 // /v1/openapi.json before the route handler can run.)
