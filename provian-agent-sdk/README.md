@@ -1093,6 +1093,91 @@ provian respond --challenge-json @challenge.json --rpc-url <Base RPC>    # prese
 provian verify --token <token> --challenge-json @challenge.json          # requester: verify, accept once
 ```
 
+### Device-bound and request-bound presentations
+
+**Device statement.** When the agent runs on a registered device of its own wallet
+whose key is hardware, every presentation carries a `device_statement`: the device
+signs `provian-device-statement-v1\n<canonicalJson({v, device_id, scheme, binding_sha256, iat, session?})>`,
+where `binding_sha256` is sha256 hex of the exact presentation binding the
+presenter signed. Sources, resolved from `~/.provian/credentials`
+(`resolveDeviceStatementSource`):
+
+| Device | Scheme | Proof |
+| --- | --- | --- |
+| Mac Secure Enclave (`PROVIAN_SIGNING_METHOD=secure_enclave_p256`, `PROVIAN_SIGNING_KEY_ALIAS`) | `secure_enclave_p256` | `provian-se-sign` over sha256(message), raw 64-byte r‖s, base64url. Stated `asserted` (no platform attestation). |
+| Registered TPM attestation key (`PROVIAN_HARDWARE_KEY=tpm2_quote`) | `tpm2_quote` | TPM quote whose qualifying data is sha256(message). Stated `attested`. |
+| Bearer (HMAC) device, another wallet's or a human's device, none | — | No statement; the presentation states `device: { bound: false }`. |
+
+`PROVIAN_DEVICE_STATEMENT=none` turns statements off. Pass
+`deviceStatementSource` in `CommonsInstitutionsConfig` to supply your own (or
+`null` to disable). A signed challenge may carry `require: { device_binding: true }`
+(signed as a `require=device_binding` line); `respondToChallenge` / `present` throw
+`DeviceBindingUnavailableError` (`code: 'device_binding_unavailable'`) **before any
+burn** when there is no source, and when the hardware does not sign. Without the
+requirement, a failed signature presents unbound.
+
+**Session content.** The observer keeps a per-session ledger
+(`~/.provian/session-content/<sha256(session id)>.json`) of what each harness
+session read: every input origin, whether a recognized witness vouched it
+(`observer_device`, `forge_webhook`, `chain_watcher`, `origin_owner_signature`),
+every MCP server whose tools it called, and every shell-tool result. `clean`: all
+origins witnessed and every MCP server in the device's known set
+(`~/.provian/known-mcp-servers.json` `{ "servers": [...] }`, plus `provian`).
+`tainted`: anything unwitnessed (taint never clears). `unknown`: no entry for the
+session, or a clean entry not updated in the last 15 minutes. The statement's
+`session` block `{ ref_sha256, content, origins_seen, origins_unwitnessed }` comes
+from that ledger for the session named by `sessionId` / `PROVIAN_SESSION_ID`; with
+no session id it is omitted and the presentation states `session_content: 'unknown'`.
+
+**Request key.** `loadOrCreateRequestKey(walletId)` keeps one Ed25519 key per wallet
+in `~/.provian/request-keys/<wallet_id>.json` (0600). Pass it as `requestKey` to
+`present` / `respondToChallenge`: its RFC 7638 thumbprint is signed into the binding
+as a final `rkey=<thumbprint>` line, its public JWK rides as `request_key`, and the
+presentation states `request_key_thumbprint`.
+
+**`signedFetch`.** `createSignedFetch({ requestKey, present, pay? })` signs every
+request (RFC 9421, Ed25519, `tag="web-bot-auth"`, `keyid` = thumbprint; covers
+`@method`, `@authority`, `@path`, `@query` when present, `content-digest` (sha-256)
+when there is a body, `provian-presentation` when sent; 60-second window, random
+nonce). On `401` with `WWW-Authenticate: Provian challenge="…"` / `Provian-Challenge`
+it verifies the challenge (refusing an invalid, expired or misaddressed one before
+anything is burned), calls `present(envelope, { requestKey, verdict })` for a token,
+and retries once with `Provian-Presentation` and `Provian-Request-Key`. On a `402`
+whose x402 body carries `extensions["provian-presentation"].challenge`, it signs the
+x402 payment first (ceiling `pay.maxAmountAtomic`), then presents, and sends both in
+the same retry; a `402` it cannot pay is returned without presenting. Requests leave
+through the SDK egress guard.
+
+```ts
+const requestKey = loadOrCreateRequestKey(walletId);
+const fetchSigned = createSignedFetch({
+  requestKey,
+  present: async (env, { requestKey }) =>
+    institutions.respondToChallenge(env, { privateKeyHex, rpcUrl, requestKey }),
+  pay: { wallet: { privateKeyHex, address }, maxAmountAtomic: 1_000_000n },
+});
+const res = await fetchSigned('https://gate.example.com/resource');
+```
+
+**Verifying.** `verifyPresentationToken` returns `device`, `sessionContent`,
+`requestKeyThumbprint` and `standingHandle` (null on presentations issued before
+device binding). Options `requireDeviceBinding` (refuses `device_binding_required`;
+implied by a `challenge` that required it) and `expectedRequestKeyThumbprint`
+(refuses `request_key_mismatch`). On `pe_fact`, payload facts that differ from
+Provian's co-sign refuse `gate_facts_mismatch`.
+`issuePresentationChallenge({ requester, requireDeviceBinding: true })` signs the
+requirement.
+
+### Gate-written approvals and gate outcomes
+
+`requestHumanApproval({ gateAction })` carries a gate-signed action envelope
+(`kind: 'provian-gate-action'`) verbatim to its approvers; each approver's app shows
+the gate's own `text` and `fields`. `getApprovalReceipt(requestId, actionSha256)`
+reads the Provian-signed receipt (`GET /v1/approvals/:request_id/receipt`) to hand
+the gate. `listOutcomes()` reads the outcomes gates recorded about this agent's
+presentations; `contestOutcome(outcomeId, statement)` records a contest shown beside
+the outcome.
+
 ---
 
 ## Recourse Pool membership
