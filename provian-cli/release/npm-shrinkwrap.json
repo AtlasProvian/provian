@@ -1,15 +1,15 @@
 {
   "name": "@provian/cli",
-  "version": "1.12.3",
+  "version": "1.13.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "@provian/cli",
-      "version": "1.12.3",
+      "version": "1.13.0",
       "license": "MIT",
       "dependencies": {
-        "@provian/agent-sdk": "1.21.14"
+        "@provian/agent-sdk": "1.22.0"
       },
       "bin": {
         "provian": "bin/provian.mjs"
@@ -19,9 +19,9 @@
       }
     },
     "node_modules/@provian/agent-sdk": {
-      "version": "1.21.14",
-      "resolved": "https://registry.npmjs.org/@provian/agent-sdk/-/agent-sdk-1.21.14.tgz",
-      "integrity": "sha512-m3oXVlJOIM0ZfidxH+VGUFMa9uTsnhFGh+uIX+AIxAQuhM+hEIFNkn5Ae+kYyrjTBRl3ZeuMk/rQD81wVusYpA==",
+      "version": "1.22.0",
+      "resolved": "https://registry.npmjs.org/@provian/agent-sdk/-/agent-sdk-1.22.0.tgz",
+      "integrity": "sha512-oi0/zcb+K46zqyiTQ8z0Vl7icl7Q0IxwOnK906/CUhzW7zkZNT4F7oJoVWE1ePqrOxJH9VD3ywiARWlOqfQ+Yw==",
       "bundleDependencies": [
         "@noble/ciphers",
         "@noble/curves",

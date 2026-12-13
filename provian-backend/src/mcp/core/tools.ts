@@ -3843,7 +3843,7 @@ function hostedProvianPrefix(plat: NodeJS.Platform = process.platform): string {
 }
 function recourseCommands(sub: string): { npx: string; hosted: string; cli: string } {
   return { npx: `npx @provian/agent-sdk@1.22.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
-    cli: `npx -y @provian/cli@1.12.3 recourse ${sub}` };
+    cli: `npx -y @provian/cli@1.13.0 recourse ${sub}` };
 }
 function recordOf(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;

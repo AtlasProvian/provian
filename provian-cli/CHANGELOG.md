@@ -1,5 +1,10 @@
 # @provian/cli release notes
 
+## 1.13.0
+
+- `provian hardware-key` with no flag sets up this machine's device key itself: the Secure Enclave on a Mac, the TPM on Windows and Linux. `--secure-enclave`, `--tpm` and `--tpm-key` choose one. A machine that has the hardware always binds its presentations to it.
+- Needs `@provian/agent-sdk` 1.22.0, which this release bundles.
+
 ## 1.12.2
 
 - README only: the contributor note states how a pull request is cleared. Two unused internal modules were removed; no behavior change.
