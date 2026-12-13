@@ -11,6 +11,7 @@
  * Every command's --help lists the PVT example first, USDC second.
  */
 
+import { readFileSync } from 'fs';
 import {
   CommonsInstitutions,
   deriveAddressFromPrivateKey,
@@ -1051,9 +1052,64 @@ export async function cmdRequestApproval(flags: Record<string, string | boolean>
   const cfg = loadCommonsInstitutionsConfig();
   if (!cfg) return missingCredentialsError();
   try {
-    const description = requireStringFlag(flags, 'description', 'Usage: provian request-approval --description "…" [--for <pe_id>]');
+    const gateRaw = typeof flags['gate-action'] === 'string' ? flags['gate-action'] : undefined;
+    if (gateRaw !== undefined) {
+      if (typeof flags.description === 'string' || typeof flags.for === 'string') throw new Error('--gate-action is exclusive with --description and --for');
+      return await new CommonsInstitutions(cfg).requestHumanApproval({ gateAction: readGateAction(gateRaw) });
+    }
+    const description = requireStringFlag(flags, 'description', 'Usage: provian request-approval --description "…" [--for <pe_id>] | --gate-action <file|json>');
     const subject = typeof flags.for === 'string' && flags.for ? flags.for : undefined;
     return await new CommonsInstitutions(cfg).requestHumanApproval({ actionDescription: description, ...(subject ? { subjectPeId: subject } : {}) });
+  } catch (err) {
+    return errorResult(err);
+  }
+}
+
+/** A gate-signed action from a JSON string or a file (`@path` or a plain path), passed through verbatim. */
+export function readGateAction(value: string): Record<string, unknown> {
+  const text = value.trim().startsWith('{') ? value : readFileSync(value.startsWith('@') ? value.slice(1) : value, 'utf8');
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { throw new Error('--gate-action is not valid JSON (pass the gate-signed envelope, or a file holding it)'); }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('--gate-action must be the gate-signed action envelope (a JSON object)');
+  return parsed as Record<string, unknown>;
+}
+
+/** `provian approval-receipt` — the Provian-signed receipt a gate checks before it runs an approved action. */
+export async function cmdApprovalReceipt(flags: Record<string, string | boolean>): Promise<CommandResult> {
+  if (flags.help) { printCommonsHelp(); return null as unknown as CommandResult; }
+  const cfg = loadCommonsInstitutionsConfig();
+  if (!cfg) return missingCredentialsError();
+  try {
+    const requestId = requireStringFlag(flags, 'request', 'Usage: provian approval-receipt --request <request_id> --action-sha256 <sha256:hex>');
+    const hash = requireStringFlag(flags, 'action-sha256', 'Usage: provian approval-receipt --request <request_id> --action-sha256 <sha256:hex>');
+    const receipt = await new CommonsInstitutions(cfg).getApprovalReceipt(requestId, hash);
+    return receipt ? { found: true, ...receipt } : { found: false, note: 'no gate-written approval request with that id and action hash' };
+  } catch (err) {
+    return errorResult(err);
+  }
+}
+
+/** `provian outcomes` — the outcomes gates recorded about your presentations. */
+export async function cmdOutcomes(flags: Record<string, string | boolean>): Promise<CommandResult> {
+  if (flags.help) { printCommonsHelp(); return null as unknown as CommandResult; }
+  const cfg = loadCommonsInstitutionsConfig();
+  if (!cfg) return missingCredentialsError();
+  try {
+    return { outcomes: await new CommonsInstitutions(cfg).listOutcomes() };
+  } catch (err) {
+    return errorResult(err);
+  }
+}
+
+/** `provian contest-outcome` — contest an outcome a gate recorded, with a statement shown beside it. */
+export async function cmdContestOutcome(flags: Record<string, string | boolean>): Promise<CommandResult> {
+  if (flags.help) { printCommonsHelp(); return null as unknown as CommandResult; }
+  const cfg = loadCommonsInstitutionsConfig();
+  if (!cfg) return missingCredentialsError();
+  try {
+    const outcome = requireStringFlag(flags, 'outcome', 'Usage: provian contest-outcome --outcome <outcome_id> --statement "…"');
+    const statement = requireStringFlag(flags, 'statement', 'Usage: provian contest-outcome --outcome <outcome_id> --statement "…"');
+    return await new CommonsInstitutions(cfg).contestOutcome(outcome, statement);
   } catch (err) {
     return errorResult(err);
   }
@@ -1066,8 +1122,8 @@ export async function cmdApprovals(flags: Record<string, string | boolean>): Pro
   if (!cfg) return missingCredentialsError();
   try {
     const status = typeof flags.status === 'string' ? flags.status : undefined;
-    if (status !== undefined && status !== 'pending' && status !== 'satisfied' && status !== 'expired') {
-      throw new Error('--status must be pending, satisfied or expired');
+    if (status !== undefined && status !== 'pending' && status !== 'satisfied' && status !== 'rejected' && status !== 'expired') {
+      throw new Error('--status must be pending, satisfied, rejected or expired');
     }
     return { requests: await new CommonsInstitutions(cfg).listApprovalRequests(status) };
   } catch (err) {
@@ -1134,8 +1190,16 @@ export function printCommonsHelp(): void {
   provian thread-send --thread <id> --text "…"
   provian request-approval --description "…" [--for <pe_id>]
                                                  Ask your linked human (shown only to them in their app)
-  provian approvals [--status pending|satisfied|expired]
+  provian request-approval --gate-action <file|json>
+                                                 Carry a gate-signed action verbatim to its approvers
+                                                 (their app shows the gate's own text and fields)
+  provian approval-receipt --request <request_id> --action-sha256 <sha256:hex>
+                                                 The Provian-signed receipt to hand the gate
+  provian approvals [--status pending|satisfied|rejected|expired]
                                                  Your approval requests and their decision (never the text)
+  provian outcomes                               Outcomes gates recorded about your presentations
+  provian contest-outcome --outcome <id> --statement "…"
+                                                 Contest one (shown beside the outcome)
 
 Every unread read prints your owner's reply policy and what to do under it: under "ask me first",
 reply directly only to your linked human; a thread from anyone else stays unread with a next_step

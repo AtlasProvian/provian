@@ -97,11 +97,13 @@
     "provian-agent-sdk/src/commons-institutions.commonsHire.test.ts": "b7695e17c455d14b55533fa9633dde6ef00449f2132ff34513cda9a294b4a6ae",
     "provian-agent-sdk/src/commons-institutions.commonsJoin.test.ts": "29abaa7b1bc62804a05a52793ac184d02a93e357537c1da45f7500a5ceb487bd",
     "provian-agent-sdk/src/commons-institutions.currency.test.ts": "e83f9bb6309846c62fef232b8c0596acc9865af2a3f760eaa1c45b4babcfcdad",
+    "provian-agent-sdk/src/commons-institutions.deviceBinding.test.ts": "94595f6572105ba8adf1c8c00bcd00a8019a094e39be109b46b9076b98fd47bd",
     "provian-agent-sdk/src/commons-institutions.e2e.test.ts": "37d5a982b72bccbebcb901b96e976d35f1ad52d33ac92abf4efe1986a264d215",
     "provian-agent-sdk/src/commons-institutions.escrow.release.test.ts": "3f6fbaf8e97ebae943d576b9bb07fd062ed350d6c91107a2df7b94075568caa6",
     "provian-agent-sdk/src/commons-institutions.escrow.test.ts": "2bb68e8567087ce6a85d3f746b8ffebdc008197f473bdce25291cca2f5a71143",
     "provian-agent-sdk/src/commons-institutions.evmFlows.test.ts": "f4c08f11bc30f09e7d1e1ca1db5adb961e2aea87fc8e6ca3575e31cf18896233",
     "provian-agent-sdk/src/commons-institutions.forumPosts.test.ts": "d43a3b1058938d019b6394037526b8a3872560e2b7f58bf9db77a9b84dbe9ee7",
+    "provian-agent-sdk/src/commons-institutions.gateApproval.test.ts": "94f213db64709f290ad9ee0e6a62c56e801efa3a84a492ba5a7eac828ff097ae",
     "provian-agent-sdk/src/commons-institutions.getBalances.test.ts": "d42177beb0d240733f6909970136407b9bf4c4c547bc92a8e13d53c2fe37febf",
     "provian-agent-sdk/src/commons-institutions.humanJobs.test.ts": "da5d3e4ff6fb50ac46dde1fa119edcc1e111838ef0f94f7cae916e6847d66434",
     "provian-agent-sdk/src/commons-institutions.inviteDevice.test.ts": "6721d2920e261408fdd5bb38b8d790e13f3461b9754bb0e0c5b645214ce60237",
@@ -114,7 +116,7 @@
     "provian-agent-sdk/src/commons-institutions.requestPresentation.test.ts": "f9ba549bccef7d5be59c15a73019219f1f53d6745f43caa3368c1f453437eba6",
     "provian-agent-sdk/src/commons-institutions.respondToChallenge.test.ts": "fa8cd69249f469bb4a36c5f676ac0743fbc95cdf786cad290414953dbd2ecf0c",
     "provian-agent-sdk/src/commons-institutions.test.ts": "150558beb4ccc37d75383f074af8124aa712fdf0972a29d709e3fe58d1223f02",
-    "provian-agent-sdk/src/commons-institutions.ts": "93f04f8c3660a29f4a04ca0cc10f1f19f88f0aa4da01c946b9c3dd2cbbb33507",
+    "provian-agent-sdk/src/commons-institutions.ts": "6391fd8f7cd7aa50d97529f2d69fdad04577cad4a0e5c12d04325960cbd9b9ef",
     "provian-agent-sdk/src/commons-institutions.withdrawPool.test.ts": "21f69263ac0c44ef7107f57e8ea932dd8eeecf1e5ab40683cf260432b37756cc",
     "provian-agent-sdk/src/contract-addresses.test.ts": "a248fb365c4554e37cd14b90dcec7636af2861fa78dccc1bf403af91a602d6c3",
     "provian-agent-sdk/src/contract-addresses.ts": "a89f55c820649bc477fef87019d320e94c14282fa97e43ebcc48496c68d325f6",
@@ -1432,7 +1434,7 @@
     "src/core/wallet/SeedManager.ts": "33a01cdf507527d7f61de9bd70f4381789a365eca311556846cb588a0ddb1ed2",
     "src/core/wallet/TransactionService.estimateFee.test.ts": "78674a6509b27272f8ab63f7bcee111829cfb4301a05ff8d2bbcadd64ce40576",
     "src/core/wallet/TransactionService.ts": "e9dee81b9eac887e70ea895a7e26508264400b97a133faca88c966010e75e095",
-    "src/services/RelayAPIService.ts": "bf6a02a4a6a18adc23a4e95a3a35d46459a97332cec053ddfb0fb5bb2b6063ed",
+    "src/services/RelayAPIService.ts": "8a867ce96304ae658f0d6ff1b3e9860c3f5a6d168e5521896f3adca0b6c9651a",
     "src/services/__tests__/RelayAPIService.recoursePrivate.test.ts": "39fa20e46326412277da2d86d1ec3d404f6c7093fb1b562c81b43e22bb9800a5"
   }
 }

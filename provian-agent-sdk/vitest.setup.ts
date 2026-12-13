@@ -17,5 +17,9 @@ if (!process.env.PROVIAN_PE_STORE_DIR) {
   process.env.PROVIAN_PE_STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'provian-pe-store-test-'));
 }
 
+// No test reads this machine's real device credentials to sign a device statement: tests that
+// exercise statements inject their source (and the resolver's credential reader) explicitly.
+process.env.PROVIAN_DEVICE_STATEMENT = 'none';
+
 // Every signer test has a durable throwaway journal, never the operator wallet journal.
 beforeEach(() => { process.env.PROVIAN_NONCE_STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'provian-nonce-test-')); });

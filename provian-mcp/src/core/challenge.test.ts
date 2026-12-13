@@ -349,3 +349,67 @@ describe('named disclosure vectors (cross-package pin)', () => {
     expect(normalizeDisclosureRequests(undefined)).toEqual([]);
   });
 });
+
+// ── Device-binding requirement + request-key binding (relay output, pinned identically) ─────────
+describe('pinned vectors: require=device_binding challenge + rkey binding (relay output)', () => {
+  const REQUIRE_SIGNING_STRING = [
+    'provian-challenge-v1',
+    'aud=gate.example.com',
+    `chal=${'a'.repeat(64)}`,
+    'iat=1790000000',
+    'exp=1790000900',
+    'req=domain:gate.example.com',
+    'kid=k1',
+    `presenter=${PRESENTER}`,
+    `predicates=${EMPTY_PREDICATES_DIGEST}`,
+    'require=device_binding',
+  ].join('\n');
+  const REQUIRE_ENVELOPE: ChallengeEnvelope = {
+    v: 1,
+    audience: 'gate.example.com',
+    challenge: 'a'.repeat(64),
+    require: { device_binding: true },
+    issuedAt: 1790000000,
+    expiresAt: 1790000900,
+    presenter: PRESENTER,
+    requester: { type: 'domain', id: 'gate.example.com', kid: 'k1' },
+    sig: 'FUBclFkRAJ1A30dzzbYfBL8i6d8NBolMsvbXGOXzvClM8FzmDT1tFWPnI-Qbf_00IIGKF-6vuiG90iq6gDTdCQ',
+  };
+  const RKEY = '1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y';
+  const RKEY_BINDING_V1 = 'provian-presentation-v1\ntier=pe_fact\npresenter=0xabc0000000000000000000000000000000000001\naud=gate.example.com\nchal=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\niat=1790000100\nexp=1790000400\njti=pres_z\nburn=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\nclaims=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\nrkey=1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y';
+  const KEYS: RequesterJwk[] = [{ kty: 'OKP', crv: 'Ed25519', x: TEST_PUBLIC_X, kid: 'k1' }];
+
+  it('the require= line is byte-identical to the relay', () => {
+    expect(challengeSigningString({
+      audience: 'gate.example.com', challenge: 'a'.repeat(64), issuedAt: 1790000000, expiresAt: 1790000900,
+      requester: { type: 'domain', id: 'gate.example.com', kid: 'k1' }, presenter: PRESENTER, require: { device_binding: true },
+    })).toBe(REQUIRE_SIGNING_STRING);
+  });
+
+  it('the pinned envelope verifies; stripping `require` breaks the signature (RED)', async () => {
+    const parsed = parseChallengeEnvelope(JSON.stringify(REQUIRE_ENVELOPE)) as ChallengeEnvelope;
+    expect(parsed.require).toEqual({ device_binding: true });
+    const ok = await verifyChallengeEnvelope(parsed, { fetchRequesterKeys: async () => KEYS, nowSeconds: 1790000100 });
+    expect(ok.status).toBe('verified');
+    const { require: _r, ...stripped } = REQUIRE_ENVELOPE;
+    const red = await verifyChallengeEnvelope(stripped as ChallengeEnvelope, { fetchRequesterKeys: async () => KEYS, nowSeconds: 1790000100 });
+    expect(red).toMatchObject({ status: 'invalid', reason: 'bad_signature' });
+  });
+
+  it('RED: an unknown requirement or a non-true value makes the envelope malformed', () => {
+    expect(parseChallengeEnvelope({ ...REQUIRE_ENVELOPE, require: { device_binding: true, other: true } })).toBeNull();
+    expect(parseChallengeEnvelope({ ...REQUIRE_ENVELOPE, require: { device_binding: 1 } })).toBeNull();
+  });
+
+  it('the rkey= binding line is byte-identical to the relay, and absent without a key (RED)', () => {
+    expect(presentationBindingString({
+      tier: 'pe_fact', presenterAddress: '0xabc0000000000000000000000000000000000001', aud: 'gate.example.com',
+      chal: 'b'.repeat(64), iat: 1790000100, exp: 1790000400, jti: 'pres_z', burnId: 'e'.repeat(64), claimsDigest: 'f'.repeat(64),
+      requestKeyThumbprint: RKEY,
+    })).toBe(RKEY_BINDING_V1);
+    expect(presentationBindingString({
+      tier: 'pe_fact', presenterAddress: '0xabc0000000000000000000000000000000000001', aud: 'gate.example.com',
+      chal: 'b'.repeat(64), iat: 1790000100, exp: 1790000400, jti: 'pres_z', burnId: 'e'.repeat(64), claimsDigest: 'f'.repeat(64),
+    })).toBe(RKEY_BINDING_V1.slice(0, RKEY_BINDING_V1.lastIndexOf('\nrkey=')));
+  });
+});

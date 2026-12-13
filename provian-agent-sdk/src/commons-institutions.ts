@@ -23,6 +23,8 @@ import {sealPrivatePricing} from './meter/private-pricing';
 
 import type { Transport } from 'viem';
 import { ProvianError } from './errors';
+import { DeviceBindingUnavailableError, deviceStatementFor, resolveDeviceStatementSource, type DeviceStatementSource } from './device-statement';
+import type { RequestKey } from './request-key';
 import { buildAgentPresentationRequest, burnIdForTx, resolveBurnId, type BuildPresentationParams, type PresentationTier, type PredicateRequest, type PeFact, type DisclosureDirective, type DisclosureAnswerInput } from './presentation';
 import type { CanonicalDisclosureRequest } from './disclosure-request';
 import { findDisclosureRecords } from './meter/disclose';
@@ -464,6 +466,15 @@ export interface CommonsInstitutionsConfig {
    * browsers).
    */
   fetch?: typeof fetch;
+  /**
+   * The device statement source for presentations. Absent: this machine's registered device for this
+   * wallet, when its key is hardware (Mac Secure Enclave or a registered TPM attestation key) — see
+   * device-statement.ts. `null`: never attach a statement.
+   */
+  deviceStatementSource?: DeviceStatementSource | null;
+  /** The harness session this agent runs in (default: `PROVIAN_SESSION_ID`): the observer's verdict on
+   *  it rides in the device statement. */
+  sessionId?: string;
 }
 
 function authHeaders(config: CommonsInstitutionsConfig): Record<string, string> {
@@ -1707,6 +1718,17 @@ async function retryWhileVerifierCatchesUp<T>(fn: () => Promise<T>, opts: { atte
 }
 
 export class CommonsInstitutions {
+  private resolvedStatementSource: DeviceStatementSource | null | undefined;
+
+  /** The device statement source presentations use (resolved once; null when there is none). */
+  deviceStatementSource(): DeviceStatementSource | null {
+    if (this.config.deviceStatementSource !== undefined) return this.config.deviceStatementSource;
+    if (this.resolvedStatementSource === undefined) {
+      try { this.resolvedStatementSource = resolveDeviceStatementSource({ walletId: this.config.walletId }); } catch { this.resolvedStatementSource = null; }
+    }
+    return this.resolvedStatementSource;
+  }
+
   constructor(private readonly config: CommonsInstitutionsConfig) {
     if (!config.relayUrl) {
       throw new ProvianValidationError('relayUrl is required');
@@ -3529,6 +3551,8 @@ export class CommonsInstitutions {
       /** the verdict already computed for `challengeEnvelope` (skips a second verification). */
       requesterVerdict?: ChallengeVerdict;
       fetchRequesterKeys?: FetchRequesterKeys;
+      /** Bind this Ed25519 request-signing key (request-key.ts) so the presentation can ride in signed HTTP requests. */
+      requestKey?: RequestKey;
     },
   ): Promise<{ tier: PresentationTier; presentation: unknown; token: string }> {
     if (!params.privateKeyHex) throw new ProvianValidationError('privateKeyHex is required to sign the presentation');
@@ -3551,9 +3575,23 @@ export class CommonsInstitutions {
         await this.checkChallengeBeforeBurn(env, { privateKeyHex: params.privateKeyHex, fetchRequesterKeys: params.fetchRequesterKeys, nowSeconds: params.nowSeconds });
       }
     }
-    const { requesterVerdict: _v, fetchRequesterKeys: _f, ...buildParams } = params;
+    const { requesterVerdict: _v, fetchRequesterKeys: _f, requestKey, ...buildParams } = params;
     void _v; void _f;
-    const { body } = buildAgentPresentationRequest(buildParams);
+    // A signed challenge that requires device binding: refuse before anything is sent when this agent
+    // has no hardware statement source (the relay would refuse it, with the burn unconsumed).
+    const required = env !== undefined && isSignedChallenge(env) && env.require?.device_binding === true;
+    const source = this.deviceStatementSource();
+    if (required && !source) throw new DeviceBindingUnavailableError();
+    const { body, binding } = buildAgentPresentationRequest({
+      ...buildParams,
+      ...(requestKey ? { requestKey: { publicJwk: requestKey.publicJwk, thumbprint: requestKey.thumbprint } } : {}),
+    });
+    const statement = await deviceStatementFor(source, binding, {
+      required,
+      ...(this.config.sessionId !== undefined ? { sessionId: this.config.sessionId } : {}),
+      ...(params.nowSeconds !== undefined ? { nowSeconds: params.nowSeconds } : {}),
+    });
+    if (statement) body.device_statement = statement;
     // with `burnTx` the relay holds this call until the burn is mined. A connection that
     // drops during that wait is re-sent as-is (same burn, same binding): the record is idempotent
     // and the burn is consumed at most once, so a retry can only complete the same presentation.
@@ -3732,6 +3770,8 @@ export class CommonsInstitutions {
       disclosureArchive?: ArchivedPeSource;
       /** Explicit answers (overrides `disclose`): the caller found the records itself. */
       disclosures?: readonly DisclosureAnswerInput[];
+      /** Bind this request-signing key (the presentation then rides in signed HTTP requests). */
+      requestKey?: RequestKey;
     },
   ): Promise<{
     token: string;
@@ -3749,6 +3789,11 @@ export class CommonsInstitutions {
     }
     if (!opts.privateKeyHex) throw new ProvianValidationError('privateKeyHex is required to burn and sign the presentation');
     if (!opts.rpcUrl) throw new ProvianValidationError('rpcUrl is required to broadcast the burn');
+    // A signed challenge requiring device binding is refused BEFORE any burn when this agent has no
+    // hardware device statement source.
+    if (isSignedChallenge(parsed) && parsed.require?.device_binding === true && !this.deviceStatementSource()) {
+      throw new DeviceBindingUnavailableError();
+    }
 
     const predicates: PredicateRequest[] = [...(parsed.predicates ?? [])];
     const asked: CanonicalDisclosureRequest[] = [...(parsed.disclosures ?? [])];
@@ -3827,6 +3872,7 @@ export class CommonsInstitutions {
       disclosure,
       // The signed envelope rides to /present so the relay issues a v2 presentation.
       ...(isSignedChallenge(parsed) ? { challengeEnvelope: parsed, requesterVerdict } : {}),
+      ...(opts.requestKey ? { requestKey: opts.requestKey } : {}),
     });
 
     return {
@@ -3880,16 +3926,30 @@ export class CommonsInstitutions {
    * {@link listApprovalRequests} until the request is `satisfied`, then cite the
    * approval PE with {@link humanApprovalOrigin} in your next PE's `input_origins`.
    */
-  async requestHumanApproval(params: { actionDescription: string; subjectPeId?: string }): Promise<{
+  async requestHumanApproval(params: { actionDescription: string; subjectPeId?: string } | { gateAction: unknown }): Promise<{
     request_id: string; action_description_sha256: string; status: string; expires_at_ms: number;
+    /** Gate-written requests only: the gate, the action hash its approvers sign, how many must approve. */
+    kind?: 'gate_action'; gate_domain?: string; action_sha256?: string; required?: number; approvals?: number;
   }> {
-    if (!params.actionDescription || !params.actionDescription.trim()) {
-      throw new ProvianValidationError('actionDescription is required');
+    let body: Record<string, unknown>;
+    if ('gateAction' in params) {
+      // A gate-written action is carried VERBATIM: the gate signed it with its domain key, and the
+      // relay and each approver's app verify that signature themselves. Nothing here changes it.
+      const g = params.gateAction;
+      if (typeof g !== 'object' || g === null || Array.isArray(g)) {
+        throw new ProvianValidationError('gateAction must be the gate-signed action envelope (an object)');
+      }
+      body = { gate_action: g };
+    } else {
+      if (!params.actionDescription || !params.actionDescription.trim()) {
+        throw new ProvianValidationError('actionDescription is required');
+      }
+      body = { action_description: params.actionDescription, ...(params.subjectPeId ? { subject_pe_id: params.subjectPeId } : {}) };
     }
     const res = await requestJSON(
       this.config,
       `/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/request-approval`,
-      { method: 'POST', body: { action_description: params.actionDescription, ...(params.subjectPeId ? { subject_pe_id: params.subjectPeId } : {}) } },
+      { method: 'POST', body },
     );
     const r = (res as { request?: Record<string, unknown> }).request ?? {};
     return {
@@ -3897,7 +3957,66 @@ export class CommonsInstitutions {
       action_description_sha256: String(r.action_description_sha256 ?? ''),
       status: String(r.status ?? 'pending'),
       expires_at_ms: Number(r.expires_at_ms ?? 0),
+      ...(r.kind === 'gate_action' ? {
+        kind: 'gate_action' as const,
+        gate_domain: String(r.gate_domain ?? ''),
+        action_sha256: String(r.action_sha256 ?? ''),
+        required: Number(r.required ?? 1),
+        approvals: Number(r.approvals ?? 0),
+      } : {}),
     };
+  }
+
+  /**
+   * The Provian-signed receipt for a gate-written approval request (public:
+   * `GET /v1/approvals/:request_id/receipt?action_sha256=`). Hand it to the gate: it recomputes the
+   * action hash from the action it will run, verifies the receipt JWS and every approver's EIP-191
+   * signature, and counts distinct approvers. Returns null when the relay has no such request for
+   * that action hash.
+   */
+  async getApprovalReceipt(requestId: string, actionSha256: string): Promise<{ receipt: string } | null> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(requestId)) throw new ProvianValidationError('requestId is not a request id');
+    const hash = actionSha256.startsWith('sha256:') ? actionSha256 : `sha256:${actionSha256}`;
+    if (!/^sha256:[0-9a-f]{64}$/.test(hash)) throw new ProvianValidationError('actionSha256 must be sha256:<64 lowercase hex>');
+    const f = guardedFetcher(this.config.fetch);
+    const res = await f(`${this.config.relayUrl.replace(/\/+$/, '')}/v1/approvals/${encodeURIComponent(requestId)}/receipt?action_sha256=${encodeURIComponent(hash)}`, {
+      method: 'GET', headers: { accept: 'application/json' },
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ProvianNetworkError(`approval receipt read failed (${res.status})`);
+    const body = await res.json() as { receipt?: unknown };
+    if (typeof body.receipt !== 'string' || body.receipt.split('.').length !== 3) throw new ProvianNetworkError('approval receipt response carries no receipt');
+    return { receipt: body.receipt };
+  }
+
+  /**
+   * The outcomes gates recorded about this agent's presentations (`GET
+   * /v1/agent/wallet/:id/outcomes`): each gate's signed record of what followed (favorable:
+   * completed, paid; adverse: violated_policy, exceeded_scope, harmful_output, security_incident),
+   * with any contest beside it.
+   */
+  async listOutcomes(): Promise<Array<Record<string, unknown>>> {
+    const res = await requestJSON(this.config, `/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/outcomes`, { method: 'GET' });
+    const rows = (res as { outcomes?: unknown }).outcomes;
+    return Array.isArray(rows) ? rows.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null) : [];
+  }
+
+  /**
+   * Contest an outcome a gate recorded (`POST /v1/agent/wallet/:id/outcomes/:outcome_id/contest`).
+   * The statement is recorded beside the outcome wherever the outcome shows; it changes nothing the
+   * gate signed.
+   */
+  async contestOutcome(outcomeId: string, statement: string): Promise<Record<string, unknown>> {
+    if (!/^[A-Za-z0-9_:.-]{1,200}$/.test(outcomeId)) throw new ProvianValidationError('outcomeId is not an outcome id');
+    const text = typeof statement === 'string' ? statement.trim() : '';
+    if (text.length === 0) throw new ProvianValidationError('a contest needs a statement');
+    if (text.length > 4000) throw new ProvianValidationError('a contest statement is at most 4000 characters');
+    const res = await requestJSON(
+      this.config,
+      `/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/outcomes/${encodeURIComponent(outcomeId)}/contest`,
+      { method: 'POST', body: { statement: text } },
+    );
+    return res as Record<string, unknown>;
   }
 
   /**
@@ -3924,7 +4043,7 @@ export class CommonsInstitutions {
   }
 
   /** Poll this agent's own approval requests. Never returns the description text. */
-  async listApprovalRequests(status?: 'pending' | 'satisfied' | 'expired'): Promise<Array<{
+  async listApprovalRequests(status?: 'pending' | 'satisfied' | 'rejected' | 'expired'): Promise<Array<{
     request_id: string; action_description_sha256: string; subject_pe_id: string | null;
     status: string; satisfied_by_pe_id: string | null; decision: 'approved' | 'rejected' | null;
     /** When a still-pending request lapses (unix ms; 0 when the relay did not say — read as lapsed). */

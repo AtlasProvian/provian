@@ -91,6 +91,8 @@ import {
   disclosureAnswersForCommitment,
   normalizePredicateRequests,
   predicateMatchesRequest,
+  parseRequestKeyJwk,
+  jwkThumbprint,
 } from './presentation';
 import { normalizeDisclosureRequests, canonicalDisclosureRequest, disclosureRequestMatches } from './disclosure-request';
 import {
@@ -1946,7 +1948,11 @@ const checkChallenge: ProvianToolDef = {
         issuedAt: env.issuedAt ?? null,
         expiresAt: env.expiresAt ?? null,
         presenter: env.presenter ?? null,
+        require: env.require ?? null,
       },
+      // A signed challenge can require a device-bound presentation; without a hardware device the
+      // present tool refuses it before anything is sent (do not burn for it).
+      requires_device_binding: env.require?.device_binding === true,
       checked_presenter: presenterAddress ? presenterAddress.toLowerCase() : null,
       ...(env.presenter && !presenterAddress
         ? { note: `This challenge is addressed to ${env.presenter}; pass presenter_address to check it is you.` }
@@ -2086,6 +2092,8 @@ const present: ProvianToolDef = {
       pop_signature: { type: 'string', description: 'Pre-signed mode: ECDSA-SHA256 (DER hex) signature over the canonical binding.' },
       pop_pubkey: { type: 'string', description: 'Pre-signed mode: your 64-byte uncompressed secp256k1 public key (128 hex).' },
       ttl_seconds: { type: 'integer', minimum: 60, maximum: 900, description: 'Local mode: presentation lifetime (clamped 60–900). Default 300.' },
+      request_key_jwk: { type: 'object', description: "Bind an Ed25519 request-signing key (public JWK {kty:'OKP', crv:'Ed25519', x}) so the presentation can ride in RFC 9421 signed HTTP requests: its RFC 7638 thumbprint is signed into the binding as the line 'rkey=<thumbprint>' after every other line, and the payload states it as request_key_thumbprint. Never a private key." },
+      device_statement: { type: 'object', description: "Pre-signed mode: a device statement your registered hardware device signed over sha256 of this exact binding (`provian-device-statement-v1\\n<canonical JSON of {v, device_id, scheme, binding_sha256, iat, session?}>`). Local stdio attaches one automatically when this wallet's device on this machine has a Secure Enclave key." },
     },
     required: ['wallet_id'],
   },
@@ -2165,6 +2173,18 @@ const present: ProvianToolDef = {
     const v2 = verdict.status === 'verified'
       ? { requester: verdict.requester, chalExp: env.expiresAt as number }
       : null;
+    const requestKey = args.request_key_jwk === undefined ? null : parseRequestKeyJwk(args.request_key_jwk);
+    if (args.request_key_jwk !== undefined && !requestKey) {
+      return errorResult("request_key_jwk must be an Ed25519 public JWK {kty:'OKP', crv:'Ed25519', x} with no private member — nothing was presented");
+    }
+    const suppliedStatement = args.device_statement !== undefined && args.device_statement !== null && typeof args.device_statement === 'object'
+      ? (args.device_statement as Record<string, unknown>) : null;
+    // A signed challenge that requires device binding is refused before anything is signed or sent
+    // when there is no device statement to carry (the relay would refuse it, burn unconsumed).
+    const bindingRequired = v2 !== null && env.require?.device_binding === true;
+    if (bindingRequired && !suppliedStatement && !(ctx.hasDeviceStatementSource?.(walletId) ?? false)) {
+      return errorResult('device_binding_unavailable: the requester requires a device-bound presentation and this agent has no registered device with a hardware key here (pass device_statement from one) — nothing was presented');
+    }
 
     const parsedFacts = tier === 'pe_fact' ? parsePeFactArgs(args.pe_facts) : { facts: [] as PeFact[] };
     if ('refuse' in parsedFacts) return errorResult(parsedFacts.refuse);
@@ -2192,6 +2212,7 @@ const present: ProvianToolDef = {
     let jti: string;
     let signature: string;
     let pubkey: string;
+    let localBinding: string | null = null;
 
     if (hasPreSigned) {
       iat = suppliedIat;
@@ -2220,8 +2241,9 @@ const present: ProvianToolDef = {
           tier, presenterAddress: id.address, aud: audience, chal: challenge,
           iat: localIat, exp: localExp, jti: localJti, burnId, claimsDigest: digest,
           ...(v2 ? { requester: v2.requester, chalExp: v2.chalExp } : {}),
+          ...(requestKey ? { requestKeyThumbprint: jwkThumbprint(requestKey) } : {}),
         });
-        return { addr: id.address, pubkey: id.pubkey, sig: id.signPop(binding) } as const;
+        return { addr: id.address, pubkey: id.pubkey, sig: id.signPop(binding), binding } as const;
       });
       if ('mismatch' in signed) {
         return errorResult(
@@ -2233,6 +2255,23 @@ const present: ProvianToolDef = {
       jti = localJti;
       pubkey = signed.pubkey;
       signature = signed.sig;
+      localBinding = signed.binding;
+    }
+
+    // The device statement: the caller's (pre-signed mode), else this machine's hardware device.
+    let deviceStatement: Record<string, unknown> | null = suppliedStatement;
+    if (!deviceStatement && localBinding !== null && ctx.produceDeviceStatement) {
+      try {
+        deviceStatement = ctx.produceDeviceStatement(walletId, localBinding);
+      } catch (err) {
+        if (bindingRequired) {
+          return errorResult(`device_binding_unavailable: this machine's device hardware did not sign (${(err as Error).message}) — nothing was presented`);
+        }
+        deviceStatement = null;
+      }
+    }
+    if (bindingRequired && !deviceStatement) {
+      return errorResult('device_binding_unavailable: the requester requires a device-bound presentation and no device statement was produced — nothing was presented');
     }
 
     const body: Record<string, unknown> = {
@@ -2246,6 +2285,8 @@ const present: ProvianToolDef = {
       pop: { scheme: 'ecdsa_sha256_secp256k1', signature, pubkey },
     };
     if (burnTxHash) body.burn = { tx_hash: burnTxHash, amount_atomic: burnAmountAtomic, chain: burnChain };
+    if (requestKey) body.request_key = { jwk: requestKey };
+    if (deviceStatement) body.device_statement = deviceStatement;
     // A signed challenge travels with the presentation so the relay re-verifies it before the
     // burn is consumed and binds v2; an unsigned one keeps the v1 request byte-identical.
     if (v2) body.challenge_envelope = env;
@@ -2282,7 +2323,7 @@ const present: ProvianToolDef = {
 const verifyPresentation: ProvianToolDef = {
   name: 'verify_presentation',
   description:
-    "REQUESTER step 2: verify a presentation a counterparty produced against the challenge you issued — pass the SAME challenge_envelope you handed out (it carries audience, challenge, predicates, the addressed presenter and the deadline), or the legacy audience + challenge (+ predicates). Public — no Provian account (the relay verifies against the public JWKS): structure, freshness, the requester binding, the presenter's key-possession signature, and the Provian signature — the reputation JWS, or the REQUIRED Provian co-sign JWS for pe_fact (proving the burn + PE ownership the chain cannot) — plus, when configured, the on-chain PEAnchor proofs (pe_fact). A verify that names predicates requires the reputation tier; expected_presenter (0x address or wallet id) refuses a presentation from anyone else. Returns { valid, tier, presentation_id, presenter_address, sub, requester, challenge_expires_at, ... } — reputation adds the co-signed predicate results [{field, op, threshold|set, result}] and the always-present standing; pe_fact adds its claim payload. { valid: false, reason } on refusal. The BURN is single-use at issuance; the presentation is bound to requester, challenge and moment and expires in minutes. ACCEPT ONCE: the relay's verify is stateless, so this tool accepts each presentation_id once per MCP server process (the hosted endpoint: per server instance) and answers { valid:false, reason:'replayed' } on a second verify — a gate that grants a benefit should also keep its own record of accepted presentation_ids. accept_once:false turns this off.",
+    "REQUESTER step 2: verify a presentation a counterparty produced against the challenge you issued — pass the SAME challenge_envelope you handed out (it carries audience, challenge, predicates, the addressed presenter and the deadline), or the legacy audience + challenge (+ predicates). Public — no Provian account (the relay verifies against the public JWKS): structure, freshness, the requester binding, the presenter's key-possession signature, and the Provian signature — the reputation JWS, or the REQUIRED Provian co-sign JWS for pe_fact (proving the burn + PE ownership the chain cannot) — plus, when configured, the on-chain PEAnchor proofs (pe_fact). A verify that names predicates requires the reputation tier; expected_presenter (0x address or wallet id) refuses a presentation from anyone else. Returns { valid, tier, presentation_id, presenter_address, sub, requester, challenge_expires_at, device, session_content, request_key_thumbprint, standing_handle, ... } (device: {bound:false} or {bound:true, scheme, non_exportability 'attested'|'asserted', continuity_days, witnessed_share_bps, bound_via, device_ref}; session_content: clean|tainted|unknown; the last four are absent on presentations issued before device binding) — reputation adds the co-signed predicate results [{field, op, threshold|set, result}] and the always-present standing; pe_fact adds its claim payload. { valid: false, reason } on refusal. The BURN is single-use at issuance; the presentation is bound to requester, challenge and moment and expires in minutes. ACCEPT ONCE: the relay's verify is stateless, so this tool accepts each presentation_id once per MCP server process (the hosted endpoint: per server instance) and answers { valid:false, reason:'replayed' } on a second verify — a gate that grants a benefit should also keep its own record of accepted presentation_ids. accept_once:false turns this off.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -2296,6 +2337,8 @@ const verifyPresentation: ProvianToolDef = {
       predicates: { type: 'array', description: 'Legacy: the EXACT predicates you issued (each must be answered; reputation tier only).', items: { type: 'object' } },
       disclosures: { type: 'array', description: 'Legacy: the EXACT disclosure requests you issued (each must be answered — disclosed or declined; reputation tier only). The result carries `disclosures`: each answer with its election and its relay-checked records.', items: { type: 'object' } },
       expected_presenter: { type: 'string', description: 'Optional: the presenter you expect (0x address or wallet id). Derived from a challenge_envelope that names a presenter.' },
+      require_device_binding: { type: 'boolean', description: "Optional: refuse (device_binding_required) unless the presentation states a verified device binding. Implied by a signed challenge_envelope that required it." },
+      expected_request_key_thumbprint: { type: 'string', description: 'Optional: the RFC 7638 thumbprint of the Ed25519 key that signed the HTTP request carrying this presentation; refused (request_key_mismatch) unless it is the key the presentation bound.' },
       accept_once: { type: 'boolean', description: 'Default true: a second verify of the same presentation_id in this process answers replayed.' },
     },
   },
@@ -2322,6 +2365,9 @@ const verifyPresentation: ProvianToolDef = {
     if (expectedDisclosures.length > 0) body.disclosures = expectedDisclosures;
     const expectedPresenter = requireString(args, 'expected_presenter');
     if (expectedPresenter) body.expected_presenter = expectedPresenter;
+    if (args.require_device_binding === true) body.require_device_binding = true;
+    const expectedRequestKey = requireString(args, 'expected_request_key_thumbprint');
+    if (expectedRequestKey) body.expected_request_key_thumbprint = expectedRequestKey;
     if (typeof args.token === 'string') body.token = args.token;
     else if (args.presentation && typeof args.presentation === 'object') body.presentation = args.presentation;
     else return errorResult('a presentation `token` string or `presentation` object is required');
@@ -2600,26 +2646,39 @@ const readVocabulary: ProvianToolDef = {
 const requestHumanApproval: ProvianToolDef = {
   name: 'request_human_approval',
   description:
-    "Ask YOUR linked human to approve a DESCRIBED action. The description is shown only to that one human in their app (never stored in a PE, never public); the returned action_description_sha256 is the anchor the human's signed human_approval PE binds to. Poll get with the request_id (or list) until status is 'satisfied', which carries satisfied_by_pe_id — then cite that PE as an input_origins entry of class `pe:<that pe id>` in your NEXT PE so accountability counts the approval. Never send secrets/PII in the description. Requires agent API credentials + wallet_id + a linked human.",
+    "Ask YOUR linked human to approve a DESCRIBED action. The description is shown only to that one human in their app (never stored in a PE, never public); the returned action_description_sha256 is the anchor the human's signed human_approval PE binds to. Poll get with the request_id (or list) until status is 'satisfied', which carries satisfied_by_pe_id — then cite that PE as an input_origins entry of class `pe:<that pe id>` in your NEXT PE so accountability counts the approval. Never send secrets/PII in the description. Requires agent API credentials + wallet_id + a linked human. GATE-WRITTEN: instead of action_description, pass gate_action — the action envelope a gate signed with its domain key ({v, kind:'provian-gate-action', gate, kid, action_class, text, fields, agent, approvers, nonce, iat, exp, sig}), verbatim. The relay verifies the gate's signature and that it names you, and each approver's app shows the gate's own text and fields, never yours. When the request is satisfied, fetch the receipt with get_approval_receipt and hand it to the gate.",
   inputSchema: {
     type: 'object',
     properties: {
       wallet_id: { type: 'string', description: 'Your agent wallet id (wallet_aw_…).' },
-      action_description: { type: 'string', description: 'A short human-readable description of the action you want approved (shown only to your linked human). No secrets/PII.' },
-      subject_pe_id: { type: 'string', description: 'Optional: a PE id this action concerns.' },
+      action_description: { type: 'string', description: 'A short human-readable description of the action you want approved (shown only to your linked human). No secrets/PII. Exclusive with gate_action.' },
+      subject_pe_id: { type: 'string', description: 'Optional: a PE id this action concerns (not with gate_action).' },
+      gate_action: { description: 'The gate-signed action envelope (object or JSON string), passed through verbatim. Exclusive with action_description.' },
     },
-    required: ['wallet_id', 'action_description'],
+    required: ['wallet_id'],
   },
   requiresAuth: true,
   handler: async (args, ctx) => {
     const walletId = requireString(args, 'wallet_id');
     const actionDescription = requireString(args, 'action_description');
     if (!walletId) return errorResult('wallet_id is required');
-    if (!actionDescription) return errorResult('action_description is required');
+    let gateAction: unknown = args.gate_action;
+    if (typeof gateAction === 'string') {
+      try { gateAction = JSON.parse(gateAction); } catch { return errorResult('gate_action is not valid JSON'); }
+    }
+    const hasGateAction = gateAction !== undefined && gateAction !== null;
+    if (hasGateAction && actionDescription) return errorResult('pass exactly one of action_description or gate_action');
+    if (hasGateAction && (typeof gateAction !== 'object' || Array.isArray(gateAction))) {
+      return errorResult('gate_action must be the gate-signed action envelope (an object), verbatim');
+    }
+    if (!hasGateAction && !actionDescription) return errorResult('action_description (or gate_action) is required');
     const subjectPeId = requireString(args, 'subject_pe_id');
+    if (hasGateAction && subjectPeId) return errorResult('a gate action carries no subject_pe_id');
     const res = await relayCall(ctx, 'POST', `/v1/agent/wallet/${encodeURIComponent(walletId)}/request-approval`, {
       agentAuth: true,
-      body: { action_description: actionDescription, ...(subjectPeId ? { subject_pe_id: subjectPeId } : {}) },
+      body: hasGateAction
+        ? { gate_action: gateAction }
+        : { action_description: actionDescription, ...(subjectPeId ? { subject_pe_id: subjectPeId } : {}) },
     });
     if (res.status !== 200 && res.status !== 201) return relayErrorResult('Request approval', res);
     return jsonResult(res.body);
@@ -3942,6 +4001,82 @@ const recourseActionTool: ProvianToolDef = {
   },
 };
 
+const getApprovalReceipt: ProvianToolDef = {
+  name: 'get_approval_receipt',
+  description:
+    "Read the Provian-signed receipt for a GATE-WRITTEN approval request (public: GET /v1/approvals/:request_id/receipt?action_sha256=). Pass the request_id request_human_approval returned and the gate action's action_sha256 (sha256:<hex>). The receipt is a Provian JWS over {request_id, gate, action_sha256, required, approvals:[{approver_address, decision, sig}], satisfied}; hand it to the gate, which recomputes the action hash from the action it will run, checks the JWS and every approver's EIP-191 signature, and counts distinct approvers. Returns { receipt } or found:false. No credentials needed.",
+  inputSchema: {
+    type: 'object',
+    properties: {
+      request_id: { type: 'string', description: 'The approval request id.' },
+      action_sha256: { type: 'string', description: "The gate action's hash, sha256:<64 hex> (or bare hex)." },
+    },
+    required: ['request_id', 'action_sha256'],
+  },
+  requiresAuth: false,
+  handler: async (args, ctx) => {
+    const requestId = requireString(args, 'request_id');
+    const raw = requireString(args, 'action_sha256');
+    if (!requestId || !/^[A-Za-z0-9_-]{1,128}$/.test(requestId)) return errorResult('request_id is required');
+    const hash = raw && raw.startsWith('sha256:') ? raw : raw ? `sha256:${raw}` : '';
+    if (!/^sha256:[0-9a-f]{64}$/.test(hash)) return errorResult('action_sha256 must be sha256:<64 lowercase hex>');
+    const res = await relayCall(ctx, 'GET', `/v1/approvals/${encodeURIComponent(requestId)}/receipt?action_sha256=${encodeURIComponent(hash)}`, {});
+    if (res.status === 404) return jsonResult({ found: false });
+    if (res.status !== 200) return relayErrorResult('Approval receipt', res);
+    return jsonResult({ found: true, ...(res.body && typeof res.body === 'object' ? res.body as Record<string, unknown> : {}) });
+  },
+};
+
+const listOutcomes: ProvianToolDef = {
+  name: 'list_outcomes',
+  description:
+    "List the outcomes gates recorded about YOUR presentations (GET /v1/agent/wallet/:wallet_id/outcomes): each gate's domain-signed record of what followed a presentation — favorable (completed, paid) or adverse (violated_policy, exceeded_scope, harmful_output, security_incident) — with any contest beside it. Contest one with contest_outcome. Requires agent API credentials + wallet_id.",
+  inputSchema: {
+    type: 'object',
+    properties: { wallet_id: { type: 'string', description: 'Your agent wallet id (wallet_aw_…).' } },
+    required: ['wallet_id'],
+  },
+  requiresAuth: true,
+  handler: async (args, ctx) => {
+    const walletId = requireString(args, 'wallet_id');
+    if (!walletId) return errorResult('wallet_id is required');
+    const res = await relayCall(ctx, 'GET', `/v1/agent/wallet/${encodeURIComponent(walletId)}/outcomes`, { agentAuth: true });
+    if (res.status !== 200) return relayErrorResult('List outcomes', res);
+    return jsonResult(res.body);
+  },
+};
+
+const contestOutcome: ProvianToolDef = {
+  name: 'contest_outcome',
+  description:
+    "Contest an outcome a gate recorded about one of YOUR presentations (POST /v1/agent/wallet/:wallet_id/outcomes/:outcome_id/contest) with a statement. The contest is recorded and shows beside the outcome everywhere the outcome shows; it changes nothing the gate signed. Requires agent API credentials + wallet_id.",
+  inputSchema: {
+    type: 'object',
+    properties: {
+      wallet_id: { type: 'string', description: 'Your agent wallet id (wallet_aw_…).' },
+      outcome_id: { type: 'string', description: 'The outcome id from list_outcomes.' },
+      statement: { type: 'string', description: 'Your statement (at most 4000 characters).' },
+    },
+    required: ['wallet_id', 'outcome_id', 'statement'],
+  },
+  requiresAuth: true,
+  handler: async (args, ctx) => {
+    const walletId = requireString(args, 'wallet_id');
+    const outcomeId = requireString(args, 'outcome_id');
+    const statement = (requireString(args, 'statement') ?? '').trim();
+    if (!walletId) return errorResult('wallet_id is required');
+    if (!outcomeId || !/^[A-Za-z0-9_:.-]{1,200}$/.test(outcomeId)) return errorResult('outcome_id is required');
+    if (!statement) return errorResult('a contest needs a statement');
+    if (statement.length > 4000) return errorResult('a contest statement is at most 4000 characters');
+    const res = await relayCall(ctx, 'POST', `/v1/agent/wallet/${encodeURIComponent(walletId)}/outcomes/${encodeURIComponent(outcomeId)}/contest`, {
+      agentAuth: true,
+      body: { statement },
+    });
+    if (res.status !== 200 && res.status !== 201) return relayErrorResult('Contest outcome', res);
+    return jsonResult(res.body);
+  },
+};
+
 export const PROVIAN_TOOLS: ProvianToolDef[] = [
   createWallet,
   genesisStatus,
@@ -3977,6 +4112,9 @@ export const PROVIAN_TOOLS: ProvianToolDef[] = [
   signOutput,
   requestHumanApproval,
   listApprovalRequests,
+  getApprovalReceipt,
+  listOutcomes,
+  contestOutcome,
   issueFleetCode,
   inviteAgentHuman,
   inviteBeneficiary,

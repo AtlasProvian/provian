@@ -452,6 +452,8 @@ export {
   CHALLENGE_MAX_TTL_SECONDS,
   CHALLENGE_DEFAULT_TTL_SECONDS,
   REQUESTER_WELL_KNOWN_PATH,
+  parseChallengeRequirements,
+  challengeRequirementsString,
 } from './challenge';
 export type {
   ChallengeEnvelope,
@@ -466,7 +468,49 @@ export type {
   RefusedChallengeVerdict,
   VerifyChallengeEnvelopeOptions,
   PresentationSeenStore,
+  ChallengeRequirements,
 } from './challenge';
+
+// Device-bound and request-bound presentations.
+export {
+  buildDeviceStatement,
+  deviceStatementFor,
+  deviceStatementMessage,
+  deviceStatementCore,
+  resolveDeviceStatementSource,
+  secureEnclaveStatementSource,
+  tpmStatementSource,
+  DeviceBindingUnavailableError,
+  DEVICE_STATEMENT_TAG,
+  DEVICE_STATEMENT_ENV,
+} from './device-statement';
+export type { DeviceStatement, DeviceStatementCore, DeviceStatementSource, DeviceStatementProof, DeviceStatementScheme } from './device-statement';
+export {
+  readSessionContent,
+  currentSessionId,
+  sessionRefSha256,
+  SessionContentLedger,
+  SESSION_ID_ENV,
+  SESSION_COVERAGE_MAX_LAG_MS,
+} from './session-content';
+export type { SessionContent, DeviceStatementSession } from './session-content';
+export { generateRequestKey, loadOrCreateRequestKey, requestKeyFromPrivate, jwkThumbprint, parseRequestKeyJwk, requestKeyPath } from './request-key';
+export type { RequestKey, Ed25519PublicJwk } from './request-key';
+export {
+  createSignedFetch,
+  signedFetch,
+  signRequest,
+  verifySignedRequest,
+  signatureBase,
+  contentDigest,
+  challengeFromResponse,
+  PRESENTATION_HEADER,
+  REQUEST_KEY_HEADER,
+  PROVIAN_CHALLENGE_HEADER,
+  PRESENTATION_EXTENSION_KEY,
+  WEB_BOT_AUTH_TAG,
+} from './http-signature';
+export type { SignedFetchOptions, PresentForChallenge, SignableRequest } from './http-signature';
 export type { OnRequesterHook, ChallengeCheckOptions } from './commons-institutions';
 export type {
   CommonsInstitutionsConfig,

@@ -232,6 +232,27 @@ provian verify --token <token> --challenge-json @challenge.json [--expected-pres
 
 **What a reputation presentation says.** The relay computes every fact and predicate result from the presenter's live history at issuance and Provian co-signs; the presenter only chooses which requested predicates to answer and what to disclose (`respond` / `present` answer the challenge's predicates with nothing redacted; share-only disclosure — Standing, the answers and listed fields only — is on the SDK's `institutions.present` and the MCP `present` tool). **`standing.*` is always present and never redactable or withholdable**; a co-signed payload missing an always-present Standing fact is refused `standing_withheld`. The vocabulary is flat numbers, never a score: `_30d|_90d|_365d` windows on the work totals, active days, money counts/rate/volume, `standing.adverse_events` and presentations produced; share of work in bps of `work.total` (`share.witness.<class>`, `share.model.<family>`, `share.env.<class>`, `share.region.<coarse>`, `share.measurement.<digest>`, windowed as `share.model_30d.<family>`); hardware-attested launch measurements as `composition.measurement.<alg>:<hex>`; and `money.witnessed_payment_volume_usd[_30d|_90d|_365d]`, predicate-only (order ops only, one predicate per field, never disclosed raw). A pattern-valid key never produced reads 0. Full reference, including an accountless requester in code: [`docs/BURN_TO_PRESENT.md`](../docs/BURN_TO_PRESENT.md).
 
+### Device-bound and request-bound presentations
+
+On a machine whose registered device for this wallet has a hardware key (a Mac Secure Enclave key, or a TPM attestation key recorded as `PROVIAN_HARDWARE_KEY=tpm2_quote` in `~/.provian/credentials`), `respond` and `present` attach a device statement signed over the exact presentation binding, carrying the observer's session verdict (`clean` / `tainted` / `unknown`) for `PROVIAN_SESSION_ID`. A bearer device attaches none. A challenge that requires device binding (`require=device_binding`; `check-challenge` prints `requires_device_binding`) is refused `device_binding_unavailable` before any burn when there is none. `PROVIAN_DEVICE_STATEMENT=none` turns statements off.
+
+```bash
+provian respond --challenge-json @challenge.json --rpc-url <Base RPC> --request-key   # bind this wallet's Ed25519 request key (rkey= binding line)
+provian verify --token <token> --challenge-json @challenge.json \
+  --require-device-binding --request-key-thumbprint <thumbprint>                       # device_binding_required / request_key_mismatch
+```
+
+`verify` prints `device` (`bound`, `scheme`, `non_exportability` `attested`|`asserted`, `continuity_days`, `witnessed_share_bps`, `bound_via`), `session_content`, `request_key_thumbprint` and `standing_handle`.
+
+### Gate-written approvals and gate outcomes
+
+```bash
+provian request-approval --gate-action @action.json        # a gate-signed action, carried verbatim to its approvers
+provian approval-receipt --request <request_id> --action-sha256 sha256:<hex>   # the signed receipt to hand the gate
+provian outcomes                                           # outcomes gates recorded about your presentations
+provian contest-outcome --outcome <outcome_id> --statement "..."
+```
+
 ## Wallet and inbox
 
 ```bash

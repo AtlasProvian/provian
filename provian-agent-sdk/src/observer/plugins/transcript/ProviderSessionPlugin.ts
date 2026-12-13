@@ -96,6 +96,7 @@ import { computeTurnId, TURN_ID_MAX_CHARS } from '../turn-identity';
 import { readProviderRecord, type RecognizedResponse, type ProviderFormat, type RecordReading } from './provider-formats';
 import { modelUsage } from '../../model-usage';
 import { sharedTurnLedger, ledgerBeside, responseClaimKeys, type TurnLedger } from '../../turn-ledger';
+import { sessionContentLedgerFor, sessionIdsForFile, type SessionContentLedger } from '../../../session-content';
 import { turnLineageMarkers } from '../../turn-lineage';
 import type { ObservedToolCall } from '../model-proxy/parse';
 import { readLauncherRecord } from '../process-lane/launcher';
@@ -452,6 +453,7 @@ export class ProviderSessionPlugin implements ObserverPlugin {
   private readonly roots: () => string[];
   private readonly registry: ProgramWitnessRegistry;
   private readonly ledger: () => TurnLedger;
+  private readonly sessionContent: SessionContentLedger;
   private readonly listProcesses: ProcessLister;
   /** A file's birth time (0: the filesystem gives none). */
   private readonly birthMs: (st: fs.Stats) => number;
@@ -490,9 +492,10 @@ export class ProviderSessionPlugin implements ObserverPlugin {
   /** A tool-calling response was recognized while the process lane held the machine: move it at the end of this pass. */
   private moveDue = false;
 
-  constructor(options: { home?: string; roots?: () => string[]; statePath?: string; now?: () => number; registry?: ProgramWitnessRegistry; ledger?: () => TurnLedger; agentLane?: SessionLaneClaim; processes?: ProcessLister; birthMs?: (st: fs.Stats) => number; sightings?: SightingsState; aiTools?: readonly AiToolIdentity[]; tableStores?: () => string[]; agentHostDir?: string | null } = {}) {
+  constructor(options: { home?: string; roots?: () => string[]; statePath?: string; now?: () => number; registry?: ProgramWitnessRegistry; ledger?: () => TurnLedger; agentLane?: SessionLaneClaim; processes?: ProcessLister; birthMs?: (st: fs.Stats) => number; sightings?: SightingsState; aiTools?: readonly AiToolIdentity[]; tableStores?: () => string[]; agentHostDir?: string | null; sessionContent?: SessionContentLedger } = {}) {
     const home = options.home ?? os.homedir();
     this.statePath = options.statePath ?? path.join(home, '.provian', 'provider-session-state.json');
+    this.sessionContent = options.sessionContent ?? sessionContentLedgerFor(path.join(path.dirname(this.statePath), 'session-content'), home);
     this.now = options.now ?? Date.now;
     this.roots = options.roots ?? (() => defaultSessionRoots(home));
     this.registry = options.registry ?? new ProgramWitnessRegistry(programWitnessPath(home));
@@ -747,6 +750,7 @@ export class ProviderSessionPlugin implements ObserverPlugin {
       const moved = this.agentLane?.moveHere() ?? null;
       if (moved && moved.cutMs !== null && this.state.cutApplied !== moved.cutMs) this.applyCut(moved.cutMs);
     }
+    this.sessionContent.flush();
     this.save();
   }
 
@@ -1317,6 +1321,12 @@ export class ProviderSessionPlugin implements ObserverPlugin {
     if (own !== null) cur.times.push(own);
     if (this.paths.get(source)) { const d = path.dirname(this.paths.get(source)!); if (this.storeDirs.size < 200 || this.storeDirs.has(d)) this.storeDirs.add(d); }
     cur.content.update(text).update('\n');
+    // What the session read, for its session-content verdict (whether or not this response mints).
+    const file = this.paths.get(source);
+    if (file && r.calls.length) {
+      const witness = this.observer?.observerDeviceWitness() ?? null;
+      this.sessionContent.record(sessionIdsForFile(file), r.calls.map(c => ({ name: c.name, origins: toolInputOriginDrafts(c.name, c.input).map(d => stampWitness(d, witness)) })));
+    }
     for (const c of r.calls) {
       if (c.id && cur.calls.some(x => x.id === c.id)) continue;
       cur.calls.push(c);

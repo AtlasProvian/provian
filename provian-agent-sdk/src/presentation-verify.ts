@@ -155,10 +155,15 @@ export function issuePresentationChallenge(params: {
   presenter?: string;
   /** sign the challenge as this domain requester. */
   requester?: DomainRequesterSigningKey;
+  /** Signed challenges only: require a device-bound presentation (`require=device_binding`). */
+  requireDeviceBinding?: boolean;
 }): PresentationChallenge {
   const audience = params.audience ?? params.requester?.domain;
   if (!audience || typeof audience !== 'string') {
     throw new Error('audience is required to issue a presentation challenge');
+  }
+  if (params.requireDeviceBinding && !params.requester) {
+    throw new Error('only a signed challenge can require device binding (pass requester)');
   }
   if (params.requester && audience !== params.requester.domain) {
     throw new Error('a signed challenge\'s audience must equal requester.domain');
@@ -187,6 +192,7 @@ export function issuePresentationChallenge(params: {
       presenter,
       predicates,
       disclosures,
+      ...(params.requireDeviceBinding ? { require: { device_binding: true as const } } : {}),
     }) as PresentationChallenge;
   }
   return {
@@ -233,7 +239,31 @@ interface PresentationPayload {
   chal_exp?: number;
   /** v2 only : the requester identity the relay verified at issuance (`id` === `aud`). */
   requester?: PresentationRequester;
+  /** Device binding, stated on every presentation issued since device binding exists. */
+  device?: PresentationDeviceFacts;
+  /** What the observer reported about the session behind the action; `unknown` without a statement. */
+  session_content?: PresentationSessionContent;
+  /** RFC 7638 thumbprint of the bound Ed25519 request-signing key. */
+  request_key_thumbprint?: string;
+  /** The presenter's standing-feed handle for its current key epoch. */
+  standing_handle?: string;
 }
+
+export type PresentationSessionContent = 'clean' | 'tainted' | 'unknown';
+
+/** The device facts a presentation states (relay-computed, under Provian's signature). */
+export type PresentationDeviceFacts =
+  | { readonly bound: false }
+  | {
+    readonly bound: true;
+    readonly scheme: 'secure_enclave_p256' | 'android_key' | 'apple_app_attest' | 'tpm2_quote';
+    /** `attested` only where an attestation proves the key cannot leave the hardware. */
+    readonly non_exportability: 'attested' | 'asserted';
+    readonly continuity_days: number;
+    readonly witnessed_share_bps: number;
+    readonly bound_via: 'registration' | 'existing_device' | 'linked_human' | 'unapproved';
+    readonly device_ref?: string;
+  };
 interface PeFactProof {
   pe_id: string; envelope_hash: string; anchored: true;
   anchor: Record<string, unknown>; leaf: Record<string, unknown>; merkle_proof: string[];
@@ -271,6 +301,12 @@ export type PresentationRefusal =
   | 'standing_withheld'
   //
   | 'predicates_require_reputation_tier' | 'presenter_mismatch' | 'challenge_expired' | 'requester_mismatch'
+  /** The verifier required device binding and the presentation states `device.bound: false` (or predates it). */
+  | 'device_binding_required'
+  /** The request-signing key the verifier saw is not the one the presentation bound. */
+  | 'request_key_mismatch'
+  /** A pe_fact payload's device / session / request-key / handle facts differ from Provian's co-sign. */
+  | 'gate_facts_mismatch'
   /** SDK only: this verifier's seen-store already accepted this presentation. */
   | 'replayed'
   /** SDK only: the seen-store could not record the claim (fail closed). */
@@ -325,6 +361,12 @@ export interface VerifyPresentationOptions {
    * (from `expiresAt`) and expectedRequester (when signed). Explicit options that disagree THROW.
    */
   challenge?: ChallengeEnvelope | string;
+  /** Refuse `device_binding_required` unless the presentation states a verified device binding.
+   *  Also set when the issued `challenge` requires device binding. */
+  requireDeviceBinding?: boolean;
+  /** The RFC 7638 thumbprint of the key that signed the HTTP request carrying this presentation;
+   *  must equal the bound `request_key_thumbprint` (`request_key_mismatch`). */
+  expectedRequestKeyThumbprint?: string;
   /** accept each presentation (by `presentationId` = burn id) ONCE. Default TRUE. */
   acceptOnce?: boolean;
   /** where accepted presentation ids are remembered. Default: a module-level in-memory
@@ -353,6 +395,14 @@ export type VerifyPresentationResult =
     disclosed?: Record<string, number>;
     /** Reputation tier: the requester-named disclosure answers, each record checked against its proof. */
     disclosures?: DisclosureAnswer[];
+    /** Device binding as Provian stated it; null on a presentation issued before device binding. */
+    device: PresentationDeviceFacts | null;
+    /** The observer's session verdict as Provian stated it; null on an older presentation. */
+    sessionContent: PresentationSessionContent | null;
+    /** The bound request-signing key's thumbprint, else null. */
+    requestKeyThumbprint: string | null;
+    /** The presenter's standing-feed handle, else null. */
+    standingHandle: string | null;
   }
   | { valid: false; reason: PresentationRefusal };
 
@@ -544,6 +594,8 @@ interface ResolvedExpectations {
   presenter?: string;
   deadline?: number;
   requester?: PresentationRequester;
+  requireDeviceBinding: boolean;
+  requestKeyThumbprint?: string;
 }
 
 /** Fold the `challenge` option into the explicit expectations; explicit values that disagree throw. */
@@ -556,6 +608,7 @@ function resolveExpectations(opts: VerifyPresentationOptions): ResolvedExpectati
     ? opts.expectedPresenter.trim() : undefined;
   let deadline = opts.challengeDeadline;
   let requester = opts.expectedRequester ? normalizeRequester(opts.expectedRequester) : undefined;
+  let requireDeviceBinding = opts.requireDeviceBinding === true;
 
   if (opts.challenge !== undefined) {
     const env = parseChallengeEnvelope(opts.challenge);
@@ -591,11 +644,16 @@ function resolveExpectations(opts: VerifyPresentationOptions): ResolvedExpectati
     if (presenter === undefined && env.presenter !== undefined) presenter = env.presenter;
     if (envDeadline !== undefined) deadline = envDeadline;
     if (envRequester !== undefined) requester = envRequester;
+    // A signed challenge that required device binding requires it at verify time too.
+    if (envRequester !== undefined && env.require?.device_binding === true) requireDeviceBinding = true;
   }
   if (typeof audience !== 'string' || typeof challenge !== 'string') {
     throw new Error('verifyPresentationToken requires expectedAudience and expectedChallenge (or the issued challenge)');
   }
-  return { audience, challenge, predicates, disclosures, presenter, deadline, requester };
+  return {
+    audience, challenge, predicates, disclosures, presenter, deadline, requester, requireDeviceBinding,
+    ...(opts.expectedRequestKeyThumbprint !== undefined ? { requestKeyThumbprint: opts.expectedRequestKeyThumbprint } : {}),
+  };
 }
 
 function valuesEqual(a: unknown, b: unknown): boolean {
@@ -680,6 +738,34 @@ async function checkDisclosedRecords(
   return { refusal: null, onchain };
 }
 
+const DEVICE_SCHEMES = new Set(['secure_enclave_p256', 'android_key', 'apple_app_attest', 'tpm2_quote']);
+const BOUND_VIA = new Set(['registration', 'existing_device', 'linked_human', 'unapproved']);
+const SESSION_CONTENT = new Set(['clean', 'tainted', 'unknown']);
+const THUMBPRINT_RE = /^[A-Za-z0-9_-]{43}$/;
+const isCount = (v: unknown): boolean => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+/** The gate facts are optional (older presentations lack them) but never malformed. Mirrors the relay. */
+function gateFactsShape(payload: PresentationPayload): PresentationRefusal | null {
+  const d = (payload as { device?: unknown }).device;
+  if (d !== undefined) {
+    if (!isRecord(d) || typeof d.bound !== 'boolean') return 'malformed';
+    if (d.bound === false) {
+      if (Object.keys(d).length !== 1) return 'malformed';
+    } else if (!DEVICE_SCHEMES.has(d.scheme as string) || (d.non_exportability !== 'attested' && d.non_exportability !== 'asserted')
+      || !isCount(d.continuity_days) || !isCount(d.witnessed_share_bps) || (d.witnessed_share_bps as number) > 10_000
+      || !BOUND_VIA.has(d.bound_via as string) || (d.device_ref !== undefined && typeof d.device_ref !== 'string')) {
+      return 'malformed';
+    }
+  }
+  const sc = (payload as { session_content?: unknown }).session_content;
+  if (sc !== undefined && !SESSION_CONTENT.has(sc as string)) return 'malformed';
+  const rk = (payload as { request_key_thumbprint?: unknown }).request_key_thumbprint;
+  if (rk !== undefined && (typeof rk !== 'string' || !THUMBPRINT_RE.test(rk))) return 'malformed';
+  const h = (payload as { standing_handle?: unknown }).standing_handle;
+  if (h !== undefined && (typeof h !== 'string' || h.length === 0 || h.length > 128)) return 'malformed';
+  return null;
+}
+
 /** Structural + freshness + requester-binding + presenter-PoP checks (both tiers). Mirrors the relay's checkCommon. */
 async function checkCommon(payload: PresentationPayload, x: ResolvedExpectations, now: number): Promise<PresentationRefusal | null> {
   if (!isRecord(payload)) return 'malformed';
@@ -729,6 +815,12 @@ async function checkCommon(payload: PresentationPayload, x: ResolvedExpectations
     if (now > deadline + skew || payload.iat > deadline + skew) return 'challenge_expired';
   }
 
+  // Gate facts: well-formed when present; required / matched when the verifier asks.
+  const shape = gateFactsShape(payload);
+  if (shape !== null) return shape;
+  if (x.requireDeviceBinding && !(isRecord(payload.device) && payload.device.bound === true)) return 'device_binding_required';
+  if (x.requestKeyThumbprint !== undefined && payload.request_key_thumbprint !== x.requestKeyThumbprint) return 'request_key_mismatch';
+
   const answered = payload.tier === 'reputation' ? parseDisclosureAnswers(payload.disclosures) : [];
   if (answered === null) return 'disclosure_record_invalid';
   const digest = payload.tier === 'pe_fact'
@@ -739,6 +831,7 @@ async function checkCommon(payload: PresentationPayload, x: ResolvedExpectations
     chal: payload.chal, iat: payload.iat, exp: payload.exp, jti: payload.jti,
     burnId: payload.burn_id, claimsDigest: digest,
     ...(payload.v === PRESENTATION_VERSION_SIGNED_CHALLENGE && requester ? { requester, chalExp: payload.chal_exp as number } : {}),
+    ...(typeof payload.request_key_thumbprint === 'string' ? { requestKeyThumbprint: payload.request_key_thumbprint } : {}),
   });
   if (!(await verifyPresenterPop(binding, payload.presenter_pop, payload.presenter_address))) return 'bad_presenter_pop';
   return null;
@@ -837,6 +930,10 @@ function checkPeFactCosignBinding(
   } else if (cosign.requester !== undefined || cosign.chal_exp !== undefined) {
     return 'pe_fact_cosign_payload_mismatch';
   }
+  // The pe_fact payload is outside Provian's signature; its gate facts must be exactly the co-signed ones.
+  for (const k of ['device', 'session_content', 'request_key_thumbprint', 'standing_handle'] as const) {
+    if (!valuesEqual(cosign[k] ?? null, (payload as unknown as Record<string, unknown>)[k] ?? null)) return 'gate_facts_mismatch';
+  }
   const cf = cosign.pe_facts;
   if (!Array.isArray(cf)) return 'pe_fact_cosign_payload_mismatch';
   for (const f of cf) {
@@ -868,6 +965,8 @@ function presenterIdMismatch(x: ResolvedExpectations, verifiedSub: string | null
 function resultIdentity(payload: PresentationPayload, x: ResolvedExpectations, verifiedSub: string | null): {
   presentationId: string; presenterAddress: string; sub: string | null;
   requester: PresentationRequester | null; challengeExpiresAt: number | null;
+  device: PresentationDeviceFacts | null; sessionContent: PresentationSessionContent | null;
+  requestKeyThumbprint: string | null; standingHandle: string | null;
 } {
   return {
     presentationId: payload.burn_id,
@@ -875,6 +974,10 @@ function resultIdentity(payload: PresentationPayload, x: ResolvedExpectations, v
     sub: verifiedSub,
     requester: payloadRequester(payload),
     challengeExpiresAt: typeof payload.chal_exp === 'number' ? payload.chal_exp : (x.deadline ?? null),
+    device: payload.device ?? null,
+    sessionContent: payload.session_content ?? null,
+    requestKeyThumbprint: payload.request_key_thumbprint ?? null,
+    standingHandle: payload.standing_handle ?? null,
   };
 }
 

@@ -206,6 +206,9 @@ export function presentationBindingString(fields: {
   /** v2 (signed challenge) only — both or neither. */
   requester?: PresentationRequester;
   chalExp?: number;
+  /** A bound Ed25519 request-signing key's RFC 7638 thumbprint. The `rkey=` line exists ONLY when
+   *  present, so every presentation without one signs byte-identical bytes. */
+  requestKeyThumbprint?: string;
 }): string {
   const signed = fields.requester !== undefined && fields.chalExp !== undefined;
   const lines = [
@@ -221,5 +224,28 @@ export function presentationBindingString(fields: {
     `claims=${fields.claimsDigest}`,
   ];
   if (signed) lines.push(`req=${requesterString(fields.requester as PresentationRequester)}`, `chal_exp=${fields.chalExp}`);
+  if (fields.requestKeyThumbprint !== undefined) lines.push(`rkey=${fields.requestKeyThumbprint}`);
   return lines.join('\n');
+}
+
+/** An Ed25519 request-signing key's public JWK. */
+export interface Ed25519PublicJwk {
+  readonly kty: 'OKP';
+  readonly crv: 'Ed25519';
+  readonly x: string;
+}
+
+/** Parse an untrusted request-key JWK: Ed25519 public keys only; a private member is refused. */
+export function parseRequestKeyJwk(raw: unknown): Ed25519PublicJwk | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (r.kty !== 'OKP' || r.crv !== 'Ed25519' || typeof r.x !== 'string') return null;
+  if ('d' in r) return null;
+  if (!/^[A-Za-z0-9_-]{43}$/.test(r.x) || Buffer.from(r.x, 'base64url').length !== 32) return null;
+  return { kty: 'OKP', crv: 'Ed25519', x: r.x };
+}
+
+/** RFC 7638 thumbprint (SHA-256, base64url) — the `rkey=` binding value and the request signature keyid. */
+export function jwkThumbprint(jwk: Ed25519PublicJwk): string {
+  return createHash('sha256').update(`{"crv":"${jwk.crv}","kty":"${jwk.kty}","x":"${jwk.x}"}`, 'utf8').digest('base64url');
 }
