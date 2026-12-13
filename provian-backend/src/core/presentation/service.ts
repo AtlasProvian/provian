@@ -75,6 +75,15 @@ import {
   type FetchRequesterKeys,
 } from './challenge';
 import { fetchRequesterKeysGuarded } from './requester-keys';
+import {
+  parseDeviceStatement,
+  verifyDeviceStatement,
+  type DeviceStatement,
+} from './device-statement';
+import { readDeviceContinuity } from './device-continuity';
+import { jwkThumbprint, parseRequestKeyJwk, type Ed25519PublicJwk } from './request-key';
+import { deviceRef, loadStandingHandleSecret, presenterHandle } from '../standing-feed/handles';
+import { gateFactFields, type PresentationGateFacts } from './types';
 import { loadCommerceAttestationKeys } from './jws-key-material';
 import { predicateMatchesRequest } from './disclosure';
 import type { PresentationRequester } from './types';
@@ -141,6 +150,11 @@ export interface ProducePresentationCommon {
    * signing and the burn consumption run AFTER it. Absent: the burn was recorded beforehand.
    */
   readonly burnGate?: () => Promise<ProduceFailure | null>;
+  /** A device statement from secure hardware that witnessed the presenter's work, committed to the
+   *  binding. Absent: the presentation states it is not device-bound. */
+  readonly deviceStatement?: DeviceStatement;
+  /** An Ed25519 request-signing key the presenter binds (its thumbprint is in the binding). */
+  readonly requestKey?: Ed25519PublicJwk;
 }
 
 /** One disclosed record as the PRESENTER supplies it: the PE and its two-hop proof beside the identity. */
@@ -198,6 +212,8 @@ interface ServiceDeps {
   readonly peAnchor?: PeAnchorVerifyContract | null;
   /** TEST SEAM ONLY: the hardware verifier context a disclosed record's witness is re-admitted under. */
   readonly hardware?: Pick<import('../hardware/types').HardwareVerifyContext, 'rootsOverride' | 'fetch'>;
+  /** TEST SEAM ONLY: the device-statement hardware context (pinned roots, App Attest registry). */
+  readonly deviceHardware?: import('./device-statement').VerifyDeviceStatementDeps['hardware'];
 }
 
 /** Machine-readable refusal for a presentation to `provian:commons` under the talking-pass floor. */
@@ -230,6 +246,87 @@ function talkingPassBelowFloorMessage(minBurnAtomic: bigint): string {
 
 function fail(status: number, error: string, reason?: string): ProduceFailure {
   return { ok: false, status, error, reason };
+}
+
+/** The moment facts a gate reads, as vocabulary numbers (so a requester can name predicates on them). */
+export function gateMomentFacts(g: PresentationGateFacts): Record<string, number> {
+  const d = g.device;
+  return {
+    'device.bound': d.bound ? 1 : 0,
+    'device.continuity_days': d.bound ? d.continuity_days : 0,
+    'device.witnessed_share_bps': d.bound ? d.witnessed_share_bps : 0,
+    'device.non_exportability': d.bound ? (d.non_exportability === 'attested' ? 2 : 1) : 0,
+    'session.content': g.session_content === 'clean' ? 2 : g.session_content === 'tainted' ? 1 : 0,
+  };
+}
+
+/**
+ * Resolve the gate-facing facts: verify the device statement against the binding the relay computed
+ * (and the device's continuity), state `bound: false` without one, and refuse when the signed
+ * challenge required binding. Runs after the presenter's PoP and BEFORE the burn gate, so every
+ * refusal here leaves the burn unconsumed.
+ */
+async function resolveGateFacts(
+  deps: ServiceDeps,
+  input: ProducePresentationCommon,
+  binding: string,
+): Promise<{ ok: true; gate: PresentationGateFacts } | ProduceFailure> {
+  const { principal } = input;
+  const nowSeconds = input.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const secret = loadStandingHandleSecret(deps.env ?? process.env);
+  let device: PresentationGateFacts['device'] = { bound: false };
+  let sessionContent: PresentationGateFacts['session_content'] = 'unknown';
+  if (input.deviceStatement) {
+    const verdict = await verifyDeviceStatement(
+      { db: deps.db, nowSeconds, ...(deps.deviceHardware ? { hardware: deps.deviceHardware } : {}) },
+      { kind: principal.kind, walletId: principal.walletId, peOwnerUserId: principal.peOwnerUserId },
+      input.deviceStatement,
+      binding,
+    );
+    if (verdict.ok !== true) {
+      const status = verdict.reason === 'device_not_presenters' || verdict.reason === 'device_revoked' ? 403 : 400;
+      return fail(status, `the device statement did not verify (${verdict.reason}); the burn was not consumed`, verdict.reason);
+    }
+    let continuity;
+    try {
+      continuity = await readDeviceContinuity(deps.db, principal, verdict.verified.device_id, verdict.verified.device, nowSeconds * 1000);
+    } catch {
+      return fail(503, 'device continuity could not be read; no presentation was issued and the burn was not consumed', 'device_continuity_unavailable');
+    }
+    device = {
+      bound: true,
+      scheme: verdict.verified.scheme,
+      non_exportability: verdict.verified.non_exportability,
+      continuity_days: continuity.continuity_days,
+      witnessed_share_bps: continuity.witnessed_share_bps,
+      bound_via: continuity.bound_via,
+      ...(secret ? { device_ref: deviceRef(secret, verdict.verified.device_id) } : {}),
+    };
+    // Session content comes only from the observer's signed statement — never from the presenter body.
+    sessionContent = verdict.verified.session?.content ?? 'unknown';
+  } else if (input.challengeEnvelope?.require?.device_binding === true && isSignedChallenge(input.challengeEnvelope)) {
+    return fail(400, 'the requester requires a device-bound presentation; present a device statement (the burn was not consumed)', 'device_binding_required');
+  }
+  let standingHandle: string | undefined;
+  if (secret) {
+    let epoch = 0;
+    if (principal.kind === 'agent') {
+      try {
+        const w = await deps.db.collection('agent_wallets').doc(principal.walletId).get();
+        const rc = w.exists ? (w.data() as Record<string, unknown>).rotation_count : 0;
+        epoch = typeof rc === 'number' && Number.isSafeInteger(rc) && rc >= 0 ? rc : 0;
+      } catch {
+        return fail(503, 'the presenter key epoch could not be read; the burn was not consumed', 'key_epoch_unavailable');
+      }
+    }
+    standingHandle = presenterHandle(secret, principal.walletId, epoch);
+  }
+  return { ok: true, gate: {
+    device,
+    session_content: sessionContent,
+    ...(input.requestKey ? { request_key_thumbprint: jwkThumbprint(input.requestKey) } : {}),
+    ...(standingHandle ? { standing_handle: standingHandle } : {}),
+  } };
 }
 
 /**
@@ -493,9 +590,25 @@ async function preparePresentationFromRequest(
     submitted = { txHash: raw.tx_hash, chain, amountAtomic: raw.amount_atomic, burnId };
   }
 
+  let deviceStatement: DeviceStatement | undefined;
+  if (b.device_statement !== undefined && b.device_statement !== null) {
+    const parsed = parseDeviceStatement(b.device_statement);
+    if (!parsed) return fail(400, 'device_statement is malformed', 'device_statement_malformed');
+    deviceStatement = parsed;
+  }
+  let requestKey: Ed25519PublicJwk | undefined;
+  if (b.request_key !== undefined && b.request_key !== null) {
+    const rk = (b.request_key as Record<string, unknown>).jwk;
+    const parsed = parseRequestKeyJwk(rk);
+    if (!parsed) return fail(400, 'request_key must be { jwk: { kty: "OKP", crv: "Ed25519", x } } (public key only)', 'request_key_malformed');
+    requestKey = parsed;
+  }
+
   const common = {
     principal,
     challengeEnvelope,
+    ...(deviceStatement ? { deviceStatement } : {}),
+    ...(requestKey ? { requestKey } : {}),
     burnId: submitted ? submitted.burnId : typeof b.burn_id === 'string' ? b.burn_id : '',
     audience: typeof b.audience === 'string' ? b.audience : '',
     challenge: typeof b.challenge === 'string' ? b.challenge : '',
@@ -672,10 +785,13 @@ export async function produceReputationPresentation(
     burn_id: burnId,
     claims_digest: digest,
     ...(v2 ? { requester: v2.requester, chal_exp: v2.chalExp } : {}),
+    ...(input.requestKey ? { request_key_thumbprint: jwkThumbprint(input.requestKey) } : {}),
   });
   if (!verifyPresenterPop(binding, pop, principal.address)) {
     return fail(400, 'presenter proof-of-possession did not verify', 'bad_presenter_pop');
   }
+  const gateFacts = await resolveGateFacts(deps, input, binding);
+  if (gateFacts.ok !== true) return gateFacts;
 
   // the facts are read at ISSUANCE, so they are read after the burn was recorded.
   const gated = await passBurnGate(deps, input, v2 ? v2.chalExp : null);
@@ -699,7 +815,7 @@ export async function produceReputationPresentation(
     }
     throw err;
   }
-  const applied = applyReputationDisclosure(facts, directive);
+  const applied = applyReputationDisclosure({ ...facts, ...gateMomentFacts(gateFacts.gate) }, directive);
   if (!applied.ok) return fail(400, applied.error);
 
   const signingKey = loadPresentationSigningKey(deps.env);
@@ -723,6 +839,7 @@ export async function produceReputationPresentation(
     reputation: applied.disclosure,
     ...(disclosures.length > 0 ? { disclosures } : {}),
     ...(v2 ? { chal_exp: v2.chalExp, requester: normalizeRequester(v2.requester) } : {}),
+    ...gateFactFields(gateFacts.gate),
   };
   const provianJws = signReputationPresentation(payload, signingKey.key);
   const presentation: Presentation = {
@@ -815,10 +932,13 @@ export async function producePeFactPresentation(
     burn_id: burnId,
     claims_digest: digest,
     ...(v2 ? { requester: v2.requester, chal_exp: v2.chalExp } : {}),
+    ...(input.requestKey ? { request_key_thumbprint: jwkThumbprint(input.requestKey) } : {}),
   });
   if (!verifyPresenterPop(binding, pop, principal.address)) {
     return fail(400, 'presenter proof-of-possession did not verify', 'bad_presenter_pop');
   }
+  const gateFacts = await resolveGateFacts(deps, input, binding);
+  if (gateFacts.ok !== true) return gateFacts;
 
   // the anchor proofs and the proof of possession above overlapped the chain wait; the
   // co-sign attests a CONSUMED burn, so nothing below runs until the burn was recorded.
@@ -845,6 +965,7 @@ export async function producePeFactPresentation(
       exp,
       sub: principal.walletId,
       ...(v2 ? { requester: v2.requester, chal_exp: v2.chalExp } : {}),
+      gate: gateFacts.gate,
     }),
     signingKey.key,
   );
@@ -866,6 +987,7 @@ export async function producePeFactPresentation(
     presenter_pop: pop,
     pe_facts: claims,
     ...(v2 ? { chal_exp: v2.chalExp, requester: normalizeRequester(v2.requester) } : {}),
+    ...gateFactFields(gateFacts.gate),
   };
   const presentation: Presentation = { tier: 'pe_fact', payload, proofs, provian_jws: provianJws };
 

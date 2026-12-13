@@ -125,6 +125,10 @@ export interface MeterDeviceTip {
   readonly accepted_at_ms: number;
   /** The receipt returned for the latest batch, so a re-sent batch gets the same answer. */
   readonly receipt: MeterBatchReceipt;
+  /** Work acts this device has witnessed for its actor, summed over accepted batches (device continuity). */
+  readonly witnessed_acts?: number;
+  /** When this device's first witnessed act was accepted. */
+  readonly first_witnessed_ms?: number;
 }
 
 export type MeterActDisposition =

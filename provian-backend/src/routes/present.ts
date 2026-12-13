@@ -188,12 +188,14 @@ export function createPresentRouter(deps: PresentRouterDeps = {}): Router {
       // stateless and fetches nothing off-relay: the envelope here is the requester's statement of
       // what it issued; its signature was for the PRESENTER, and the relay already verified it at
       // issuance for a v2 presentation (whose requester block the relay then signed).
+      let envRequiresDeviceBinding = false;
       if (body.challenge_envelope !== undefined) {
         const env = parseChallengeEnvelope(body.challenge_envelope);
         if (!env) {
           res.status(400).json({ valid: false, error: 'challenge_envelope is malformed' });
           return;
         }
+        envRequiresDeviceBinding = env.require?.device_binding === true;
         if (isSignedChallenge(env)) {
           const structural = checkSignedStructure(env);
           if (structural) {
@@ -251,6 +253,9 @@ export function createPresentRouter(deps: PresentRouterDeps = {}): Router {
         ...(expectedPresenter ? { expectedPresenter } : {}),
         ...(challengeDeadline !== undefined ? { challengeDeadline } : {}),
         ...(expectedRequester ? { expectedRequester } : {}),
+        // A signed challenge that required device binding, or an explicit verifier request, requires it here too.
+        ...((body.require_device_binding === true || envRequiresDeviceBinding) ? { requireDeviceBinding: true } : {}),
+        ...(typeof body.expected_request_key_thumbprint === 'string' ? { expectedRequestKeyThumbprint: body.expected_request_key_thumbprint } : {}),
         // ethers.Contract exposes methods dynamically; the read-only PEAnchor
         // contract has verifyPE (the same call pe-verify makes).
         peAnchorContract: (deps.peAnchorContract as unknown as {
@@ -278,6 +283,7 @@ export function createPresentRouter(deps: PresentRouterDeps = {}): Router {
           redacted: result.payload.reputation?.redacted ?? [],
           // 2026-10-10: the requester-named disclosure answers (each record checked against its proof).
           disclosures: result.disclosures ?? [],
+          ...gateFactsOf(result.payload),
         });
       } else if (result.valid) {
         res.json({
@@ -301,4 +307,15 @@ export function createPresentRouter(deps: PresentRouterDeps = {}): Router {
   });
 
   return router;
+}
+
+/** The gate-facing facts a verified presentation states (device binding, session content, the bound
+ *  request key, the standing-feed handle). Older presentations lack them; then nothing is added. */
+function gateFactsOf(payload: Presentation['payload']): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (payload.device !== undefined) out.device = payload.device;
+  if (payload.session_content !== undefined) out.session_content = payload.session_content;
+  if (payload.request_key_thumbprint !== undefined) out.request_key_thumbprint = payload.request_key_thumbprint;
+  if (payload.standing_handle !== undefined) out.standing_handle = payload.standing_handle;
+  return out;
 }

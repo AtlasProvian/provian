@@ -112,7 +112,14 @@ export type PresentationRefusal =
   | 'predicates_require_reputation_tier'
   | 'presenter_mismatch'
   | 'challenge_expired'
-  | 'requester_mismatch';
+  | 'requester_mismatch'
+  /** The verifier required a device-bound presentation and this one states `device.bound: false`
+   *  (or predates device binding). */
+  | 'device_binding_required'
+  /** The request-signing key the verifier saw is not the one this presentation bound. */
+  | 'request_key_mismatch'
+  /** A pe_fact payload's device / session / request-key / handle facts differ from Provian's co-sign. */
+  | 'gate_facts_mismatch';
 
 export interface VerifyPresentationOptions {
   /** Provian public keys (from the JWKS) — required to verify a reputation JWS. */
@@ -148,6 +155,11 @@ export interface VerifyPresentationOptions {
   /** the requester identity of a SIGNED challenge the verifier issued; a v2 presentation's
    * relay-verified `requester` must equal it. */
   readonly expectedRequester?: PresentationRequester;
+  /** Refuse `device_binding_required` unless the presentation states a verified device binding. */
+  readonly requireDeviceBinding?: boolean;
+  /** The RFC 7638 thumbprint of the key that signed the HTTP request carrying this presentation;
+   *  must equal the bound `request_key_thumbprint` (`request_key_mismatch`). */
+  readonly expectedRequestKeyThumbprint?: string;
   /** Optional on-chain PEAnchor read contract. When provided, pe_fact proofs are
    *  additionally verified against Base as a server-side convenience; when absent,
    *  the structural checks pass and the counterparty verifies the embedded proofs
@@ -263,6 +275,34 @@ function presenterIdMismatch(opts: VerifyPresentationOptions, verifiedSub: strin
 }
 
 /** Structural + freshness + binding checks common to both tiers. */
+const DEVICE_SCHEMES = new Set(['secure_enclave_p256', 'android_key', 'apple_app_attest', 'tpm2_quote']);
+const BOUND_VIA = new Set(['registration', 'existing_device', 'linked_human', 'unapproved']);
+const SESSION_CONTENT = new Set(['clean', 'tainted', 'unknown']);
+const THUMBPRINT_RE = /^[A-Za-z0-9_-]{43}$/;
+const isCount = (x: unknown): boolean => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
+
+/** The gate facts are optional (older presentations lack them) but never malformed. */
+function gateFactsShape(payload: PresentationPayload): PresentationRefusal | null {
+  const d = (payload as { device?: unknown }).device;
+  if (d !== undefined) {
+    if (!isRecord(d) || typeof d.bound !== 'boolean') return 'malformed';
+    if (d.bound === false) {
+      if (Object.keys(d).length !== 1) return 'malformed';
+    } else if (!DEVICE_SCHEMES.has(d.scheme as string) || (d.non_exportability !== 'attested' && d.non_exportability !== 'asserted')
+      || !isCount(d.continuity_days) || !isCount(d.witnessed_share_bps) || (d.witnessed_share_bps as number) > 10_000
+      || !BOUND_VIA.has(d.bound_via as string) || (d.device_ref !== undefined && typeof d.device_ref !== 'string')) {
+      return 'malformed';
+    }
+  }
+  const sc = (payload as { session_content?: unknown }).session_content;
+  if (sc !== undefined && !SESSION_CONTENT.has(sc as string)) return 'malformed';
+  const rk = (payload as { request_key_thumbprint?: unknown }).request_key_thumbprint;
+  if (rk !== undefined && (typeof rk !== 'string' || !THUMBPRINT_RE.test(rk))) return 'malformed';
+  const h = (payload as { standing_handle?: unknown }).standing_handle;
+  if (h !== undefined && (typeof h !== 'string' || h.length === 0 || h.length > 128)) return 'malformed';
+  return null;
+}
+
 function checkCommon(
   payload: PresentationPayload,
   opts: VerifyPresentationOptions,
@@ -327,6 +367,16 @@ function checkCommon(
     if (now > deadline + skew || payload.iat > deadline + skew) return 'challenge_expired';
   }
 
+  // Gate facts: well-formed when present; required / matched when the verifier asks.
+  const shape = gateFactsShape(payload);
+  if (shape !== null) return shape;
+  if (opts.requireDeviceBinding === true && !(isRecord(payload.device) && payload.device.bound === true)) {
+    return 'device_binding_required';
+  }
+  if (opts.expectedRequestKeyThumbprint !== undefined && payload.request_key_thumbprint !== opts.expectedRequestKeyThumbprint) {
+    return 'request_key_mismatch';
+  }
+
   // Recompute the binding the presenter signed and verify the PoP.
   const answered = payload.tier === 'reputation' ? parseDisclosureAnswers(payload.disclosures) : [];
   if (answered === null) return 'disclosure_record_invalid';
@@ -344,6 +394,7 @@ function checkCommon(
     burn_id: payload.burn_id,
     claims_digest: digest,
     ...(payload.v === PRESENTATION_VERSION_SIGNED_CHALLENGE && requester ? { requester, chal_exp: payload.chal_exp } : {}),
+    ...(typeof payload.request_key_thumbprint === 'string' ? { request_key_thumbprint: payload.request_key_thumbprint } : {}),
   });
   if (!verifyPresenterPop(binding, payload.presenter_pop, payload.presenter_address)) {
     return 'bad_presenter_pop';
@@ -607,6 +658,12 @@ function checkPeFactCosignBinding(
     return 'pe_fact_cosign_payload_mismatch';
   }
 
+  // The pe_fact payload is outside Provian's signature; its gate facts must be exactly the co-signed ones.
+  for (const k of ['device', 'session_content', 'request_key_thumbprint', 'standing_handle'] as const) {
+    if (canonicalJson((cosign as Record<string, unknown>)[k] ?? null) !== canonicalJson((payload as unknown as Record<string, unknown>)[k] ?? null)) {
+      return 'gate_facts_mismatch';
+    }
+  }
   const cf = cosign.pe_facts;
   if (!Array.isArray(cf)) return 'pe_fact_cosign_payload_mismatch';
   for (const f of cf) {

@@ -231,7 +231,36 @@ export interface PresentationPayload {
   readonly chal_exp?: number;
   /** v2 only: the requester identity the relay verified at issuance (`id` === `aud`). */
   readonly requester?: PresentationRequester;
+  /** Device binding, stated on every presentation that carries it: `{ bound: false }` when no device
+   *  statement was presented. Absent only on presentations issued before device binding existed. */
+  readonly device?: PresentationDeviceFacts;
+  /** What the observer reported about the session behind this action; `unknown` without a statement. */
+  readonly session_content?: PresentationSessionContent;
+  /** RFC 7638 thumbprint of the Ed25519 request-signing key the presenter bound (`rkey=` in the binding). */
+  readonly request_key_thumbprint?: string;
+  /** The presenter's standing-feed handle for its current key epoch (matches feed entries). */
+  readonly standing_handle?: string;
 }
+
+export type PresentationSessionContent = 'clean' | 'tainted' | 'unknown';
+
+/** The device facts a presentation states. Relay-computed; covered by Provian's signature. */
+export type PresentationDeviceFacts =
+  | { readonly bound: false }
+  | {
+    readonly bound: true;
+    readonly scheme: 'secure_enclave_p256' | 'android_key' | 'apple_app_attest' | 'tpm2_quote';
+    /** `attested` only where an attestation proves the key cannot leave the hardware. */
+    readonly non_exportability: 'attested' | 'asserted';
+    /** Days the device has witnessed this presenter's work (clipped at an unapproved key rotation). */
+    readonly continuity_days: number;
+    /** The device's share (bps) of the work this presenter's devices witnessed. */
+    readonly witnessed_share_bps: number;
+    /** How the device joined: first registration, approved by a bound device or the linked human, or unapproved. */
+    readonly bound_via: 'registration' | 'existing_device' | 'linked_human' | 'unapproved';
+    /** Standing-feed reference for this device (matches device revocation entries). */
+    readonly device_ref?: string;
+  };
 
 /** A produced presentation (structured; also serializable to an opaque token). */
 export interface Presentation {
@@ -282,6 +311,10 @@ export interface PeFactCosignPayload {
   readonly chal_exp?: number;
   /** v2 only: the verified requester identity. */
   readonly requester?: PresentationRequester;
+  readonly device?: PresentationDeviceFacts;
+  readonly session_content?: PresentationSessionContent;
+  readonly request_key_thumbprint?: string;
+  readonly standing_handle?: string;
 }
 
 /**
@@ -301,6 +334,7 @@ export function buildPeFactCosignPayload(fields: {
   sub?: string;
   chal_exp?: number;
   requester?: PresentationRequester;
+  gate?: PresentationGateFacts;
 }): PeFactCosignPayload {
   const signed = fields.requester !== undefined && fields.chal_exp !== undefined;
   return {
@@ -316,6 +350,26 @@ export function buildPeFactCosignPayload(fields: {
     ...(fields.sub !== undefined ? { sub: fields.sub } : {}),
     // The requester + deadline keys exist only on a v2 presentation.
     ...(signed ? { chal_exp: fields.chal_exp, requester: normalizeRequester(fields.requester!) } : {}),
+    ...(fields.gate ? gateFactFields(fields.gate) : {}),
+  };
+}
+
+/** The gate-facing facts a presentation states: device binding, session content, the bound request
+ *  key and the standing handle. One builder for both tiers so the reputation payload and the pe_fact
+ *  co-sign state them identically. */
+export interface PresentationGateFacts {
+  readonly device: PresentationDeviceFacts;
+  readonly session_content: PresentationSessionContent;
+  readonly request_key_thumbprint?: string;
+  readonly standing_handle?: string;
+}
+
+export function gateFactFields(g: PresentationGateFacts): Pick<PresentationPayload, 'device' | 'session_content' | 'request_key_thumbprint' | 'standing_handle'> {
+  return {
+    device: g.device,
+    session_content: g.session_content,
+    ...(g.request_key_thumbprint !== undefined ? { request_key_thumbprint: g.request_key_thumbprint } : {}),
+    ...(g.standing_handle !== undefined ? { standing_handle: g.standing_handle } : {}),
   };
 }
 
@@ -372,6 +426,9 @@ export function presentationBindingString(fields: {
   /** v2 (signed challenge) only — both or neither. */
   requester?: PresentationRequester;
   chal_exp?: number;
+  /** A bound Ed25519 request-signing key's RFC 7638 thumbprint. The `rkey=` line exists ONLY when
+   *  present, so every presentation without one signs byte-identical bytes. */
+  request_key_thumbprint?: string;
 }): string {
   const signed = fields.requester !== undefined && fields.chal_exp !== undefined;
   const lines = [
@@ -387,6 +444,7 @@ export function presentationBindingString(fields: {
     `claims=${fields.claims_digest}`,
   ];
   if (signed) lines.push(`req=${requesterString(fields.requester!)}`, `chal_exp=${fields.chal_exp}`);
+  if (fields.request_key_thumbprint !== undefined) lines.push(`rkey=${fields.request_key_thumbprint}`);
   return lines.join('\n');
 }
 

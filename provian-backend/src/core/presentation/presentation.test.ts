@@ -600,7 +600,9 @@ describe('pe_fact on-chain leaf binding — positive + RED control', () => {
     const signingKey = loadPresentationSigningKey(ed.env);
     if (!signingKey.ok) throw new Error('test signing key not loadable');
     forged.provian_jws = signPeFactCosign(
-      buildPeFactCosignPayload({ presenter_address: agent.address, burn_id: BURN, pe_facts: [{ pe_id: 'pe-1', envelope_hash: HASH_B }], jti: 'j1', iat: IAT, exp: EXP }),
+      buildPeFactCosignPayload({ presenter_address: agent.address, burn_id: BURN, pe_facts: [{ pe_id: 'pe-1', envelope_hash: HASH_B }], jti: 'j1', iat: IAT, exp: EXP,
+        // Carry the issued gate facts too, so the co-sign binding passes and only the leaf binding can refuse.
+        gate: { device: forged.payload.device, session_content: forged.payload.session_content } }),
       signingKey.key,
     );
     // forged.proofs[0].leaf.leaf_value stays leaf(HASH_A) — the real anchored leaf.

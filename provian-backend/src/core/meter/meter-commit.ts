@@ -262,6 +262,11 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
   };
   const lastPeHash = batch.acts[batch.acts.length - 1].pe_hash;
   const economicTotals = batchEconomicTotals(fresh, acceptedAtMs);
+  // Device continuity: the work acts this device witnessed, counted in the same transaction that
+  // accepts the batch (the tip CAS below guarantees each batch is counted once).
+  const witnessedNow = fresh.filter(o => statsBumpOfOutcome(o) !== null && !isChainContinuityRecord(o.row)).length;
+  const priorWitnessed = input.expectedTip?.witnessed_acts ?? 0;
+  const firstWitnessed = input.expectedTip?.first_witnessed_ms ?? (witnessedNow > 0 ? acceptedAtMs : undefined);
   const tip: MeterDeviceTip = {
     device_id: batch.device_id,
     actor_id: actorId,
@@ -270,6 +275,8 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
     last_pe_hash: lastPeHash,
     accepted_at_ms: acceptedAtMs,
     receipt,
+    witnessed_acts: priorWitnessed + witnessedNow,
+    ...(firstWitnessed !== undefined ? { first_witnessed_ms: firstWitnessed } : {}),
   };
 
   // ── Derived effects (resolved outside the transaction) ─────────────────────
