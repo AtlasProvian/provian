@@ -44,6 +44,10 @@ import admin from 'firebase-admin';
 import type { PEHistoryDocument } from '../../pe-history';
 import {
   applyActorStatsBump,
+  needsFeedPresenter,
+  readFeedPresenter,
+  stageAdverseFeedEvents,
+  type FeedPresenter,
   coerceActorStats,
   serializeActorStats,
   ACTOR_STATS_COLLECTION,
@@ -386,6 +390,11 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
     await aggregateWriter.load(fresh.flatMap((o) => EconomicAggregateWriter.identitiesOf(o.row)));
     const statsRefs = [...statsByActor.keys()].map((id) => db.collection(ACTOR_STATS_COLLECTION).doc(id));
     const statsSnaps = await Promise.all(statsRefs.map((r) => txn.get(r)));
+    // An adverse event counted below is published to the standing feed in this same commit.
+    const feedPresenters = new Map<string, FeedPresenter | null>();
+    for (const [id, bumps] of statsByActor) {
+      if (needsFeedPresenter(bumps)) feedPresenters.set(id, await readFeedPresenter(txn, db, id));
+    }
     const delegationRefs = [...delegationByHuman.keys()].map((id) => db.collection(HUMAN_DELEGATION_TOTALS_COLLECTION).doc(id));
     const delegationSnaps = await Promise.all(delegationRefs.map((r) => txn.get(r)));
     const effectsState = await readMeterBatchEffects(txn, effectsPlan);
@@ -448,6 +457,7 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
       let doc: ActorStatsDoc = coerceActorStats(ref.id, statsSnaps[i].exists ? statsSnaps[i].data() : null);
       for (const bump of statsByActor.get(ref.id) ?? []) doc = applyActorStatsBump(doc, bump, acceptedAtMs);
       txn.set(ref, serializeActorStats(doc));
+      stageAdverseFeedEvents(txn, db, feedPresenters.get(ref.id) ?? null, statsByActor.get(ref.id) ?? [], acceptedAtMs);
     });
     delegationRefs.forEach((ref, i) => {
       const prior = (delegationSnaps[i].exists ? delegationSnaps[i].data() : {}) as Record<string, unknown>;

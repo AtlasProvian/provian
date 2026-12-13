@@ -25,6 +25,8 @@ export interface StandingFeedEventDoc {
   readonly handle: string;
   readonly device_ref?: string;
   readonly at_ms: number;
+  /** False while staged; the publisher sets it true in the transaction that assigns `seq`. */
+  readonly sequenced: boolean;
   /** Set by the publisher when the event is sequenced into a segment. */
   readonly seq?: number;
 }
@@ -58,6 +60,7 @@ export function buildStandingFeedEvent(
     handle: presenterHandle(secret, input.presenterWalletId, input.epoch),
     ...(input.deviceId ? { device_ref: deviceRef(secret, input.deviceId) } : {}),
     at_ms: input.atMs,
+    sequenced: false,
   };
   return { id: standingFeedEventId(input), doc };
 }

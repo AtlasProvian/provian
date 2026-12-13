@@ -77,6 +77,13 @@
       "note": " Standing reconcile: every sealed adverse-type pe_history row inside 30 days is counted in actor_stats_v1 exactly once (marker-keyed bump). The live bump is best-effort; this pass is what stops a lost bump from hiding an adverse event. Repairs are logged as an alarm; a failure answers 500. Zero mint effect."
     },
     {
+      "path": "/v1/internal/scheduler/standing-feed-publish",
+      "required": false,
+      "reason": "awaiting-release",
+      "job": null,
+      "note": "Standing feed publisher: sequences staged standing events into the next signed, hash-chained segment and rewrites the signed head in the configured sink (STANDING_FEED_SINK_DIR). No scheduler job until the feed's public bucket is released; it then runs every 5 minutes. Zero mint effect."
+    },
+    {
       "path": "/v1/internal/scheduler/agent-bank-events",
       "required": true,
       "job": "provian-agent-bank-events",
