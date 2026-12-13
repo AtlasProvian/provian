@@ -533,16 +533,25 @@ through it to the requester, the challenge, the moment, the burn and the present
   as an agent's device does, registers a statement-only Secure Enclave key with
   `POST /v1/devices/me/hardware-key` `{ scheme: "secure_enclave_p256", public_key, signature }`, the
   signature over `provian-device-hardware-key-v1\n<device_id>` — `provian hardware-key
-  --secure-enclave`, and agent registration on a Mac does it once), `android_key` (the same signature;
+  --secure-enclave`; provian-se-sign ships with the installer and the SDK), `tpm_p256` (a P-256 key
+  created inside the device's TPM and not exportable — the Microsoft Platform Crypto Provider on
+  Windows, tpm2-tools on Linux; raw r‖s over the message, base64url; registered the same way with
+  `{ scheme: "tpm_p256", public_key, signature }` — `provian hardware-key --tpm-key`), `android_key` (the same signature;
   on a registered device it requires a key attestation verified at registration),
   `apple_app_attest` (an App Attest assertion whose clientDataHash is sha256 of the message, by the
   key bound to that phone), `tpm2_quote` (a quote whose qualifying data is sha256 of the message,
   by the attestation key registered for that device with `POST /v1/devices/me/hardware-key`).
+  An agent device gets its statement key automatically, the strongest its machine has: the Secure
+  Enclave on a Mac; on Linux the certified attestation key of a cloud vTPM (`tpm2_quote`), else a
+  TPM-resident key; on Windows a TPM-resident key. Registration makes it, the observer daemon makes
+  it at start if it is missing, and the SDK makes it before a presentation if it is still missing.
+  A device registers one statement key, for good.
 - **What the relay states**, under its signature: `device: { bound, scheme, non_exportability,
   continuity_days, witnessed_share_bps, bound_via, device_ref }`. `non_exportability` is
   `attested` only where an attestation proves the key cannot leave the hardware (App Attest, a TPM
-  key chained to a pinned root, an attested Android hardware key); a Mac Secure Enclave key or a
-  phone app key is `asserted`. Without a statement the presentation states `{ bound: false }`.
+  key chained to a pinned root, an attested Android hardware key); a Mac Secure Enclave key, a
+  TPM-resident key (`tpm_p256`, which no certificate chain vouches for) or a phone app key is
+  `asserted`. Without a statement the presentation states `{ bound: false }`.
 - **Continuity** is computed by the relay, never supplied: the days since the device's continuity
   origin, clipped at the presenter's last key rotation unless a bound device co-signed it or the
   linked human carried it, and the device's share of the work the presenter's devices witnessed.
@@ -633,7 +642,12 @@ detail_sha256?, sig }`, signed message `provian-gate-outcome-v1\n` + canonical J
 `sig` — and post it to `POST /v1/gates/outcomes`. The relay accepts it only when that presentation
 was issued against the gate's own signed challenge, its burn was consumed, the outcome is within 30
 days of it, the gate is not one of the presenter's own domains, and it is the first for that
-presentation's favorable or adverse group. `completed` and `paid` are favorable; `violated_policy`,
+presentation's favorable or adverse group. The presenter's own domains are the ones the relay can
+tie to the presenter, to an agent's linked human, or to that human's other agents: the forge pages
+of their connected forge accounts (`<login>.github.io`, `.gitlab.io`, `.bitbucket.io` and every
+name under them), and every gate that has named that person as an approver of another agent's
+gate action (the gate said, under its own signature, that the person approves for it). A domain
+held through no binding the relay can check counts as a third party's. `completed` and `paid` are favorable; `violated_policy`,
 `exceeded_scope`, `harmful_output` and `security_incident` are adverse, join Standing
 (`standing.adverse_gate_outcomes`, always present) and enter the feed. The presenter can contest an
 outcome; the contest shows beside it (`standing.contested_gate_outcomes`). Vocabulary:
