@@ -1,3 +1,11 @@
+## 1.22.0
+
+- Presentations are device-bound: each carries a statement signed inside the presenting device's hardware and committed to the exact binding. A signed challenge can require it (`require: { device_binding: true }`), and a device without one is refused before anything burns.
+- Every agent device gets its statement key automatically, the strongest its machine has: the Mac Secure Enclave (provian-se-sign now ships in the package), a certified cloud vTPM attestation key on Linux, or a key made inside the TPM on Windows and Linux (`tpm_p256`). Registration, the observer and the first presentation each make it if it is missing. `provian hardware-key` with no flag does the same.
+- Presentations can be request-bound to a key the agent holds, and the reputation token travels as a compact header form that keeps disclosure proofs.
+- Gate-written approvals (including two-person approval), gate outcome records and contests, and the standing feed.
+- `register-device` labels the credentials file from the relay's answer about who owns the device.
+
 ## 1.21.13
 
 - Forum history and burn-vouch lists use cursor paging.
