@@ -233,17 +233,14 @@ export async function verifyDeviceStatement(
   if (!deviceBelongsTo(device, presenter)) return { ok: false, reason: 'device_not_presenters' };
   const message = deviceStatementMessage(statement);
   if (phone && (statement.scheme === 'secure_enclave_p256' || statement.scheme === 'android_key')) {
-    // The phone's registered P-256 app key. Android: attested when the wallet's key attestation
-    // verified at a hardware level; an iPhone app key without App Attest is asserted.
+    // The phone's registered P-256 app key. Nothing on file proves THIS key cannot leave the phone's
+    // hardware (the wallet-level attestation does not bind its chain to this key), so a phone app key
+    // is always stated `asserted`; only App Attest (below) or a key attestation verified for the exact
+    // key at device registration earns `attested`.
     if (typeof device.app_key_id !== 'string') return { ok: false, reason: 'device_hardware_key_not_registered' };
     const key = await readAppOutputKey(deps.db as Firestore, device.app_key_id);
     if (!key || key.actorId !== presenter.peOwnerUserId) return { ok: false, reason: 'device_key_mismatch' };
-    let attested = false;
-    if (statement.scheme === 'android_key') {
-      const w = await deps.db.collection('wallets').doc(presenter.peOwnerUserId).get();
-      attested = w.exists && (w.data() as Record<string, unknown>).attested_security_level === 'hardware';
-      if (!attested) return { ok: false, reason: 'device_key_mismatch' };
-    }
+    const attested = false;
     const hex = key.publicKey.replace(/^0x/, '');
     if (!(await verifyP256Raw(hex.length === 128 ? `04${hex}` : hex, statement.signature ?? '', message))) {
       return { ok: false, reason: 'device_statement_signature_invalid' };

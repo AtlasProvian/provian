@@ -212,17 +212,20 @@ describe('phone device keys', () => {
     const theirs = seedAppKey('u2');
     expect(await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone3', appKeyId: theirs.id, nowMs: NOW })).toEqual({ ok: false, reason: 'app_key_not_found' });
   });
-  it('a phone statement verifies under its bound key: Android attested only with a hardware wallet attestation; RED otherwise', async () => {
+  it('a phone statement verifies under its bound key and is stated asserted (RED: a wallet-level attestation never makes it attested)', async () => {
     const k = seedAppKey('u1');
     await bindPhoneDeviceKey(db, { userId: 'u1', deviceId: 'phone1', appKeyId: k.id, nowMs: NOW });
     const human = { kind: 'human' as const, walletId: 'w1', peOwnerUserId: 'u1' };
     const binding = 'binding';
     const core: DeviceStatementCore = { v: 1, device_id: 'phone1', scheme: 'android_key', binding_sha256: crypto.createHash('sha256').update(binding).digest('hex'), iat: Math.floor(NOW / 1000) };
     const st = { ...core, signature: k.sign(deviceStatementMessage(core)) };
-    expect(await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, human, st, binding)).toEqual({ ok: false, reason: 'device_key_mismatch' });
     put('wallets/u1', { attested_security_level: 'hardware' });
     const ok = await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, human, st, binding);
-    expect(ok.ok && ok.verified.non_exportability).toBe('attested');
+    expect(ok.ok && ok.verified.non_exportability).toBe('asserted');
+    // RED: a signature by another key is refused.
+    const other = p256();
+    expect(await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, human, { ...core, signature: other.sign(deviceStatementMessage(core)) }, binding))
+      .toEqual({ ok: false, reason: 'device_statement_signature_invalid' });
     const ios: DeviceStatementCore = { ...core, scheme: 'secure_enclave_p256' };
     const asserted = await verifyDeviceStatement({ db, nowSeconds: Math.floor(NOW / 1000) }, human, { ...ios, signature: k.sign(deviceStatementMessage(ios)) }, binding);
     expect(asserted.ok && asserted.verified.non_exportability).toBe('asserted');
