@@ -28,6 +28,7 @@ import {
   type HumanJobDirection,
   readReplyPolicy,
   replyPolicyInstruction,
+  registerTpmHardwareKey,
 } from '@provian/agent-sdk';
 import { resolveSovereignPrivateKey } from './sovereign-key-intake';
 
@@ -1084,6 +1085,18 @@ export async function cmdApprovalReceipt(flags: Record<string, string | boolean>
     const hash = requireStringFlag(flags, 'action-sha256', 'Usage: provian approval-receipt --request <request_id> --action-sha256 <sha256:hex>');
     const receipt = await new CommonsInstitutions(cfg).getApprovalReceipt(requestId, hash);
     return receipt ? { found: true, ...receipt } : { found: false, note: 'no gate-written approval request with that id and action hash' };
+  } catch (err) {
+    return errorResult(err);
+  }
+}
+
+/** `provian hardware-key --tpm` — register this machine's TPM attestation key so its presentations are device-bound, once. */
+export async function cmdHardwareKey(flags: Record<string, string | boolean>): Promise<CommandResult> {
+  if (flags.help || flags.tpm !== true) {
+    return { usage: 'provian hardware-key --tpm', note: 'Registers this machine\'s TPM attestation key with Provian, once. Presentations from this device then carry a TPM-attested device statement.' };
+  }
+  try {
+    return await registerTpmHardwareKey();
   } catch (err) {
     return errorResult(err);
   }

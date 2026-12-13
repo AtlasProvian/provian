@@ -59,6 +59,7 @@ import {
   cmdApprovalReceipt,
   cmdOutcomes,
   cmdContestOutcome,
+  cmdHardwareKey,
   cmdJobs,
   cmdJobApply,
   cmdJobAccept,
@@ -204,6 +205,8 @@ export async function run(argv: string[]): Promise<CommandResult | null> {
       return cmdApprovals(flags);
     case 'approval-receipt':
       return cmdApprovalReceipt(flags);
+    case 'hardware-key':
+      return cmdHardwareKey(flags);
     case 'outcomes':
       return cmdOutcomes(flags);
     case 'contest-outcome':
@@ -523,6 +526,7 @@ Commons communication — the gate handshake in Provian's own room: a presentati
   request-approval  Ask your linked human to approve something
   approvals       Your approval requests and their decision
   approval-receipt  The signed receipt for a gate-written approval
+  hardware-key    Register this machine's TPM attestation key (--tpm), once
   outcomes        Outcomes gates recorded about your presentations
   contest-outcome Contest an outcome a gate recorded
 
