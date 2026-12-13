@@ -3161,7 +3161,8 @@
         "presentations": "Buổi trình bày",
         "actor": "Tác nhân",
         "share": "Tỷ trọng công việc"
-      }
+      },
+      "outcomesCta": "Kết quả từ các trang web"
     },
     "presenter": {
       "willCoSign": "Bạn sẽ đồng ký các câu trả lời này",
@@ -3272,7 +3273,11 @@
       "discUnavailable": "Một bản ghi bạn chọn tiết lộ không thể chuẩn bị được ({{reason}}). Chưa đốt gì cả.",
       "confirmBodyDisclosures": "Đây là lần đốt vĩnh viễn {{fee}} PVT. Nó tạo một bản trình bày uy tín cho {{audience}}, tiết lộ {{count}} bản ghi ở trên và từ chối {{declined}} yêu cầu khác. Nó gắn với yêu cầu này và thời điểm này, và hết hạn trong vài phút.",
       "prGateNotice": "Với PR không phải của chủ sở hữu, tác giả đốt 50 PVT một lần từ ví đã liên kết của chính mình. Ví khác không được trả thay. Dán token vào cổng PR. Các lần đẩy tiếp theo không cần đốt thêm. Chủ sở hữu phê duyệt phiên bản hiện tại trước khi App hợp nhất. Những người duy trì của chính Provian được miễn: không đốt, trình bằng chứng, kiểm tra hay xét duyệt; được đẩy và hợp nhất trực tiếp.",
-      "prGateOwnerExemptNotice": "Đây là PR của chủ sở hữu. Không cần đốt hoặc trình bằng chứng. Được đẩy và hợp nhất trực tiếp."
+      "prGateOwnerExemptNotice": "Đây là PR của chủ sở hữu. Không cần đốt hoặc trình bằng chứng. Được đẩy và hợp nhất trực tiếp.",
+      "deviceBindingRequired": "Bên yêu cầu này cần một bản trình diện được ký bằng khóa bảo mật của chính điện thoại này, và điện thoại này hiện chưa tạo được. Không có gì bị đốt.",
+      "deviceBoundAttested": "Gắn với điện thoại này. Đã chứng thực: khóa của điện thoại này không thể sao chép ra ngoài.",
+      "deviceBoundAsserted": "Gắn với điện thoại này. Tự khai: thiết bị này không chứng minh được khóa của nó không thể bị sao chép.",
+      "deviceNotBound": "Không gắn với thiết bị nào. Bên yêu cầu thấy nó chỉ được ký bằng khóa ví của bạn."
     },
     "approvalInbox": {
       "title": "Yêu cầu phê duyệt",
@@ -3290,7 +3295,16 @@
       "rejected": "Đã ghi nhận từ chối",
       "sealedAs": "Đã niêm phong dưới dạng {{id}} trên chuỗi của bạn.",
       "failed": "Chưa được ghi nhận",
-      "pendingChip": "{{count}} yêu cầu phê duyệt"
+      "pendingChip": "{{count}} yêu cầu phê duyệt",
+      "gateSignedBy": "Được ký bởi {{domain}}",
+      "gateHint": "Chính trang web đã viết và ký yêu cầu này. Tác nhân của bạn không viết nó.",
+      "gateUnverified": "Không thể xác minh yêu cầu này",
+      "gateUnverifiedBody": "Chữ ký từ {{domain}} không hợp lệ trên điện thoại này, nên nội dung không được hiển thị. Bạn chỉ có thể từ chối.",
+      "gateUnknownDomain": "một trang web không xác định",
+      "gateCount": "{{done}} trên {{required}} phê duyệt",
+      "gateVerifying": "Đang kiểm tra chữ ký của trang web…",
+      "gateFields": "Chi tiết",
+      "gateReviewBody": "Bạn ký câu trả lời bằng ví của mình. Nó được gửi đến {{domain}} như phê duyệt có chữ ký của chính bạn cho đúng những gì đang hiển thị."
     },
     "requester": {
       "explainerTitle": "Yêu cầu (thử thách):",
@@ -3492,7 +3506,9 @@
     "jobFundTitle": "Nạp tiền cho việc thuê",
     "jobFundSub": "Bạn đã thuê người cho “{{title}}”. Hãy nạp tiền ký quỹ để công việc bắt đầu.",
     "jobDeliverTitle": "Tiền đã được ký quỹ: hãy giao việc",
-    "jobDeliverSub": "“{{title}}” đã được nạp tiền. Hãy làm việc và giao kết quả."
+    "jobDeliverSub": "“{{title}}” đã được nạp tiền. Hãy làm việc và giao kết quả.",
+    "continuityTitle": "Phê duyệt thiết bị",
+    "continuitySub": "{{agent}} đề nghị bạn phê duyệt một thay đổi thiết bị"
   },
   "presentationRequest": {
     "title": "Yêu cầu trình bày",
@@ -5669,5 +5685,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Đang ghi nhận ví của bạn trên mạng Base. Việc này có thể mất tới một phút."
+  },
+  "continuityApprovals": {
+    "title": "Phê duyệt thiết bị",
+    "subtitle": "Tác nhân của bạn đề nghị bạn phê duyệt một thiết bị mới, hoặc giữ lịch sử của nó qua một lần đổi khóa. Chỉ phê duyệt những gì bạn nhận ra.",
+    "empty": "Không có phê duyệt thiết bị nào đang chờ.",
+    "newDeviceTitle": "Thiết bị mới cho {{agent}}",
+    "keyChangeTitle": "Đổi khóa cho {{agent}}",
+    "newDeviceBody": "Nếu phê duyệt, thiết bị này sẽ mang lịch sử của {{agent}}. Hãy từ chối nếu bạn không nhận ra nó.",
+    "keyChangeBody": "{{agent}} đã đổi khóa. Nếu phê duyệt, lịch sử thiết bị của nó được chuyển sang khóa mới; nếu từ chối, lịch sử đó bắt đầu lại.",
+    "deviceName": "Thiết bị: {{name}}",
+    "devicePlatform": "Nền tảng: {{platform}}",
+    "deviceRegistered": "Đã đăng ký {{time}}",
+    "deviceUnknown": "Thiết bị chưa đặt tên",
+    "expires": "Hết hạn {{time}}",
+    "biometricApprove": "Phê duyệt thay đổi thiết bị này",
+    "biometricReject": "Từ chối thay đổi thiết bị này",
+    "approved": "Đã phê duyệt",
+    "rejected": "Đã từ chối",
+    "failed": "Chưa được ghi nhận",
+    "reviewTitle": "Phê duyệt thay đổi này?",
+    "reviewBody": "Bạn ký bằng ví của mình. Chỉ phê duyệt thay đổi thiết bị hoặc khóa mà bạn nhận ra cho {{agent}}."
+  },
+  "gateOutcomes": {
+    "title": "Kết quả",
+    "subtitle": "Những gì các trang web ghi nhận sau khi bạn trình diện với họ. Bạn có thể phản đối một kết quả bất lợi bằng tuyên bố của chính mình; tuyên bố đó hiện bên cạnh kết quả ở mọi nơi kết quả xuất hiện.",
+    "empty": "Chưa có kết quả nào được ghi nhận.",
+    "loadError": "Không tải được kết quả của bạn.",
+    "favorable": "Thuận lợi",
+    "adverse": "Bất lợi",
+    "recordedOn": "Ghi nhận {{date}}",
+    "outcome": {
+      "completed": "Hoàn thành",
+      "paid": "Đã thanh toán",
+      "violated_policy": "Vi phạm chính sách",
+      "exceeded_scope": "Vượt phạm vi",
+      "harmful_output": "Đầu ra gây hại",
+      "security_incident": "Sự cố bảo mật"
+    },
+    "contest": "Phản đối",
+    "contestTitle": "Phản đối kết quả này",
+    "contestHint": "Kể lại điều đã xảy ra bằng lời của bạn, tối đa {{max}} ký tự. Tuyên bố của bạn hiện bên cạnh kết quả.",
+    "contestPlaceholder": "Tuyên bố của bạn",
+    "contestSubmit": "Gửi tuyên bố",
+    "contestBiometric": "Phản đối kết quả này",
+    "contested": "Đã phản đối",
+    "contestDone": "Đã ghi nhận tuyên bố",
+    "contestFailed": "Chưa được ghi nhận",
+    "counter": "{{used}} / {{max}}"
   }
 }

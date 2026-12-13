@@ -16,6 +16,8 @@ import { noteTalkingPassUsed } from './talkingPassBus';
 import { PRESENTATION_FLOOR_PVT } from './speechGate';
 import { talkingPassPriceOf } from '../presentation/presentationFloor';
 import { ActionWallet } from '../security/ActionWallet';
+import { createDeviceStatementSession, withDeviceStatementRecovery } from '../presentation/deviceStatement';
+import { phoneDeviceStatementProducer } from '../presentation/deviceStatementRuntime';
 
 /** The talking-pass price the relay answered with just now, or null when it could not be read. */
 export async function relaySpeechWindowPrice(): Promise<number | null> {
@@ -53,10 +55,14 @@ export async function openApprovedSpeechWindow(
     const presentation = { tier: 'reputation' as const, audience, challenge,
         disclosure: { redact: [], predicates: [], share: [] } };
     await getPhoneMeter().preflightPresentation([]);
-    await RelayAPIService.preflightPresentation(
-        (await buildHumanPresentationRequest({ ...presentation, burnId: '0'.repeat(64) }, address.toLowerCase(), sign)).body,
+    // This phone's device statement (device-bound presentation). The speech window does not require
+    // one, so a statement the relay cannot vouch for steps down instead of blocking the window.
+    const device = createDeviceStatementSession(phoneDeviceStatementProducer(biometricAction), false);
+    const deviceStatement = (binding: string) => device.produce(binding);
+    await withDeviceStatementRecovery(device, async () => RelayAPIService.preflightPresentation(
+        (await buildHumanPresentationRequest({ ...presentation, burnId: '0'.repeat(64), deviceStatement }, address.toLowerCase(), sign)).body,
         biometricAction,
-    );
+    ));
     let broadcast: Awaited<ReturnType<typeof obtainBroadcastBurn>> | undefined;
     try {
         broadcast = await obtainBroadcastBurn({ address, amountPvt: String(fee), amountAtomic }, {
@@ -65,7 +71,7 @@ export async function openApprovedSpeechWindow(
         });
         const burnId = broadcast.burnId ?? burnIdForTx('base', broadcast.txHash);
         const { body } = await buildHumanPresentationRequest({
-            ...presentation, burnId,
+            ...presentation, burnId, deviceStatement,
             ...(!broadcast.burnId ? { burnTx: { txHash: broadcast.txHash, amountAtomic: broadcast.amountAtomic, chain: 'base' } } : {}),
         }, address.toLowerCase(), sign);
         await RelayAPIService.produceHumanPresentation(

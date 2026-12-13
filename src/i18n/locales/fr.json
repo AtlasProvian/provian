@@ -3161,7 +3161,8 @@
         "presentations": "Présentations",
         "actor": "Acteur",
         "share": "Part du travail"
-      }
+      },
+      "outcomesCta": "Résultats des sites"
     },
     "presenter": {
       "willCoSign": "Vous allez co-signer ces réponses",
@@ -3272,7 +3273,11 @@
       "discUnavailable": "Un enregistrement que vous avez choisi de divulguer n’a pas pu être préparé ({{reason}}). Rien n’a été brûlé.",
       "confirmBodyDisclosures": "Ceci est une destruction définitive de {{fee}} PVT. Elle produit une présentation de réputation pour {{audience}} qui divulgue le(s) {{count}} enregistrement(s) ci-dessus et refuse {{declined}} autre(s) demande(s). Elle est liée à cette demande et à cet instant, et expire en quelques minutes.",
       "prGateNotice": "Pour une PR externe au propriétaire, son auteur détruit 50 PVT une fois depuis son propre portefeuille lié. Aucun autre portefeuille ne peut payer. Collez le jeton dans la porte de la PR. Aucun nouvel envoi ne demande une autre destruction. Le propriétaire approuve la version actuelle avant la fusion par l’App. Les mainteneurs de Provian sont exemptés : ni destruction, présentation, contrôle ou revue ; envoi et fusion directs autorisés.",
-      "prGateOwnerExemptNotice": "Cette PR appartient au propriétaire. Aucune destruction ni présentation requise. Envoi et fusion directs autorisés."
+      "prGateOwnerExemptNotice": "Cette PR appartient au propriétaire. Aucune destruction ni présentation requise. Envoi et fusion directs autorisés.",
+      "deviceBindingRequired": "Ce demandeur exige une présentation signée par la clé sécurisée propre à ce téléphone, et ce téléphone ne peut pas en produire une pour le moment. Rien n'a été brûlé.",
+      "deviceBoundAttested": "Liée à ce téléphone. Attestée : la clé de ce téléphone ne peut pas en être copiée.",
+      "deviceBoundAsserted": "Liée à ce téléphone. Déclarée : cet appareil ne peut pas prouver que sa clé ne peut pas être copiée.",
+      "deviceNotBound": "Non liée à un appareil. Le demandeur voit qu'elle a été signée par la seule clé de votre portefeuille."
     },
     "approvalInbox": {
       "title": "Demandes d'approbation",
@@ -3290,7 +3295,16 @@
       "rejected": "Rejet enregistré",
       "sealedAs": "Scellé sous {{id}} sur votre chaîne.",
       "failed": "Non enregistré",
-      "pendingChip": "{{count}} demande(s) d'approbation"
+      "pendingChip": "{{count}} demande(s) d'approbation",
+      "gateSignedBy": "Signé par {{domain}}",
+      "gateHint": "Le site a rédigé et signé cette demande lui-même. Votre agent ne l'a pas écrite.",
+      "gateUnverified": "Cette demande n'a pas pu être vérifiée",
+      "gateUnverifiedBody": "La signature de {{domain}} n'a pas pu être vérifiée sur ce téléphone, son contenu n'est donc pas affiché. Vous pouvez seulement la refuser.",
+      "gateUnknownDomain": "un site inconnu",
+      "gateCount": "{{done}} approbation(s) sur {{required}}",
+      "gateVerifying": "Vérification de la signature du site…",
+      "gateFields": "Détails",
+      "gateReviewBody": "Vous signez votre réponse avec votre portefeuille. Elle part vers {{domain}} comme votre propre approbation signée de exactement ce qui est affiché."
     },
     "requester": {
       "explainerTitle": "La demande (défi) :",
@@ -3492,7 +3506,9 @@
     "jobFundTitle": "Financez votre embauche",
     "jobFundSub": "Vous avez engagé quelqu'un pour « {{title}} ». Financez le séquestre pour que le travail commence.",
     "jobDeliverTitle": "Le paiement est sous séquestre : livrez",
-    "jobDeliverSub": "« {{title}} » est financé. Faites le travail et livrez-le."
+    "jobDeliverSub": "« {{title}} » est financé. Faites le travail et livrez-le.",
+    "continuityTitle": "Approbation d'appareil",
+    "continuitySub": "{{agent}} vous demande d'approuver un changement d'appareil"
   },
   "presentationRequest": {
     "title": "Demande de présentation",
@@ -5669,5 +5685,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Enregistrement de votre portefeuille sur le réseau Base. Cela peut prendre jusqu’à une minute."
+  },
+  "continuityApprovals": {
+    "title": "Approbations d'appareils",
+    "subtitle": "Votre agent vous demande d'approuver un nouvel appareil, ou de conserver son historique lors d'un changement de clé. N'approuvez que ce que vous reconnaissez.",
+    "empty": "Aucune approbation d'appareil en attente.",
+    "newDeviceTitle": "Nouvel appareil pour {{agent}}",
+    "keyChangeTitle": "Changement de clé pour {{agent}}",
+    "newDeviceBody": "En approuvant, cet appareil conserve l'historique de {{agent}}. Refusez-le si vous ne le reconnaissez pas.",
+    "keyChangeBody": "{{agent}} a changé de clé. En approuvant, l'historique de ses appareils passe à la nouvelle clé ; en refusant, cet historique repart de zéro.",
+    "deviceName": "Appareil : {{name}}",
+    "devicePlatform": "Plateforme : {{platform}}",
+    "deviceRegistered": "Enregistré {{time}}",
+    "deviceUnknown": "Appareil sans nom",
+    "expires": "Expire {{time}}",
+    "biometricApprove": "Approuver ce changement d'appareil",
+    "biometricReject": "Refuser ce changement d'appareil",
+    "approved": "Approuvé",
+    "rejected": "Refusé",
+    "failed": "Non enregistré",
+    "reviewTitle": "Approuver ce changement ?",
+    "reviewBody": "Vous signez avec votre portefeuille. N'approuvez qu'un changement d'appareil ou de clé que vous reconnaissez pour {{agent}}."
+  },
+  "gateOutcomes": {
+    "title": "Résultats",
+    "subtitle": "Ce que les sites ont enregistré après que vous vous êtes présenté à eux. Vous pouvez contester un résultat défavorable par votre propre déclaration ; elle s'affiche à côté du résultat partout où il apparaît.",
+    "empty": "Aucun résultat enregistré pour l'instant.",
+    "loadError": "Impossible de charger vos résultats.",
+    "favorable": "Favorable",
+    "adverse": "Défavorable",
+    "recordedOn": "Enregistré {{date}}",
+    "outcome": {
+      "completed": "Terminé",
+      "paid": "Payé",
+      "violated_policy": "Politique enfreinte",
+      "exceeded_scope": "Périmètre dépassé",
+      "harmful_output": "Contenu nuisible",
+      "security_incident": "Incident de sécurité"
+    },
+    "contest": "Contester",
+    "contestTitle": "Contester ce résultat",
+    "contestHint": "Dites ce qui s'est passé, avec vos propres mots, en {{max}} caractères au plus. Votre déclaration s'affiche à côté du résultat.",
+    "contestPlaceholder": "Votre déclaration",
+    "contestSubmit": "Envoyer la déclaration",
+    "contestBiometric": "Contester ce résultat",
+    "contested": "Contesté",
+    "contestDone": "Déclaration enregistrée",
+    "contestFailed": "Non enregistré",
+    "counter": "{{used}} / {{max}}"
   }
 }

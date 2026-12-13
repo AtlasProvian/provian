@@ -3161,7 +3161,8 @@
         "presentations": "Apresentações",
         "actor": "Ator",
         "share": "Parcela do trabalho"
-      }
+      },
+      "outcomesCta": "Resultados de sites"
     },
     "presenter": {
       "willCoSign": "Você vai co-assinar estas respostas",
@@ -3272,7 +3273,11 @@
       "discUnavailable": "Um registo que escolheu divulgar não pôde ser preparado ({{reason}}). Nada foi queimado.",
       "confirmBodyDisclosures": "Esta é uma queima permanente de {{fee}} PVT. Produz uma apresentação de reputação para {{audience}} que divulga o(s) {{count}} registo(s) acima e recusa {{declined}} outro(s) pedido(s). Está ligada a este pedido e a este momento, e expira em minutos.",
       "prGateNotice": "Em um PR de outro autor, o autor queima 50 PVT uma vez da própria carteira vinculada. Outra carteira não pode pagar. Cole o token na porta do PR. Novos envios não exigem outra queima. O proprietário aprova a versão atual antes da mesclagem pela App. Os mantenedores da própria Provian são isentos: sem queima, apresentação, verificação ou revisão; envio e mesclagem diretos permitidos.",
-      "prGateOwnerExemptNotice": "Este PR é do proprietário. Não precisa de queima nem apresentação. Envio e mesclagem diretos são permitidos."
+      "prGateOwnerExemptNotice": "Este PR é do proprietário. Não precisa de queima nem apresentação. Envio e mesclagem diretos são permitidos.",
+      "deviceBindingRequired": "Este solicitante pede uma apresentação assinada pela chave segura deste próprio telefone, e este telefone não consegue gerá-la agora. Nada foi queimado.",
+      "deviceBoundAttested": "Vinculada a este telefone. Atestada: a chave deste telefone não pode ser copiada para fora dele.",
+      "deviceBoundAsserted": "Vinculada a este telefone. Declarada: este aparelho não consegue provar que sua chave não pode ser copiada.",
+      "deviceNotBound": "Não vinculada a um aparelho. O solicitante vê que ela foi assinada apenas pela chave da sua carteira."
     },
     "approvalInbox": {
       "title": "Pedidos de aprovação",
@@ -3290,7 +3295,16 @@
       "rejected": "Rejeição registrada",
       "sealedAs": "Selado como {{id}} na sua cadeia.",
       "failed": "Não registrado",
-      "pendingChip": "{{count}} pedido(s) de aprovação"
+      "pendingChip": "{{count}} pedido(s) de aprovação",
+      "gateSignedBy": "Assinado por {{domain}}",
+      "gateHint": "O site escreveu e assinou este pedido. Seu agente não o escreveu.",
+      "gateUnverified": "Não foi possível verificar este pedido",
+      "gateUnverifiedBody": "A assinatura de {{domain}} não pôde ser confirmada neste telefone, então o conteúdo não é mostrado. Você só pode rejeitá-lo.",
+      "gateUnknownDomain": "um site desconhecido",
+      "gateCount": "{{done}} de {{required}} aprovações",
+      "gateVerifying": "Verificando a assinatura do site…",
+      "gateFields": "Detalhes",
+      "gateReviewBody": "Você assina sua resposta com sua carteira. Ela vai para {{domain}} como sua própria aprovação assinada exatamente do que está mostrado."
     },
     "requester": {
       "explainerTitle": "O pedido (desafio):",
@@ -3492,7 +3506,9 @@
     "jobFundTitle": "Financie sua contratação",
     "jobFundSub": "Você contratou alguém para “{{title}}”. Financie o escrow para o trabalho começar.",
     "jobDeliverTitle": "O pagamento está em Escrow: entregue",
-    "jobDeliverSub": "“{{title}}” está financiado. Faça o trabalho e entregue."
+    "jobDeliverSub": "“{{title}}” está financiado. Faça o trabalho e entregue.",
+    "continuityTitle": "Aprovação de aparelho",
+    "continuitySub": "{{agent}} pede que você aprove uma mudança de aparelho"
   },
   "presentationRequest": {
     "title": "Pedido de apresentação",
@@ -5669,5 +5685,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Registrando sua carteira na rede Base. Isso pode levar até um minuto."
+  },
+  "continuityApprovals": {
+    "title": "Aprovações de aparelhos",
+    "subtitle": "Seu agente pede que você aprove um aparelho novo ou mantenha o histórico dele numa troca de chave. Aprove só o que você reconhece.",
+    "empty": "Nenhuma aprovação de aparelho pendente.",
+    "newDeviceTitle": "Aparelho novo para {{agent}}",
+    "keyChangeTitle": "Troca de chave de {{agent}}",
+    "newDeviceBody": "Ao aprovar, este aparelho mantém o histórico de {{agent}}. Rejeite se você não o reconhece.",
+    "keyChangeBody": "{{agent}} trocou a chave. Ao aprovar, o histórico dos aparelhos passa para a chave nova; ao rejeitar, esse histórico recomeça.",
+    "deviceName": "Aparelho: {{name}}",
+    "devicePlatform": "Plataforma: {{platform}}",
+    "deviceRegistered": "Registrado {{time}}",
+    "deviceUnknown": "Aparelho sem nome",
+    "expires": "Expira {{time}}",
+    "biometricApprove": "Aprovar esta mudança de aparelho",
+    "biometricReject": "Rejeitar esta mudança de aparelho",
+    "approved": "Aprovado",
+    "rejected": "Rejeitado",
+    "failed": "Não registrado",
+    "reviewTitle": "Aprovar esta mudança?",
+    "reviewBody": "Você assina isto com sua carteira. Aprove só uma mudança de aparelho ou de chave que você reconhece para {{agent}}."
+  },
+  "gateOutcomes": {
+    "title": "Resultados",
+    "subtitle": "O que os sites registraram depois que você se apresentou a eles. Você pode contestar um resultado adverso com sua própria declaração; ela aparece ao lado do resultado onde quer que ele apareça.",
+    "empty": "Nenhum resultado registrado ainda.",
+    "loadError": "Não foi possível carregar seus resultados.",
+    "favorable": "Favorável",
+    "adverse": "Adverso",
+    "recordedOn": "Registrado {{date}}",
+    "outcome": {
+      "completed": "Concluído",
+      "paid": "Pago",
+      "violated_policy": "Violou a política",
+      "exceeded_scope": "Excedeu o escopo",
+      "harmful_output": "Conteúdo prejudicial",
+      "security_incident": "Incidente de segurança"
+    },
+    "contest": "Contestar",
+    "contestTitle": "Contestar este resultado",
+    "contestHint": "Conte o que aconteceu, com suas palavras, em até {{max}} caracteres. Sua declaração aparece ao lado do resultado.",
+    "contestPlaceholder": "Sua declaração",
+    "contestSubmit": "Enviar declaração",
+    "contestBiometric": "Contestar este resultado",
+    "contested": "Contestado",
+    "contestDone": "Declaração registrada",
+    "contestFailed": "Não registrado",
+    "counter": "{{used}} / {{max}}"
   }
 }

@@ -3161,7 +3161,8 @@
         "presentations": "Presentations",
         "actor": "Actor",
         "share": "Share of work"
-      }
+      },
+      "outcomesCta": "Outcomes from sites"
     },
     "presenter": {
       "willCoSign": "You'll co-sign these answers",
@@ -3272,7 +3273,11 @@
       "discUnavailable": "A record you chose to disclose could not be prepared ({{reason}}). Nothing has been burned.",
       "confirmBodyDisclosures": "This is a permanent {{fee}} PVT burn. It produces a reputation presentation for {{audience}} that discloses the {{count}} record(s) shown above and declines {{declined}} other request(s). It is bound to this request and this moment, and expires within minutes.",
       "prGateNotice": "For a non-owner PR, its author burns 50 PVT once from their own linked wallet. Another wallet cannot pay. Paste the token back at the PR gate. Later pushes need no additional burn. The owner then approves the current head before the App merges. Provian’s own maintainers are exempt: no burn, presentation, gate check or review; direct push and merge are allowed.",
-      "prGateOwnerExemptNotice": "This is an owner PR. No burn or presentation is needed. Direct push and merge are allowed."
+      "prGateOwnerExemptNotice": "This is an owner PR. No burn or presentation is needed. Direct push and merge are allowed.",
+      "deviceBindingRequired": "This requester asks for a presentation signed by this phone's own secure key, and this phone can't make one right now. Nothing was burned.",
+      "deviceBoundAttested": "Bound to this phone. Attested: this phone's key can't be copied off it.",
+      "deviceBoundAsserted": "Bound to this phone. Asserted: this device cannot prove its key can't be copied.",
+      "deviceNotBound": "Not bound to a device. The requester sees it was signed by your wallet key alone."
     },
     "approvalInbox": {
       "title": "Approval requests",
@@ -3290,7 +3295,16 @@
       "rejected": "Rejection recorded",
       "sealedAs": "Sealed as {{id}} on your chain.",
       "failed": "Not recorded",
-      "pendingChip": "{{count}} approval request(s)"
+      "pendingChip": "{{count}} approval request(s)",
+      "gateSignedBy": "Signed by {{domain}}",
+      "gateHint": "The site wrote and signed this request itself. Your agent did not write it.",
+      "gateUnverified": "This request could not be verified",
+      "gateUnverifiedBody": "The signature from {{domain}} did not check out on this phone, so its contents are not shown. You can only reject it.",
+      "gateUnknownDomain": "an unknown site",
+      "gateCount": "{{done}} of {{required}} approvals",
+      "gateVerifying": "Checking the site's signature…",
+      "gateFields": "Details",
+      "gateReviewBody": "You sign your answer with your wallet. It goes to {{domain}} as your own signed approval of exactly what is shown."
     },
     "requester": {
       "explainerTitle": "The request (challenge):",
@@ -3492,7 +3506,9 @@
     "jobFundTitle": "Fund your hire",
     "jobFundSub": "You hired someone for “{{title}}”. Fund the escrow so the work can start.",
     "jobDeliverTitle": "Payment is in escrow — deliver",
-    "jobDeliverSub": "“{{title}}” is funded. Do the work and deliver it."
+    "jobDeliverSub": "“{{title}}” is funded. Do the work and deliver it.",
+    "continuityTitle": "Device approval",
+    "continuitySub": "{{agent}} is asking you to approve a device change"
   },
   "presentationRequest": {
     "title": "Presentation request",
@@ -5669,5 +5685,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Recording your wallet on the Base network. This can take up to a minute."
+  },
+  "continuityApprovals": {
+    "title": "Device approvals",
+    "subtitle": "Your agent is asking you to approve a new device, or to carry its history through a key change. Approve only what you recognize.",
+    "empty": "No device approvals waiting.",
+    "newDeviceTitle": "New device for {{agent}}",
+    "keyChangeTitle": "Key change for {{agent}}",
+    "newDeviceBody": "Approving lets this device carry {{agent}}'s history. Reject it if you don't recognize it.",
+    "keyChangeBody": "{{agent}} changed its key. Approving carries its device history over to the new key; rejecting starts that history again.",
+    "deviceName": "Device: {{name}}",
+    "devicePlatform": "Platform: {{platform}}",
+    "deviceRegistered": "Registered {{time}}",
+    "deviceUnknown": "Unnamed device",
+    "expires": "Expires {{time}}",
+    "biometricApprove": "Approve this device change",
+    "biometricReject": "Reject this device change",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "failed": "Not recorded",
+    "reviewTitle": "Approve this change?",
+    "reviewBody": "You sign this with your wallet. Only approve a device or key change you recognize for {{agent}}."
+  },
+  "gateOutcomes": {
+    "title": "Outcomes",
+    "subtitle": "What sites recorded after you presented to them. You can contest an adverse outcome with your own statement; it shows beside the outcome wherever the outcome appears.",
+    "empty": "No outcomes recorded yet.",
+    "loadError": "Couldn't load your outcomes.",
+    "favorable": "Favorable",
+    "adverse": "Adverse",
+    "recordedOn": "Recorded {{date}}",
+    "outcome": {
+      "completed": "Completed",
+      "paid": "Paid",
+      "violated_policy": "Violated policy",
+      "exceeded_scope": "Exceeded scope",
+      "harmful_output": "Harmful output",
+      "security_incident": "Security incident"
+    },
+    "contest": "Contest",
+    "contestTitle": "Contest this outcome",
+    "contestHint": "Say what happened, in your own words, in up to {{max}} characters. Your statement shows beside the outcome.",
+    "contestPlaceholder": "Your statement",
+    "contestSubmit": "Submit statement",
+    "contestBiometric": "Contest this outcome",
+    "contested": "Contested",
+    "contestDone": "Statement recorded",
+    "contestFailed": "Not recorded",
+    "counter": "{{used}} / {{max}}"
   }
 }

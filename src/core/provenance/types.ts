@@ -504,6 +504,9 @@ export interface HumanApprovalMetadata {
     // the approval request id (`apr_<32 hex>`), the mint-once anchor for the
     // human_approval mint. Optional — a null still records (fails closed to record_only).
     request_id?: string | null;
+    // the gate domain whose signed action this approval answers (a gate-written request); with it,
+    // subject_hash is the gate action's action_sha256.
+    gate_domain?: string | null;
 }
 
 export interface ProvenanceEnvelope {

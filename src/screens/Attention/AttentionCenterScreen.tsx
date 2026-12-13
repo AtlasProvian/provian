@@ -161,6 +161,13 @@ function AttentionContent({ embedded = false, recourseMonth, archiveFull }: Home
                 subtitle: t('attention.threadSub', { anchor: item.thread.anchor_kind.replace('_', ' '), count: item.thread.message_count }),
             };
         }
+        if (item.kind === 'continuity') {
+            return {
+                icon: 'hardware-chip-outline', tint: COLORS.platinum,
+                title: t('attention.continuityTitle'),
+                subtitle: t('attention.continuitySub', { agent }),
+            };
+        }
         return {
             icon: 'checkmark-done-circle', tint: COLORS.platinum,
             title: t('attention.approvalTitle'),
@@ -179,6 +186,7 @@ function AttentionContent({ embedded = false, recourseMonth, archiveFull }: Home
             return;
         }
         if (item.kind === 'approval') { navigation.navigate('ApprovalInbox'); return; }
+        if (item.kind === 'continuity') { navigation.navigate('ContinuityApprovals'); return; }
         if (item.kind === 'link_request' && item.linkRequest) {
             navigation.navigate('LinkAccept', { inviteId: item.linkRequest.invite_id, agentWalletId: item.linkRequest.agent_wallet_id });
             return;

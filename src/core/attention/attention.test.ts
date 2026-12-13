@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getWalletApprovalRequests = vi.fn();
+const getContinuityApprovals = vi.fn();
 const getWalletPresentationRequests = vi.fn();
 const getAgentRecoveryAlerts = vi.fn();
 const getLinkRequests = vi.fn();
@@ -16,6 +17,7 @@ const getHumanRecoveryAnchor = vi.fn();
 vi.mock('../../services/RelayAPIService', () => ({
     default: {
         getWalletApprovalRequests: (...args: unknown[]) => getWalletApprovalRequests(...args),
+        getContinuityApprovals: (...args: unknown[]) => getContinuityApprovals(...args),
         getWalletPresentationRequests: (...args: unknown[]) => getWalletPresentationRequests(...args),
         getAgentRecoveryAlerts: (...args: unknown[]) => getAgentRecoveryAlerts(...args),
         getLinkRequests: () => getLinkRequests(),
@@ -48,6 +50,7 @@ const { loadAttention } = attention;
 
 beforeEach(() => {
     getWalletApprovalRequests.mockReset().mockResolvedValue([]);
+    getContinuityApprovals.mockReset().mockResolvedValue([]);
     getWalletPresentationRequests.mockReset().mockResolvedValue([]);
     getAgentRecoveryAlerts.mockReset().mockResolvedValue([]);
     getHumanRecoveryAnchor.mockReset().mockResolvedValue(undefined);
@@ -138,7 +141,7 @@ describe('loadAttention', () => {
         const snap = await loadAttention();
         // 1 approval + 2 actionable presentations (challenged excluded) + 1 recovery = 4.
         expect(snap.count).toBe(4);
-        expect(snap.counts).toEqual({ approvals: 1, presentations: 2, recovery: 1, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0, challenges: 0, threadPresentations: 0 });
+        expect(snap.counts).toEqual({ approvals: 1, continuityApprovals: 0, presentations: 2, recovery: 1, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0, challenges: 0, threadPresentations: 0 });
         // RED control: the challenged request must NOT appear.
         expect(snap.items.some((i) => i.presentation?.request_id === 'preq_c')).toBe(false);
         // the three decision requests come first; recovery leads the standing-condition tier.
@@ -460,5 +463,26 @@ describe('loadAttention — item 4 sources', () => {
 
     it('the module still exports the aggregator the bell and the tab badge share', () => {
         expect(typeof attention.loadAttention).toBe('function');
+    });
+});
+
+describe('continuity approvals in the attention center', () => {
+    it('a live request is a decision item that opens the continuity inbox; an expired one is not (RED)', async () => {
+        const now = Date.now();
+        getContinuityApprovals.mockResolvedValue([
+            { request_id: 'cap_live', agent_wallet_id: 'aw', subject: { device_id: 'dev1' }, device: null, created_at_ms: now - 10, expires_at_ms: now + 60_000 },
+            { request_id: 'cap_old', agent_wallet_id: 'aw', subject: { epoch: 2 }, device: null, created_at_ms: now - 20, expires_at_ms: now - 1 },
+        ]);
+        const snap = await loadAttention();
+        const ids = snap.items.filter((i) => i.kind === 'continuity').map((i) => i.id);
+        expect(ids).toEqual(['continuity:cap_live']);
+        expect(snap.counts.continuityApprovals).toBe(1);
+        expect(attention.attentionPriority('continuity')).toBe(0);
+    });
+
+    it('a failed continuity read makes the load unanswered (never counted as nothing waiting)', async () => {
+        getContinuityApprovals.mockRejectedValue(new Error('HTTP 503'));
+        const snap = await loadAttention();
+        expect(snap.answered).toBe(false);
     });
 });

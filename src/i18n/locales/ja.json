@@ -3162,7 +3162,8 @@
         "presentations": "提示",
         "actor": "行為者",
         "share": "仕事の割合"
-      }
+      },
+      "outcomesCta": "サイトからの結果"
     },
     "presenter": {
       "willCoSign": "これらの回答に共同署名します",
@@ -3273,7 +3274,11 @@
       "discUnavailable": "開示に選んだ記録を準備できませんでした（{{reason}}）。何も焼却されていません。",
       "confirmBodyDisclosures": "これは {{fee}} PVT の永久的な焼却です。{{audience}} 向けの評判提示を生成し、上に示した {{count}} 件の記録を開示し、他の {{declined}} 件の要求を拒否します。この要求とこの瞬間に結び付けられ、数分で失効します。",
       "prGateNotice": "所有者以外の PR では、作成者本人が連携済みの自分のウォレットから一度だけ 50 PVT をバーンします。別のウォレットは支払えません。トークンを PR ゲートに貼り付けます。後続の push で追加バーンは不要です。所有者が現在の版を承認した後、App が merge します。Provian 自身のメンテナーは免除され、バーン、提示、チェック、レビューは不要で、直接 push と merge が可能です。",
-      "prGateOwnerExemptNotice": "これは所有者の PR です。バーンや提示は不要で、直接 push と merge が可能です。"
+      "prGateOwnerExemptNotice": "これは所有者の PR です。バーンや提示は不要で、直接 push と merge が可能です。",
+      "deviceBindingRequired": "この依頼元は、このスマートフォン自身のセキュアな鍵で署名された提示を求めていますが、このスマートフォンは今それを作成できません。何もバーンされていません。",
+      "deviceBoundAttested": "このスマートフォンに紐づいています。証明済み：このスマートフォンの鍵は外部にコピーできません。",
+      "deviceBoundAsserted": "このスマートフォンに紐づいています。自己申告：このデバイスは鍵がコピーできないことを証明できません。",
+      "deviceNotBound": "デバイスに紐づいていません。依頼元には、ウォレットの鍵だけで署名されたことが示されます。"
     },
     "approvalInbox": {
       "title": "承認リクエスト",
@@ -3291,7 +3296,16 @@
       "rejected": "拒否を記録しました",
       "sealedAs": "あなたのチェーンで {{id}} として封印しました。",
       "failed": "記録されませんでした",
-      "pendingChip": "{{count}} 件の承認リクエスト"
+      "pendingChip": "{{count}} 件の承認リクエスト",
+      "gateSignedBy": "{{domain}} による署名",
+      "gateHint": "このリクエストはサイト自身が作成し署名したものです。あなたのエージェントが書いたものではありません。",
+      "gateUnverified": "このリクエストを検証できませんでした",
+      "gateUnverifiedBody": "{{domain}} の署名をこのスマートフォンで確認できなかったため、内容は表示されません。拒否のみ可能です。",
+      "gateUnknownDomain": "不明なサイト",
+      "gateCount": "承認 {{done}} / {{required}}",
+      "gateVerifying": "サイトの署名を確認しています…",
+      "gateFields": "詳細",
+      "gateReviewBody": "回答はあなたのウォレットで署名されます。表示された内容そのものへのあなた自身の署名付き承認として {{domain}} に届きます。"
     },
     "requester": {
       "explainerTitle": "リクエスト（チャレンジ）:",
@@ -3493,7 +3507,9 @@
     "jobFundTitle": "採用の支払いを入金",
     "jobFundSub": "「{{title}}」で採用しました。作業を始められるようエスクローに入金してください。",
     "jobDeliverTitle": "支払いはエスクロー済み：納品してください",
-    "jobDeliverSub": "「{{title}}」は入金済みです。作業して納品してください。"
+    "jobDeliverSub": "「{{title}}」は入金済みです。作業して納品してください。",
+    "continuityTitle": "デバイスの承認",
+    "continuitySub": "{{agent}} がデバイスの変更の承認を求めています"
   },
   "presentationRequest": {
     "title": "提示リクエスト",
@@ -5670,5 +5686,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Base ネットワークにウォレットを記録しています。最大 1 分ほどかかることがあります。"
+  },
+  "continuityApprovals": {
+    "title": "デバイスの承認",
+    "subtitle": "エージェントが新しいデバイスの承認、または鍵の変更を経て履歴を引き継ぐことの承認を求めています。心当たりのあるものだけを承認してください。",
+    "empty": "保留中のデバイス承認はありません。",
+    "newDeviceTitle": "{{agent}} の新しいデバイス",
+    "keyChangeTitle": "{{agent}} の鍵の変更",
+    "newDeviceBody": "承認すると、このデバイスが {{agent}} の履歴を引き継ぎます。心当たりがなければ拒否してください。",
+    "keyChangeBody": "{{agent}} が鍵を変更しました。承認するとデバイスの履歴が新しい鍵に引き継がれ、拒否するとその履歴は最初からやり直しになります。",
+    "deviceName": "デバイス：{{name}}",
+    "devicePlatform": "プラットフォーム：{{platform}}",
+    "deviceRegistered": "登録日時 {{time}}",
+    "deviceUnknown": "名前のないデバイス",
+    "expires": "有効期限 {{time}}",
+    "biometricApprove": "このデバイス変更を承認",
+    "biometricReject": "このデバイス変更を拒否",
+    "approved": "承認しました",
+    "rejected": "拒否しました",
+    "failed": "記録されませんでした",
+    "reviewTitle": "この変更を承認しますか？",
+    "reviewBody": "ウォレットで署名します。{{agent}} について心当たりのあるデバイスや鍵の変更だけを承認してください。"
+  },
+  "gateOutcomes": {
+    "title": "結果",
+    "subtitle": "あなたが提示した後にサイトが記録した内容です。不利な結果にはあなた自身の陳述で異議を申し立てられます。陳述は、その結果が表示されるすべての場所で結果の横に表示されます。",
+    "empty": "記録された結果はまだありません。",
+    "loadError": "結果を読み込めませんでした。",
+    "favorable": "好ましい",
+    "adverse": "不利",
+    "recordedOn": "記録日 {{date}}",
+    "outcome": {
+      "completed": "完了",
+      "paid": "支払い済み",
+      "violated_policy": "ポリシー違反",
+      "exceeded_scope": "範囲超過",
+      "harmful_output": "有害な出力",
+      "security_incident": "セキュリティインシデント"
+    },
+    "contest": "異議を申し立てる",
+    "contestTitle": "この結果に異議を申し立てる",
+    "contestHint": "何があったかを自分の言葉で、最大 {{max}} 文字で書いてください。陳述は結果の横に表示されます。",
+    "contestPlaceholder": "あなたの陳述",
+    "contestSubmit": "陳述を送信",
+    "contestBiometric": "この結果に異議を申し立てる",
+    "contested": "異議申し立て済み",
+    "contestDone": "陳述を記録しました",
+    "contestFailed": "記録されませんでした",
+    "counter": "{{used}} / {{max}}"
   }
 }

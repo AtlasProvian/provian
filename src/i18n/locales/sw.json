@@ -3161,7 +3161,8 @@
         "presentations": "Mawasilisho",
         "actor": "Mhusika",
         "share": "Sehemu ya kazi"
-      }
+      },
+      "outcomesCta": "Matokeo kutoka tovuti"
     },
     "presenter": {
       "willCoSign": "Utatia saini pamoja majibu haya",
@@ -3272,7 +3273,11 @@
       "discUnavailable": "Rekodi uliyochagua kufichua haikuweza kutayarishwa ({{reason}}). Hakuna kilichochomwa.",
       "confirmBodyDisclosures": "Huu ni uchomaji wa kudumu wa PVT {{fee}}. Unatoa wasilisho la sifa kwa {{audience}} linalofichua rekodi {{count}} zilizoonyeshwa hapo juu na kukataa maombi {{declined}} mengine. Limefungwa kwa ombi hili na wakati huu, na linaisha ndani ya dakika chache.",
       "prGateNotice": "Kwa PR isiyo ya mmiliki, mwandishi huchoma 50 PVT mara moja kutoka pochi yake iliyounganishwa. Pochi nyingine haiwezi kulipa. Bandika tokeni kwenye lango la PR. Push zinazofuata hazihitaji uchomaji zaidi. Mmiliki huidhinisha toleo la sasa kabla App haijafanya merge. Watunzaji wa Provian wenyewe wamesamehewa: hakuna uchomaji, uwasilishaji, ukaguzi au mapitio; push na merge za moja kwa moja zinaruhusiwa.",
-      "prGateOwnerExemptNotice": "Hii ni PR ya mmiliki. Haihitaji uchomaji au uwasilishaji. Push na merge za moja kwa moja zinaruhusiwa."
+      "prGateOwnerExemptNotice": "Hii ni PR ya mmiliki. Haihitaji uchomaji au uwasilishaji. Push na merge za moja kwa moja zinaruhusiwa.",
+      "deviceBindingRequired": "Mwombaji huyu anataka uwasilishaji uliosainiwa kwa ufunguo salama wa simu hii yenyewe, na simu hii haiwezi kuutengeneza sasa hivi. Hakuna kilichochomwa.",
+      "deviceBoundAttested": "Imefungwa kwa simu hii. Imethibitishwa: ufunguo wa simu hii hauwezi kunakiliwa nje yake.",
+      "deviceBoundAsserted": "Imefungwa kwa simu hii. Imedaiwa: kifaa hiki hakiwezi kuthibitisha kwamba ufunguo wake hauwezi kunakiliwa.",
+      "deviceNotBound": "Haijafungwa kwa kifaa. Mwombaji anaona kuwa imesainiwa kwa ufunguo wa pochi yako pekee."
     },
     "approvalInbox": {
       "title": "Maombi ya idhini",
@@ -3290,7 +3295,16 @@
       "rejected": "Kukataa kumerekodiwa",
       "sealedAs": "Imefungwa kama {{id}} kwenye mnyororo wako.",
       "failed": "Haikurekodiwa",
-      "pendingChip": "Maombi ya idhini {{count}}"
+      "pendingChip": "Maombi ya idhini {{count}}",
+      "gateSignedBy": "Imesainiwa na {{domain}}",
+      "gateHint": "Tovuti yenyewe iliandika na kusaini ombi hili. Wakala wako hakuliandika.",
+      "gateUnverified": "Ombi hili halikuweza kuthibitishwa",
+      "gateUnverifiedBody": "Sahihi kutoka {{domain}} haikuthibitika kwenye simu hii, kwa hiyo maudhui yake hayaonyeshwi. Unaweza kulikataa tu.",
+      "gateUnknownDomain": "tovuti isiyojulikana",
+      "gateCount": "Idhini {{done}} kati ya {{required}}",
+      "gateVerifying": "Inakagua sahihi ya tovuti…",
+      "gateFields": "Maelezo",
+      "gateReviewBody": "Unasaini jibu lako kwa pochi yako. Linaenda kwa {{domain}} kama idhini yako mwenyewe iliyosainiwa ya kile hasa kinachoonyeshwa."
     },
     "requester": {
       "explainerTitle": "Ombi (changamoto):",
@@ -3492,7 +3506,9 @@
     "jobFundTitle": "Weka malipo ya ajira yako",
     "jobFundSub": "Umeajiri mtu kwa “{{title}}”. Weka pesa kwenye escrow ili kazi ianze.",
     "jobDeliverTitle": "Malipo yako kwenye escrow: wasilisha",
-    "jobDeliverSub": "“{{title}}” imelipiwa. Fanya kazi na uiwasilishe."
+    "jobDeliverSub": "“{{title}}” imelipiwa. Fanya kazi na uiwasilishe.",
+    "continuityTitle": "Idhini ya kifaa",
+    "continuitySub": "{{agent}} anakuomba uidhinishe mabadiliko ya kifaa"
   },
   "presentationRequest": {
     "title": "Ombi la kuwasilisha",
@@ -5669,5 +5685,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Tunarekodi pochi yako kwenye mtandao wa Base. Hii inaweza kuchukua hadi dakika moja."
+  },
+  "continuityApprovals": {
+    "title": "Idhini za vifaa",
+    "subtitle": "Wakala wako anakuomba uidhinishe kifaa kipya, au uhamishe historia yake wakati wa kubadilisha ufunguo. Idhinisha tu unachokitambua.",
+    "empty": "Hakuna idhini za vifaa zinazosubiri.",
+    "newDeviceTitle": "Kifaa kipya cha {{agent}}",
+    "keyChangeTitle": "Mabadiliko ya ufunguo ya {{agent}}",
+    "newDeviceBody": "Ukiidhinisha, kifaa hiki kitabeba historia ya {{agent}}. Kikatae kama hukitambui.",
+    "keyChangeBody": "{{agent}} amebadilisha ufunguo wake. Ukiidhinisha, historia ya vifaa vyake inahamia ufunguo mpya; ukikataa, historia hiyo inaanza upya.",
+    "deviceName": "Kifaa: {{name}}",
+    "devicePlatform": "Jukwaa: {{platform}}",
+    "deviceRegistered": "Kilisajiliwa {{time}}",
+    "deviceUnknown": "Kifaa kisicho na jina",
+    "expires": "Inaisha {{time}}",
+    "biometricApprove": "Idhinisha mabadiliko haya ya kifaa",
+    "biometricReject": "Kataa mabadiliko haya ya kifaa",
+    "approved": "Imeidhinishwa",
+    "rejected": "Imekataliwa",
+    "failed": "Haijarekodiwa",
+    "reviewTitle": "Uidhinishe mabadiliko haya?",
+    "reviewBody": "Unasaini hili kwa pochi yako. Idhinisha tu mabadiliko ya kifaa au ufunguo unayoyatambua kwa {{agent}}."
+  },
+  "gateOutcomes": {
+    "title": "Matokeo",
+    "subtitle": "Kile ambacho tovuti zilirekodi baada ya kuwasilisha kwao. Unaweza kupinga matokeo mabaya kwa taarifa yako mwenyewe; inaonekana kando ya matokeo popote yanapoonekana.",
+    "empty": "Bado hakuna matokeo yaliyorekodiwa.",
+    "loadError": "Imeshindwa kupakia matokeo yako.",
+    "favorable": "Mazuri",
+    "adverse": "Mabaya",
+    "recordedOn": "Yalirekodiwa {{date}}",
+    "outcome": {
+      "completed": "Imekamilika",
+      "paid": "Imelipwa",
+      "violated_policy": "Ilikiuka sera",
+      "exceeded_scope": "Ilizidi mipaka",
+      "harmful_output": "Matokeo yenye madhara",
+      "security_incident": "Tukio la usalama"
+    },
+    "contest": "Pinga",
+    "contestTitle": "Pinga matokeo haya",
+    "contestHint": "Eleza kilichotokea kwa maneno yako mwenyewe, hadi herufi {{max}}. Taarifa yako inaonekana kando ya matokeo.",
+    "contestPlaceholder": "Taarifa yako",
+    "contestSubmit": "Tuma taarifa",
+    "contestBiometric": "Pinga matokeo haya",
+    "contested": "Yamepingwa",
+    "contestDone": "Taarifa imerekodiwa",
+    "contestFailed": "Haijarekodiwa",
+    "counter": "{{used}} / {{max}}"
   }
 }

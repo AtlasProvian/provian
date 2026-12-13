@@ -3162,7 +3162,8 @@
         "presentations": "出示",
         "actor": "行为者",
         "share": "工作占比"
-      }
+      },
+      "outcomesCta": "来自网站的结果"
     },
     "presenter": {
       "willCoSign": "你将共同签署这些答案",
@@ -3273,7 +3274,11 @@
       "discUnavailable": "您选择披露的一条记录无法准备（{{reason}}）。未销毁任何代币。",
       "confirmBodyDisclosures": "这是永久销毁 {{fee}} PVT。它将为 {{audience}} 生成一份声誉出示，披露上方所示的 {{count}} 条记录并拒绝其他 {{declined}} 项请求。它绑定于本次请求与此刻，并在几分钟内过期。",
       "prGateNotice": "非所有者 PR 的作者从本人已关联的钱包销毁一次 50 PVT，不能由其他钱包代付。将令牌粘贴回 PR 门槛页面。后续推送无需再次销毁。所有者批准当前版本后，App 才会合并。Provian 自己的维护者免于门槛：无需销毁、出示凭证、检查或审核，可直接推送和合并。",
-      "prGateOwnerExemptNotice": "这是所有者的 PR，无需销毁或出示凭证，可直接推送和合并。"
+      "prGateOwnerExemptNotice": "这是所有者的 PR，无需销毁或出示凭证，可直接推送和合并。",
+      "deviceBindingRequired": "该请求方要求使用本手机自身的安全密钥签名的出示，而本手机目前无法生成。没有烧毁任何东西。",
+      "deviceBoundAttested": "已绑定到本手机。已证明：本手机的密钥无法被复制出去。",
+      "deviceBoundAsserted": "已绑定到本手机。仅声明：此设备无法证明其密钥不可被复制。",
+      "deviceNotBound": "未绑定到设备。请求方会看到它仅由你的钱包密钥签名。"
     },
     "approvalInbox": {
       "title": "批准请求",
@@ -3291,7 +3296,16 @@
       "rejected": "已记录拒绝",
       "sealedAs": "已在你的链上封存为 {{id}}。",
       "failed": "未记录",
-      "pendingChip": "{{count}} 条批准请求"
+      "pendingChip": "{{count}} 条批准请求",
+      "gateSignedBy": "由 {{domain}} 签名",
+      "gateHint": "此请求由该网站自行撰写并签名，并非你的代理所写。",
+      "gateUnverified": "无法验证此请求",
+      "gateUnverifiedBody": "来自 {{domain}} 的签名未能在本手机上通过验证，因此不显示其内容。你只能拒绝它。",
+      "gateUnknownDomain": "未知网站",
+      "gateCount": "已获 {{done}}/{{required}} 项批准",
+      "gateVerifying": "正在检查网站的签名…",
+      "gateFields": "详情",
+      "gateReviewBody": "你用钱包签署你的答复。它将作为你本人对所显示内容的签名批准发送给 {{domain}}。"
     },
     "requester": {
       "explainerTitle": "请求（挑战）：",
@@ -3493,7 +3507,9 @@
     "jobFundTitle": "为你的雇用注资",
     "jobFundSub": "你已为“{{title}}”雇用了人。请为 Escrow 合约注资，以便开始工作。",
     "jobDeliverTitle": "付款已锁定在 Escrow 合约中，请交付",
-    "jobDeliverSub": "“{{title}}”已注资。完成工作并交付。"
+    "jobDeliverSub": "“{{title}}”已注资。完成工作并交付。",
+    "continuityTitle": "设备批准",
+    "continuitySub": "{{agent}} 请你批准一项设备变更"
   },
   "presentationRequest": {
     "title": "出示请求",
@@ -5670,5 +5686,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "正在把你的钱包记录到 Base 网络上，最多可能需要一分钟。"
+  },
+  "continuityApprovals": {
+    "title": "设备批准",
+    "subtitle": "你的代理请你批准一台新设备，或在更换密钥后延续其历史记录。只批准你认得的内容。",
+    "empty": "没有待处理的设备批准。",
+    "newDeviceTitle": "{{agent}} 的新设备",
+    "keyChangeTitle": "{{agent}} 的密钥变更",
+    "newDeviceBody": "批准后，此设备将延续 {{agent}} 的历史记录。如果你不认得它，请拒绝。",
+    "keyChangeBody": "{{agent}} 更换了密钥。批准后，其设备历史记录会转到新密钥；拒绝则该历史记录重新开始。",
+    "deviceName": "设备：{{name}}",
+    "devicePlatform": "平台：{{platform}}",
+    "deviceRegistered": "注册于 {{time}}",
+    "deviceUnknown": "未命名设备",
+    "expires": "到期 {{time}}",
+    "biometricApprove": "批准此设备变更",
+    "biometricReject": "拒绝此设备变更",
+    "approved": "已批准",
+    "rejected": "已拒绝",
+    "failed": "未记录",
+    "reviewTitle": "批准此变更？",
+    "reviewBody": "你将用钱包签署。只批准你认得的 {{agent}} 的设备或密钥变更。"
+  },
+  "gateOutcomes": {
+    "title": "结果",
+    "subtitle": "你向网站出示后，网站记录的结果。你可以用自己的陈述对不利结果提出异议；无论该结果显示在哪里，你的陈述都会显示在旁边。",
+    "empty": "尚无记录的结果。",
+    "loadError": "无法加载你的结果。",
+    "favorable": "有利",
+    "adverse": "不利",
+    "recordedOn": "记录于 {{date}}",
+    "outcome": {
+      "completed": "已完成",
+      "paid": "已付款",
+      "violated_policy": "违反政策",
+      "exceeded_scope": "超出范围",
+      "harmful_output": "有害输出",
+      "security_incident": "安全事件"
+    },
+    "contest": "提出异议",
+    "contestTitle": "对此结果提出异议",
+    "contestHint": "用你自己的话说明发生了什么，最多 {{max}} 个字符。你的陈述会显示在结果旁边。",
+    "contestPlaceholder": "你的陈述",
+    "contestSubmit": "提交陈述",
+    "contestBiometric": "对此结果提出异议",
+    "contested": "已提出异议",
+    "contestDone": "陈述已记录",
+    "contestFailed": "未记录",
+    "counter": "{{used}} / {{max}}"
   }
 }

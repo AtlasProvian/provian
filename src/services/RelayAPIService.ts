@@ -602,6 +602,82 @@ export interface HumanApprovalRequest {
     subject_pe_id: string | null;
     created_at_ms: number;
     expires_at_ms: number;
+    /**
+     * Present only on a request the GATE wrote: its signed envelope (the phone re-verifies the
+     * domain signature before showing anything), the gate domain, the action hash the approval binds
+     * to, and how many of the required approvals are in.
+     */
+    kind?: 'gate_action';
+    gate_action?: Record<string, unknown> | null;
+    gate_domain?: string | null;
+    action_sha256?: string;
+    required?: number;
+    approvals?: number;
+}
+
+/** A request to carry an agent's device continuity: a new device for the agent, or through a key change. */
+export interface ContinuityApprovalRequest {
+    request_id: string;
+    agent_wallet_id: string;
+    subject: { device_id: string } | { epoch: number };
+    device: { device_id: string; device_name: string | null; platform: string | null; registered_at_ms: number | null } | null;
+    created_at_ms: number;
+    expires_at_ms: number;
+}
+
+/** One gate's recorded outcome of a presentation this person made. */
+export interface GateOutcome {
+    outcome_id: string;
+    gate_domain: string;
+    outcome: string;
+    group: 'favorable' | 'adverse';
+    /** unix seconds */
+    occurred_at: number;
+    presentation_id: string;
+    contested: boolean;
+    contest_statement?: string;
+}
+
+/** The longest contest statement the relay accepts. */
+export const GATE_OUTCOME_CONTEST_MAX = 2000;
+
+/** Parse one continuity-approval row; null when malformed. */
+export function parseContinuityApprovalRow(r: unknown): ContinuityApprovalRequest | null {
+    if (typeof r !== 'object' || r === null) return null;
+    const o = r as Record<string, unknown>;
+    if (typeof o.request_id !== 'string' || typeof o.agent_wallet_id !== 'string') return null;
+    const subj = o.subject as Record<string, unknown> | null | undefined;
+    let subject: ContinuityApprovalRequest['subject'];
+    if (subj && typeof subj.device_id === 'string' && subj.epoch === undefined) subject = { device_id: subj.device_id };
+    else if (subj && typeof subj.epoch === 'number' && Number.isSafeInteger(subj.epoch) && subj.device_id === undefined) subject = { epoch: subj.epoch };
+    else return null;
+    const d = o.device as Record<string, unknown> | null | undefined;
+    const device = d && typeof d.device_id === 'string' ? {
+        device_id: d.device_id,
+        device_name: typeof d.device_name === 'string' ? d.device_name : null,
+        platform: typeof d.platform === 'string' ? d.platform : null,
+        registered_at_ms: typeof d.registered_at_ms === 'number' ? d.registered_at_ms : null,
+    } : null;
+    return {
+        request_id: o.request_id, agent_wallet_id: o.agent_wallet_id, subject, device,
+        created_at_ms: typeof o.created_at_ms === 'number' ? o.created_at_ms : 0,
+        expires_at_ms: typeof o.expires_at_ms === 'number' ? o.expires_at_ms : 0,
+    };
+}
+
+/** Parse one gate-outcome row; null when malformed. */
+export function parseGateOutcomeRow(r: unknown): GateOutcome | null {
+    if (typeof r !== 'object' || r === null) return null;
+    const o = r as Record<string, unknown>;
+    if (typeof o.outcome_id !== 'string' || typeof o.gate_domain !== 'string' || typeof o.outcome !== 'string') return null;
+    if (o.group !== 'favorable' && o.group !== 'adverse') return null;
+    if (typeof o.occurred_at !== 'number' || !Number.isFinite(o.occurred_at)) return null;
+    return {
+        outcome_id: o.outcome_id, gate_domain: o.gate_domain, outcome: o.outcome, group: o.group, occurred_at: o.occurred_at,
+        presentation_id: typeof o.presentation_id === 'string' ? o.presentation_id : '',
+        contested: o.contested === true,
+        ...(typeof o.contest_statement === 'string' ? { contest_statement: o.contest_statement } : {}),
+    };
 }
 
 /** Result of resolving an approval request (best-effort; never throws). */
@@ -3690,6 +3766,14 @@ class RelayAPIService {
                     subject_pe_id: typeof o.subject_pe_id === 'string' ? o.subject_pe_id : null,
                     created_at_ms: typeof o.created_at_ms === 'number' ? o.created_at_ms : 0,
                     expires_at_ms: typeof o.expires_at_ms === 'number' ? o.expires_at_ms : 0,
+                    ...(o.kind === 'gate_action' ? {
+                        kind: 'gate_action' as const,
+                        gate_action: typeof o.gate_action === 'object' && o.gate_action !== null ? o.gate_action as Record<string, unknown> : null,
+                        gate_domain: typeof o.gate_domain === 'string' ? o.gate_domain : null,
+                        action_sha256: typeof o.action_sha256 === 'string' ? o.action_sha256 : descriptionHash,
+                        required: typeof o.required === 'number' ? o.required : 1,
+                        approvals: typeof o.approvals === 'number' ? o.approvals : 0,
+                    } : {}),
                 });
             }
             return out.sort((a, b) => b.created_at_ms - a.created_at_ms);
@@ -3748,6 +3832,125 @@ class RelayAPIService {
             return { ok: true, status: body.status };
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : 'resolve_failed' };
+        }
+    }
+
+    /**
+     * Answer a GATE-WRITTEN approval request: the person's EIP-191 signature over the gate approval
+     * message, plus the sealed human_approval PE id. POST /v1/wallet/approval-requests/:id/resolve
+     * `{ decision, signature, approval_pe_id }`. Never throws.
+     */
+    async resolveGateApprovalRequest(
+        requestId: string,
+        params: { decision: 'approved' | 'rejected'; signature: string; approval_pe_id: string | null },
+        biometricAction?: BiometricAction,
+    ): Promise<ApprovalResolveResult & { approvals?: number; required?: number }> {
+        try {
+            const response = await this.makeAuthenticatedRequest(
+                `/v1/wallet/approval-requests/${encodeURIComponent(requestId)}/resolve`,
+                {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        decision: params.decision,
+                        signature: params.signature,
+                        ...(params.approval_pe_id ? { approval_pe_id: params.approval_pe_id } : {}),
+                    }),
+                }, undefined, biometricAction,
+            );
+            const body = (await response.json().catch(() => ({}))) as { status?: string; error?: string; approvals?: unknown; required?: unknown };
+            if (!response.ok) return { ok: false, status: `http_${response.status}`, error: body.error };
+            return {
+                ok: true, status: body.status,
+                ...(typeof body.approvals === 'number' ? { approvals: body.approvals } : {}),
+                ...(typeof body.required === 'number' ? { required: body.required } : {}),
+            };
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : 'resolve_failed' };
+        }
+    }
+
+    /**
+     * Bind this phone's session device id to its hardware keys (App Attest key and/or the registered
+     * app output key), once. POST /v1/wallet/device-keys/bind. `conflict` = already bound to another
+     * key (write-once at the relay; not an error to show); `failed` = try again later.
+     */
+    async bindPhoneDeviceKeys(params: { app_attest_key_id?: string; app_key_id?: string }): Promise<'bound' | 'conflict' | 'failed'> {
+        try {
+            const response = await this.makeAuthenticatedRequest('/v1/wallet/device-keys/bind', {
+                method: 'POST',
+                body: JSON.stringify(params),
+            });
+            if (response.ok) return 'bound';
+            return response.status === 409 ? 'conflict' : 'failed';
+        } catch {
+            return 'failed';
+        }
+    }
+
+    /** The current session device id (the one the relay authenticates this phone by). */
+    async getSessionDeviceId(): Promise<string> {
+        return this.getDeviceId();
+    }
+
+    /**
+     * Pending requests to carry one of this person's agents' device continuity.
+     * GET /v1/wallet/continuity-approvals. Returns [] on failure unless `throwOnError`.
+     */
+    async getContinuityApprovals(biometricAction?: BiometricAction, opts?: { throwOnError?: boolean }): Promise<ContinuityApprovalRequest[]> {
+        try {
+            const { endpoint, options } = this.noCacheGet('/v1/wallet/continuity-approvals');
+            const response = await this.makeAuthenticatedRequest(endpoint, options, undefined, biometricAction);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const body = (await response.json().catch(() => ({}))) as { requests?: unknown };
+            const rows = Array.isArray(body.requests) ? body.requests : [];
+            return rows.map(parseContinuityApprovalRow).filter((r): r is ContinuityApprovalRequest => r !== null)
+                .sort((a, b) => b.created_at_ms - a.created_at_ms);
+        } catch (error) {
+            if (opts?.throwOnError) throw error;
+            return [];
+        }
+    }
+
+    /**
+     * Approve or reject carrying continuity, with the person's EIP-191 signature.
+     * POST /v1/wallet/continuity-approvals/:id/resolve. Throws the relay's reason on refusal.
+     */
+    async resolveContinuityApproval(
+        requestId: string,
+        params: { decision: 'approved' | 'rejected'; signature: string },
+        biometricAction?: BiometricAction,
+    ): Promise<{ status: string }> {
+        const response = await this.makeAuthenticatedRequest(
+            `/v1/wallet/continuity-approvals/${encodeURIComponent(requestId)}/resolve`,
+            { method: 'POST', body: JSON.stringify(params) }, undefined, biometricAction,
+        );
+        const body = (await response.json().catch(() => ({}))) as { status?: string; reason?: string; error?: string };
+        if (!response.ok) throw new Error(body.reason || body.error || `HTTP ${response.status}`);
+        return { status: typeof body.status === 'string' ? body.status : params.decision };
+    }
+
+    /** Gate outcomes recorded on this person's presentations. GET /v1/wallet/outcomes. Throws on failure. */
+    async getGateOutcomes(biometricAction?: BiometricAction): Promise<GateOutcome[]> {
+        const { endpoint, options } = this.noCacheGet('/v1/wallet/outcomes');
+        const response = await this.makeAuthenticatedRequest(endpoint, options, undefined, biometricAction);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const body = (await response.json().catch(() => ({}))) as { outcomes?: unknown };
+        const rows = Array.isArray(body.outcomes) ? body.outcomes : [];
+        return rows.map(parseGateOutcomeRow).filter((r): r is GateOutcome => r !== null)
+            .sort((a, b) => b.occurred_at - a.occurred_at);
+    }
+
+    /** Contest an adverse gate outcome with a statement. POST /v1/wallet/outcomes/:id/contest. Throws on refusal. */
+    async contestGateOutcome(outcomeId: string, statement: string, biometricAction?: BiometricAction): Promise<void> {
+        const text = statement.trim();
+        if (text.length === 0 || text.length > GATE_OUTCOME_CONTEST_MAX) throw new Error('contest_statement_invalid');
+        const response = await this.makeAuthenticatedRequest(
+            `/v1/wallet/outcomes/${encodeURIComponent(outcomeId)}/contest`,
+            { method: 'POST', body: JSON.stringify({ statement: text }) }, undefined, biometricAction,
+        );
+        if (!response.ok) {
+            const body = (await response.json().catch(() => ({}))) as { reason?: string; error?: string };
+            throw new Error(body.reason || body.error || `HTTP ${response.status}`);
         }
     }
 

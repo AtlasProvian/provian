@@ -18,3 +18,4 @@ export { default as AgentCardSpendingScreen } from './AgentCardSpendingScreen';
 export { default as BondManagementScreen } from './BondManagementScreen';
 export { default as ClaimsScreen } from './ClaimsScreen';
 export { default as ApprovalInboxScreen } from './ApprovalInboxScreen';
+export { default as ContinuityApprovalsScreen } from './ContinuityApprovalsScreen';

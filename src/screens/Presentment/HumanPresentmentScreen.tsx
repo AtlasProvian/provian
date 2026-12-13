@@ -71,11 +71,16 @@ import {
     type Eip191Signer, type PredicateRequest, type PresentationTier,
 } from '../../core/presentation/humanPresentation';
 import {
-    parseChallengeEnvelope, verifyChallengeEnvelope, requesterKeyFetcher, requesterDisplay,
+    parseChallengeEnvelope, verifyChallengeEnvelope, requesterKeyFetcher, requesterDisplay, challengeRequiresDeviceBinding,
     type ChallengeEnvelope, type ChallengeVerdict,
 } from '../../core/presentation/challengeEnvelope';
 import { presenterTierOptions } from '../../core/presentation/presenterTiers';
 import { presenterBurnDecision, type PresenterRefusal } from '../../core/presentation/presenterChallengeGate';
+import {
+    createDeviceStatementSession, deviceRefusalReason, DeviceBindingRequiredError, presentationDeviceSummary,
+    withDeviceStatementRecovery, type PresentationDeviceSummary,
+} from '../../core/presentation/deviceStatement';
+import { phoneDeviceStatementProducer } from '../../core/presentation/deviceStatementRuntime';
 import type { AppParamList } from '../../navigation/types';
 import { noteTalkingPassUsed } from '../../core/commons/talkingPassBus';
 import { initialPresentmentChallenge, initialPresentmentEnvelope } from '../../core/presentation/presentmentChallenge';
@@ -211,6 +216,8 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     const [balance, setBalance] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [token, setToken] = useState<string | null>(null);
+    // Whether the produced presentation was device-bound (and how strongly), for the result card.
+    const [deviceSummary, setDeviceSummary] = useState<PresentationDeviceSummary | null>(null);
     // A recorded-but-not-yet-consumed burn. If produce fails AFTER the burn (e.g.
     // a transient relay error), we retry present with THIS burn instead of burning
     // again — a burn is only consumed when produce succeeds.
@@ -418,6 +425,8 @@ export default function HumanPresentmentScreen(): React.ReactElement {
         }
         setBusy(true);
         const operation: { broadcast: { txHash: string; amountAtomic: string; burnId?: string } | null } = { broadcast: null };
+        // A signed challenge can require a device-bound presentation; that is checked before any burn.
+        const deviceRequired = challengeRequiresDeviceBinding(decision.signedEnvelope);
         // pe_fact: each chosen PE with its two-hop proof, resolved BEFORE the burn (a PE whose day is
         // not anchored yet, or whose archived day cannot be pulled back here, never strands a burn).
         let resolvedFacts: Awaited<ReturnType<typeof import('../../core/meter/presentablePes').resolvePresentedPeFacts>> | undefined;
@@ -480,13 +489,20 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                     const pk = await SeedManager.getEVMPrivateKey(biometricAction);
                     return new ActionWallet(pk, biometricAction).signMessage(message);
                 };
-                const proofRequest = await buildHumanPresentationRequest({
-                    tier,burnId:'0'.repeat(64),audience:audience.trim(),challenge:challenge.trim(),
-                    peFacts:tier==='pe_fact'?resolvedFacts:undefined,
-                    disclosure:{redact:[],predicates,share:[...shared].filter(f=>!isStanding(f)&&!answeredFields.has(f)).sort()},
-                    disclosures:disclosureAnswers,challengeEnvelope:decision.signedEnvelope,
-                },address.toLowerCase(),signEip191);
-                await RelayAPIService.preflightPresentation(proofRequest.body,biometricAction);
+                // This phone's device statement over the exact binding (device-bound presentation). A
+                // statement the relay cannot vouch for steps down rather than blocking an ordinary
+                // presentation; when the requester requires device binding it never steps down to none.
+                const device = createDeviceStatementSession(phoneDeviceStatementProducer(biometricAction), deviceRequired);
+                await withDeviceStatementRecovery(device, async () => {
+                    const proofRequest = await buildHumanPresentationRequest({
+                        tier,burnId:'0'.repeat(64),audience:audience.trim(),challenge:challenge.trim(),
+                        peFacts:tier==='pe_fact'?resolvedFacts:undefined,
+                        disclosure:{redact:[],predicates,share:[...shared].filter(f=>!isStanding(f)&&!answeredFields.has(f)).sort()},
+                        disclosures:disclosureAnswers,challengeEnvelope:decision.signedEnvelope,
+                        deviceStatement:(binding)=>device.produce(binding),
+                    },address.toLowerCase(),signEip191);
+                    await RelayAPIService.preflightPresentation(proofRequest.body,biometricAction);
+                });
                 // 1) Burn the displayed tier fee or verified gate price, reusing an unspent
                 //    burn from a prior attempt. A burn is consumed only when produce
                 //    succeeds, so a failed produce leaves the burn reusable (no re-burn).
@@ -515,6 +531,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                         // a verified signed challenge rides to /present; the binding becomes v2.
                         challengeEnvelope: decision.signedEnvelope,
                         ...(burnTx ? { burnTx } : {}),
+                        deviceStatement: (binding) => device.produce(binding),
                     },
                     address.toLowerCase(),
                     signEip191,
@@ -524,6 +541,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 if (burnTx) setStage('finalizing');
                 const out = await RelayAPIService.produceHumanPresentation(body as unknown as Parameters<typeof RelayAPIService.produceHumanPresentation>[0], biometricAction);
                 setStage(null);
+                setDeviceSummary(presentationDeviceSummary(out.presentation));
                 // A speech window needs no token handed to anyone — the relay holds the presentation.
                 // a vouch / hire presentation is consumed by the act it backs — no token to hand over.
                 if (!selfChallenge && !commonsAct) setToken(out.token);
@@ -602,6 +620,12 @@ export default function HumanPresentmentScreen(): React.ReactElement {
         } catch (e) {
             setStage(null);
             const notCompletedTitle = passKind ? t('pass.notCompletedTitle') : t('trustLayer.presenter.notCompletedTitle');
+            // The requester requires a device-bound presentation and this phone could not make one:
+            // refused before the burn, so nothing was spent.
+            if (!operation.broadcast && (e instanceof DeviceBindingRequiredError || (deviceRequired && deviceRefusalReason(e) !== null))) {
+                Alert.alert(t('trustLayer.presenter.refusedTitle'), t('trustLayer.presenter.deviceBindingRequired'));
+                return;
+            }
             // The relay recorded the burn before refusing: keep its id so the next tap presents it.
             if (operation.broadcast && e instanceof PresentationRefusedError && e.burnId) {
                 await rememberRecordedBurn(address, operation.broadcast.txHash, e.burnId).catch(() => undefined);
@@ -802,12 +826,28 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                         ) : (
                             <Text style={styles.proofRow}>{t('trustLayer.presenter.tooLargeForQr')}</Text>
                         )}
+                        {deviceSummary !== null && (
+                            <View style={styles.deviceRow}>
+                                <Ionicons
+                                    name={deviceSummary.bound ? 'phone-portrait-outline' : 'remove-circle-outline'}
+                                    size={16}
+                                    color={deviceSummary.bound ? COLORS.platinum : COLORS.textMuted}
+                                />
+                                <Text style={styles.deviceText}>
+                                    {!deviceSummary.bound
+                                        ? t('trustLayer.presenter.deviceNotBound')
+                                        : deviceSummary.nonExportability === 'attested'
+                                            ? t('trustLayer.presenter.deviceBoundAttested')
+                                            : t('trustLayer.presenter.deviceBoundAsserted')}
+                                </Text>
+                            </View>
+                        )}
                         <Text style={styles.tokenText} selectable numberOfLines={4}>{token}</Text>
                         <ActionTouchable style={styles.shareBtn} onPress={shareToken}>
                             <Ionicons name="share-outline" size={18} color={COLORS.black} />
                             <Text style={styles.shareBtnText}>{t('trustLayer.presenter.shareToken')}</Text>
                         </ActionTouchable>
-                        <ActionTouchable onPress={() => { setToken(null); }}>
+                        <ActionTouchable onPress={() => { setToken(null); setDeviceSummary(null); }}>
                             <Text style={styles.again}>{t('trustLayer.presenter.presentAgain')}</Text>
                         </ActionTouchable>
                     </View>
@@ -1150,6 +1190,8 @@ const styles = StyleSheet.create({
     proofRow: { color: COLORS.textSecondary, fontSize: 14, marginBottom: SPACING.m, textAlign: 'center' },
     qrWrap: { backgroundColor: 'white', padding: SPACING.m, borderRadius: BORDER_RADIUS.m, marginBottom: SPACING.m },
     tokenText: { color: COLORS.textMuted, fontSize: 11, marginBottom: SPACING.m },
+    deviceRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.s, marginBottom: SPACING.m },
+    deviceText: { flex: 1, color: COLORS.textSecondary, fontSize: 13, lineHeight: 19 },
     shareBtn: { flexDirection: 'row', alignItems: 'center', gap: SPACING.s, backgroundColor: COLORS.platinum, borderRadius: BORDER_RADIUS.l, paddingVertical: SPACING.s, paddingHorizontal: SPACING.l },
     shareBtnText: { color: COLORS.black, fontSize: 14, fontWeight: '700' },
     again: { color: COLORS.primary, fontSize: 14, fontWeight: '600', marginTop: SPACING.l },

@@ -3161,7 +3161,8 @@
         "presentations": "Mga presentasyon",
         "actor": "Aktor",
         "share": "Bahagi ng trabaho"
-      }
+      },
+      "outcomesCta": "Mga resulta mula sa mga site"
     },
     "presenter": {
       "willCoSign": "Ikaw ay mag-co-sign sa mga sagot na ito",
@@ -3272,7 +3273,11 @@
       "discUnavailable": "Hindi maihanda ang isang record na pinili mong isiwalat ({{reason}}). Walang nasunog.",
       "confirmBodyDisclosures": "Isa itong permanenteng pagsunog ng {{fee}} PVT. Gagawa ito ng reputation presentation para sa {{audience}} na nagsisiwalat ng {{count}} record na ipinakita sa itaas at tumatanggi sa {{declined}} iba pang kahilingan. Nakatali ito sa kahilingang ito at sa sandaling ito, at mag-e-expire sa loob ng ilang minuto.",
       "prGateNotice": "Para sa PR na hindi sa may-ari, ang may-akda ay nagsusunog ng 50 PVT isang beses mula sa sariling naka-link na wallet. Hindi puwedeng ibang wallet ang magbayad. Idikit ang token sa PR gate. Walang dagdag na burn sa susunod na push. Inaaprubahan ng may-ari ang kasalukuyang bersiyon bago mag-merge ang App. Libre sa gate ang sariling mga maintainer ng Provian: walang burn, presentasyon, check o review; puwedeng direktang push at merge.",
-      "prGateOwnerExemptNotice": "PR ito ng may-ari. Hindi kailangan ang burn o presentasyon. Puwedeng direktang push at merge."
+      "prGateOwnerExemptNotice": "PR ito ng may-ari. Hindi kailangan ang burn o presentasyon. Puwedeng direktang push at merge.",
+      "deviceBindingRequired": "Humihingi ang requester na ito ng presentasyong pinirmahan ng sariling secure na key ng teleponong ito, at hindi pa ito makagawa ng isa ngayon. Walang na-burn.",
+      "deviceBoundAttested": "Nakatali sa teleponong ito. Attested: hindi makokopya palabas ang key ng teleponong ito.",
+      "deviceBoundAsserted": "Nakatali sa teleponong ito. Asserted: hindi mapatunayan ng device na ito na hindi makokopya ang key nito.",
+      "deviceNotBound": "Hindi nakatali sa isang device. Makikita ng requester na pinirmahan ito ng key ng wallet mo lamang."
     },
     "approvalInbox": {
       "title": "Mga kahilingan sa pag-apruba",
@@ -3290,7 +3295,16 @@
       "rejected": "Naitala ang pagtanggi",
       "sealedAs": "Na-seal bilang {{id}} sa iyong chain.",
       "failed": "Hindi naitala",
-      "pendingChip": "{{count}} kahilingan sa pag-apruba"
+      "pendingChip": "{{count}} kahilingan sa pag-apruba",
+      "gateSignedBy": "Pinirmahan ng {{domain}}",
+      "gateHint": "Ang site mismo ang sumulat at pumirma sa request na ito. Hindi ito isinulat ng agent mo.",
+      "gateUnverified": "Hindi ma-verify ang request na ito",
+      "gateUnverifiedBody": "Hindi pumasa sa teleponong ito ang pirma mula sa {{domain}}, kaya hindi ipinapakita ang laman nito. Maaari mo lang itong tanggihan.",
+      "gateUnknownDomain": "isang hindi kilalang site",
+      "gateCount": "{{done}} sa {{required}} na pag-apruba",
+      "gateVerifying": "Sinusuri ang pirma ng site…",
+      "gateFields": "Mga detalye",
+      "gateReviewBody": "Pipirmahan mo ang sagot mo gamit ang wallet mo. Mapupunta ito sa {{domain}} bilang sarili mong pinirmahang pag-apruba sa eksaktong ipinapakita."
     },
     "requester": {
       "explainerTitle": "Ang hiling (challenge):",
@@ -3492,7 +3506,9 @@
     "jobFundTitle": "Pondohan ang iyong kinuha",
     "jobFundSub": "May kinuha ka para sa “{{title}}”. Pondohan ang escrow para makapagsimula ang trabaho.",
     "jobDeliverTitle": "Nasa escrow na ang bayad: i-deliver",
-    "jobDeliverSub": "Napondohan na ang “{{title}}”. Gawin ang trabaho at i-deliver ito."
+    "jobDeliverSub": "Napondohan na ang “{{title}}”. Gawin ang trabaho at i-deliver ito.",
+    "continuityTitle": "Pag-apruba ng device",
+    "continuitySub": "Hinihiling ng {{agent}} na aprubahan mo ang isang pagbabago ng device"
   },
   "presentationRequest": {
     "title": "Hiling na presentation",
@@ -5669,5 +5685,53 @@
   },
   "slowStep": {
     "ownership_on_chain": "Itinatala ang iyong wallet sa Base network. Maaaring umabot ito nang hanggang isang minuto."
+  },
+  "continuityApprovals": {
+    "title": "Mga pag-apruba ng device",
+    "subtitle": "Hinihiling ng agent mo na aprubahan mo ang isang bagong device, o dalhin ang kasaysayan nito sa pagpapalit ng key. Aprubahan lang ang nakikilala mo.",
+    "empty": "Walang naghihintay na pag-apruba ng device.",
+    "newDeviceTitle": "Bagong device para sa {{agent}}",
+    "keyChangeTitle": "Pagpapalit ng key para sa {{agent}}",
+    "newDeviceBody": "Kapag inaprubahan, dadalhin ng device na ito ang kasaysayan ng {{agent}}. Tanggihan kung hindi mo ito nakikilala.",
+    "keyChangeBody": "Pinalitan ng {{agent}} ang key nito. Kapag inaprubahan, madadala ang kasaysayan ng mga device nito sa bagong key; kapag tinanggihan, magsisimula ulit ang kasaysayang iyon.",
+    "deviceName": "Device: {{name}}",
+    "devicePlatform": "Platform: {{platform}}",
+    "deviceRegistered": "Nairehistro {{time}}",
+    "deviceUnknown": "Device na walang pangalan",
+    "expires": "Mag-e-expire {{time}}",
+    "biometricApprove": "Aprubahan ang pagbabagong ito ng device",
+    "biometricReject": "Tanggihan ang pagbabagong ito ng device",
+    "approved": "Naaprubahan",
+    "rejected": "Tinanggihan",
+    "failed": "Hindi naitala",
+    "reviewTitle": "Aprubahan ang pagbabagong ito?",
+    "reviewBody": "Pipirmahan mo ito gamit ang wallet mo. Aprubahan lang ang pagbabago ng device o key na nakikilala mo para sa {{agent}}."
+  },
+  "gateOutcomes": {
+    "title": "Mga resulta",
+    "subtitle": "Ang itinala ng mga site matapos kang mag-present sa kanila. Maaari mong tutulan ang isang di-kanais-nais na resulta gamit ang sarili mong pahayag; makikita ito sa tabi ng resulta saanman ito lumabas.",
+    "empty": "Wala pang naitalang resulta.",
+    "loadError": "Hindi ma-load ang mga resulta mo.",
+    "favorable": "Kanais-nais",
+    "adverse": "Di-kanais-nais",
+    "recordedOn": "Naitala {{date}}",
+    "outcome": {
+      "completed": "Natapos",
+      "paid": "Nabayaran",
+      "violated_policy": "Lumabag sa patakaran",
+      "exceeded_scope": "Lumampas sa saklaw",
+      "harmful_output": "Mapaminsalang output",
+      "security_incident": "Insidente sa seguridad"
+    },
+    "contest": "Tutulan",
+    "contestTitle": "Tutulan ang resultang ito",
+    "contestHint": "Sabihin kung ano ang nangyari sa sarili mong salita, hanggang {{max}} na character. Makikita ang pahayag mo sa tabi ng resulta.",
+    "contestPlaceholder": "Ang pahayag mo",
+    "contestSubmit": "Ipadala ang pahayag",
+    "contestBiometric": "Tutulan ang resultang ito",
+    "contested": "Tinutulan",
+    "contestDone": "Naitala ang pahayag",
+    "contestFailed": "Hindi naitala",
+    "counter": "{{used}} / {{max}}"
   }
 }

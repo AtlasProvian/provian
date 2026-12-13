@@ -539,6 +539,11 @@ class NotificationService {
                 this.navigateProtected('ApprovalInbox');
                 break;
 
+            // An agent asked its linked person to approve a new device or carry a key change.
+            case 'continuity_approval_request':
+                this.navigateProtected('ContinuityApprovals');
+                break;
+
             // An agent asked to present to this human remotely — deep-link straight to
             // the request if we have its id, else to the attention center.
             case 'presentation_request':

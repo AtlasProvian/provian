@@ -17,6 +17,7 @@ import RelayAPIService, {
     type AgentRecoveryAlert,
     type AgentLinkRequest,
     type RelayHumanPromiseDocument,
+    type ContinuityApprovalRequest,
 } from '../../services/RelayAPIService';
 import {
     unreadThreads, getMyHumanJobs, getJobDispute, getHumanJobEscrowFunding, getPendingConsents,
@@ -28,7 +29,7 @@ import { needsReleaseByPoster, payerCanClaimRefund } from '../commons/jobBoard';
 import { agentNameFor, loadAgentNameMap, type AgentNameMap } from '../agents/agentNames';
 
 export type AttentionKind =
-    | 'approval' | 'presentation' | 'recovery' | 'recovery_anchor' | 'thread' | 'job'
+    | 'approval' | 'continuity' | 'presentation' | 'recovery' | 'recovery_anchor' | 'thread' | 'job'
     | 'link_request' | 'promise' | 'consent'
     | 'challenge' | 'thread_presentation';
 
@@ -51,6 +52,8 @@ export interface AttentionItem {
     readonly id: string;
     /** Raw source record, for the screen to route + render specifics. */
     readonly approval?: HumanApprovalRequest;
+    /** An agent asking its linked person to approve a new device or carry a key change. */
+    readonly continuity?: ContinuityApprovalRequest;
     readonly presentation?: HumanPresentationRequest;
     readonly recovery?: AgentRecoveryAlert;
     /**
@@ -89,6 +92,7 @@ export interface AttentionItem {
 
 export interface AttentionCounts {
     readonly approvals: number;
+    readonly continuityApprovals: number;
     readonly presentations: number;
     readonly recovery: number;
     readonly threads: number;
@@ -113,7 +117,7 @@ export interface AttentionSnapshot {
 }
 
 const ZERO_COUNTS: AttentionCounts = {
-    approvals: 0, presentations: 0, recovery: 0, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0,
+    approvals: 0, continuityApprovals: 0, presentations: 0, recovery: 0, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0,
     challenges: 0, threadPresentations: 0,
 };
 const EMPTY: AttentionSnapshot = { items: [], count: 0, counts: ZERO_COUNTS, answered: false };
@@ -254,7 +258,7 @@ function consentIsPending(c: PublicationConsent, nowMs: number): boolean {
  * existing order holds: recovery alerts at the top of theirs, then newest first.
  */
 const DECISION_REQUEST_KINDS: ReadonlySet<AttentionKind> = new Set<AttentionKind>([
-    'link_request', 'approval', 'presentation', 'promise', 'consent', 'challenge', 'thread_presentation',
+    'link_request', 'approval', 'continuity', 'presentation', 'promise', 'consent', 'challenge', 'thread_presentation',
 ]);
 
 /** 0 = a request waiting on the human's decision; 1 = everything else. Lower sorts first. */
@@ -287,8 +291,9 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
             }
         };
         const strict = { throwOnError: true } as const;
-        const [approvals, presentations, recovery, threads, jobs, linkReqs, promises, consents, challenges, threadPresentations, names] = await Promise.all([
+        const [approvals, continuity, presentations, recovery, threads, jobs, linkReqs, promises, consents, challenges, threadPresentations, names] = await Promise.all([
             counted(() => RelayAPIService.getWalletApprovalRequests(undefined, strict), [] as HumanApprovalRequest[]),
+            counted(() => RelayAPIService.getContinuityApprovals(undefined, strict), [] as ContinuityApprovalRequest[]),
             counted(() => RelayAPIService.getWalletPresentationRequests(undefined, strict), [] as HumanPresentationRequest[]),
             counted(() => RelayAPIService.getAgentRecoveryAlerts(undefined, strict), [] as AgentRecoveryAlert[]),
             counted(() => unreadThreads().then((r) => r.threads), [] as ThreadDocument[]),
@@ -312,6 +317,7 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
         if (anyEscrowMissing && anchor === undefined) countReadFailed = true;
 
         const liveApprovals = (Array.isArray(approvals) ? approvals : []).filter((a) => isLive(a.expires_at_ms, now));
+        const liveContinuity = (Array.isArray(continuity) ? continuity : []).filter((c) => isLive(c.expires_at_ms, now));
         const livePresentations = (Array.isArray(presentations) ? presentations : [])
             .filter((p) => presentationNeedsHuman(p.status) && isLive(p.expires_at_ms, now));
         // These two report a failure as null rather than throwing.
@@ -353,6 +359,9 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
         for (const a of liveApprovals) {
             items.push({ kind: 'approval', id: `approval:${a.request_id}`, approval: a, agentName: agentNameFor(a.agent_wallet_id, names), sortAt: a.created_at_ms });
         }
+        for (const c of liveContinuity) {
+            items.push({ kind: 'continuity', id: `continuity:${c.request_id}`, continuity: c, agentName: agentNameFor(c.agent_wallet_id, names), sortAt: c.created_at_ms });
+        }
         for (const p of livePresentations) {
             items.push({ kind: 'presentation', id: `presentation:${p.request_id}`, presentation: p, agentName: agentNameFor(p.agent_wallet_id, names), sortAt: p.created_at_ms });
         }
@@ -386,6 +395,7 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
             answered,
             counts: {
                 approvals: liveApprovals.length,
+                continuityApprovals: liveContinuity.length,
                 presentations: livePresentations.length,
                 recovery: recoveryAlerts.length + (anchorUnpublished && anyEscrowMissing ? 1 : 0),
                 threads: unread.length,

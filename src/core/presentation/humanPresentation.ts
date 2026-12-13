@@ -19,6 +19,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import type { ChallengeEnvelope } from './challengeEnvelope';
 import { translate } from '../../i18n/translate';
+import { bytesToBase64Url, DeviceBindingRequiredError, type DeviceStatement } from './deviceStatement';
 
 export const PRESENTATION_BINDING_TAG = 'provian-presentation-v1';
 /** binding tag for a presentation produced against a SIGNED challenge — the v1 lines plus
@@ -304,6 +305,9 @@ export function presentationBindingString(fields: {
   /** v2 (signed challenge) only — both or neither. */
   requester?: PresentationRequester;
   chalExp?: number;
+  /** A bound Ed25519 request-signing key's RFC 7638 thumbprint. The `rkey=` line exists ONLY when
+   *  present, so every presentation without one signs byte-identical bytes. */
+  requestKeyThumbprint?: string;
 }): string {
   const signed = fields.requester !== undefined && fields.chalExp !== undefined;
   const lines = [
@@ -319,7 +323,20 @@ export function presentationBindingString(fields: {
     `claims=${fields.claimsDigest}`,
   ];
   if (signed) lines.push(`req=${requesterString(fields.requester as PresentationRequester)}`, `chal_exp=${fields.chalExp}`);
+  if (fields.requestKeyThumbprint !== undefined) lines.push(`rkey=${fields.requestKeyThumbprint}`);
   return lines.join('\n');
+}
+
+/** A request-signing key: an Ed25519 public JWK (the private member is never carried). */
+export interface RequestKeyJwk {
+  kty: 'OKP';
+  crv: 'Ed25519';
+  x: string;
+}
+
+/** RFC 7638 thumbprint (SHA-256, base64url) over the required members in lexicographic order. */
+export function requestKeyThumbprint(jwk: RequestKeyJwk): string {
+  return bytesToBase64Url(sha256(utf8ToBytes(`{"crv":"${jwk.crv}","kty":"${jwk.kty}","x":"${jwk.x}"}`)));
 }
 
 export interface HumanPresentationParams {
@@ -345,6 +362,14 @@ export interface HumanPresentationParams {
    * {@link burnIdForTx}.
    */
   burnTx?: { txHash: string; amountAtomic: string; chain?: string };
+  /**
+   * This phone's device statement for the exact binding (device-bound presentation). Null when the
+   * phone cannot make one; when a SIGNED challenge requires device binding, a null refuses here,
+   * before anything is sent.
+   */
+  deviceStatement?: (binding: string) => Promise<DeviceStatement | Record<string, unknown> | null>;
+  /** An Ed25519 request-signing key to bind into the presentation (`rkey=` line). */
+  requestKey?: RequestKeyJwk;
 }
 
 export interface HumanPresentationRequestBody {
@@ -364,6 +389,10 @@ export interface HumanPresentationRequestBody {
   disclosures?: { request: CanonicalDisclosureRequest; election: DisclosureElection; records?: { pe_id: string; pe_hash: string; pe: Record<string, unknown>; inclusion: Record<string, unknown> }[] }[];
   /** the SIGNED challenge envelope this presentation answers (absent for an unsigned challenge). */
   challenge_envelope?: ChallengeEnvelope;
+  /** This phone's device statement over the binding (device-bound presentation). */
+  device_statement?: DeviceStatement | Record<string, unknown>;
+  /** The bound request-signing key. */
+  request_key?: { jwk: RequestKeyJwk };
 }
 
 /** An injected EIP-191 message signer (the biometric-gated wallet key). */
@@ -423,11 +452,22 @@ export async function buildHumanPresentationRequest(
     };
   }
 
+  const requestKey = params.requestKey
+    ? { kty: 'OKP' as const, crv: 'Ed25519' as const, x: params.requestKey.x }
+    : undefined;
+  if (requestKey && !/^[A-Za-z0-9_-]{43}$/.test(requestKey.x)) throw new Error('request key must be an Ed25519 public key');
   const binding = presentationBindingString({
     tier: params.tier, presenterAddress, aud: params.audience, chal: params.challenge,
     iat, exp, jti, burnId: params.burnId, claimsDigest: digest,
     ...(v2 ? { requester: v2.requester, chalExp: v2.chalExp } : {}),
+    ...(requestKey ? { requestKeyThumbprint: requestKeyThumbprint(requestKey) } : {}),
   });
+
+  // A signed challenge that requires a device-bound presentation is refused HERE, before the wallet
+  // key signs and before anything is sent, when this phone cannot make the statement.
+  const deviceRequired = signedEnv !== null && signedEnv.require?.device_binding === true;
+  const deviceStatement = params.deviceStatement ? await params.deviceStatement(binding) : null;
+  if (deviceRequired && !deviceStatement) throw new DeviceBindingRequiredError();
 
   const signature = await signEip191(binding);
 
@@ -454,6 +494,8 @@ export async function buildHumanPresentationRequest(
     }
   }
   if (signedEnv) body.challenge_envelope = signedEnv;
+  if (deviceStatement) body.device_statement = deviceStatement;
+  if (requestKey) body.request_key = { jwk: requestKey };
   if (params.burnTx) {
     body.burn = { tx_hash: params.burnTx.txHash, amount_atomic: params.burnTx.amountAtomic, chain: params.burnTx.chain ?? 'base' };
   }
