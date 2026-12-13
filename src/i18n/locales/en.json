@@ -5705,7 +5705,19 @@
     "rejected": "Rejected",
     "failed": "Not recorded",
     "reviewTitle": "Approve this change?",
-    "reviewBody": "You sign this with your wallet. Only approve a device or key change you recognize for {{agent}}."
+    "reviewBody": "You sign this with your wallet. Only approve a device or key change you recognize for {{agent}}.",
+    "phonesTitle": "Your phones",
+    "phonesBody": "Phones that sign for your own presentations. Remove one you no longer have: it can never sign for you again, and gates end any session bound to it.",
+    "phoneThis": "This phone",
+    "phoneOther": "Another phone",
+    "phoneSince": "Signing since {{time}}",
+    "phoneRemovedState": "Removed",
+    "phoneRemove": "Remove",
+    "phoneRemoveTitle": "Remove this phone?",
+    "phoneRemoveBody": "It will never sign for your presentations again. This cannot be undone.",
+    "biometricRemovePhone": "Remove a phone",
+    "phoneRemovedDone": "Phone removed",
+    "phonesEmpty": "No phone signs for you yet."
   },
   "gateOutcomes": {
     "title": "Outcomes",

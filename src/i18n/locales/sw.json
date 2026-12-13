@@ -5705,7 +5705,19 @@
     "rejected": "Imekataliwa",
     "failed": "Haijarekodiwa",
     "reviewTitle": "Uidhinishe mabadiliko haya?",
-    "reviewBody": "Unasaini hili kwa pochi yako. Idhinisha tu mabadiliko ya kifaa au ufunguo unayoyatambua kwa {{agent}}."
+    "reviewBody": "Unasaini hili kwa pochi yako. Idhinisha tu mabadiliko ya kifaa au ufunguo unayoyatambua kwa {{agent}}.",
+    "phonesTitle": "Simu zako",
+    "phonesBody": "Simu zinazosaini mawasilisho yako mwenyewe. Ondoa simu ambayo huna tena: haitaweza kukusainia tena kamwe, na malango yanamaliza kipindi chochote kilichofungwa nayo.",
+    "phoneThis": "Simu hii",
+    "phoneOther": "Simu nyingine",
+    "phoneSince": "Inasaini tangu {{time}}",
+    "phoneRemovedState": "Imeondolewa",
+    "phoneRemove": "Ondoa",
+    "phoneRemoveTitle": "Uondoe simu hii?",
+    "phoneRemoveBody": "Haitasaini mawasilisho yako tena kamwe. Hili haliwezi kutenduliwa.",
+    "biometricRemovePhone": "Ondoa simu",
+    "phoneRemovedDone": "Simu imeondolewa",
+    "phonesEmpty": "Bado hakuna simu inayokusainia."
   },
   "gateOutcomes": {
     "title": "Matokeo",

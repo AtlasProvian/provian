@@ -5706,7 +5706,19 @@
     "rejected": "已拒绝",
     "failed": "未记录",
     "reviewTitle": "批准此变更？",
-    "reviewBody": "你将用钱包签署。只批准你认得的 {{agent}} 的设备或密钥变更。"
+    "reviewBody": "你将用钱包签署。只批准你认得的 {{agent}} 的设备或密钥变更。",
+    "phonesTitle": "你的手机",
+    "phonesBody": "为你本人的出示签名的手机。移除你不再持有的手机：它将再也无法代你签名，网关会结束与它绑定的任何会话。",
+    "phoneThis": "这部手机",
+    "phoneOther": "另一部手机",
+    "phoneSince": "自 {{time}} 起签名",
+    "phoneRemovedState": "已移除",
+    "phoneRemove": "移除",
+    "phoneRemoveTitle": "移除这部手机？",
+    "phoneRemoveBody": "它将再也不会为你的出示签名。此操作无法撤销。",
+    "biometricRemovePhone": "移除手机",
+    "phoneRemovedDone": "手机已移除",
+    "phonesEmpty": "还没有手机为你签名。"
   },
   "gateOutcomes": {
     "title": "结果",

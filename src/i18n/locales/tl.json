@@ -5705,7 +5705,19 @@
     "rejected": "Tinanggihan",
     "failed": "Hindi naitala",
     "reviewTitle": "Aprubahan ang pagbabagong ito?",
-    "reviewBody": "Pipirmahan mo ito gamit ang wallet mo. Aprubahan lang ang pagbabago ng device o key na nakikilala mo para sa {{agent}}."
+    "reviewBody": "Pipirmahan mo ito gamit ang wallet mo. Aprubahan lang ang pagbabago ng device o key na nakikilala mo para sa {{agent}}.",
+    "phonesTitle": "Ang iyong mga telepono",
+    "phonesBody": "Mga teleponong pumipirma sa sarili mong mga presentasyon. Alisin ang hindi mo na hawak: hindi na ito muling makakapirma para sa iyo, at tatapusin ng mga gate ang anumang session na nakatali rito.",
+    "phoneThis": "Ang teleponong ito",
+    "phoneOther": "Ibang telepono",
+    "phoneSince": "Pumipirma mula noong {{time}}",
+    "phoneRemovedState": "Inalis",
+    "phoneRemove": "Alisin",
+    "phoneRemoveTitle": "Alisin ang teleponong ito?",
+    "phoneRemoveBody": "Hindi na ito muling pipirma sa iyong mga presentasyon. Hindi na ito maibabalik.",
+    "biometricRemovePhone": "Mag-alis ng telepono",
+    "phoneRemovedDone": "Naalis ang telepono",
+    "phonesEmpty": "Wala pang teleponong pumipirma para sa iyo."
   },
   "gateOutcomes": {
     "title": "Mga resulta",

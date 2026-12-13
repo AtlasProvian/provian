@@ -6,6 +6,9 @@
  * it was registered. Approve / Reject: biometric, then an EIP-191 signature by the person's own
  * wallet over the continuity approval message, posted to the relay. An agent credential alone can
  * never carry continuity; only this signature (or an already-bound device's hardware key) can.
+ *
+ * Below the requests: the person's own phones that sign for their presentations, each removable
+ * (a lost or replaced phone never signs for them again; gates end sessions bound to it).
  */
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Alert } from 'react-native';
@@ -14,7 +17,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
-import RelayAPIService, { type ContinuityApprovalRequest } from '../../services/RelayAPIService';
+import RelayAPIService, { type ContinuityApprovalRequest, type PhoneDeviceKey } from '../../services/RelayAPIService';
 import BackButton, { BACK_BUTTON_SIZE } from '../../components/BackButton';
 import { ActionTouchable } from '../../components/ScreenActions';
 import { errorDisplayCopy } from '../../i18n/displayCopy';
@@ -33,15 +36,26 @@ export default function ContinuityApprovalsScreen(): React.ReactElement {
     const [refreshing, setRefreshing] = useState(false);
     const [busyId, setBusyId] = useState<string | null>(null);
     const [names, setNames] = useState<AgentNameMap>(new Map());
+    const [phones, setPhones] = useState<PhoneDeviceKey[] | null>(null);
+    const [currentDeviceId, setCurrentDeviceId] = useState<string | null>(null);
     const agentLabel = useCallback(
         (walletId: string) => agentNameFor(walletId, names) ?? t('attention.unknownAgent'),
         [names, t],
     );
 
     const load = useCallback(async () => {
-        const [list, nameMap] = await Promise.all([RelayAPIService.getContinuityApprovals(), loadAgentNameMap()]);
+        const [list, nameMap, mine] = await Promise.all([
+            RelayAPIService.getContinuityApprovals(),
+            loadAgentNameMap(),
+            RelayAPIService.getPhoneDeviceKeys().catch(() => null),
+        ]);
         setRequests(list);
         setNames(nameMap);
+        // A failed read keeps the last list rather than showing "no phones".
+        if (mine) {
+            setPhones(mine.phones.sort((a, b) => b.bound_at_ms - a.bound_at_ms));
+            setCurrentDeviceId(mine.currentDeviceId);
+        }
     }, []);
 
     useFocusEffect(useCallback(() => {
@@ -90,6 +104,32 @@ export default function ContinuityApprovalsScreen(): React.ReactElement {
             ],
         );
     }, [agentLabel, decide, t]);
+
+    const removePhone = useCallback((phone: PhoneDeviceKey) => {
+        if (busyId) return;
+        Alert.alert(t('continuityApprovals.phoneRemoveTitle'), t('continuityApprovals.phoneRemoveBody'), [
+            { text: t('common.cancel'), style: 'cancel' },
+            {
+                text: t('continuityApprovals.phoneRemove'),
+                style: 'destructive',
+                onPress: () => void (async () => {
+                    setBusyId(phone.device_id);
+                    try {
+                        await withBiometricAction(t('continuityApprovals.biometricRemovePhone'), async (biometricAction) => {
+                            assertBiometricAction(biometricAction);
+                            await RelayAPIService.revokePhoneDeviceKey(phone.device_id, biometricAction);
+                            setPhones((prev) => (prev ?? []).map((p) => (p.device_id === phone.device_id ? { ...p, status: 'revoked' } : p)));
+                            Alert.alert(t('continuityApprovals.phoneRemovedDone'));
+                        }, undefined);
+                    } catch (e) {
+                        Alert.alert(t('continuityApprovals.failed'), errorDisplayCopy(e instanceof Error ? e.message : t('common.error')));
+                    } finally {
+                        setBusyId(null);
+                    }
+                })(),
+            },
+        ]);
+    }, [busyId, t]);
 
     return (
         <SafeAreaView style={styles.safe} edges={['top']}>
@@ -153,6 +193,39 @@ export default function ContinuityApprovalsScreen(): React.ReactElement {
                         </View>
                     );
                 })}
+                {phones !== null && (
+                    <View style={styles.phones}>
+                        <Text style={styles.sectionTitle}>{t('continuityApprovals.phonesTitle')}</Text>
+                        <Text style={styles.lede}>{t('continuityApprovals.phonesBody')}</Text>
+                        {phones.length === 0 ? (
+                            <Text style={styles.empty}>{t('continuityApprovals.phonesEmpty')}</Text>
+                        ) : phones.map((phone) => {
+                            const busy = busyId === phone.device_id;
+                            const active = phone.status === 'active';
+                            return (
+                                <View key={phone.device_id} style={styles.card}>
+                                    <View style={styles.titleRow}>
+                                        <Ionicons name="phone-portrait-outline" size={18} color={active ? COLORS.platinum : COLORS.textMuted} />
+                                        <Text style={styles.title}>
+                                            {phone.device_id === currentDeviceId ? t('continuityApprovals.phoneThis') : t('continuityApprovals.phoneOther')}
+                                        </Text>
+                                        {!active && <Text style={styles.removed}>{t('continuityApprovals.phoneRemovedState')}</Text>}
+                                    </View>
+                                    {phone.bound_at_ms > 0 && (
+                                        <Text style={styles.detail}>{t('continuityApprovals.phoneSince', { time: new Date(phone.bound_at_ms).toLocaleString() })}</Text>
+                                    )}
+                                    {active && (
+                                        <View style={styles.actionRow}>
+                                            <ActionTouchable style={[styles.rejectBtn, styles.removeBtn, busy && styles.disabled]} onPress={() => removePhone(phone)} disabled={busy}>
+                                                {busy ? <ActivityIndicator color={COLORS.textSecondary} /> : <Text style={styles.rejectBtnText}>{t('continuityApprovals.phoneRemove')}</Text>}
+                                            </ActionTouchable>
+                                        </View>
+                                    )}
+                                </View>
+                            );
+                        })}
+                    </View>
+                )}
             </ScrollView>
         </SafeAreaView>
     );
@@ -190,4 +263,8 @@ const styles = StyleSheet.create({
     },
     rejectBtnText: { color: COLORS.textSecondary, fontSize: 14, fontWeight: '600', textAlign: 'center' },
     disabled: { opacity: 0.4 },
+    phones: { marginTop: SPACING.xl },
+    sectionTitle: { color: COLORS.text, fontSize: 16, fontWeight: '700', marginBottom: SPACING.s },
+    removed: { color: COLORS.textMuted, fontSize: 12, fontWeight: '600' },
+    removeBtn: { paddingVertical: SPACING.m },
 });

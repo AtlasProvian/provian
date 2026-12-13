@@ -5705,7 +5705,19 @@
     "rejected": "Đã từ chối",
     "failed": "Chưa được ghi nhận",
     "reviewTitle": "Phê duyệt thay đổi này?",
-    "reviewBody": "Bạn ký bằng ví của mình. Chỉ phê duyệt thay đổi thiết bị hoặc khóa mà bạn nhận ra cho {{agent}}."
+    "reviewBody": "Bạn ký bằng ví của mình. Chỉ phê duyệt thay đổi thiết bị hoặc khóa mà bạn nhận ra cho {{agent}}.",
+    "phonesTitle": "Điện thoại của bạn",
+    "phonesBody": "Những điện thoại ký cho các lần trình diện của chính bạn. Hãy gỡ chiếc bạn không còn giữ: nó sẽ không bao giờ ký thay bạn được nữa, và các cổng sẽ kết thúc mọi phiên gắn với nó.",
+    "phoneThis": "Điện thoại này",
+    "phoneOther": "Điện thoại khác",
+    "phoneSince": "Ký từ {{time}}",
+    "phoneRemovedState": "Đã gỡ",
+    "phoneRemove": "Gỡ",
+    "phoneRemoveTitle": "Gỡ điện thoại này?",
+    "phoneRemoveBody": "Nó sẽ không bao giờ ký cho các lần trình diện của bạn nữa. Không thể hoàn tác.",
+    "biometricRemovePhone": "Gỡ một điện thoại",
+    "phoneRemovedDone": "Đã gỡ điện thoại",
+    "phonesEmpty": "Chưa có điện thoại nào ký cho bạn."
   },
   "gateOutcomes": {
     "title": "Kết quả",

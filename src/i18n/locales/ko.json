@@ -5706,7 +5706,19 @@
     "rejected": "거절됨",
     "failed": "기록되지 않음",
     "reviewTitle": "이 변경을 승인할까요?",
-    "reviewBody": "지갑으로 서명합니다. {{agent}}에 대해 알아보는 기기나 키 변경만 승인하세요."
+    "reviewBody": "지갑으로 서명합니다. {{agent}}에 대해 알아보는 기기나 키 변경만 승인하세요.",
+    "phonesTitle": "내 휴대폰",
+    "phonesBody": "내 프레젠테이션에 서명하는 휴대폰입니다. 더 이상 갖고 있지 않은 휴대폰은 제거하세요. 그 휴대폰은 다시는 나를 대신해 서명할 수 없고, 게이트는 그 휴대폰에 묶인 세션을 모두 종료합니다.",
+    "phoneThis": "이 휴대폰",
+    "phoneOther": "다른 휴대폰",
+    "phoneSince": "{{time}}부터 서명 중",
+    "phoneRemovedState": "제거됨",
+    "phoneRemove": "제거",
+    "phoneRemoveTitle": "이 휴대폰을 제거할까요?",
+    "phoneRemoveBody": "이 휴대폰은 다시는 내 프레젠테이션에 서명하지 않습니다. 되돌릴 수 없습니다.",
+    "biometricRemovePhone": "휴대폰 제거",
+    "phoneRemovedDone": "휴대폰을 제거했습니다",
+    "phonesEmpty": "아직 서명하는 휴대폰이 없습니다."
   },
   "gateOutcomes": {
     "title": "결과",

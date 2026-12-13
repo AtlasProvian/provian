@@ -5705,7 +5705,19 @@
     "rejected": "Ditolak",
     "failed": "Tidak tercatat",
     "reviewTitle": "Setujui perubahan ini?",
-    "reviewBody": "Anda menandatangani ini dengan dompet Anda. Setujui hanya perubahan perangkat atau kunci yang Anda kenali untuk {{agent}}."
+    "reviewBody": "Anda menandatangani ini dengan dompet Anda. Setujui hanya perubahan perangkat atau kunci yang Anda kenali untuk {{agent}}.",
+    "phonesTitle": "Ponsel Anda",
+    "phonesBody": "Ponsel yang menandatangani presentasi Anda sendiri. Hapus ponsel yang tidak lagi Anda miliki: ponsel itu tidak akan pernah bisa menandatangani untuk Anda lagi, dan gerbang mengakhiri setiap sesi yang terikat padanya.",
+    "phoneThis": "Ponsel ini",
+    "phoneOther": "Ponsel lain",
+    "phoneSince": "Menandatangani sejak {{time}}",
+    "phoneRemovedState": "Dihapus",
+    "phoneRemove": "Hapus",
+    "phoneRemoveTitle": "Hapus ponsel ini?",
+    "phoneRemoveBody": "Ponsel ini tidak akan pernah menandatangani presentasi Anda lagi. Ini tidak dapat dibatalkan.",
+    "biometricRemovePhone": "Hapus ponsel",
+    "phoneRemovedDone": "Ponsel dihapus",
+    "phonesEmpty": "Belum ada ponsel yang menandatangani untuk Anda."
   },
   "gateOutcomes": {
     "title": "Hasil",

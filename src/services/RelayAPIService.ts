@@ -616,6 +616,13 @@ export interface HumanApprovalRequest {
 }
 
 /** A request to carry an agent's device continuity: a new device for the agent, or through a key change. */
+/** One of this person's phone bindings. */
+export interface PhoneDeviceKey {
+    readonly device_id: string;
+    readonly status: 'active' | 'revoked';
+    readonly bound_at_ms: number;
+}
+
 export interface ContinuityApprovalRequest {
     request_id: string;
     agent_wallet_id: string;
@@ -3927,6 +3934,39 @@ class RelayAPIService {
         const body = (await response.json().catch(() => ({}))) as { status?: string; reason?: string; error?: string };
         if (!response.ok) throw new Error(body.reason || body.error || `HTTP ${response.status}`);
         return { status: typeof body.status === 'string' ? body.status : params.decision };
+    }
+
+    /** This person's phone bindings (the phones that sign for their presentations). GET /v1/wallet/device-keys. Throws on failure. */
+    async getPhoneDeviceKeys(): Promise<{ currentDeviceId: string | null; phones: PhoneDeviceKey[] }> {
+        const { endpoint, options } = this.noCacheGet('/v1/wallet/device-keys');
+        const response = await this.makeAuthenticatedRequest(endpoint, options);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const body = (await response.json().catch(() => ({}))) as { current_device_id?: unknown; phones?: unknown };
+        const rows = Array.isArray(body.phones) ? body.phones : [];
+        const phones: PhoneDeviceKey[] = [];
+        for (const r of rows) {
+            if (!r || typeof r !== 'object') continue;
+            const o = r as Record<string, unknown>;
+            if (typeof o.device_id !== 'string' || (o.status !== 'active' && o.status !== 'revoked')) continue;
+            phones.push({
+                device_id: o.device_id,
+                status: o.status,
+                bound_at_ms: typeof o.bound_at_ms === 'number' ? o.bound_at_ms : 0,
+            });
+        }
+        return { currentDeviceId: typeof body.current_device_id === 'string' ? body.current_device_id : null, phones };
+    }
+
+    /** Remove one of this person's phones: it never signs for them again. POST /v1/wallet/device-keys/:id/revoke. */
+    async revokePhoneDeviceKey(deviceId: string, biometricAction?: BiometricAction): Promise<void> {
+        const response = await this.makeAuthenticatedRequest(
+            `/v1/wallet/device-keys/${encodeURIComponent(deviceId)}/revoke`,
+            { method: 'POST', body: JSON.stringify({}) }, undefined, biometricAction,
+        );
+        if (response.ok) return;
+        const body = (await response.json().catch(() => ({}))) as { reason?: string; error?: string };
+        if (body.reason === 'already_revoked') return;
+        throw new Error(body.reason || body.error || `HTTP ${response.status}`);
     }
 
     /** Gate outcomes recorded on this person's presentations. GET /v1/wallet/outcomes. Throws on failure. */

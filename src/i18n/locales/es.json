@@ -5705,7 +5705,19 @@
     "rejected": "Rechazado",
     "failed": "No registrado",
     "reviewTitle": "¿Aprobar este cambio?",
-    "reviewBody": "Lo firmas con tu billetera. Aprueba solo un cambio de dispositivo o de clave que reconozcas para {{agent}}."
+    "reviewBody": "Lo firmas con tu billetera. Aprueba solo un cambio de dispositivo o de clave que reconozcas para {{agent}}.",
+    "phonesTitle": "Tus teléfonos",
+    "phonesBody": "Teléfonos que firman tus propias presentaciones. Quita uno que ya no tengas: nunca podrá volver a firmar por ti, y las puertas cierran cualquier sesión vinculada a él.",
+    "phoneThis": "Este teléfono",
+    "phoneOther": "Otro teléfono",
+    "phoneSince": "Firma desde {{time}}",
+    "phoneRemovedState": "Quitado",
+    "phoneRemove": "Quitar",
+    "phoneRemoveTitle": "¿Quitar este teléfono?",
+    "phoneRemoveBody": "Nunca volverá a firmar tus presentaciones. No se puede deshacer.",
+    "biometricRemovePhone": "Quitar un teléfono",
+    "phoneRemovedDone": "Teléfono quitado",
+    "phonesEmpty": "Aún no hay teléfonos que firmen por ti."
   },
   "gateOutcomes": {
     "title": "Resultados",

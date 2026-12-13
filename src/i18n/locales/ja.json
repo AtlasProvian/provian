@@ -5706,7 +5706,19 @@
     "rejected": "拒否しました",
     "failed": "記録されませんでした",
     "reviewTitle": "この変更を承認しますか？",
-    "reviewBody": "ウォレットで署名します。{{agent}} について心当たりのあるデバイスや鍵の変更だけを承認してください。"
+    "reviewBody": "ウォレットで署名します。{{agent}} について心当たりのあるデバイスや鍵の変更だけを承認してください。",
+    "phonesTitle": "あなたのスマートフォン",
+    "phonesBody": "あなた自身のプレゼンテーションに署名するスマートフォンです。手元にないものは削除してください。そのスマートフォンは二度とあなたの代わりに署名できなくなり、ゲートはそれに結び付いたセッションを終了します。",
+    "phoneThis": "このスマートフォン",
+    "phoneOther": "別のスマートフォン",
+    "phoneSince": "{{time}} から署名中",
+    "phoneRemovedState": "削除済み",
+    "phoneRemove": "削除",
+    "phoneRemoveTitle": "このスマートフォンを削除しますか？",
+    "phoneRemoveBody": "今後あなたのプレゼンテーションに署名することはありません。元に戻せません。",
+    "biometricRemovePhone": "スマートフォンを削除",
+    "phoneRemovedDone": "スマートフォンを削除しました",
+    "phonesEmpty": "まだ署名しているスマートフォンはありません。"
   },
   "gateOutcomes": {
     "title": "結果",

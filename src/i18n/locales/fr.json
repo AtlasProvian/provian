@@ -5705,7 +5705,19 @@
     "rejected": "Refusé",
     "failed": "Non enregistré",
     "reviewTitle": "Approuver ce changement ?",
-    "reviewBody": "Vous signez avec votre portefeuille. N'approuvez qu'un changement d'appareil ou de clé que vous reconnaissez pour {{agent}}."
+    "reviewBody": "Vous signez avec votre portefeuille. N'approuvez qu'un changement d'appareil ou de clé que vous reconnaissez pour {{agent}}.",
+    "phonesTitle": "Vos téléphones",
+    "phonesBody": "Les téléphones qui signent vos propres présentations. Retirez celui que vous n'avez plus : il ne pourra plus jamais signer pour vous, et les portails ferment toute session qui lui est liée.",
+    "phoneThis": "Ce téléphone",
+    "phoneOther": "Un autre téléphone",
+    "phoneSince": "Signe depuis {{time}}",
+    "phoneRemovedState": "Retiré",
+    "phoneRemove": "Retirer",
+    "phoneRemoveTitle": "Retirer ce téléphone ?",
+    "phoneRemoveBody": "Il ne signera plus jamais vos présentations. Cette action est définitive.",
+    "biometricRemovePhone": "Retirer un téléphone",
+    "phoneRemovedDone": "Téléphone retiré",
+    "phonesEmpty": "Aucun téléphone ne signe encore pour vous."
   },
   "gateOutcomes": {
     "title": "Résultats",

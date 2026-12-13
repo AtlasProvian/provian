@@ -5705,7 +5705,19 @@
     "rejected": "Rejeitado",
     "failed": "Não registrado",
     "reviewTitle": "Aprovar esta mudança?",
-    "reviewBody": "Você assina isto com sua carteira. Aprove só uma mudança de aparelho ou de chave que você reconhece para {{agent}}."
+    "reviewBody": "Você assina isto com sua carteira. Aprove só uma mudança de aparelho ou de chave que você reconhece para {{agent}}.",
+    "phonesTitle": "Seus celulares",
+    "phonesBody": "Celulares que assinam suas próprias apresentações. Remova um que você não tem mais: ele nunca mais poderá assinar por você, e os portões encerram qualquer sessão vinculada a ele.",
+    "phoneThis": "Este celular",
+    "phoneOther": "Outro celular",
+    "phoneSince": "Assinando desde {{time}}",
+    "phoneRemovedState": "Removido",
+    "phoneRemove": "Remover",
+    "phoneRemoveTitle": "Remover este celular?",
+    "phoneRemoveBody": "Ele nunca mais assinará suas apresentações. Isso não pode ser desfeito.",
+    "biometricRemovePhone": "Remover um celular",
+    "phoneRemovedDone": "Celular removido",
+    "phonesEmpty": "Nenhum celular assina por você ainda."
   },
   "gateOutcomes": {
     "title": "Resultados",
