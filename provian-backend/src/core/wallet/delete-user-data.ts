@@ -62,6 +62,7 @@ export const USER_RECORD_DISPOSITIONS: Readonly<Record<string, 'deleted' | 'revo
     [PHONE_DEVICE_KEYS_COLLECTION]: 'deleted',
     [CONTINUITY_APPROVALS_COLLECTION]: 'deleted',
     [HUMAN_APPROVAL_REQUESTS_COLLECTION]: 'deleted',
+    [GATE_STAFF_COLLECTION]: 'deleted',
     [PRESENTATION_REQUESTS_COLLECTION]: 'deleted',
     [COMMONS_COLLECTIONS.MESSAGE_KEYS]: 'deleted',
     // The person's proven forge accounts (GitHub sign-in links, GitLab/Bitbucket token proofs)

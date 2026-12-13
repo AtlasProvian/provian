@@ -149,6 +149,7 @@ function policyClasses(user: string): Array<[string, Expect, string]> {
     [`phone_device_keys_v1/${user}__phone1`, 'gone', '§4.1 the phone device-key binding'],
     [`continuity_approval_requests_v1/cap_${user}`, 'gone', '§4.1 a continuity approval addressed to the person'],
     [`human_approval_requests_v1/${user}_req`, 'gone', '§4.16 approval request (plaintext description)'],
+    [`gate_staff_v1/${user}_gate`, 'gone', 'a gate that named the person to approve for it'],
     [`presentation_requests_v1/${user}_pres`, 'gone', '§4.18 presentation request (Tier-3 note)'],
     [`gate_outcomes_v1/go_${user}`, 'gone', '§4.18 a gate outcome about the person, with any contest they wrote'],
     [`gate_outcome_stats_v1/${hw}`, 'gone', '§4.18 the person\'s gate-outcome counts'],
@@ -210,6 +211,7 @@ function seedUser(fake: FakeFirestore, user: string): void {
   set(`phone_device_keys_v1/${user}__phone1`, { owner_user_id: user, device_id: 'phone1', status: 'active' });
   set(`continuity_approval_requests_v1/cap_${user}`, { human_user_id: user, agent_wallet_id: 'aw_x', status: 'pending' });
   set(`human_approval_requests_v1/${user}_req`, { human_user_id: user, action_description: 'pay the plumber' });
+  set(`gate_staff_v1/${user}_gate`, { gate_domain: 'gate.example.com', user_id: user, wallet_id: `w_${user}`, last_named_at_ms: 1 });
   set(`presentation_requests_v1/${user}_pres`, { human_user_id: user, note: 'private note' });
   set(`gate_outcomes_v1/go_${user}`, { presenter_wallet_id: hw, outcome: 'violated_policy', contest: { statement: 'I did not' } });
   set(`gate_outcome_stats_v1/${hw}`, { wallet_id: hw, adverse_gates: 1 });
