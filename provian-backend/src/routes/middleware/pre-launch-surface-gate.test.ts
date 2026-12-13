@@ -403,6 +403,10 @@ describe('pre-launch surface gate', () => {
         // Alchemy address-activity webhook deliveries: refused unless signed with the webhook's
         // own HMAC key; a delivery only queues pointers the chain-record lanes verify on chain.
         '/v1/alchemy/address-activity',
+        // A gate reports an outcome for a presentation issued to it. It has no Provian account:
+        // the record is signed by the gate's own domain key and accepted only for a consumed
+        // presentation issued against that gate's verified challenge. Rate-limited per IP and per gate.
+        '/v1/gates/outcomes',
 
         // (2) the agent rail
         '/v1/agent/wallet', '/v1/pe/propose-type',

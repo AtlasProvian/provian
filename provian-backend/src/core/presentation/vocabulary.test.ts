@@ -66,6 +66,39 @@ const base = {
   presentationsWindowed: { 30: 0, 90: 0, 365: 0 },
 };
 
+describe('gate outcome facts', () => {
+  it('distinct gates by group with windows; adverse and contested outcomes are always-present Standing', () => {
+    const { applyGateOutcomeToStats, emptyGateOutcomeStats } = require('../gates/outcome-stats') as typeof import('../gates/outcome-stats');
+    let g = emptyGateOutcomeStats('w_a');
+    g = applyGateOutcomeToStats(g, { group: 'favorable', gate: 'a.example.com', firstForPair: true, occurredMs: T0 - 100 * DAY, nowMs: T0 });
+    g = applyGateOutcomeToStats(g, { group: 'favorable', gate: 'b.example.com', firstForPair: true, occurredMs: T0 - 2 * DAY, nowMs: T0 });
+    g = applyGateOutcomeToStats(g, { group: 'favorable', gate: 'b.example.com', firstForPair: false, occurredMs: T0, nowMs: T0 });
+    g = applyGateOutcomeToStats(g, { group: 'adverse', gate: 'c.example.com', firstForPair: true, occurredMs: T0 - 40 * DAY, nowMs: T0 });
+    const stats = statsWith([
+      { type: 'gate_outcome_adverse', family: 'security', cls: 'relay_verified' },
+      { type: 'gate_outcome_contested', family: 'security', cls: 'actor_declared' },
+    ]);
+    const v = assembleVocabulary({ ...base, stats, gateOutcomes: g });
+    expect(v['outcomes.favorable_gates']).toBe(2);
+    expect(v['outcomes.favorable_gates_30d']).toBe(1);
+    expect(v['outcomes.favorable_gates_365d']).toBe(2);
+    expect(v['outcomes.adverse_gates']).toBe(1);
+    expect(v['outcomes.adverse_gates_30d']).toBe(0);
+    expect(v['outcomes.adverse_gates_90d']).toBe(1);
+    expect(v['standing.adverse_gate_outcomes']).toBe(1);
+    expect(v['standing.contested_gate_outcomes']).toBe(1);
+    // The adverse outcome is one of the adverse events every Standing total sums.
+    expect(v['standing.adverse_events']).toBe(1);
+    expect(missingStandingFields(v)).toEqual([]);
+    // RED: without the gate facts the counts are observed zeros, and withholding a new Standing fact is caught.
+    const none = assembleVocabulary({ ...base, stats: emptyActorStats('alice') });
+    expect(none['outcomes.favorable_gates']).toBe(0);
+    expect(none['standing.adverse_gate_outcomes']).toBe(0);
+    const { ['standing.contested_gate_outcomes']: _c, ...withheld } = v;
+    expect(missingStandingFields(withheld)).toEqual(['standing.contested_gate_outcomes']);
+  });
+});
+
 describe('assembleVocabulary', () => {
   it('RED (nonce-gap control): permissionless type spam past the by_type cap cannot hide a named fact', () => {
     let s = emptyActorStats('alice');

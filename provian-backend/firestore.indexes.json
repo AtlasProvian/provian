@@ -1,6 +1,22 @@
 {
   "indexes": [
     {
+      "collectionGroup": "gate_outcomes_v1",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "presenter_wallet_id", "order": "ASCENDING" },
+        { "fieldPath": "recorded_at_ms", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "standing_feed_events_v1",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "sequenced", "order": "ASCENDING" },
+        { "fieldPath": "at_ms", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "pvt_payout_requests_v1",
       "queryScope": "COLLECTION",
       "fields": [

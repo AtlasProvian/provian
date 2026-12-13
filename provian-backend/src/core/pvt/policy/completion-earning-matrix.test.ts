@@ -101,9 +101,10 @@ describe('every pin moved with the artifact', () => {
 
   it('three job-settlement records join record_only and no other row lost or changed its price', () => {
     const rows = readMatrix().rows;
-    expect(rows).toHaveLength(268);
-    expect(rows.filter((r) => r.mint_disposition === 'eligible')).toHaveLength(73);
-    expect(rows.filter((r) => r.mint_disposition === 'record_only')).toHaveLength(195);
+    // + the three gate-outcome rows: favorable eligible, adverse and contested record_only.
+    expect(rows).toHaveLength(271);
+    expect(rows.filter((r) => r.mint_disposition === 'eligible')).toHaveLength(74);
+    expect(rows.filter((r) => r.mint_disposition === 'record_only')).toHaveLength(197);
     // Each is the settlement signal of an escrow event another row mints (09-11 rule); the
     // job_completed sibling is the parity reference. RED: a drift on any of the four fails.
     const peer = rows.find((r) => r.action_type === 'job_completed');
@@ -172,7 +173,8 @@ describe('every pin moved with the artifact', () => {
     // commons_featured_placement, want_cancelled, want_fulfilled; − commons_challenge_escalated → 265.
     // − one never-wired record_only row → 264.
     // + three job-settlement record_only rows → 267.
-    expect(rows).toHaveLength(268);
+    // + the three gate-outcome rows → 271.
+    expect(rows).toHaveLength(271);
   });
 
   it('the signing handoff the operator signs is byte-identical to the verifier\'s own scope bytes and names the live digest', () => {

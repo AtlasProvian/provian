@@ -34,6 +34,9 @@ export const STANDING_ALWAYS_PRESENT_FIELDS: readonly string[] = [
   'standing.bond_active',
   'standing.open_bond_claims_against',
   'standing.invalidation_active',
+  // Gates as witnesses: adverse outcomes gates reported, and how many of the presenter's outcomes it contested.
+  'standing.adverse_gate_outcomes',
+  'standing.contested_gate_outcomes',
   ...VOCABULARY_WINDOWS.map((w) => `standing.adverse_events${windowSuffix(w)}`),
 ];
 
@@ -118,5 +121,6 @@ export const WINDOWED_FACT_BASES: readonly string[] = [
   'money.witnessed_financial', 'money.witnessed_inbound', 'money.independent_payers', 'money.promises_fulfilled', 'money.promises_defaulted', 'money.promise_fulfillment_rate_bps',
   PAYMENT_VOLUME_FIELD,
   'standing.adverse_events',
+  'outcomes.favorable_gates', 'outcomes.adverse_gates',
   'presentations.produced',
 ];

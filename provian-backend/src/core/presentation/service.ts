@@ -496,6 +496,9 @@ async function consumeAndRecord(
         issued_at: payload.iat,
         expires_at: payload.exp,
         recorded_at: nowMs,
+        // The requester the relay VERIFIED at issuance (a signed challenge), so a gate's later
+        // outcome record can be tied to a presentation issued against its own domain.
+        ...(payload.requester ? { requester_type: payload.requester.type, requester_id: payload.requester.id } : {}),
       } as FirebaseFirestore.DocumentData);
 
       txn.create(

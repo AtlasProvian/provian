@@ -273,6 +273,21 @@ function speechEntry(actionType: string): ProposedActionPolicyEntry {
   };
 }
 
+/**
+ * GATES AS WITNESSES. A gate's favorable outcome record (`completed`, `paid`) — signed by the gate's
+ * domain key, for a presentation the relay issued against that gate's own signed challenge, from a
+ * gate that is not one of the presenter's own domains — is a witnessed act the relay verified: the
+ * `relay_verified` witness class, priced at that class base exactly like {@link speechEntry}. The
+ * adverse record and the presenter's contest are records only (adverse counts against standing).
+ */
+function gateOutcomeFavorableEntry(): ProposedActionPolicyEntry {
+  return {
+    ...entry('gate_outcome_favorable', 'eligible', 'WORK_OR_COMPUTE_AWAITS_VERIFICATION', 'verified_witness_class', 'none'),
+    base_action_weight_bps: PROPOSED_EVIDENCE_CLASS_BASES_BPS.relay_verified,
+    session_lineage_policy: 'optional',
+  };
+}
+
 /** The speech action types (every one priced by {@link speechEntry}). Exported for the test pin. */
 export const COMMONS_SPEECH_ACTION_TYPES: readonly string[] = Object.freeze([
   'commons_post_created',
@@ -343,6 +358,9 @@ export const VALIDATED_LAUNCH_EMITTER_ADDITIONS = [
   'communicate',
   'compute_session',
   'egress_data',
+  'gate_outcome_adverse',
+  'gate_outcome_contested',
+  'gate_outcome_favorable',
   'human_job_accepted',
   'human_job_applied',
   'human_job_completed',
@@ -580,6 +598,9 @@ export const PROPOSED_ACTION_POLICY_ENTRIES: readonly ProposedActionPolicyEntry[
   entry("export_logs", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("external_address_proven", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("friction_escalation", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
+  entry("gate_outcome_adverse", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
+  entry("gate_outcome_contested", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
+  gateOutcomeFavorableEntry(),
   entry("genesis_device_link", "eligible", "GENESIS_VALID_RESERVATION_FIXED_GRANT", "valid_genesis_reservation", "genesis_campaign_reservation"),
   entry("genesis_human_signup", "eligible", "GENESIS_VALID_RESERVATION_FIXED_GRANT", "valid_genesis_reservation", "genesis_campaign_reservation"),
   entry("genesis_signup", "eligible", "GENESIS_VALID_RESERVATION_FIXED_GRANT", "valid_genesis_reservation", "genesis_campaign_reservation"),
