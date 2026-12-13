@@ -2,7 +2,7 @@
   "expo": {
     "name": "Provian",
     "slug": "provian-wallet",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -37,7 +37,7 @@
       "entitlements": {
         "aps-environment": "production"
       },
-      "buildNumber": "2026120908"
+      "buildNumber": "2026121301"
     },
     "android": {
       "adaptiveIcon": {
@@ -47,7 +47,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.provian.wallet",
-      "versionCode": 168,
+      "versionCode": 169,
       "googleServicesFile": "./config/firebase/google-services.json",
       "permissions": [
         "INTERNET",
