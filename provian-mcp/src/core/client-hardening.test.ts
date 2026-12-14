@@ -277,8 +277,8 @@ describe('present — local device binding is automatic with the hardware', () =
     const local = ctxWith(urlOk, { hasDeviceStatementSource: () => true, produceDeviceStatement: (_w, b) => statement(b) });
     const env = envelope({ require: { device_binding: true } });
     const burn = { preflight: true, burn_tx_hash: '0x' + 'b'.repeat(64), burn_amount_atomic: '15000000000000000000' };
-    const args = { ...presentArgs(env), ...burn };
-    delete args.burn_id;
+    const { burn_id: _recordedBurn, ...presentation } = presentArgs(env);
+    const args = { ...presentation, ...burn };
     const prepared = await callProvianTool('present', args, local.ctx);
     expect(prepared.isError).not.toBe(true);
     expect(JSON.parse(prepared.content[0].text)).toMatchObject({ ready: true, device_bound: true });
