@@ -96,16 +96,17 @@ describe('every pin moved with the artifact', () => {
     expect(ACTIVATION_TEMPLATE_COMPATIBILITY.rule).toBe('source_bound_signed_template_stages');
     expect(ACTIVATION_TEMPLATE_COMPATIBILITY.cause).toContain('Both activation documents');
     expect(ACTIVATION_TEMPLATE_COMPATIBILITY.prior_digest)
-      .toBe('sha256:05babadb74dd62da60ecf17bf228b68f9ec76ea335174b778be8a7eb4956a9f8');
+      .toBe('sha256:0445695de49311dd197c1fe101fa33d81880a13a904278231b49c597f1148a32');
   });
 
   it('three job-settlement records join record_only and no other row lost or changed its price', () => {
     const rows = readMatrix().rows;
     // + the three gate-outcome rows: favorable eligible, adverse and contested record_only;
-    // + the two device-continuity records (bound, carried), both record_only.
-    expect(rows).toHaveLength(273);
+    // + the two device-continuity records (bound, carried), both record_only;
+    // + a gate's withdrawal of its own adverse outcome, record_only.
+    expect(rows).toHaveLength(274);
     expect(rows.filter((r) => r.mint_disposition === 'eligible')).toHaveLength(74);
-    expect(rows.filter((r) => r.mint_disposition === 'record_only')).toHaveLength(199);
+    expect(rows.filter((r) => r.mint_disposition === 'record_only')).toHaveLength(200);
     // Each is the settlement signal of an escrow event another row mints (09-11 rule); the
     // job_completed sibling is the parity reference. RED: a drift on any of the four fails.
     const peer = rows.find((r) => r.action_type === 'job_completed');
@@ -176,7 +177,8 @@ describe('every pin moved with the artifact', () => {
     // + three job-settlement record_only rows → 267.
     // + the three gate-outcome rows → 271.
     // + the two device-continuity records (record_only) → 273.
-    expect(rows).toHaveLength(273);
+    // + the gate-outcome withdrawal (record_only) → 274.
+    expect(rows).toHaveLength(274);
   });
 
   it('the signing handoff the operator signs is byte-identical to the verifier\'s own scope bytes and names the live digest', () => {

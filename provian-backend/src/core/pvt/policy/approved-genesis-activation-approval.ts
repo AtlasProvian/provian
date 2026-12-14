@@ -30,7 +30,7 @@
  */
 
 import crypto from 'crypto';
-export const BOUND_GENESIS_TEMPLATE_SHA256 = 'sha256:0445695de49311dd197c1fe101fa33d81880a13a904278231b49c597f1148a32';
+export const BOUND_GENESIS_TEMPLATE_SHA256 = 'sha256:d93d93ae38a1549feeef2e2abfc0c9d4b58dea839bd6e7aa5470d55c4d75fde8';
 
 import {
   approvalVerifierConfigFromEnv,
@@ -126,7 +126,7 @@ export const APPROVED_GENESIS_ACTIVATION_SIGNATURE: SshApprovalSignature = Objec
   "signer_identity": "frank",
   "namespace": "provian-pvt-policy",
   "public_key_sha256": "sha256:200b11f0842bdf578eeb2ebb4859c9fcd3ba870159e53d6747ffaff893462974",
-  "armored_signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUB/0kKB7GhF3pkygXWgk4hLbmG\naio+uJRPGXPetVnp4AAAAScHJvdmlhbi1wdnQtcG9saWN5AAAAAAAAAAZzaGE1MTIAAABT\nAAAAC3NzaC1lZDI1NTE5AAAAQOnlJe03eOoyVYPvY70DiYFsPkI10FAuoyYCL8ySNnVvCu\njDyS4OZLOVqtbOYlKQK+resCt9CK3D4q4K8iRleQs=\n-----END SSH SIGNATURE-----\n"
+  "armored_signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUB/0kKB7GhF3pkygXWgk4hLbmG\naio+uJRPGXPetVnp4AAAAScHJvdmlhbi1wdnQtcG9saWN5AAAAAAAAAAZzaGE1MTIAAABT\nAAAAC3NzaC1lZDI1NTE5AAAAQGsec5hFuJF0O3rm/aT5oMHj5iy7sLspRhVKgXtNfdiwWf\nw2fo49QWjLGsDUo/OYp9IaT5Nw3U1Hrv33oTZnNww=\n-----END SSH SIGNATURE-----\n"
 });
 
 /** Domain-separated authorization of the campaign and the exact monetary template. */

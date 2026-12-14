@@ -1458,12 +1458,12 @@ const FC_011: ForbiddenConstruct = {
  * grant transaction. Canonical controls remain authoritative.
  */
 export const BOUND_ACTIVATION_TEMPLATE_SHA256 =
-  'sha256:0445695de49311dd197c1fe101fa33d81880a13a904278231b49c597f1148a32';
+  'sha256:d93d93ae38a1549feeef2e2abfc0c9d4b58dea839bd6e7aa5470d55c4d75fde8';
 
 /** Current template binding and its explicitly supported predecessor digest. */
 export const ACTIVATION_TEMPLATE_COMPATIBILITY = Object.freeze({
   rule: 'source_bound_signed_template_stages',
-  prior_digest: 'sha256:05babadb74dd62da60ecf17bf228b68f9ec76ea335174b778be8a7eb4956a9f8',
+  prior_digest: 'sha256:0445695de49311dd197c1fe101fa33d81880a13a904278231b49c597f1148a32',
   cause: 'Both activation documents bind the exact current template. Source-bound signed stages serve new revisions while the canonical documents remain valid for prior revisions during rollout.',
   bound_documents: Object.freeze([
     'pvt_policy_activations/genesis',

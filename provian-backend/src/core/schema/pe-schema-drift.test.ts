@@ -40,7 +40,8 @@ describe('PE schema drift', () => {
     // token-volume pricing removed — 610a1f08… → 7d539bce….
     // Measured observer (2026-10-10): hardwarePricingMeasuredSchemes joins the template — 7d539bce… → 33948538….
     // unknownActionAdmission joins the template — 33948538… → cbe39337….
-    expect(doc.pricing_template_sha256).toBe('sha256:0445695de49311dd197c1fe101fa33d81880a13a904278231b49c597f1148a32');
+    // gate-outcome withdrawal (record_only) joins the template — 0445695d… → d93d93ae….
+    expect(doc.pricing_template_sha256).toBe('sha256:d93d93ae38a1549feeef2e2abfc0c9d4b58dea839bd6e7aa5470d55c4d75fde8');
     // vocabulary extension (windows, share, measurement, predicate-only volume, patterns) — 1.3.0.
     // PE meter (2026-10-03): PE v2 kept by its owner, act records in signed batches — 2.0.0.
     // Signed outputs (2026-10-04): input_origins entries may carry the producer's signature — 2.1.0.

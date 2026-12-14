@@ -30,13 +30,13 @@
     "static actionType/action_type literals under src/, provian-backend/src/, provian-agent-sdk/src/, and provian-cli/src/ (.ts/.tsx/.js/.mjs)"
   ],
   "counts": {
-    "rows": 273,
-    "required_identifiers": 260,
+    "rows": 274,
+    "required_identifiers": 261,
     "mobile": 210,
     "conformance": 152,
     "cut_line": 162,
-    "emitter_additions": 84,
-    "statically_discovered_emitters": 122
+    "emitter_additions": 85,
+    "statically_discovered_emitters": 123
   },
   "rows": [
     {
@@ -4152,7 +4152,8 @@
         "firestore_cut_line": false,
         "validated_emitter_additions": true,
         "static_emitter_files": [
-          "provian-backend/src/core/gates/outcome.ts"
+          "provian-backend/src/core/gates/outcome.ts",
+          "provian-backend/src/core/pvt/actor-stats.ts"
         ]
       }
     },
@@ -4206,6 +4207,36 @@
       "amount_independent": true,
       "fixed_grant_source": "none",
       "evidence_resolution_mode": "projection_with_verified_evidence",
+      "maintained_sources": {
+        "mobile_action_type_union": false,
+        "backend_conformance_catalog": false,
+        "firestore_cut_line": false,
+        "validated_emitter_additions": true,
+        "static_emitter_files": [
+          "provian-backend/src/core/gates/outcome.ts"
+        ]
+      }
+    },
+    {
+      "action_type": "gate_outcome_withdrawn",
+      "category": "security",
+      "base_action_weight_bps": 0,
+      "policy_override_bps": null,
+      "mint_disposition": "record_only",
+      "policy_review_state": "not_required",
+      "reason_code": "SECURITY_POLICY_OR_IDENTITY_RECORD",
+      "evidence_requirement": "none",
+      "financial_attestation_neutral": false,
+      "attestation_pricing": "standard",
+      "allow_verified_attestation_upgrade": false,
+      "canonical_event_required": false,
+      "canonical_event_group": "record_only:gate_outcome_withdrawn",
+      "beneficial_ownership_policy": "not_applicable",
+      "session_lineage_policy": "not_applicable",
+      "linkage_treatment": "none_record_only",
+      "amount_independent": true,
+      "fixed_grant_source": "none",
+      "evidence_resolution_mode": "not_applicable",
       "maintained_sources": {
         "mobile_action_type_union": false,
         "backend_conformance_catalog": false,
@@ -7984,5 +8015,5 @@
       }
     }
   ],
-  "content_sha256": "sha256:cf42530304be7f4a858b6be8897556450a778be50ddc38ea8130c871693cf6a9"
+  "content_sha256": "sha256:d6ff9be030c42f81a73f11efd739f198ef9d79cb819f1a74b910f058d5bb670b"
 }
