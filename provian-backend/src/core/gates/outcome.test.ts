@@ -6,6 +6,8 @@
 import crypto from 'crypto';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { jest } from '@jest/globals';
+import express from 'express';
+import request from 'supertest';
 
 const sealed: Array<{ actionType: string; metadata: Record<string, unknown>; witnessClass?: string; walletId: string; agentId: string }> = [];
 jest.mock('../agent-bank/pe-utils', () => ({
@@ -39,6 +41,7 @@ import {
   type GateOutcomeKind,
   type StoredGateOutcome,
 } from './outcome';
+import { createAgentOutcomesRouter } from '../../routes/outcomes-agent';
 import { forgePagesDomains, gateIsPresenterDomain, gateStaffId, gateStaffRows, GATE_STAFF_COLLECTION, resolvePresenterDomains } from './presenter-domains';
 
 const GATE = 'gate.example.com';
@@ -233,17 +236,18 @@ describe('contesting an outcome', () => {
   });
 });
 
+// The phone keeps a row only with outcome_id, gate_domain and outcome as strings, group favorable|adverse
+// and a numeric occurred_at; it reads a contest's words from contest_statement.
+const phoneKeeps = (r: Record<string, unknown>): boolean =>
+  typeof r.outcome_id === 'string' && typeof r.gate_domain === 'string' && typeof r.outcome === 'string'
+  && (r.group === 'favorable' || r.group === 'adverse') && typeof r.occurred_at === 'number';
+
 describe('the presenter-facing outcome row', () => {
   const stored = (contest: StoredGateOutcome['contest']): StoredGateOutcome => ({
     outcome_id: 'p__adverse', presentation_id: 'p', group: 'adverse', outcome: 'exceeded_scope', gate_domain: 'gate.example.com',
     kid: 'k1', occurred_at: 1797208290, detail_sha256: null, presenter_wallet_id: 'wallet_1', presenter_kind: 'human',
     pe_id: 'pe_1', recorded_at_ms: 1797208293149, contested: contest !== null, contest, record: {},
   } as unknown as StoredGateOutcome);
-  // The phone keeps a row only with outcome_id, gate_domain and outcome as strings, group favorable|adverse
-  // and a numeric occurred_at; it reads a contest's words from contest_statement.
-  const phoneKeeps = (r: Record<string, unknown>): boolean =>
-    typeof r.outcome_id === 'string' && typeof r.gate_domain === 'string' && typeof r.outcome === 'string'
-    && (r.group === 'favorable' || r.group === 'adverse') && typeof r.occurred_at === 'number';
 
   it('carries the site as gate and gate_domain, and a contest statement as contest_statement', () => {
     const plain = toPresenterFacingOutcome(stored(null));
@@ -257,6 +261,37 @@ describe('the presenter-facing outcome row', () => {
 
   it('RED control: a row without gate_domain is one the phone drops', () => {
     const { gate_domain: _dropped, ...withoutDomain } = toPresenterFacingOutcome(stored(null));
+    expect(phoneKeeps(withoutDomain)).toBe(false);
+  });
+});
+
+describe('filing and contesting an outcome through the relay routes', () => {
+  it('a filed outcome lists in the shape the phone keeps; the contest lists with its statement', async () => {
+    const { deps } = world();
+    const auth = (req: express.Request, _res: unknown, next: () => void) => {
+      req.agentWallet = { id: 'wallet_aw_1', agent_id: 'agent-ext', address: '0x' + '1'.repeat(40) } as never;
+      next();
+    };
+    const app = express().use(express.json()).use('/v1/agent/wallet', createAgentOutcomesRouter({ ...deps, authenticateAgent: auth as never }));
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+
+    const before = await request(app).get('/v1/agent/wallet/wallet_aw_1/outcomes');
+    expect(before.status).toBe(200);
+    expect(before.body.outcomes).toHaveLength(1);
+    const row = before.body.outcomes[0] as Record<string, unknown>;
+    expect(phoneKeeps(row)).toBe(true);
+    expect(row).toMatchObject({ gate: GATE, gate_domain: GATE, outcome: 'exceeded_scope', group: 'adverse', contested: false });
+    expect('contest_statement' in row).toBe(false);
+
+    const contested = await request(app).post(`/v1/agent/wallet/wallet_aw_1/outcomes/${String(row.outcome_id)}/contest`).send({ statement: 'It stayed inside the approved scope.' });
+    expect(contested.status).toBe(201);
+    const after = await request(app).get('/v1/agent/wallet/wallet_aw_1/outcomes');
+    const again = after.body.outcomes[0] as Record<string, unknown>;
+    expect(phoneKeeps(again)).toBe(true);
+    expect(again).toMatchObject({ contested: true, contest_statement: 'It stayed inside the approved scope.' });
+
+    // RED: the same row without gate_domain is one the phone would drop.
+    const { gate_domain: _d, ...withoutDomain } = again;
     expect(phoneKeeps(withoutDomain)).toBe(false);
   });
 });

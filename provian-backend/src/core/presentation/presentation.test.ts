@@ -3,7 +3,8 @@
  *
  * Every security property ships with a RED control that is observed FAILING, so a
  * green assertion is never vacuous:
- * - REPLAY: the same burn cannot produce a second presentation (409).
+ * - REPLAY: a spent burn answers only a retry of its own request (same audience and challenge,
+ *   reissued); any other request with it is refused (409).
  * - WRONG-REQUESTER: a presentation bound to requester A does not verify for B
  * (audience_mismatch) nor for A's challenge changed (challenge_mismatch).
  * - STALE-WINDOW: an expired presentation does not verify (expired); an
@@ -52,6 +53,7 @@ import {
   produceReputationPresentation,
   producePeFactPresentation,
   producePresentationFromRequest,
+  isSameRequestRetry,
   type PresenterPrincipal,
 } from './service';
 
@@ -297,25 +299,52 @@ describe('reputation tier — happy path + verify', () => {
 
 // =============================================================================
 describe('RED — replay / single-use', () => {
-  it('the same burn cannot produce a second presentation (409)', async () => {
+  it('a spent burn answers only a retry of its own request; another request is refused (409)', async () => {
     const agent = makeAgentSigner();
     seedBurn(store, BURN, 'aw1');
     const principal: PresenterPrincipal = { kind: 'agent', walletId: 'aw1', address: agent.address, peOwnerUserId: 'agent1', publicKeyHex: agent.pubkeyHex, standing: {} };
-    const mk = (jti: string) => {
-      const binding = bindingFor('reputation', agent.address, 'r', 'chal-1616161616161616', jti, BURN);
-      return { principal, burnId: BURN, audience: 'r', challenge: 'chal-1616161616161616', iat: IAT, exp: EXP, jti, pop: { scheme: 'ecdsa_sha256_secp256k1' as const, signature: agent.sign(binding), pubkey: agent.pubkeyHex }, directive: { redact: [], predicates: [] }, nowSeconds: NOW };
+    const mk = (jti: string, challenge = 'chal-1616161616161616', audience = 'r') => {
+      const binding = bindingFor('reputation', agent.address, audience, challenge, jti, BURN);
+      return { principal, burnId: BURN, audience, challenge, iat: IAT, exp: EXP, jti, pop: { scheme: 'ecdsa_sha256_secp256k1' as const, signature: agent.sign(binding), pubkey: agent.pubkeyHex }, directive: { redact: [], predicates: [] }, nowSeconds: NOW };
     };
     const first = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j1'));
     expect(first.ok).toBe(true);
-    const second = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j2'));
-    expect(second.ok).toBe(false);
-    if (second.ok) return;
-    expect(second.status).toBe(409);
-    // non-vacuous: a FRESH burn works
+    // The same request again (the first answer may never have reached the presenter): issued again
+    // from the same burn, one consumption, the record now names the reissued presentation.
+    const retry = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j2'));
+    expect(retry.ok).toBe(true);
+    if (!retry.ok) return;
+    expect(retry.presentation.payload.burn_id).toBe(BURN);
+    expect((store.get('commons_presentations')?.get(BURN) as Record<string, unknown> | undefined)?.presentation_id).toBe('j2');
+    expect(store.get('burn_consumptions')?.size).toBe(1);
+    // RED: the spent burn for ANOTHER challenge, or another audience, is refused.
+    const other = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j3', 'chal-2727272727272727'));
+    expect(other.ok).toBe(false);
+    if (other.ok) return;
+    expect(other.status).toBe(409);
+    const elsewhere = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j4', 'chal-1616161616161616', 'r2'));
+    expect(elsewhere.ok).toBe(false);
+    // non-vacuous: a FRESH burn works for the other challenge
     seedBurn(store, BURN2, 'aw1');
-    const bindingF = bindingFor('reputation', agent.address, 'r', 'chal-1616161616161616', 'j3', BURN2);
-    const fresh = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, { ...mk('j3'), burnId: BURN2, pop: { scheme: 'ecdsa_sha256_secp256k1', signature: agent.sign(bindingF), pubkey: agent.pubkeyHex } });
+    const bindingF = bindingFor('reputation', agent.address, 'r', 'chal-2727272727272727', 'j5', BURN2);
+    const fresh = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, { ...mk('j5', 'chal-2727272727272727'), burnId: BURN2, pop: { scheme: 'ecdsa_sha256_secp256k1', signature: agent.sign(bindingF), pubkey: agent.pubkeyHex } });
     expect(fresh.ok).toBe(true);
+  });
+
+  it('isSameRequestRetry: only a presentation consumption, by this wallet, for this audience and challenge', () => {
+    const chal = 'chal-1616161616161616';
+    const sha = crypto.createHash('sha256').update(chal).digest('hex');
+    const consumption = { product: 'presentation', wallet_id: 'aw1' };
+    const prior = { wallet_id: 'aw1', audience: 'r', challenge_sha256: sha };
+    const payload = { aud: 'r', chal };
+    expect(isSameRequestRetry(consumption, prior, 'aw1', payload)).toBe(true);
+    expect(isSameRequestRetry({ ...consumption, product: 'vouch' }, prior, 'aw1', payload)).toBe(false);
+    expect(isSameRequestRetry({ ...consumption, wallet_id: 'aw2' }, prior, 'aw1', payload)).toBe(false);
+    expect(isSameRequestRetry(consumption, { ...prior, wallet_id: 'aw2' }, 'aw1', payload)).toBe(false);
+    expect(isSameRequestRetry(consumption, { ...prior, audience: 'r2' }, 'aw1', payload)).toBe(false);
+    expect(isSameRequestRetry(consumption, prior, 'aw1', { ...payload, chal: 'chal-other-0000000000' })).toBe(false);
+    expect(isSameRequestRetry(consumption, undefined, 'aw1', payload)).toBe(false);
+    expect(isSameRequestRetry(undefined, prior, 'aw1', payload)).toBe(false);
   });
 });
 
@@ -740,10 +769,11 @@ describe('pe_fact Provian co-sign — required at verify', () => {
     expect(v.valid).toBe(true);
     if (v.valid) expect(v.onchain_checked).toBe(true);
 
-    // Replay the SAME burn → 409 (single-use). Sign a fresh binding for the
-    // replay's own jti so it passes PoP and reaches the consumption guard.
-    const replayBinding = bindingFor('pe_fact', agent.address, 'r', 'chal-1616161616161616', 'j1-replay', BURN, { peFacts: CLAIMS });
-    const replay = await producePeFactPresentation({ db: makeDb(store), env: ed.env }, { principal, burnId: BURN, audience: 'r', challenge: 'chal-1616161616161616', iat: IAT, exp: EXP, jti: 'j1-replay', pop: { scheme: 'ecdsa_sha256_secp256k1', signature: agent.sign(replayBinding), pubkey: agent.pubkeyHex }, peFacts: CLAIMS.map((c) => ({ ...c, ...HELD })), nowSeconds: NOW });
+    // Replay the SAME burn for ANOTHER challenge → 409 (single-use). Sign a fresh binding for the
+    // replay's own jti so it passes PoP and reaches the consumption guard. (A retry of the same
+    // challenge is the paid-for presentation issued again — see the replay suite.)
+    const replayBinding = bindingFor('pe_fact', agent.address, 'r', 'chal-2727272727272727', 'j1-replay', BURN, { peFacts: CLAIMS });
+    const replay = await producePeFactPresentation({ db: makeDb(store), env: ed.env }, { principal, burnId: BURN, audience: 'r', challenge: 'chal-2727272727272727', iat: IAT, exp: EXP, jti: 'j1-replay', pop: { scheme: 'ecdsa_sha256_secp256k1', signature: agent.sign(replayBinding), pubkey: agent.pubkeyHex }, peFacts: CLAIMS.map((c) => ({ ...c, ...HELD })), nowSeconds: NOW });
     expect(replay.ok).toBe(false);
     if (!replay.ok) expect(replay.status).toBe(409);
   });

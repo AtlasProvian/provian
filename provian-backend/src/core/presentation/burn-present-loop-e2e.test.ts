@@ -5,8 +5,8 @@
  * reproducible mechanism proof the live on-chain drill mirrors on mainnet.
  *
  *   1. STANDALONE: challenge → burn-backed present → offline verify → single-use
- *      holds (a replay of the same burn 409s; the token does not verify to another
- *      requester/moment).
+ *      holds (the same burn for another request 409s, a retry of the same request is issued
+ *      again; the token does not verify to another requester/moment).
  *   2. RAIL: a commitment REFUSES with no live handshake (428) → present →
  *      the commitment PASSES (one burn) → a second in-window action still passes
  *      (no new present) → window lapse → refuses again → re-present passes.
@@ -166,9 +166,16 @@ describe('LOOP 1 — standalone: challenge → present → verify → single-use
     const wrongChal = await verifyPresentation(produced.presentation, { publicKeys: ed.publicKeys, expectedAudience: REQUESTER, expectedChallenge: 'different-challenge-00', nowSeconds: now + 10 });
     expect(wrongChal).toEqual({ valid: false, reason: 'challenge_mismatch' });
 
-    // RED (single-use burn): re-producing with the SAME burn 409s — the burn is spent.
+    // The SAME request again is the presentation this burn bought, issued again (the first answer
+    // may never have reached the presenter); it carries the same burn id.
+    const retry = await producePresentationFromRequest({ db, env: ed.env }, agentPrincipal(presenter, PRESENTER_WALLET),
+      buildReputationBody(presenter, { audience: REQUESTER, challenge, burnId, iat: now, jti: 'pres-1-retry' }));
+    expect(retry.ok).toBe(true);
+    if (retry.ok) expect(retry.presentation.payload.burn_id).toBe(burnId);
+
+    // RED (single-use burn): the SAME burn for another request 409s — the burn is spent.
     const replay = await producePresentationFromRequest({ db, env: ed.env }, agentPrincipal(presenter, PRESENTER_WALLET),
-      buildReputationBody(presenter, { audience: REQUESTER, challenge, burnId, iat: now, jti: 'pres-1-replay' }));
+      buildReputationBody(presenter, { audience: REQUESTER, challenge: crypto.randomBytes(32).toString('hex'), burnId, iat: now, jti: 'pres-1-replay' }));
     expect(replay.ok).toBe(false);
     if (!replay.ok) expect(replay.status).toBe(409);
   });

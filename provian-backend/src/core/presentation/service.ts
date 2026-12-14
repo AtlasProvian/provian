@@ -456,6 +456,24 @@ async function resolveSignedChallenge(
 }
 
 /**
+ * True when a spent burn's presentation answered this exact request: the burn paid for a
+ * presentation, from this wallet, to the same audience, against the same challenge. Reissuing it
+ * gives the presenter the presentation the burn already bought; it is never a second benefit.
+ */
+export function isSameRequestRetry(
+  consumption: Record<string, unknown> | undefined,
+  prior: Record<string, unknown> | undefined,
+  walletId: string,
+  payload: { readonly aud: string; readonly chal: string },
+): boolean {
+  if (!consumption || !prior) return false;
+  if (consumption.product !== 'presentation' || consumption.wallet_id !== walletId) return false;
+  if (prior.wallet_id !== walletId || prior.audience !== payload.aud) return false;
+  const chal = crypto.createHash('sha256').update(payload.chal).digest('hex');
+  return typeof prior.challenge_sha256 === 'string' && prior.challenge_sha256 === chal;
+}
+
+/**
  * Consume the burn + write the presentation record atomically, then return the
  * built presentation. The signed artifact is built by the caller BEFORE this call;
  * if the burn is already spent nothing is emitted.
@@ -481,13 +499,28 @@ async function consumeAndRecord(
 
   try {
     await db.runTransaction(async (txn) => {
-      const [burnSnap, consumptionSnap] = await Promise.all([txn.get(burnRef), txn.get(consumptionRef)]);
+      const [burnSnap, consumptionSnap, priorSnap] = await Promise.all([txn.get(burnRef), txn.get(consumptionRef), txn.get(presentationRef)]);
       assertBurnRowUsable(
         burnSnap.exists ? (burnSnap.data() as Record<string, unknown>) : undefined,
         principal.walletId,
         minBurnAtomic,
       );
-      if (consumptionSnap.exists) throw new BurnConsumptionError(409, BURN_ALREADY_CONSUMED);
+      if (consumptionSnap.exists) {
+        // A retry of the SAME request (same presenter, audience and challenge) is the presentation
+        // this burn already paid for, issued again: the phone may never have received the first one.
+        // Any other request with a spent burn is refused, so one burn still buys one presentation.
+        if (!isSameRequestRetry(consumptionSnap.data(), priorSnap.exists ? priorSnap.data() : undefined, principal.walletId, payload)) {
+          throw new BurnConsumptionError(409, BURN_ALREADY_CONSUMED);
+        }
+        txn.set(presentationRef, {
+          ...(priorSnap.data() as Record<string, unknown>),
+          presentation_id: payload.jti,
+          issued_at: payload.iat,
+          expires_at: payload.exp,
+          reissued_at: nowMs,
+        } as FirebaseFirestore.DocumentData);
+        return;
+      }
 
       txn.create(presentationRef, {
         presentation_id: payload.jti,
