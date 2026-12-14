@@ -35,7 +35,9 @@ import {
   gatesInWindow,
   listGateOutcomes,
   readGateOutcomeStats,
+  toPresenterFacingOutcome,
   type GateOutcomeKind,
+  type StoredGateOutcome,
 } from './outcome';
 import { forgePagesDomains, gateIsPresenterDomain, gateStaffId, gateStaffRows, GATE_STAFF_COLLECTION, resolvePresenterDomains } from './presenter-domains';
 
@@ -228,5 +230,33 @@ describe('contesting an outcome', () => {
     expect(await refusal(contestGateOutcome(deps, presenter, id, 'first'))).toBe('accepted');
     expect(await refusal(contestGateOutcome(deps, presenter, id, 'second'))).toBe('outcome_already_contested');
     expect(sealed.filter((s) => s.actionType === 'gate_outcome_contested')).toHaveLength(1);
+  });
+});
+
+describe('the presenter-facing outcome row', () => {
+  const stored = (contest: StoredGateOutcome['contest']): StoredGateOutcome => ({
+    outcome_id: 'p__adverse', presentation_id: 'p', group: 'adverse', outcome: 'exceeded_scope', gate_domain: 'gate.example.com',
+    kid: 'k1', occurred_at: 1797208290, detail_sha256: null, presenter_wallet_id: 'wallet_1', presenter_kind: 'human',
+    pe_id: 'pe_1', recorded_at_ms: 1797208293149, contested: contest !== null, contest, record: {},
+  } as unknown as StoredGateOutcome);
+  // The phone keeps a row only with outcome_id, gate_domain and outcome as strings, group favorable|adverse
+  // and a numeric occurred_at; it reads a contest's words from contest_statement.
+  const phoneKeeps = (r: Record<string, unknown>): boolean =>
+    typeof r.outcome_id === 'string' && typeof r.gate_domain === 'string' && typeof r.outcome === 'string'
+    && (r.group === 'favorable' || r.group === 'adverse') && typeof r.occurred_at === 'number';
+
+  it('carries the site as gate and gate_domain, and a contest statement as contest_statement', () => {
+    const plain = toPresenterFacingOutcome(stored(null));
+    expect(plain.gate).toBe('gate.example.com');
+    expect(plain.gate_domain).toBe('gate.example.com');
+    expect(phoneKeeps(plain)).toBe(true);
+    expect('contest_statement' in plain).toBe(false);
+    const contested = toPresenterFacingOutcome(stored({ statement: 'It stayed in scope.', statement_sha256: 'sha256:x', contested_at_ms: 1 } as StoredGateOutcome['contest']));
+    expect(contested.contest_statement).toBe('It stayed in scope.');
+  });
+
+  it('RED control: a row without gate_domain is one the phone drops', () => {
+    const { gate_domain: _dropped, ...withoutDomain } = toPresenterFacingOutcome(stored(null));
+    expect(phoneKeeps(withoutDomain)).toBe(false);
   });
 });

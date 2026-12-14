@@ -431,6 +431,8 @@ export function toPresenterFacingOutcome(o: StoredGateOutcome): Record<string, u
     outcome_id: o.outcome_id,
     presentation_id: o.presentation_id,
     gate: o.gate_domain,
+    // The phone reads the site as gate_domain and a contest's words as contest_statement.
+    gate_domain: o.gate_domain,
     outcome: o.outcome,
     group: o.group,
     occurred_at: o.occurred_at,
@@ -438,6 +440,7 @@ export function toPresenterFacingOutcome(o: StoredGateOutcome): Record<string, u
     pe_id: o.pe_id,
     contested: o.contested === true,
     contest: o.contest ? { statement: o.contest.statement, statement_sha256: o.contest.statement_sha256, contested_at_ms: o.contest.contested_at_ms } : null,
+    ...(o.contest ? { contest_statement: o.contest.statement } : {}),
   };
 }
 
