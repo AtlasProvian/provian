@@ -1,3 +1,12 @@
+## 1.24.0
+
+- A request-bound presentation (made with `requestKey` for a signed retry) is no longer sent to the challenge's return address: the signed retry delivers it, so the README's signed-fetch flow spends one presentation and gets the resource. `deliver: true` still forces the return.
+- Delivery reads the gate's answer the same way every Provian surface does: a decision-less 2xx (a 204 included) is `received`, never acceptance; any 403 is a refusal, plain text included; a 409 is the gate's earlier answer. An answer over 64 KiB is stopped while streaming (`answer_too_large`), and one 15-second deadline covers the whole delivery. `delivery` gains `decision`, `reasons` and `repeat`.
+- On a machine that has the hardware, every presentation carries a device statement; if one cannot be made, the presenter stops before the burn (`DeviceBindingUnavailableError`) instead of presenting unbound. `deviceBindingState()` reports which case applies.
+- Outcome lists page past the newest 50: `listOutcomes({ cursor })` returns `{ outcomes, next_cursor }`, `allOutcomes()` iterates every page, and `getOutcome(id)` reads one.
+- Contest statements are checked against the relay's rule before sending: 1 to 2,000 Unicode code points after trimming.
+- Every challenge the field rules allow has a link every reader opens (up to 512 KiB of envelope JSON, links up to 700,000 characters). The shared limits and the answer reader are exported from the gate wire (`readReturnAnswer`, `CHALLENGE_ENVELOPE_MAX_BYTES`, `CHALLENGE_LINK_MAX_LEN`, `RETURN_DELIVERY_DEADLINE_MS`, `parseContestStatement`).
+
 ## 1.23.0
 
 - A signed domain challenge can carry a return address on the requester's own domain (`issuePresentationChallenge({ returnUrl })`). `respondToChallenge` sends the presentation there after the burn and returns the gate's answer as `delivery` (`deliver: false` skips it). A gate reads the posted body with `readDeliveredPresentation`.

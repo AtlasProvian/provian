@@ -1,3 +1,10 @@
+## 1.11.0
+
+- `present` provisions this machine's hardware device key when it has none, makes the device statement before anything is signed or burned, and stops before the burn when a machine with the hardware cannot make one. A request-bound presentation (`request_key_jwk`) is not sent to the return address unless `deliver: true`.
+- Delivery reads the gate's answer the same way every Provian surface does (a decision-less answer is `received`, never acceptance; any 403 is a refusal; 409 is the earlier answer; oversized answers stop at 64 KiB; one 15-second deadline), with a one-line `delivery_summary`.
+- `list_outcomes` takes a `cursor` and returns `next_cursor`, so every outcome is reachable. Contest statements follow the relay's 2,000-code-point rule.
+- Challenge links: every challenge the field rules allow opens (up to 700,000 characters).
+
 ## 1.10.0
 
 - `present_challenge` returns a camera link (`link`) for every challenge. Locally it can sign as your own domain (`domain`, `key_file`, `kid`) and name a return address on it (`return_url`).

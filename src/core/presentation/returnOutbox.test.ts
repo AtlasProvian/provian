@@ -158,33 +158,24 @@ describe('return outbox: durable, resent, dropped when it can no longer matter',
         expect(JSON.stringify(views)).not.toContain('secret_token_value');
     });
 
-    it('two sends of one entry started together send its token once (RED: the claim-after-read order sends twice)', async () => {
-        const run = async (claimFirst: boolean) => {
+    it('two sends of one entry started together send its token once', async () => {
+        // A resend timer and a Send-again tap racing for one queued presentation. Run against the
+        // previous claim-after-read code, this sends the single-use token twice (deliver called 2 times).
+        for (const order of ['timer-first', 'tap-first'] as const) {
             const storage = memStorage();
-            let calls = 0;
             let release: () => void = () => undefined;
-            const gate = new Promise<void>((r) => { release = r; });
-            const deliver = vi.fn<OutboxDeliver>(async () => { calls++; await gate; return answered('allow'); });
+            const held = new Promise<void>((r) => { release = r; });
+            const deliver = vi.fn<OutboxDeliver>(async () => { await held; return answered('allow'); });
             const outbox = createReturnOutbox({ storage, now: () => T0, deliver });
             const id = await outbox.add({ token: 'tok', challengeEnvelope: ENV, gateName: 'g', address: ADDR });
-            if (claimFirst) {
-                const a = outbox.runDue();
-                const b = outbox.deliverNow(id);
-                await new Promise((r) => setTimeout(r, 0));
-                release();
-                await Promise.all([a, b]);
-            } else {
-                // The old order: read the entry, then claim it. Both readers see it pending.
-                const read = async () => (await outbox.list()).find((e) => e.id === id);
-                const [x, y] = await Promise.all([read(), read()]);
-                release();
-                if (x?.kind === 'pending') await deliver(x);
-                if (y?.kind === 'pending') await deliver(y);
-            }
-            return calls;
-        };
-        expect(await run(true)).toBe(1);
-        expect(await run(false)).toBe(2);
+            const both = order === 'timer-first' ? [outbox.runDue(), outbox.deliverNow(id)] : [outbox.deliverNow(id), outbox.runDue()];
+            await new Promise((r) => setTimeout(r, 0));
+            release();
+            await Promise.all(both);
+            expect(deliver).toHaveBeenCalledTimes(1);
+            const [entry] = await outbox.list();
+            expect(entry).toMatchObject({ kind: 'answered', decision: 'allow', attempts: 1 });
+        }
     });
 
     it('backoff doubles from the first wait up to the cap', () => {
