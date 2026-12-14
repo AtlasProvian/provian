@@ -90,7 +90,7 @@
       "group": "build",
       "description": "How to require proof before you accept an action: signed challenges, the predicate grammar, the vocabulary, and public verification.",
       "sourcePath": "docs/BURN_TO_PRESENT.md",
-      "sizeKB": 63
+      "sizeKB": 64
     },
     {
       "slug": "contributing",

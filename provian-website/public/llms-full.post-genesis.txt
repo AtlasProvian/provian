@@ -6559,11 +6559,26 @@ outcome; the contest shows beside it (`standing.contested_gate_outcomes`). Vocab
 `outcomes.favorable_gates` and `outcomes.adverse_gates` (with 30/90/365-day windows), counted by
 distinct gate domain.
 
+The gate that filed an adverse outcome may withdraw it, once, within 31 days of the outcome being
+recorded, under the same key —
+`{ v: 1, kind: "provian-gate-outcome-withdrawal", gate, kid, outcome_id, withdrawn_at, sig }`,
+signed message `provian-gate-outcome-withdrawal-v1\n` + canonical JSON without `sig` — posted to
+`POST /v1/gates/outcomes/withdraw`. `outcome_id` is the `<presentation_id>__adverse` id the relay
+returned on acceptance; only the gate domain that filed it may withdraw it, and favorable outcomes
+are not withdrawn. The withdrawal is sealed on the presenter's record (`gate_outcome_withdrawn`,
+record only) and cancels the outcome in Standing, including in any recount from the presenter's
+PEs. The outcome leaves the presenter's list and the gate counts, and the feed carries
+`outcome_withdrawn`. The adverse outcome's own PE stays in the chain. A withdrawn outcome cannot be
+contested or filed again.
+
 ## The replay model
 
 - **The burn is single-use at issuance.** Producing a presentation atomically consumes
   its burn in the network-wide `burn_consumptions` ledger; a second presentation from
-  the same burn is refused `409`. One burn, one presentation, everywhere.
+  the same burn is refused `409`. One burn, one presentation, everywhere. A retry of the
+  same request (same presenter, tier, audience, challenge and requester), for when the
+  first answer never arrived, receives that same presentation byte for byte while it is
+  unexpired; a retry of a Commons talking pass receives it while the pass is live.
 - **The presentation is bound to requester, challenge, and moment.** Its `aud`, `chal`,
   `iat`, and `exp` (and, against a signed challenge, `requester` and `chal_exp`) are
   inside both the presenter's signature and Provian's. A different audience, a different
