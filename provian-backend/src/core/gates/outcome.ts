@@ -29,6 +29,18 @@
  * the standing feed as `adverse_outcome` in the same commit). The presenter may contest an outcome
  * once, with a statement that shows beside it everywhere the outcome shows (`gate_outcome_contested`,
  * record only).
+ *
+ * The gate that filed an adverse outcome may withdraw it, once, with a record signed by its domain key:
+ *
+ *   { v: 1, kind: 'provian-gate-outcome-withdrawal', gate, kid, outcome_id, withdrawn_at, sig }
+ *
+ *   sig  Ed25519 over "provian-gate-outcome-withdrawal-v1\n" + canonicalJson(record minus sig)
+ *
+ * A withdrawal is sealed on the presenter's record as `gate_outcome_withdrawn` (record only). That PE
+ * cancels the adverse outcome's count in the presenter's standing, live and in any recount from PEs;
+ * the outcome leaves the presenter's list and the gate's counters, and the standing feed carries
+ * `outcome_withdrawn`. The sealed adverse PE stays in the chain. A withdrawn outcome cannot be filed
+ * again or contested. A favorable outcome is not withdrawn this way.
  */
 import crypto from 'crypto';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
@@ -46,9 +58,12 @@ import {
   type GateOutcomeStatsDoc,
 } from './outcome-stats';
 import { gateIsPresenterDomain, resolvePresenterDomains, type PresenterDomainSet, type PresenterRef } from './presenter-domains';
+import { utcDayKey } from '../pvt/actor-stats';
 
 export const GATE_OUTCOME_KIND = 'provian-gate-outcome';
 export const GATE_OUTCOME_SIGNING_TAG = 'provian-gate-outcome-v1';
+export const GATE_OUTCOME_WITHDRAWAL_KIND = 'provian-gate-outcome-withdrawal';
+export const GATE_OUTCOME_WITHDRAWAL_SIGNING_TAG = 'provian-gate-outcome-withdrawal-v1';
 export const FAVORABLE_OUTCOMES = ['completed', 'paid'] as const;
 export const ADVERSE_OUTCOMES = ['violated_policy', 'exceeded_scope', 'harmful_output', 'security_incident'] as const;
 export type GateOutcomeKind = (typeof FAVORABLE_OUTCOMES)[number] | (typeof ADVERSE_OUTCOMES)[number];
@@ -172,6 +187,9 @@ export interface StoredGateOutcome {
   readonly contest: { readonly statement: string; readonly statement_sha256: string; readonly contested_at_ms: number; readonly pe_id: string } | null;
   /** The record exactly as the gate signed it (so anyone can re-verify it). */
   readonly record: GateOutcomeRecord;
+  /** Set once when the filing gate withdraws the outcome. */
+  readonly withdrawn?: boolean;
+  readonly withdrawal?: { readonly withdrawn_at: number; readonly recorded_at_ms: number; readonly pe_id: string; readonly record: GateOutcomeWithdrawalRecord } | null;
 }
 
 interface PresentationRow {
@@ -411,6 +429,7 @@ export async function contestGateOutcome(
       if (!snap.exists) throw new GateOutcomeError(404, 'outcome_not_found');
       const row = snap.data() as StoredGateOutcome;
       if (row.presenter_wallet_id !== presenter.walletId) throw new GateOutcomeError(404, 'outcome_not_found');
+      if (row.withdrawn === true) throw new GateOutcomeError(409, 'outcome_withdrawn');
       if (row.contested === true || row.contest !== null) throw new GateOutcomeError(409, 'outcome_already_contested');
       outcome = row;
     },
@@ -464,5 +483,191 @@ export async function listGateOutcomes(
   rows.sort((a, b) => (b.recorded_at_ms - a.recorded_at_ms) || (a.outcome_id < b.outcome_id ? 1 : -1));
   const page = rows.slice(0, GATE_OUTCOMES_PAGE_SIZE);
   const last = page[page.length - 1];
-  return { outcomes: page, next_cursor: rows.length > GATE_OUTCOMES_PAGE_SIZE && last ? { sortValue: last.recorded_at_ms, documentId: last.outcome_id } : null };
+  // A withdrawn outcome no longer shows; the page cursor still advances past it.
+  return { outcomes: page.filter((r) => r.withdrawn !== true), next_cursor: rows.length > GATE_OUTCOMES_PAGE_SIZE && last ? { sortValue: last.recorded_at_ms, documentId: last.outcome_id } : null };
+}
+
+// =============================================================================
+// Withdrawal (the filing gate, of an adverse outcome)
+// =============================================================================
+
+export interface GateOutcomeWithdrawalRecord {
+  readonly v: 1;
+  readonly kind: typeof GATE_OUTCOME_WITHDRAWAL_KIND;
+  readonly gate: string;
+  readonly kid: string;
+  readonly outcome_id: string;
+  readonly withdrawn_at: number;
+  readonly sig: string;
+}
+
+const WITHDRAWAL_KEYS = new Set(['v', 'kind', 'gate', 'kid', 'outcome_id', 'withdrawn_at', 'sig']);
+
+/** The exact bytes the gate signed for a withdrawal. */
+export function gateOutcomeWithdrawalSigningBytes(record: Omit<GateOutcomeWithdrawalRecord, 'sig'> & { sig?: string }): Buffer {
+  const { sig: _sig, ...unsigned } = record;
+  return Buffer.from(`${GATE_OUTCOME_WITHDRAWAL_SIGNING_TAG}\n${canonicalJson(unsigned)}`, 'utf8');
+}
+
+/** Structural parse of an untrusted withdrawal body. */
+export function parseGateOutcomeWithdrawal(raw: unknown): { ok: true; record: GateOutcomeWithdrawalRecord } | { ok: false; reason: 'withdrawal_malformed' } {
+  const bad = { ok: false as const, reason: 'withdrawal_malformed' as const };
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return bad;
+  const r = raw as Record<string, unknown>;
+  if (Object.keys(r).some((k) => !WITHDRAWAL_KEYS.has(k))) return bad;
+  if (r.v !== 1 || r.kind !== GATE_OUTCOME_WITHDRAWAL_KIND) return bad;
+  if (typeof r.gate !== 'string' || !DOMAIN_RE.test(r.gate)) return bad;
+  if (typeof r.kid !== 'string' || r.kid.length === 0 || r.kid.length > 256) return bad;
+  if (!isGateOutcomeId(r.outcome_id)) return bad;
+  if (typeof r.withdrawn_at !== 'number' || !Number.isSafeInteger(r.withdrawn_at) || r.withdrawn_at <= 0) return bad;
+  if (typeof r.sig !== 'string' || !B64URL_RE.test(r.sig)) return bad;
+  return { ok: true, record: r as unknown as GateOutcomeWithdrawalRecord };
+}
+
+/** Verify a withdrawal's signature against the gate's published keys. */
+export function verifyGateOutcomeWithdrawalSignature(record: GateOutcomeWithdrawalRecord, keys: readonly RequesterJwk[]): 'ok' | 'outcome_wrong_key' | 'outcome_bad_signature' {
+  const key = keys.find((k) => k.kid === record.kid);
+  if (!key || key.kty !== 'OKP' || key.crv !== 'Ed25519' || typeof key.x !== 'string') return 'outcome_wrong_key';
+  const sig = Buffer.from(record.sig, 'base64url');
+  if (sig.length !== 64) return 'outcome_bad_signature';
+  try {
+    const pub = crypto.createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: key.x }, format: 'jwk' });
+    return crypto.verify(null, gateOutcomeWithdrawalSigningBytes(record), pub, sig) ? 'ok' : 'outcome_bad_signature';
+  } catch {
+    return 'outcome_bad_signature';
+  }
+}
+
+export interface WithdrawnGateOutcome {
+  readonly outcome_id: string;
+  readonly gate: string;
+  readonly pe_id: string;
+}
+
+/**
+ * Pure: the gate's counters for this presenter once one of its adverse outcomes is withdrawn.
+ * `remainingDays` are the UTC days of that gate's other, unwithdrawn adverse outcomes.
+ */
+export function withdrawAdverseFromStats(
+  current: GateOutcomeStatsDoc,
+  gate: string,
+  remainingDays: readonly string[],
+  nowMs: number,
+): GateOutcomeStatsDoc {
+  const key = gateKey(gate);
+  const recent = { ...current.adverse_recent };
+  if (remainingDays.length === 0) {
+    delete recent[key];
+    return { ...current, adverse_gates: Math.max(0, current.adverse_gates - 1), adverse_recent: recent, updated_at_ms: nowMs };
+  }
+  if (recent[key] !== undefined) recent[key] = [...remainingDays].sort().pop() as string;
+  return { ...current, adverse_recent: recent, updated_at_ms: nowMs };
+}
+
+/** Verify and record a gate's withdrawal of its own adverse outcome. Throws {@link GateOutcomeError}. */
+export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, nowMs: number = Date.now()): Promise<WithdrawnGateOutcome> {
+  const parsed = parseGateOutcomeWithdrawal(body);
+  if (!parsed.ok) throw new GateOutcomeError(400, parsed.reason);
+  const record = parsed.record;
+  const { db } = deps;
+  const nowSeconds = Math.floor(nowMs / 1000);
+  const outcomeRef = db.collection(GATE_OUTCOMES_COLLECTION).doc(record.outcome_id);
+
+  // 1. The outcome, filed by this gate, adverse, not yet withdrawn.
+  const pre = await outcomeRef.get();
+  if (!pre.exists) throw new GateOutcomeError(404, 'outcome_not_found');
+  const preRow = pre.data() as StoredGateOutcome;
+  if (preRow.gate_domain !== record.gate) throw new GateOutcomeError(403, 'gate_not_filer');
+  if (preRow.group !== 'adverse') throw new GateOutcomeError(409, 'withdrawal_adverse_only');
+  if (preRow.withdrawn === true) throw new GateOutcomeError(409, 'outcome_already_withdrawn');
+  if (record.withdrawn_at < preRow.occurred_at || record.withdrawn_at > nowSeconds + PRESENTATION_CLOCK_SKEW_SECONDS) {
+    throw new GateOutcomeError(400, 'withdrawal_outside_window');
+  }
+
+  // 2. The gate's signature.
+  let keys: readonly RequesterJwk[];
+  try {
+    keys = await deps.fetchRequesterKeys(record.gate);
+  } catch {
+    throw new GateOutcomeError(502, 'requester_key_unreachable');
+  }
+  const sigVerdict = verifyGateOutcomeWithdrawalSignature(record, keys);
+  if (sigVerdict !== 'ok') throw new GateOutcomeError(403, sigVerdict);
+
+  // 3. The presenter (the PE is sealed on its record).
+  const presenterRow: PresentationRow = {
+    wallet_id: preRow.presenter_wallet_id, presenter_kind: preRow.presenter_kind, presenter_address: '',
+    audience: preRow.gate_domain, issued_at: 0, burn_id: preRow.presentation_id,
+  };
+  const presSnap = await db.collection(COMMONS_PRESENTATIONS_COLLECTION).doc(preRow.presentation_id).get();
+  const presRow = presSnap.exists ? parsePresentationRow(presSnap.data()) : null;
+  const actor = await resolvePresenterActor(db, presenterRow);
+  if (!actor) throw new GateOutcomeError(409, 'presenter_unresolvable');
+  const address = presRow && /^0x[0-9a-f]{40}$/.test(presRow.presenter_address) ? presRow.presenter_address : null;
+
+  const statsRef = db.collection(GATE_OUTCOME_STATS_COLLECTION).doc(preRow.presenter_wallet_id);
+  const pairRef = db.collection(GATE_OUTCOME_PAIRS_COLLECTION).doc(`${preRow.presenter_wallet_id}__adverse__${gateKey(record.gate)}`);
+  const othersQuery = db.collection(GATE_OUTCOMES_COLLECTION)
+    .where('presenter_wallet_id', '==', preRow.presenter_wallet_id)
+    .where('gate_domain', '==', record.gate)
+    .where('group', '==', 'adverse');
+  let nextStats: GateOutcomeStatsDoc | null = null;
+  let dropPair = false;
+  let epoch = actor.epoch;
+  const precondition = async (txn: Transaction): Promise<void> => {
+    const [snap, statsSnap, others] = await Promise.all([txn.get(outcomeRef), txn.get(statsRef), txn.get(othersQuery)]);
+    if (!snap.exists) throw new GateOutcomeError(404, 'outcome_not_found');
+    const row = snap.data() as StoredGateOutcome;
+    if (row.gate_domain !== record.gate || row.group !== 'adverse') throw new GateOutcomeError(409, 'outcome_changed');
+    if (row.withdrawn === true) throw new GateOutcomeError(409, 'outcome_already_withdrawn');
+    const remainingDays = others.docs
+      .map((d) => d.data() as StoredGateOutcome)
+      .filter((o) => o.outcome_id !== row.outcome_id && o.withdrawn !== true)
+      .map((o) => utcDayKey(Math.min(o.occurred_at * 1000, o.recorded_at_ms)));
+    nextStats = withdrawAdverseFromStats(coerceGateOutcomeStats(row.presenter_wallet_id, statsSnap.exists ? statsSnap.data() : null), record.gate, remainingDays, nowMs);
+    dropPair = remainingDays.length === 0;
+    const fresh = await resolvePresenterActor(db, presenterRow, txn);
+    if (!fresh || fresh.actorId !== actor.actorId) throw new GateOutcomeError(409, 'presenter_unresolvable');
+    epoch = fresh.epoch;
+  };
+  const write = (txn: Transaction, peId: string): void => {
+    if (!nextStats) throw new Error('gate_outcome_withdrawal_read_state_missing');
+    txn.update(outcomeRef, {
+      withdrawn: true,
+      withdrawal: { withdrawn_at: record.withdrawn_at, recorded_at_ms: nowMs, pe_id: peId, record: { ...record } },
+    });
+    txn.set(statsRef, nextStats as unknown as FirebaseFirestore.DocumentData);
+    if (dropPair) txn.delete(pairRef);
+    stageStandingFeedEvent(txn, db, {
+      kind: 'outcome_withdrawn',
+      presenterWalletId: preRow.presenter_wallet_id,
+      epoch,
+      atMs: nowMs,
+      sourceId: record.outcome_id,
+    }, deps.env);
+  };
+  const sealed = await generatePE(deps, {
+    walletId: preRow.presenter_wallet_id,
+    agentId: actor.actorId,
+    actorAddress: address,
+    ownerType: preRow.presenter_kind,
+    actionType: 'gate_outcome_withdrawn',
+    witnessClass: 'relay_verified',
+    metadata: {
+      outcome_id: record.outcome_id,
+      gate_domain: record.gate,
+      outcome: preRow.outcome,
+      presentation_id: preRow.presentation_id,
+      withdrawn_at: record.withdrawn_at,
+      // What the withdrawal cancels in the presenter's standing (live and in any recount).
+      withdrawn_pe_id: preRow.pe_id,
+      withdrawn_action_type: 'gate_outcome_adverse',
+      withdrawn_day: utcDayKey(preRow.recorded_at_ms),
+    },
+    durableViaOrdinaryIntake: true,
+    timestampOverride: nowMs,
+    atomicEntityPrecondition: precondition,
+    atomicEntityWrite: write,
+  });
+  return { outcome_id: record.outcome_id, gate: record.gate, pe_id: sealed.peId };
 }

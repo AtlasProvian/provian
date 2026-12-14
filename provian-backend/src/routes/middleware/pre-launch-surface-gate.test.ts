@@ -405,7 +405,8 @@ describe('pre-launch surface gate', () => {
         '/v1/alchemy/address-activity',
         // A gate reports an outcome for a presentation issued to it. It has no Provian account:
         // the record is signed by the gate's own domain key and accepted only for a consumed
-        // presentation issued against that gate's verified challenge. Rate-limited per IP and per gate.
+        // presentation issued against that gate's verified challenge; the gate that filed an adverse
+        // outcome may withdraw it the same way. Rate-limited per IP and per gate.
         '/v1/gates/outcomes',
 
         // (2) the agent rail

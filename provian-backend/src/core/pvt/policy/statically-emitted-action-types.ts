@@ -78,6 +78,7 @@ export const STATICALLY_EMITTED_ACTION_TYPES: readonly string[] = Object.freeze(
   'gate_outcome_adverse',
   'gate_outcome_contested',
   'gate_outcome_favorable',
+  'gate_outcome_withdrawn',
   'genesis_device_link',
   'genesis_human_signup',
   'genesis_signup',

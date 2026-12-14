@@ -38,9 +38,12 @@ import {
   listGateOutcomes,
   readGateOutcomeStats,
   toPresenterFacingOutcome,
+  withdrawGateOutcome,
   type GateOutcomeKind,
   type StoredGateOutcome,
 } from './outcome';
+import { createGateOutcomesRouter } from '../../routes/gate-outcomes';
+import { applyActorStatsBump, deriveCompositionSignals, emptyActorStats, utcDayKey, adverseDecisionNeedsEnvelope, type ActorStatsBump } from '../pvt/actor-stats';
 import { createAgentOutcomesRouter } from '../../routes/outcomes-agent';
 import { forgePagesDomains, gateIsPresenterDomain, gateStaffId, gateStaffRows, GATE_STAFF_COLLECTION, resolvePresenterDomains } from './presenter-domains';
 
@@ -293,5 +296,111 @@ describe('filing and contesting an outcome through the relay routes', () => {
     // RED: the same row without gate_domain is one the phone would drop.
     const { gate_domain: _d, ...withoutDomain } = again;
     expect(phoneKeeps(withoutDomain)).toBe(false);
+  });
+});
+
+// =============================================================================
+// Withdrawal: the filing gate cancels its own adverse outcome.
+// =============================================================================
+
+function signWithdrawal(fields: Record<string, unknown>, key: crypto.KeyObject = gateKeys.privateKey): Record<string, unknown> {
+  const unsigned = { v: 1, kind: 'provian-gate-outcome-withdrawal', gate: GATE, kid: 'gate-1', outcome_id: `${BURN}__adverse`, withdrawn_at: NOW_S + 100, ...fields };
+  const sig = crypto.sign(null, Buffer.from(`provian-gate-outcome-withdrawal-v1\n${canonicalJson(unsigned)}`, 'utf8'), key).toString('base64url');
+  return { ...unsigned, sig };
+}
+
+describe('a gate withdrawing its own adverse outcome', () => {
+  const presenter = { kind: 'agent' as const, walletId: 'wallet_aw_1', actorId: 'agent-ext', address: null };
+
+  it('through the relay route: seals gate_outcome_withdrawn, clears the list and the gate counters, stages outcome_withdrawn', async () => {
+    const { db, deps } = world();
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+    const id = `${BURN}__adverse`;
+    const app = express().use(express.json()).use('/v1/gates', createGateOutcomesRouter({ ...deps, fetchRequesterKeys: async () => [gateJwk] }));
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(NOW + 100_000); // the route reads the real clock
+    const res = await request(app).post('/v1/gates/outcomes/withdraw').send(signWithdrawal({}));
+    clock.mockRestore();
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ withdrawn: true, outcome_id: id, gate: GATE, pe_id: 'pe_test_2' });
+    expect(sealed[1]).toMatchObject({
+      actionType: 'gate_outcome_withdrawn', witnessClass: 'relay_verified', walletId: 'wallet_aw_1', agentId: 'agent-ext',
+      metadata: { outcome_id: id, gate_domain: GATE, outcome: 'exceeded_scope', withdrawn_pe_id: 'pe_test_1', withdrawn_action_type: 'gate_outcome_adverse', withdrawn_day: utcDayKey(NOW) },
+    });
+    expect(db.store.get(`${GATE_OUTCOMES_COLLECTION}/${id}`)).toMatchObject({ withdrawn: true, withdrawal: { pe_id: 'pe_test_2' } });
+    expect((await listGateOutcomes(db as unknown as Firestore, 'wallet_aw_1')).outcomes).toHaveLength(0);
+    const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
+    expect(stats.adverse_gates).toBe(0);
+    expect(stats.adverse_recent).toEqual({});
+    expect([...db.store.keys()].some((k) => k.startsWith('gate_outcome_pairs_v1/') && k.includes('__adverse__'))).toBe(false);
+    const kinds = [...db.store.entries()].filter(([k]) => k.startsWith('standing_feed_events_v1/')).map(([, v]) => (v as { kind: string }).kind).sort();
+    expect(kinds).toEqual(['adverse_outcome', 'outcome_withdrawn']);
+    // Withdrawn for good: no contest, no second withdrawal, no re-filing.
+    expect(await refusal(contestGateOutcome(deps, presenter, id, 'mine'))).toBe('outcome_withdrawn');
+    expect(await refusal(withdrawGateOutcome(deps, signWithdrawal({}), NOW + 200_000))).toBe('outcome_already_withdrawn');
+    expect(await refusal(acceptGateOutcome(deps, sign({ outcome: 'harmful_output' }), NOW + 300_000))).toBe('outcome_already_recorded');
+  });
+
+  it('RED: each withdrawal rule refuses with its named reason and seals nothing', async () => {
+    const filed = async (outcome: GateOutcomeKind = 'violated_policy') => { const w = world(); await acceptGateOutcome(w.deps, sign({ outcome }), NOW); sealed.length = 0; return w.deps; };
+    const at = NOW + 200_000;
+    const cases: Array<[string, () => Promise<string>]> = [
+      ['withdrawal_malformed', async () => refusal(withdrawGateOutcome(await filed(), { ...signWithdrawal({}), extra: 1 }, at))],
+      ['withdrawal_malformed', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ outcome_id: 'nope' }), at))],
+      ['outcome_not_found', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ outcome_id: `${'c'.repeat(64)}__adverse` }), at))],
+      ['gate_not_filer', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ gate: 'other.example.com' }), at))],
+      ['withdrawal_adverse_only', async () => refusal(withdrawGateOutcome(await filed('completed'), signWithdrawal({ outcome_id: `${BURN}__favorable` }), at))],
+      ['withdrawal_outside_window', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ withdrawn_at: NOW_S - 600 }), at))],
+      ['withdrawal_outside_window', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ withdrawn_at: NOW_S + 3600 }), at))],
+      ['outcome_bad_signature', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({}, otherKeys.privateKey), at))],
+      ['outcome_bad_signature', async () => refusal(withdrawGateOutcome(await filed(), { ...signWithdrawal({}), withdrawn_at: NOW_S + 101 }, at))],
+      ['outcome_wrong_key', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ kid: 'gate-2' }), at))],
+      ['requester_key_unreachable', async () => refusal(withdrawGateOutcome({ ...(await filed()), fetchRequesterKeys: async () => { throw new Error('down'); } }, signWithdrawal({}), at))],
+    ];
+    for (const [expected, run] of cases) expect(await run()).toBe(expected);
+    expect(sealed).toHaveLength(0);
+    // GREEN beside it: the same base record withdraws.
+    expect(await refusal(withdrawGateOutcome(await filed(), signWithdrawal({}), at))).toBe('accepted');
+  });
+
+  it('another adverse outcome from the same gate keeps that gate counted', async () => {
+    const { db, deps } = world();
+    const BURN2 = 'b'.repeat(64);
+    db.store.set(`commons_presentations/${BURN2}`, { ...(db.store.get(`commons_presentations/${BURN}`) as Record<string, unknown>), burn_id: BURN2 });
+    db.store.set(`burn_consumptions/${BURN2}`, { burn_id: BURN2, product: 'presentation', wallet_id: 'wallet_aw_1', ref: 'jti-2' });
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+    await acceptGateOutcome(deps, sign({ outcome: 'harmful_output', presentation_id: BURN2 }), NOW);
+    await withdrawGateOutcome(deps, signWithdrawal({}), NOW + 200_000);
+    const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
+    expect(stats.adverse_gates).toBe(1);
+    expect(Object.keys(stats.adverse_recent)).toHaveLength(1);
+    expect([...db.store.keys()].some((k) => k.startsWith('gate_outcome_pairs_v1/') && k.includes('__adverse__'))).toBe(true);
+    expect((await listGateOutcomes(db as unknown as Firestore, 'wallet_aw_1')).outcomes.map((o) => o.outcome_id)).toEqual([`${BURN2}__adverse`]);
+  });
+
+  it('standing: the withdrawal cancels the adverse count, live and in a recount; RED: the same fields on another type cancel nothing', () => {
+    const bump = (actionType: string, metadata: Record<string, unknown>, ts: number): ActorStatsBump => ({
+      actorId: 'agent-ext', actionType, family: 'other', witnessClass: 'relay_verified', timestampMs: ts, attestationTier: null,
+      witnessObservedTokens: null, bodyDeclaredTokens: null, independentOriginCount: 0, approvalsCited: 0,
+      composition: deriveCompositionSignals(metadata, null, { witnessClass: 'relay_verified' }),
+    });
+    const day = utcDayKey(NOW);
+    const withdrawal = { outcome_id: `${BURN}__adverse`, withdrawn_pe_id: 'pe_1', withdrawn_action_type: 'gate_outcome_adverse', withdrawn_day: day };
+    const filedStats = applyActorStatsBump(emptyActorStats('agent-ext'), bump('gate_outcome_adverse', { gate_domain: GATE }, NOW), NOW);
+    expect(filedStats.adverse_by_type).toEqual({ gate_outcome_adverse: 1 });
+    expect(filedStats.days[day].adv).toBe(1);
+    const after = applyActorStatsBump(filedStats, bump('gate_outcome_withdrawn', withdrawal, NOW + 86_400_000), NOW + 86_400_000);
+    expect(after.adverse_by_type).toEqual({});
+    expect(after.days[day].adv).toBe(0);
+    expect(after.by_type).toMatchObject({ gate_outcome_adverse: 1, gate_outcome_withdrawn: 1 });
+    // RED: the withdrawal fields on any other type are inert.
+    const forged = applyActorStatsBump(filedStats, bump('gate_outcome_contested', withdrawal, NOW + 1), NOW + 1);
+    expect(forged.adverse_by_type).toEqual({ gate_outcome_adverse: 1 });
+    expect(forged.days[day].adv).toBe(1);
+    // A withdrawal with nothing left to cancel never goes below zero.
+    const twice = applyActorStatsBump(after, bump('gate_outcome_withdrawn', withdrawal, NOW + 2), NOW + 2);
+    expect(twice.adverse_by_type).toEqual({});
+    expect(twice.days[day].adv).toBe(0);
+    // A recount that cannot read a withdrawal's envelope cannot decide the actor's standing.
+    expect(adverseDecisionNeedsEnvelope('gate_outcome_withdrawn')).toBe(true);
   });
 });

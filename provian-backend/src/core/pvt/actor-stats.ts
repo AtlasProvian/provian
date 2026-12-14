@@ -158,12 +158,13 @@ export const STANDING_WATCHED_CHAIN_ID = 8453;
 
 /**
  * True when whether a row of `actionType` counts against its actor is decided by the row's sealed
- * metadata (the watcher evidence, or the side of a bilateral record). Without the envelope the
+ * metadata (the watcher evidence, the side of a bilateral record, or the outcome a gate's withdrawal
+ * cancels). Without the envelope the
  * answer is UNKNOWN — the backfill and the reconcile refuse to settle such a row either way.
  */
 export function adverseDecisionNeedsEnvelope(actionType: string | null): boolean {
   return actionType !== null
-    && (CHAIN_WITNESSED_ADVERSE_TYPES.has(actionType) || actionType in NOT_AT_FAULT_ROLES || LOSER_ONLY_ADVERSE_TYPES.has(actionType));
+    && (actionType === GATE_OUTCOME_WITHDRAWN_TYPE || CHAIN_WITNESSED_ADVERSE_TYPES.has(actionType) || actionType in NOT_AT_FAULT_ROLES || LOSER_ONLY_ADVERSE_TYPES.has(actionType));
 }
 
 /** Pure: does a sealed row of `actionType` count as ONE adverse event against its actor? */
@@ -188,6 +189,18 @@ export const PROMISE_FULFILLED_TYPES: readonly string[] = ['promise_settled', 'p
 export const PROMISE_DEFAULTED_TYPES: readonly string[] = ['promise_defaulted'];
 export const ESCROW_COMPLETED_TYPES: readonly string[] = ['escrow_completed'];
 export const HUMAN_APPROVAL_TYPES: readonly string[] = ['human_approval'];
+/** A gate's withdrawal of its own adverse outcome: cancels that outcome's adverse count. */
+export const GATE_OUTCOME_WITHDRAWN_TYPE = 'gate_outcome_withdrawn';
+
+/** One fewer of `key` (dropped at zero); a map without it is returned as is. */
+function dropOne(map: Readonly<Record<string, number>>, key: string): Readonly<Record<string, number>> {
+  const n = map[key];
+  if (typeof n !== 'number' || n <= 0) return map;
+  const out = { ...map };
+  if (n === 1) delete out[key]; else out[key] = n - 1;
+  return out;
+}
+
 /** A presenter's contest of a gate's outcome record (`standing.contested_gate_outcomes`). */
 export const GATE_OUTCOME_CONTESTED_TYPES: readonly string[] = ['gate_outcome_contested'];
 /**
@@ -415,6 +428,11 @@ export interface CompositionSignals {
   readonly standingHireDisputeLost?: boolean;
   /** The challenged party's own row of an upheld Commons challenge. */
   readonly standingChallengeUpheldAgainst?: boolean;
+  /**
+   * On a `gate_outcome_withdrawn` row: the adverse outcome it cancels — its action type and the UTC
+   * day its count was bucketed on.
+   */
+  readonly standingWithdrawsAdverse?: { readonly actionType: string; readonly day: string } | null;
 }
 
 /** What the lane knows beyond the metadata: its relay-assigned class and the SEALED witness. */
@@ -575,13 +593,19 @@ export function deriveCompositionSignals(
   const standingHireDisputeLost = lostResolution && typeof md.hire_job_id === 'string' && md.hire_job_id.length > 0;
   const standingChallengeUpheldAgainst = md.role === 'challenged' && md.status === 'upheld'
     && typeof md.challenge_id === 'string' && md.challenge_id.length > 0;
+  const standingWithdrawsAdverse = md.withdrawn_action_type === 'gate_outcome_adverse'
+    && typeof md.withdrawn_pe_id === 'string' && md.withdrawn_pe_id.length > 0
+    && typeof md.withdrawn_day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(md.withdrawn_day)
+    ? { actionType: 'gate_outcome_adverse', day: md.withdrawn_day }
+    : null;
 
   if (families.size === 0 && environmentClass === null && attested.region === null && attested.measurement === null
     && attested.issuer === null && witnessedPaymentAtomic === null && supervisionTotalTurns === null
-    && standingRole === null && !standingChainAdverse) {
+    && standingRole === null && !standingChainAdverse && standingWithdrawsAdverse === null) {
     return null;
   }
   return {
+    ...(standingWithdrawsAdverse ? { standingWithdrawsAdverse } : {}),
     ...(standingRole !== null ? { standingRole } : {}),
     ...(standingChainAdverse ? { standingChainAdverse } : {}),
     ...(standingRelayLoserOffBase ? { standingRelayLoserOffBase } : {}),
@@ -780,9 +804,13 @@ export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump
   // A pre- document that already holds an adverse type has an unknown split: it stays null
   // (the vocabulary refuses it) until the backfill re-folds it. Every other document starts at {}.
   const adverseBase = current.adverse_by_type ?? (hasAdverseTypeKey(current.by_type) ? null : {});
-  const adverseByType = adverseBase === null
+  // A gate's withdrawal (sealed only by the relay as `gate_outcome_withdrawn`) cancels the adverse
+  // outcome it names, live and in any recount: one fewer adverse event of that type, on its day.
+  const cancels = typeKey === GATE_OUTCOME_WITHDRAWN_TYPE ? comp?.standingWithdrawsAdverse ?? null : null;
+  const adverseCounted = adverseBase === null
     ? null
     : (adverse === 1 ? bumpKey(adverseBase, typeKey, ACTOR_STATS_MAX_TYPE_KEYS, VOCABULARY_NAMED_TYPES) : adverseBase);
+  const adverseByType = adverseCounted !== null && cancels !== null ? dropOne(adverseCounted, cancels.actionType) : adverseCounted;
   const modelKeys = (comp?.modelFamilies ?? []).map((f) => statsKey(f)).filter((k): k is string => k !== null);
   const envKey = statsKey(comp?.environmentClass ?? null);
 
@@ -816,6 +844,9 @@ export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump
       py: bumpKey(b.py, payer, ACTOR_STATS_MAX_DAY_PAYER_KEYS),
       cr: b.cr,
     };
+  }
+  if (cancels !== null && cancels.day >= oldestDay && days[cancels.day] !== undefined && days[cancels.day].adv > 0) {
+    days[cancels.day] = { ...days[cancels.day], adv: days[cancels.day].adv - 1 };
   }
 
   return {

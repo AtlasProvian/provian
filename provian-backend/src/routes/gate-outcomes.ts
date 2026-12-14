@@ -2,6 +2,7 @@
  * Gates as witnesses — the relay's outcome routes.
  *
  *   POST /v1/gates/outcomes                                   public: a gate posts a signed outcome record
+ *   POST /v1/gates/outcomes/withdraw                          public: the filing gate withdraws its adverse outcome
  *   GET  /v1/agent/wallet/:wallet_id/outcomes                 agent API key: the agent's outcomes
  *   POST /v1/agent/wallet/:wallet_id/outcomes/:outcome_id/contest   agent API key: contest one, once
  *   GET  /v1/wallet/outcomes                                  wallet auth: the person's outcomes
@@ -13,7 +14,7 @@
  */
 import { Router, type Request, type Response } from 'express';
 import type { PeGenerationDeps } from '../core/agent-bank/pe-utils';
-import { acceptGateOutcome, GateOutcomeError } from '../core/gates/outcome';
+import { acceptGateOutcome, GateOutcomeError, withdrawGateOutcome } from '../core/gates/outcome';
 import type { RequesterJwk } from '../core/presentation/challenge';
 import { fetchRequesterKeysGuarded } from '../core/presentation/requester-keys';
 import { rateLimitIpKey } from '../rate-limit-bucket';
@@ -76,6 +77,25 @@ export function createGateOutcomesRouter(deps: GateOutcomeRouterDeps): Router {
       res.status(201).json({ accepted: true, ...accepted });
     } catch (err) {
       sendOutcomeError(res, err, 'accept');
+    }
+  });
+  router.post('/outcomes/withdraw', async (req: Request, res: Response): Promise<void> => {
+    try {
+      const ip = rateLimitIpKey(req.ip || req.socket.remoteAddress || 'unknown');
+      if (await limited(deps, `rl:gate-outcome:ip:${ip}`, GATE_OUTCOME_IP_LIMIT_PER_MIN, res)) return;
+      const gate = (req.body as { gate?: unknown } | undefined)?.gate;
+      if (typeof gate === 'string' && gate.length <= 253
+        && await limited(deps, `rl:gate-outcome:domain:${gate.toLowerCase()}`, GATE_OUTCOME_DOMAIN_LIMIT_PER_MIN, res)) return;
+      const withdrawn = await withdrawGateOutcome({
+        db: deps.db,
+        peBuffer: deps.peBuffer,
+        recordPEAccrual: deps.recordPEAccrual,
+        fetchRequesterKeys: deps.fetchRequesterKeys ?? ((d) => fetchRequesterKeysGuarded(d)),
+        ...(deps.env ? { env: deps.env } : {}),
+      }, req.body);
+      res.status(201).json({ withdrawn: true, ...withdrawn });
+    } catch (err) {
+      sendOutcomeError(res, err, 'withdraw');
     }
   });
   return router;

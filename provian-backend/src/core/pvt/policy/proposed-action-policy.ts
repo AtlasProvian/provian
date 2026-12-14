@@ -364,6 +364,8 @@ export const VALIDATED_LAUNCH_EMITTER_ADDITIONS = [
   'gate_outcome_adverse',
   'gate_outcome_contested',
   'gate_outcome_favorable',
+  // a gate withdrawing its own adverse outcome (record only).
+  'gate_outcome_withdrawn',
   'human_job_accepted',
   'human_job_applied',
   'human_job_completed',
@@ -606,6 +608,7 @@ export const PROPOSED_ACTION_POLICY_ENTRIES: readonly ProposedActionPolicyEntry[
   entry("gate_outcome_adverse", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("gate_outcome_contested", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   gateOutcomeFavorableEntry(),
+  entry("gate_outcome_withdrawn", "record_only", "SECURITY_POLICY_OR_IDENTITY_RECORD", "none", "none"),
   entry("genesis_device_link", "eligible", "GENESIS_VALID_RESERVATION_FIXED_GRANT", "valid_genesis_reservation", "genesis_campaign_reservation"),
   entry("genesis_human_signup", "eligible", "GENESIS_VALID_RESERVATION_FIXED_GRANT", "valid_genesis_reservation", "genesis_campaign_reservation"),
   entry("genesis_signup", "eligible", "GENESIS_VALID_RESERVATION_FIXED_GRANT", "valid_genesis_reservation", "genesis_campaign_reservation"),
