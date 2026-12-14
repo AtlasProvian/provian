@@ -61,6 +61,7 @@ import { gateIsPresenterDomain, resolvePresenterDomains, type PresenterDomainSet
 import { utcDayKey } from '../pvt/actor-stats';
 import { METER_RELAY_ACTS_COLLECTION } from '../meter/meter-relay-authored';
 import { privateRetentionCollection } from '../provenance/private-retention';
+import { readActRowInTransaction } from '../meter/act-row-store';
 
 export const GATE_OUTCOME_KIND = 'provian-gate-outcome';
 export const GATE_OUTCOME_SIGNING_TAG = 'provian-gate-outcome-v1';
@@ -620,16 +621,19 @@ export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, 
   // deletes that row in the same transaction.
   const pendingRef = privateRetentionCollection(db, METER_RELAY_ACTS_COLLECTION).doc(preRow.pe_id);
   const precondition = async (txn: Transaction): Promise<void> => {
-    const [snap, statsSnap, others, pendingSnap] = await Promise.all([
-      txn.get(outcomeRef), txn.get(statsRef), txn.get(othersQuery), txn.get(pendingRef),
+    const [snap, statsSnap, others, pendingSnap, actRow] = await Promise.all([
+      txn.get(outcomeRef), txn.get(statsRef), txn.get(othersQuery), txn.get(pendingRef), readActRowInTransaction(db, txn, preRow.pe_id),
     ]);
     if (!snap.exists) throw new GateOutcomeError(404, 'outcome_not_found');
     const row = snap.data() as StoredGateOutcome;
     if (row.gate_domain !== record.gate || row.group !== 'adverse') throw new GateOutcomeError(409, 'outcome_changed');
     if (row.withdrawn === true) throw new GateOutcomeError(409, 'outcome_already_withdrawn');
-    // The withdrawal cancels a count Standing already holds; while the outcome is still waiting to
-    // be priced (a retry can price it later), it is refused so the gate retries.
+    // The withdrawal cancels a count Standing already holds. While the outcome still waits to be
+    // priced it is refused so the gate retries. Counted is proven by the act's priced row, which
+    // the commit that counts it creates (31 days); with neither, the count is unknown and the
+    // withdrawal is refused rather than cancel some other outcome's count.
     if (pendingSnap.exists) throw new GateOutcomeError(409, 'outcome_not_yet_counted');
+    if (actRow === null) throw new GateOutcomeError(409, 'outcome_count_unknown');
     const remainingDays = others.docs
       .map((d) => d.data() as StoredGateOutcome)
       .filter((o) => o.outcome_id !== row.outcome_id && o.withdrawn !== true)

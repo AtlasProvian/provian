@@ -22,6 +22,8 @@ jest.mock('../agent-bank/pe-utils', () => ({
       params.atomicEntityWrite?.(txn, peId, { prevHash: 'p', newHash: 'n', timestamp: 0 });
     });
     sealed.push({ actionType: params.actionType, metadata: params.metadata, witnessClass: params.witnessClass, walletId: params.walletId, agentId: params.agentId });
+    // The meter commit that counts the act creates its priced row (its act key) by its PE id.
+    await deps.db.collection('meter_act_keys_v1').doc(peId).set({ relay_pe_id: peId, row: { pe_id: peId, action_type: params.actionType } });
     return { peId, peHash: 'n', prevHash: 'p' };
   },
 }));
@@ -359,7 +361,15 @@ describe('a gate withdrawing its own adverse outcome', () => {
       ['outcome_not_yet_counted', async () => {
         const deps = await filed();
         // The act still waits in its relay intake row, as it does until the meter commit counts it.
-        (deps.db as unknown as { store: Map<string, unknown> }).store.set('meter_relay_acts_v1/pe_test_1', { pe_id: 'pe_test_1' });
+        const store = (deps.db as unknown as { store: Map<string, unknown> }).store;
+        store.delete('meter_act_keys_v1/pe_test_1');
+        store.set('meter_relay_acts_v1/pe_test_1', { pe_id: 'pe_test_1' });
+        return refusal(withdrawGateOutcome(deps, signWithdrawal({}), at));
+      }],
+      // Neither the intake nor the priced row: the intake expired unpriced, or the act key aged out.
+      ['outcome_count_unknown', async () => {
+        const deps = await filed();
+        (deps.db as unknown as { store: Map<string, unknown> }).store.delete('meter_act_keys_v1/pe_test_1');
         return refusal(withdrawGateOutcome(deps, signWithdrawal({}), at));
       }],
     ];
