@@ -3214,9 +3214,9 @@
       "burnUsedBody": "Votre destruction enregistrée de {{fee}} PVT avait déjà produit une présentation. Touchez à nouveau pour brûler {{fee}} PVT de plus.",
       "tryAgain": "Veuillez réessayer.",
       "notCompletedTitle": "Présentation non terminée",
-      "notCompletedSaved": "{{base}}\n\nVotre destruction de {{fee}} PVT est enregistrée sur ce téléphone. Touchez à nouveau et elle sera utilisée ; rien n’est brûlé deux fois.",
+      "notCompletedSaved": "{{base}}\n\nVotre destruction de {{fee}} PVT est enregistrée sur ce téléphone. Touchez à nouveau et elle sera utilisée au lieu d’une nouvelle destruction, tant qu’elle reste valable pour une présentation à ce prix. Une destruction n’est jamais utilisée deux fois.",
       "useSavedTitle": "Utiliser votre destruction de PVT enregistrée ?",
-      "useSavedBodyPresent": "Vous avez déjà brûlé {{fee}} PVT et c’est enregistré sur ce téléphone. Cela sert à produire la présentation liée à {{audience}}, sans destruction supplémentaire.",
+      "useSavedBodyPresent": "Vous avez déjà brûlé {{fee}} PVT et c’est enregistré sur ce téléphone. Tant que cela reste valable pour une présentation à ce prix, cela sert à produire la présentation liée à {{audience}}, sans nouvelle destruction.",
       "talkConfirmTitle": "Prendre la parole pour {{fee}} PVT ?",
       "theCommons": "le Commons",
       "summaryStandingOnly": "Vous ne partagez que la Réputation et les réponses à leurs questions",
@@ -3294,11 +3294,15 @@
       "hideDetails": "Masquer les détails",
       "sendingTo": "Envoi à {{name}}",
       "sendFailed": "Impossible de joindre {{name}}",
-      "sendFailedBody": "Votre présentation est prête et n’a pas été utilisée. Renvoyez-la tant qu’elle est encore valide.",
+      "sendFailedBody": "Votre destruction est faite et votre présentation a été produite. {{name}} a peut-être déjà décidé. Provian continue d’essayer de la remettre tant que l’app est ouverte, et affiche la réponse ici et dans Accueil.",
       "sendAgain": "Renvoyer",
-      "gateAccepted": "{{name}} a accepté",
+      "gateAccepted": "{{name}} a accepté votre présentation",
       "gateDeclined": "{{name}} n’a pas accepté",
       "gateReceived": "{{name}} a reçu votre présentation",
+      "gateReceivedBody": "La recevoir n’est pas l’accepter : {{name}} n’a pas dit s’il accepte votre présentation.",
+      "gateRepeat": "{{name}} avait déjà répondu à cette présentation. Voici cette réponse antérieure.",
+      "deliveryGoneTitle": "Rien en attente d’envoi",
+      "deliveryGone": "Cette présentation n’attend plus d’être remise. La porte a répondu, ou le délai pendant lequel une porte la recevrait encore est passé.",
       "copyToken": "Copier",
       "copied": "Copié"
     },
@@ -3526,7 +3530,13 @@
     "outcomeAdverseTitle": "Un site a signalé un problème",
     "outcomeAdverseSub": "{{site}} a enregistré un résultat défavorable dans votre dossier. Touchez pour le voir et le contester.",
     "outcomeFavorableTitle": "Un site a signalé un résultat",
-    "outcomeFavorableSub": "{{site}} a enregistré un bon résultat dans votre dossier."
+    "outcomeFavorableSub": "{{site}} a enregistré un bon résultat dans votre dossier.",
+    "returnPendingTitle": "Remise de votre présentation en cours",
+    "returnPendingSub": "Votre destruction est faite. {{site}} a peut-être déjà décidé. Provian continue d’essayer de la remettre.",
+    "returnAnsweredTitle": "Une porte a répondu à votre présentation",
+    "returnAllowSub": "{{site}} l’a acceptée. Touchez pour voir la réponse.",
+    "returnBlockSub": "{{site}} l’a refusée. Touchez pour voir pourquoi.",
+    "returnReceivedSub": "{{site}} l’a reçue sans dire s’il l’accepte."
   },
   "presentationRequest": {
     "title": "Demande de présentation",
@@ -5742,7 +5752,7 @@
   },
   "gateOutcomes": {
     "title": "Résultats",
-    "subtitle": "Ce que les sites ont enregistré après que vous vous êtes présenté à eux. Vous pouvez contester un résultat défavorable par votre propre déclaration ; elle s'affiche à côté du résultat partout où il apparaît.",
+    "subtitle": "Ce que les sites ont enregistré après que vous vous êtes présenté à eux. Vous pouvez contester n’importe quel résultat, favorable ou défavorable, une fois, par votre propre déclaration ; elle s'affiche à côté du résultat partout où il apparaît.",
     "empty": "Aucun résultat enregistré pour l'instant.",
     "loadError": "Impossible de charger vos résultats.",
     "favorable": "Favorable",
@@ -5758,7 +5768,7 @@
     },
     "contest": "Contester",
     "contestTitle": "Contester ce résultat",
-    "contestHint": "Dites ce qui s'est passé, avec vos propres mots, en {{max}} caractères au plus. Votre déclaration s'affiche à côté du résultat.",
+    "contestHint": "Dites ce qui s'est passé, avec vos propres mots, en {{max}} caractères au plus. Chaque lettre, symbole ou emoji simple compte pour un. Votre déclaration s'affiche à côté du résultat.",
     "contestPlaceholder": "Votre déclaration",
     "contestSubmit": "Envoyer la déclaration",
     "contestBiometric": "Contester ce résultat",
@@ -5767,8 +5777,13 @@
     "contestFailed": "Non enregistré",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "Retiré",
-    "withdrawnOn": "Le site a retiré ce résultat le {{date}}. Il ne compte plus nulle part.",
-    "withdrawnNote": "Le site a retiré ce résultat. Il ne compte plus nulle part."
+    "withdrawnOn": "Le site a retiré ce résultat le {{date}}. Il reste dans cette liste, marqué comme retiré, et ne compte plus dans votre Réputation une fois le retrait traité.",
+    "withdrawnNote": "Le site a retiré ce résultat. Il reste dans cette liste, marqué comme retiré, et ne compte plus dans votre Réputation une fois le retrait traité.",
+    "loadMore": "Charger plus",
+    "loadMoreError": "Impossible de charger plus de résultats.",
+    "focusNotFound": "Le résultat que vous avez ouvert est introuvable.",
+    "focusLoadError": "Impossible de charger le résultat que vous avez ouvert. Tirez vers le bas pour réessayer.",
+    "newBadge": "Nouveau"
   },
   "vocab": {
     "field": {

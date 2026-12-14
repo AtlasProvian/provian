@@ -3214,9 +3214,9 @@
       "burnUsedBody": "Pembakaran {{fee}} PVT yang tersimpan sudah menghasilkan presentasi. Ketuk lagi untuk membakar {{fee}} PVT yang baru.",
       "tryAgain": "Silakan coba lagi.",
       "notCompletedTitle": "Presentasi belum selesai",
-      "notCompletedSaved": "{{base}}\n\nPembakaran {{fee}} PVT Anda tersimpan di ponsel ini. Ketuk lagi dan pembakaran itu yang akan dipakai; tidak ada yang dibakar dua kali.",
+      "notCompletedSaved": "{{base}}\n\nPembakaran {{fee}} PVT Anda tersimpan di ponsel ini. Ketuk lagi dan pembakaran itu yang dipakai, bukan pembakaran baru, selama masih berlaku untuk presentasi dengan harga ini. Satu pembakaran tidak pernah dipakai dua kali.",
       "useSavedTitle": "Pakai pembakaran PVT yang tersimpan?",
-      "useSavedBodyPresent": "Anda sudah membakar {{fee}} PVT dan tersimpan di ponsel ini. Ini dipakai untuk menghasilkan presentasi yang terikat pada {{audience}}, tanpa pembakaran tambahan.",
+      "useSavedBodyPresent": "Anda sudah membakar {{fee}} PVT dan tersimpan di ponsel ini. Selama masih berlaku untuk presentasi dengan harga ini, ini dipakai untuk menghasilkan presentasi yang terikat pada {{audience}}, tanpa pembakaran baru.",
       "talkConfirmTitle": "Mulai bicara seharga {{fee}} PVT?",
       "theCommons": "Commons",
       "summaryStandingOnly": "Hanya membagikan Reputasi dan jawaban atas pertanyaan mereka",
@@ -3294,11 +3294,15 @@
       "hideDetails": "Sembunyikan detail",
       "sendingTo": "Mengirim ke {{name}}",
       "sendFailed": "Tidak bisa menghubungi {{name}}",
-      "sendFailedBody": "Presentasi Anda sudah siap dan belum terpakai. Kirim lagi selagi masih berlaku.",
+      "sendFailedBody": "Pembakaran Anda sudah selesai dan presentasi Anda sudah dibuat. {{name}} mungkin sudah memutuskan. Provian terus mencoba mengirimkannya selama aplikasi terbuka, dan menampilkan jawabannya di sini dan di Beranda.",
       "sendAgain": "Kirim lagi",
-      "gateAccepted": "{{name}} menerima",
+      "gateAccepted": "{{name}} menyetujui presentasi Anda",
       "gateDeclined": "{{name}} tidak menerima",
       "gateReceived": "{{name}} telah menerima presentasi Anda",
+      "gateReceivedBody": "Diterima masuk bukan berarti disetujui: {{name}} tidak menyatakan apakah menyetujui presentasi Anda.",
+      "gateRepeat": "{{name}} sudah menjawab presentasi ini sebelumnya. Ini jawaban sebelumnya itu.",
+      "deliveryGoneTitle": "Tidak ada yang menunggu dikirim",
+      "deliveryGone": "Presentasi ini tidak lagi menunggu untuk dikirim. Gerbang sudah menjawab, atau waktu ketika gerbang masih mau menerimanya sudah lewat.",
       "copyToken": "Salin",
       "copied": "Tersalin"
     },
@@ -3526,7 +3530,13 @@
     "outcomeAdverseTitle": "Sebuah situs melaporkan masalah",
     "outcomeAdverseSub": "{{site}} mencatat hasil yang merugikan pada catatan Anda. Ketuk untuk melihat dan membantahnya.",
     "outcomeFavorableTitle": "Sebuah situs melaporkan hasil",
-    "outcomeFavorableSub": "{{site}} mencatat hasil yang baik pada catatan Anda."
+    "outcomeFavorableSub": "{{site}} mencatat hasil yang baik pada catatan Anda.",
+    "returnPendingTitle": "Mengirim presentasi Anda",
+    "returnPendingSub": "Pembakaran Anda sudah selesai. {{site}} mungkin sudah memutuskan. Provian terus mencoba mengirimkannya.",
+    "returnAnsweredTitle": "Sebuah gerbang menjawab presentasi Anda",
+    "returnAllowSub": "{{site}} menyetujuinya. Ketuk untuk melihat jawabannya.",
+    "returnBlockSub": "{{site}} menolaknya. Ketuk untuk melihat alasannya.",
+    "returnReceivedSub": "{{site}} sudah menerimanya masuk dan tidak menyatakan apakah menyetujuinya."
   },
   "presentationRequest": {
     "title": "Permintaan presentasi",
@@ -5742,7 +5752,7 @@
   },
   "gateOutcomes": {
     "title": "Hasil",
-    "subtitle": "Apa yang dicatat situs setelah Anda melakukan presentasi kepada mereka. Anda bisa membantah hasil yang merugikan dengan pernyataan Anda sendiri; pernyataan itu tampil di samping hasil di mana pun hasil itu muncul.",
+    "subtitle": "Apa yang dicatat situs setelah Anda melakukan presentasi kepada mereka. Anda bisa membantah hasil apa pun, menguntungkan atau merugikan, satu kali dengan pernyataan Anda sendiri; pernyataan itu tampil di samping hasil di mana pun hasil itu muncul.",
     "empty": "Belum ada hasil yang tercatat.",
     "loadError": "Tidak bisa memuat hasil Anda.",
     "favorable": "Menguntungkan",
@@ -5758,7 +5768,7 @@
     },
     "contest": "Bantah",
     "contestTitle": "Bantah hasil ini",
-    "contestHint": "Ceritakan apa yang terjadi dengan kata-kata Anda sendiri, paling banyak {{max}} karakter. Pernyataan Anda tampil di samping hasilnya.",
+    "contestHint": "Ceritakan apa yang terjadi dengan kata-kata Anda sendiri, paling banyak {{max}} karakter. Setiap huruf, simbol, atau emoji sederhana dihitung satu. Pernyataan Anda tampil di samping hasilnya.",
     "contestPlaceholder": "Pernyataan Anda",
     "contestSubmit": "Kirim pernyataan",
     "contestBiometric": "Bantah hasil ini",
@@ -5767,8 +5777,13 @@
     "contestFailed": "Tidak tercatat",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "Ditarik",
-    "withdrawnOn": "Situs menarik hasil ini pada {{date}}. Hasil ini tidak lagi dihitung di mana pun.",
-    "withdrawnNote": "Situs menarik hasil ini. Hasil ini tidak lagi dihitung di mana pun."
+    "withdrawnOn": "Situs menarik hasil ini pada {{date}}. Hasil ini tetap ada di daftar ini, ditandai ditarik, dan tidak lagi dihitung dalam Reputasi Anda setelah penarikannya diproses.",
+    "withdrawnNote": "Situs menarik hasil ini. Hasil ini tetap ada di daftar ini, ditandai ditarik, dan tidak lagi dihitung dalam Reputasi Anda setelah penarikannya diproses.",
+    "loadMore": "Muat lebih banyak",
+    "loadMoreError": "Tidak dapat memuat hasil lainnya.",
+    "focusNotFound": "Hasil yang Anda buka tidak ditemukan.",
+    "focusLoadError": "Tidak dapat memuat hasil yang Anda buka. Tarik ke bawah untuk mencoba lagi.",
+    "newBadge": "Baru"
   },
   "vocab": {
     "field": {
