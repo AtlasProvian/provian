@@ -45,12 +45,13 @@
  * again or contested. A favorable outcome is not withdrawn this way.
  */
 import crypto from 'crypto';
-import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import { FieldPath, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { canonicalJson } from '../presentation/disclosure-request';
 import { generatePE, type PeGenerationDeps } from '../agent-bank/pe-utils';
 import { BURN_CONSUMPTIONS_COLLECTION, isBurnId } from '../commons/burn-consumption';
 import { COMMONS_PRESENTATIONS_COLLECTION, PRESENTATION_CLOCK_SKEW_SECONDS } from '../presentation/types';
 import type { RequesterJwk } from '../presentation/challenge';
+import { parseContestStatement } from '../presentation/gate-wire';
 import { stageStandingFeedEvent } from '../standing-feed/events';
 import {
   applyGateOutcomeToPair,
@@ -87,7 +88,6 @@ export * from './outcome-stats';
 
 /** An outcome must occur within this long after the presentation was issued. */
 export const GATE_OUTCOME_WINDOW_SECONDS = 30 * 24 * 60 * 60;
-export const GATE_OUTCOME_STATEMENT_MAX_CHARS = 2000;
 
 const OUTCOMES: readonly string[] = [...FAVORABLE_OUTCOMES, ...ADVERSE_OUTCOMES];
 const RECORD_KEYS = new Set(['v', 'kind', 'gate', 'kid', 'presentation_id', 'outcome', 'occurred_at', 'detail_sha256', 'sig']);
@@ -406,13 +406,11 @@ export interface OutcomePresenter {
   readonly address: string | null;
 }
 
-/** Validate a contest statement: 1..2000 characters after trimming. */
-export function parseContestStatement(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const s = raw.trim();
-  if (s.length === 0 || [...s].length > GATE_OUTCOME_STATEMENT_MAX_CHARS) return null;
-  return s;
-}
+/**
+ * A contest statement is checked by the shared gate-wire rule every surface applies before sending
+ * one: 1 to CONTEST_STATEMENT_MAX_CODE_POINTS Unicode code points after trimming.
+ */
+export { parseContestStatement };
 
 export async function contestGateOutcome(
   deps: PeGenerationDeps,
@@ -490,7 +488,13 @@ export function toPresenterFacingOutcome(o: StoredGateOutcome): Record<string, u
 
 export const GATE_OUTCOMES_PAGE_SIZE = 50;
 
-/** The presenter's outcomes, newest first, one bounded page at a time. */
+/**
+ * The presenter's outcomes, newest first, one bounded page at a time. The order is total —
+ * `recorded_at_ms` descending, then the document id (the outcome id) descending — and each page
+ * continues strictly after the cursor pair, so no row is skipped or repeated however many outcomes
+ * share one recording moment. (The composite index's implicit `__name__` runs in the same
+ * direction, so this needs no further index.)
+ */
 export async function listGateOutcomes(
   db: Firestore,
   walletId: string,
@@ -498,18 +502,32 @@ export async function listGateOutcomes(
 ): Promise<{ outcomes: StoredGateOutcome[]; next_cursor: { sortValue: number; documentId: string } | null }> {
   let q = db.collection(GATE_OUTCOMES_COLLECTION)
     .where('presenter_wallet_id', '==', walletId)
-    .orderBy('recorded_at_ms', 'desc');
-  if (cursor) q = q.where('recorded_at_ms', '<=', cursor.sortValue);
-  const snap = await q.limit(GATE_OUTCOMES_PAGE_SIZE + 1 + (cursor ? GATE_OUTCOMES_PAGE_SIZE : 0)).get();
-  let rows = snap.docs.map((d) => d.data() as StoredGateOutcome);
-  if (cursor) {
-    rows = rows.filter((r) => r.recorded_at_ms < cursor.sortValue || (r.recorded_at_ms === cursor.sortValue && r.outcome_id < cursor.documentId));
-  }
-  rows.sort((a, b) => (b.recorded_at_ms - a.recorded_at_ms) || (a.outcome_id < b.outcome_id ? 1 : -1));
+    .orderBy('recorded_at_ms', 'desc')
+    .orderBy(FieldPath.documentId(), 'desc');
+  if (cursor) q = q.startAfter(cursor.sortValue, cursor.documentId);
+  const snap = await q.limit(GATE_OUTCOMES_PAGE_SIZE + 1).get();
+  const rows = snap.docs.map((d) => d.data() as StoredGateOutcome);
   const page = rows.slice(0, GATE_OUTCOMES_PAGE_SIZE);
-  const last = page[page.length - 1];
+  const last = snap.docs[page.length - 1];
   // A withdrawn outcome stays in the presenter's own list, marked withdrawn (it counts nowhere).
-  return { outcomes: page, next_cursor: rows.length > GATE_OUTCOMES_PAGE_SIZE && last ? { sortValue: last.recorded_at_ms, documentId: last.outcome_id } : null };
+  return {
+    outcomes: page,
+    next_cursor: rows.length > GATE_OUTCOMES_PAGE_SIZE && last
+      ? { sortValue: (last.data() as StoredGateOutcome).recorded_at_ms, documentId: last.id }
+      : null,
+  };
+}
+
+/**
+ * One of the presenter's own outcomes, or null — for an unknown id and for another presenter's
+ * outcome alike, so the answer never says which.
+ */
+export async function getGateOutcomeForPresenter(db: Firestore, walletId: string, outcomeId: unknown): Promise<StoredGateOutcome | null> {
+  if (!isGateOutcomeId(outcomeId)) return null;
+  const snap = await db.collection(GATE_OUTCOMES_COLLECTION).doc(outcomeId).get();
+  if (!snap.exists) return null;
+  const row = snap.data() as StoredGateOutcome;
+  return row.presenter_wallet_id === walletId ? row : null;
 }
 
 // =============================================================================

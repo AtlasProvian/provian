@@ -52,6 +52,9 @@ import {
 import { createGateOutcomesRouter } from '../../routes/gate-outcomes';
 import { applyActorStatsBump, deriveCompositionSignals, emptyActorStats, utcDayKey, adverseDecisionNeedsEnvelope, type ActorStatsBump } from '../pvt/actor-stats';
 import { createAgentOutcomesRouter } from '../../routes/outcomes-agent';
+import { createWalletOutcomesRouter } from '../../routes/outcomes-wallet';
+import { decodeKeysetCursor, encodeKeysetCursor } from '../pagination/keyset-cursor';
+import { CONTEST_STATEMENT_MAX_CODE_POINTS } from '../presentation/gate-wire';
 import { forgePagesDomains, gateIsPresenterDomain, gateStaffId, gateStaffRows, GATE_STAFF_COLLECTION, resolvePresenterDomains } from './presenter-domains';
 
 const GATE = 'gate.example.com';
@@ -544,5 +547,132 @@ describe('rolling distinct-gate counts', () => {
     expect(c).toEqual({ favorable_gates: 1, adverse_gates: 1, favorable_windows: { 30: 1, 90: 1, 365: 1 }, adverse_windows: { 30: 1, 90: 1, 365: 1 } });
     expect(db.store.get(`${GATE_OUTCOME_STATS_COLLECTION}/${W}`)).toMatchObject({ windows_v: GATE_OUTCOME_WINDOWS_VERSION });
     expect(db.store.has(`${GATE_OUTCOME_PAIRS_COLLECTION}/${STALE}`)).toBe(false);
+  });
+});
+
+// =============================================================================
+// Paging and opening one outcome (the presenter's own).
+// =============================================================================
+
+describe('the presenter\'s outcome list pages and opens any outcome', () => {
+  const W = 'wallet_aw_1';
+  const rowFor = (i: number, recordedAtMs: number, walletId = W): StoredGateOutcome => {
+    const id = `${i.toString(16).padStart(64, '0')}__adverse`;
+    return {
+      outcome_id: id, presentation_id: id.slice(0, 64), group: 'adverse', outcome: 'exceeded_scope', gate_domain: GATE, kid: 'gate-1',
+      occurred_at: Math.floor(recordedAtMs / 1000) - 60, detail_sha256: null, presenter_wallet_id: walletId, presenter_kind: 'agent',
+      pe_id: `pe_${i}`, recorded_at_ms: recordedAtMs, contested: false, contest: null, record: {} as StoredGateOutcome['record'],
+    };
+  };
+  const seed = (db: ReturnType<typeof createFakeFirestore>, rows: StoredGateOutcome[]) => {
+    for (const r of rows) db.store.set(`${GATE_OUTCOMES_COLLECTION}/${r.outcome_id}`, r as unknown as Record<string, unknown>);
+  };
+  const walkAll = async (db: ReturnType<typeof createFakeFirestore>): Promise<string[]> => {
+    const seen: string[] = [];
+    let cursor: { sortValue: number; documentId: string } | null = null;
+    for (let guard = 0; guard < 20; guard++) {
+      const page = await listGateOutcomes(db as unknown as Firestore, W, cursor);
+      seen.push(...page.outcomes.map((o) => o.outcome_id));
+      if (!page.next_cursor) return seen;
+      // Round-trip the cursor as a client does.
+      cursor = decodeKeysetCursor(encodeKeysetCursor(page.next_cursor.sortValue, page.next_cursor.documentId));
+    }
+    throw new Error('did not finish');
+  };
+
+  it('page two of 51 outcomes holds the oldest one', async () => {
+    const db = createFakeFirestore();
+    seed(db, Array.from({ length: 51 }, (_, i) => rowFor(i + 1, NOW + i * 1000)));
+    const first = await listGateOutcomes(db as unknown as Firestore, W);
+    expect(first.outcomes).toHaveLength(50);
+    expect(first.next_cursor).not.toBeNull();
+    const second = await listGateOutcomes(db as unknown as Firestore, W, first.next_cursor);
+    expect(second.outcomes.map((o) => o.outcome_id)).toEqual([rowFor(1, NOW).outcome_id]);
+    expect(second.next_cursor).toBeNull();
+  });
+
+  it('120 outcomes sharing one recording moment page through exactly once; RED: the earlier query skipped some', async () => {
+    const db = createFakeFirestore();
+    // Stored in Firestore's own order for equal times (document id, descending, the direction of the
+    // last explicit order), which is what the earlier query saw.
+    const rows = Array.from({ length: 120 }, (_, i) => rowFor(i + 1, NOW)).reverse();
+    seed(db, rows);
+    const all = await walkAll(db);
+    expect(all).toHaveLength(120);
+    expect(new Set(all).size).toBe(120);
+    expect(all).toEqual(rows.map((r) => r.outcome_id));
+
+    // RED control: the earlier query (recorded_at_ms <= the cursor time, a 101-row read, then a filter).
+    const earlier = async (cursor: { sortValue: number; documentId: string } | null) => {
+      let q = (db as unknown as Firestore).collection(GATE_OUTCOMES_COLLECTION).where('presenter_wallet_id', '==', W).orderBy('recorded_at_ms', 'desc');
+      if (cursor) q = q.where('recorded_at_ms', '<=', cursor.sortValue);
+      const snap = await q.limit(51 + (cursor ? 50 : 0)).get();
+      let got = snap.docs.map((d) => d.data() as StoredGateOutcome);
+      if (cursor) got = got.filter((r) => r.recorded_at_ms < cursor.sortValue || (r.recorded_at_ms === cursor.sortValue && r.outcome_id < cursor.documentId));
+      got.sort((a, b) => (b.recorded_at_ms - a.recorded_at_ms) || (a.outcome_id < b.outcome_id ? 1 : -1));
+      const page = got.slice(0, 50);
+      const last = page[page.length - 1];
+      return { page, next: got.length > 50 && last ? { sortValue: last.recorded_at_ms, documentId: last.outcome_id } : null };
+    };
+    const old: string[] = [];
+    let c: { sortValue: number; documentId: string } | null = null;
+    for (let guard = 0; guard < 20; guard++) {
+      const r = await earlier(c);
+      old.push(...r.page.map((o) => o.outcome_id));
+      if (!r.next) break;
+      c = r.next;
+    }
+    expect(new Set(old).size).toBeLessThan(120);
+  });
+
+  it('opens one outcome: 200 for the presenter\'s own; 404 for an unknown id and for another presenter\'s, alike', async () => {
+    const db = createFakeFirestore();
+    const own = rowFor(1, NOW);
+    const theirs = rowFor(2, NOW, 'wallet_other');
+    seed(db, [own, theirs]);
+    db.store.set('wallets/wallet_h_1', { user_id: 'user-1', type: 'human', address: '0x' + '2'.repeat(40) });
+    const humanOwn = rowFor(3, NOW, 'wallet_h_1');
+    seed(db, [humanOwn]);
+    const deps = { db: db as unknown as Firestore, peBuffer: {} as never, recordPEAccrual: (async () => undefined) as never };
+    const agentAuth = (req: express.Request, _res: unknown, next: () => void) => { req.agentWallet = { id: W, agent_id: 'agent-ext', address: '0x' + '1'.repeat(40) } as never; next(); };
+    const walletAuth = (req: express.Request, _res: unknown, next: () => void) => { req.user = { id: 'user-1' } as never; next(); };
+    const app = express().use(express.json())
+      .use('/v1/agent/wallet', createAgentOutcomesRouter({ ...deps, authenticateAgent: agentAuth as never }))
+      .use('/v1/wallet', createWalletOutcomesRouter({ ...deps, authenticate: walletAuth as never }));
+
+    const ok = await request(app).get(`/v1/agent/wallet/${W}/outcomes/${own.outcome_id}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ outcome: toPresenterFacingOutcome(own) });
+    const foreign = await request(app).get(`/v1/agent/wallet/${W}/outcomes/${theirs.outcome_id}`);
+    const unknown = await request(app).get(`/v1/agent/wallet/${W}/outcomes/${'f'.repeat(64)}__adverse`);
+    const malformed = await request(app).get(`/v1/agent/wallet/${W}/outcomes/nope`);
+    for (const r of [foreign, unknown, malformed]) {
+      expect(r.status).toBe(404);
+      expect(r.body).toEqual({ error: 'outcome_not_found' });
+    }
+    // RED: the wallet id must be the caller's own.
+    expect((await request(app).get(`/v1/agent/wallet/wallet_other/outcomes/${theirs.outcome_id}`)).status).toBe(403);
+
+    const mine = await request(app).get(`/v1/wallet/outcomes/${humanOwn.outcome_id}`);
+    expect(mine.status).toBe(200);
+    expect(mine.body).toEqual({ outcome: toPresenterFacingOutcome(humanOwn) });
+    const notMine = await request(app).get(`/v1/wallet/outcomes/${own.outcome_id}`);
+    expect(notMine.status).toBe(404);
+    expect(notMine.body).toEqual({ error: 'outcome_not_found' });
+  });
+});
+
+describe('contest statements follow the shared gate-wire rule', () => {
+  const presenter = { kind: 'agent' as const, walletId: 'wallet_aw_1', actorId: 'agent-ext', address: null };
+  const emoji = '\u{1F600}';
+  it('2,000 emoji are accepted (4,000 UTF-16 units); RED: 2,001 emoji and 2,001 letters are refused', async () => {
+    expect(CONTEST_STATEMENT_MAX_CODE_POINTS).toBe(2000);
+    const fits = emoji.repeat(2000);
+    expect(fits.length).toBe(4000);
+    const filed = async () => { const w = world(); await acceptGateOutcome(w.deps, sign({ outcome: 'violated_policy' }), NOW); return w.deps; };
+    const id = `${BURN}__adverse`;
+    expect(await refusal(contestGateOutcome(await filed(), presenter, id, emoji.repeat(2001)))).toBe('statement_invalid');
+    expect(await refusal(contestGateOutcome(await filed(), presenter, id, 'a'.repeat(2001)))).toBe('statement_invalid');
+    expect(await refusal(contestGateOutcome(await filed(), presenter, id, fits))).toBe('accepted');
   });
 });
