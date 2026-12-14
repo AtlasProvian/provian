@@ -9,7 +9,7 @@ import { getPhoneMeter } from '../meter/phoneMeterRuntime';
 import { buildHumanPresentationRequest, burnIdForTx, validateRequesterBinding } from '../presentation/humanPresentation';
 import {
     findPendingBurn, isBurnConsumedError, isRevokedBurnError, isRevertedBurnError, isUnusableBurnError,
-    markBurnConsumed, obtainBroadcastBurn, rememberRecordedBurn,
+    forgetProducedBurn, markBurnConsumed, obtainBroadcastBurn, rememberRecordedBurn,
 } from '../presentation/pendingBurns';
 import RelayAPIService, { PresentationRefusedError } from '../../services/RelayAPIService';
 import { noteTalkingPassUsed } from './talkingPassBus';
@@ -76,7 +76,7 @@ export async function openApprovedSpeechWindow(
         }, address.toLowerCase(), sign);
         await RelayAPIService.produceHumanPresentation(
             body as unknown as Parameters<typeof RelayAPIService.produceHumanPresentation>[0], biometricAction);
-        await markBurnConsumed(address, { burnId });
+        await forgetProducedBurn(address, broadcast, burnId);
         if (audience === 'provian:commons') noteTalkingPassUsed();
     } catch (error) {
         if (broadcast && error instanceof PresentationRefusedError && error.burnId) {

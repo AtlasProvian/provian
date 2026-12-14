@@ -40,7 +40,7 @@ vi.mock('../presentation/pendingBurns', () => ({
   findPendingBurn: async () => null,
   isBurnConsumedError: () => false, isRevokedBurnError: () => false,
   isRevertedBurnError: () => false, isUnusableBurnError: () => false,
-  markBurnConsumed: async () => undefined, rememberRecordedBurn: async () => undefined,
+  markBurnConsumed: async () => undefined, forgetProducedBurn: async () => undefined, rememberRecordedBurn: async () => undefined,
   obtainBroadcastBurn: async (req: { amountPvt: string; amountAtomic: string }) => {
     relay.burns.push(req.amountPvt);
     return { txHash: '0xburn', amountAtomic: req.amountAtomic };

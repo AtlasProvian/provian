@@ -64,7 +64,7 @@ import SeedManager from '../../core/wallet/SeedManager';
 import TransactionService from '../../core/wallet/TransactionService';
 import RelayAPIService, { PresentationRefusedError } from '../../services/RelayAPIService';
 import { passButton, passConfirmBody, passLede, passOpened, presenterPassKind } from '../../core/presentation/passCopy';
-import { obtainBroadcastBurn, rememberRecordedBurn, markBurnConsumed, findPendingBurn, isBurnConsumedError, isUnusableBurnError, unusableBurnMessage, isRevertedBurnError, isRevokedBurnError, BurnStillFinalizingError, type BurnStage } from '../../core/presentation/pendingBurns';
+import { obtainBroadcastBurn, rememberRecordedBurn, markBurnConsumed, forgetProducedBurn, findPendingBurn, isBurnConsumedError, isUnusableBurnError, unusableBurnMessage, isRevertedBurnError, isRevokedBurnError, BurnStillFinalizingError, type BurnStage } from '../../core/presentation/pendingBurns';
 import { getActionTypeDisplay } from '../../utils/actionTypeDisplay';
 import {
     buildHumanPresentationRequest, validateRequesterBinding, evaluatePredicateLocally, burnIdForTx,
@@ -545,7 +545,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 // A speech window needs no token handed to anyone — the relay holds the presentation.
                 // a vouch / hire presentation is consumed by the act it backs — no token to hand over.
                 if (!selfChallenge && !commonsAct) setToken(out.token);
-                await markBurnConsumed(address, { burnId }); // consumed by the produced presentation
+                await forgetProducedBurn(address, operation.broadcast, burnId); // consumed by the produced presentation
                 setSavedBurn(false);
                 void loadBalance();
                 // deliver the token where the caller said — answer a forum challenge, or present

@@ -170,6 +170,15 @@ export async function obtainBroadcastBurn(
     return { txHash: b.txHash, amountAtomic: b.amountAtomic, resumed: !!saved };
 }
 
+/**
+ * The presentation a broadcast burn paid for was produced: forget the burn. A fresh burn is saved
+ * under its tx hash before the relay records it, so it is forgotten by tx hash as well as burn id;
+ * forgetting it by burn id alone would leave it "saved", and the next tap would offer a spent burn.
+ */
+export async function forgetProducedBurn(address: string, broadcast: { txHash: string; burnId?: string }, burnId: string, storage: BurnDeps['storage'] = AsyncStorage): Promise<void> {
+    await markBurnConsumed(address, { burnId: broadcast.burnId ?? burnId, txHash: broadcast.txHash }, storage);
+}
+
 /** The relay recorded this saved burn (a record, or a pipelined present that refused afterwards). */
 export async function rememberRecordedBurn(address: string, txHash: string, burnId: string, storage: BurnDeps['storage'] = AsyncStorage): Promise<void> {
     const current = await load(storage, address);

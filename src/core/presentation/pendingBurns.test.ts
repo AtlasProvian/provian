@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
 
 import { obtainRecordedBurn, obtainBroadcastBurn, rememberRecordedBurn, markBurnConsumed, findPendingBurn, BurnStillFinalizingError, isBurnConsumedError, isRevertedBurnError,
-    isRevokedBurnError, isUnusableBurnError, isTransientRecordError, listPendingBurns, PHANTOM_BURN_AFTER_MS } from './pendingBurns';
+    isRevokedBurnError, isUnusableBurnError, isTransientRecordError, listPendingBurns, PHANTOM_BURN_AFTER_MS, forgetProducedBurn } from './pendingBurns';
 
 const ADDR = '0xAbC0000000000000000000000000000000000001';
 const AMT = '15000000000000000000';
@@ -195,5 +195,35 @@ describe('uncertain saved burns are recovered without another payment', () => {
         const out = await obtainBroadcastBurn({ address: ADDR, amountPvt: '15', amountAtomic: AMT }, { burn, storage, now: () => t, txStatus });
         expect(out).toMatchObject({ txHash: '0xold', burnId: 'b1' });
         expect(txStatus).not.toHaveBeenCalled();
+    });
+});
+
+describe('a burn whose presentation was produced is forgotten', () => {
+    it('a fresh burn saved under its tx hash only is forgotten, so the next tap never offers a spent burn', async () => {
+        const storage = memStorage();
+        const burn = vi.fn(async () => ({ txHash: '0xfresh', amountAtomic: AMT }));
+        const broadcast = await obtainBroadcastBurn({ address: ADDR, amountPvt: '15', amountAtomic: AMT }, { burn, storage });
+        expect(broadcast.burnId).toBeUndefined();
+        expect(await findPendingBurn(ADDR, AMT, storage)).not.toBeNull();
+        await forgetProducedBurn(ADDR, broadcast, 'b'.repeat(64), storage);
+        expect(await findPendingBurn(ADDR, AMT, storage)).toBeNull();
+    });
+
+    it('RED control: forgetting the same burn by burn id alone leaves it saved (the defect)', async () => {
+        const storage = memStorage();
+        const burn = vi.fn(async () => ({ txHash: '0xfresh', amountAtomic: AMT }));
+        await obtainBroadcastBurn({ address: ADDR, amountPvt: '15', amountAtomic: AMT }, { burn, storage });
+        await markBurnConsumed(ADDR, { burnId: 'b'.repeat(64) }, storage);
+        expect(await findPendingBurn(ADDR, AMT, storage)).not.toBeNull();
+    });
+
+    it('both presenting surfaces forget a produced burn with forgetProducedBurn', async () => {
+        const { readFileSync } = await import('fs');
+        const { join } = await import('path');
+        for (const file of ['src/screens/Presentment/HumanPresentmentScreen.tsx', 'src/core/commons/openSpeechWindow.ts']) {
+            const src = readFileSync(join(process.cwd(), file), 'utf8');
+            expect(src).toMatch(/forgetProducedBurn\(address, (operation\.)?broadcast, burnId\)/);
+            expect(src).not.toMatch(/markBurnConsumed\(address, \{ burnId \}\)/);
+        }
     });
 });
