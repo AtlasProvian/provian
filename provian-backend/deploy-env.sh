@@ -51,6 +51,9 @@ MANAGED_SECRET_KEYS=(
     GITHUB_APP_PRIVATE_KEY
     # The keyed secret behind standing-feed handles and device references (32 random bytes, hex).
     STANDING_FEED_HANDLE_SECRET
+    # The R2 credential (one bucket, object read and write) the standing-feed publisher writes with.
+    STANDING_FEED_R2_ACCESS_KEY_ID
+    STANDING_FEED_R2_SECRET_ACCESS_KEY
     BASE_RPC_URL_SECONDARY
     BASE_TRACE_RPC_URL_SECONDARY
     PVT_MINTER_KEY
@@ -143,6 +146,8 @@ managed_secret_name() {
         RECOURSE_GAS_KEY) echo "recourse-gas-key" ;;
         ALCHEMY_NOTIFY_AUTH_TOKEN) echo "alchemy-notify-auth-token" ;;
         STANDING_FEED_HANDLE_SECRET) echo "standing-feed-handle-secret" ;;
+        STANDING_FEED_R2_ACCESS_KEY_ID) echo "standing-feed-r2-access-key-id" ;;
+        STANDING_FEED_R2_SECRET_ACCESS_KEY) echo "standing-feed-r2-secret-access-key" ;;
         *) return 1 ;;
     esac
 }

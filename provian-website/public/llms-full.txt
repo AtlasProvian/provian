@@ -2656,13 +2656,21 @@ test-platform wallets never accrue. Consumed by the streak badges only.
   it hands out the challenge as a camera link, `https://provian.ai/present#c=<encoded envelope>`,
   with a QR page at `/gates/<policy>/present` that updates from `/gates/<policy>/status`. A phone
   camera opens Provian straight to the present screen; after the burn the app posts
-  `{"token": "…"}` to the return address and shows the decision (Provian in the browser sends
-  through the relay's `POST /v1/wallet/present/deliver`). The gate decides once per token and
-  answers a repeat delivery of it with `409 already_decided` and the first decision. A failed
-  delivery is sent again from the kept token, and a presentation that never reached the phone
-  comes back on a same-challenge retry with no new burn. The SDK (`respondToChallenge`), CLI
-  (`provian respond`, `provian present`) and MCP (`provian_present`) presenters send to the return
-  address too; a challenge with no domain behind it keeps Copy and Share. Full rules:
+  `{"token": "…"}` to the return address and shows what the gate answered: its decision, or that
+  it received the token when it answers without one (Provian in the browser sends through the
+  relay's `POST /v1/wallet/present/deliver`). The gate decides once per token. It keeps each
+  challenge and its answer in its state store until the challenge's deadline, so the requester's
+  page and a repeat delivery (`409 already_decided` with the first decision) survive a restart and
+  work across instances that share the store. When a delivery fails, the burn is already spent
+  and the gate may already have decided: the app keeps the token in a delivery queue on the device
+  (in the browser, in that browser's storage), shows it as pending and sends it again on its own
+  until the gate answers. A presentation that never reached the phone comes back with no new burn
+  when the same live request is presented again with the saved burn; a saved burn otherwise pays
+  for the next presentation at the same price. The SDK
+  (`respondToChallenge`), CLI (`provian respond`, `provian present`) and MCP (`provian_present`)
+  presenters send to the return address too, except a request-bound presentation made for a signed
+  retry, which the signed retry itself delivers; a challenge with no domain behind it keeps Copy
+  and Share. Full rules:
   `BURN_TO_PRESENT.md`, "The return address and the camera link".
   Its **optional operator admission log** keeps one receipt per decision, ALLOW and BLOCK alike,
   including unsigned, expired, presenter-mismatch, wrong-tier, false-predicate and replay refusals.
@@ -6204,32 +6212,50 @@ the burn, so the presentation reaches the gate with no copy and paste.
   string, after `predicates=` (and after `require=` when the challenge has one). A challenge
   without `return` signs exactly as before.
 - **Delivery.** The presenter `POST`s `{"token":"<presentation token>"}` as JSON to the return
-  address and reads the gate's JSON answer. Redirects are not followed. A `2xx` answer, or a
-  `403`/`409` with a body (the gate's decision, or "already decided"), counts as delivered. The
-  gate decides once per token; a repeat delivery of the same token gets the first decision back
-  as `409 { "already_decided": true, "decision", "reasons" }`, never a second decision.
-- **Retry without a second burn.** If the delivery fails (the network drops, the gate is down),
-  the presenter keeps the token and sends it again while the challenge is valid. If the burn
-  itself never came back to the phone, presenting the same challenge again with the same burn
-  returns the original presentation and burns nothing new.
+  address. Redirects are not followed. Every Provian surface (the app, the relay for the browser,
+  the SDK, the CLI and both MCP servers) reads the gate's answer the same way: a `2xx` carrying a
+  JSON decision (`{"decision":"allow"|"block"}`) is that decision; any other `2xx`, a `204`
+  included, means the gate *received* the token and said nothing about it, which is never shown
+  as acceptance; a `403` is a refusal whatever its body (JSON, plain text or empty); a `409` is the
+  gate's earlier answer to the same token. Any other status is not a delivery. An answer larger
+  than 64 KiB is cut off as soon as it passes that size and reported as `answer_too_large`.
+  Delivery has one deadline, 15 seconds from the start of the attempt.
+- **One decision per token.** A gate decides once per token. A gate that keeps the challenge
+  (the reference gate keeps it in its state store until the challenge's deadline, across restarts
+  and across instances that share the store) answers a repeat delivery of the same token with
+  `409 { "already_decided": true, "decision", "reasons" }`, never a second decision. A gate that
+  no longer holds the challenge answers as it would any unknown token.
+- **When delivery fails.** The burn is already spent and the gate may already have decided. The
+  app keeps the token in a delivery queue on the device (in the browser, in that browser's
+  storage, so a reload keeps it), shows that delivery is pending, and sends it again on its own
+  until the gate answers or the queue's time limit passes. If the burn itself never came back to
+  the phone, presenting the same live request again with the same saved burn returns the original
+  presentation and burns nothing new. The phone keeps a burn whose presentation did not come back
+  and uses it for the next presentation at the same price, so nothing is burned twice.
 - The phone sends from the device. Provian in a browser (app.provian.ai) sends through the
   relay's `POST /v1/wallet/present/deliver` (wallet auth), which posts only the caller's own
   presentation, only to the return address of the signed challenge it answered, through the same
   SSRF guard as every relay fetch.
 
-**The camera link.** Any challenge can travel as a link a phone camera opens:
+**The camera link.** A challenge can travel as a link a phone camera opens:
 `https://provian.ai/present#c=<base64url of the envelope JSON>`. With Provian installed the phone
 opens the present screen with the request filled in; without it, the page offers the app and
 Provian in the browser (`https://app.provian.ai/present#c=…`). The request rides the fragment,
-which no server sees. Raw envelope JSON keeps working everywhere a challenge is accepted. Make
+which no server sees. Every reader (the app and its fragment reader, the website, the SDK, the
+CLI and both MCP servers) opens the link for any challenge the field rules allow, up to 512 KiB of
+JSON; anything larger is refused everywhere. A QR code holds far less (about 2,900 bytes), so a
+large challenge travels as a link or as raw JSON, not as a QR code.
+Raw envelope JSON keeps working everywhere a challenge is accepted. Make
 links with SDK `challengeLink(envelope)` (`parseChallengeLink` reads one back), CLI
 `provian challenge … --return-url <url>` (prints `link`), or MCP `provian_present_challenge`
 (returns `link`).
 
 The presenter surfaces send to the return address on their own: the app after the burn (it shows
-the gate's decision), SDK `respondToChallenge` (returns `delivery`; pass `deliver: false` to
+the gate's answer), SDK `respondToChallenge` (returns `delivery`; pass `deliver: false` to
 skip), CLI `provian respond` / `provian present` (`--no-deliver` to skip), and MCP
-`provian_present` (`deliver: false` to skip). A gate reads what was sent to it with SDK
+`provian_present` (`deliver: false` to skip). A request-bound presentation made for a signed
+retry (below) is not sent to the return address: the signed retry carries it to the gate, so the
+one presentation is used once. A gate reads what was sent to it with SDK
 `readDeliveredPresentation(body)` or CLI `provian verify --delivered-json`.
 
 ## Predicates — the wire grammar
@@ -6510,8 +6536,13 @@ through it to the requester, the challenge, the moment, the burn and the present
   An agent device gets its statement key automatically, the strongest its machine has: the Secure
   Enclave on a Mac; on Linux the certified attestation key of a cloud vTPM (`tpm2_quote`), else a
   TPM-resident key; on Windows a TPM-resident key. Registration makes it, the observer daemon makes
-  it at start if it is missing, and the SDK makes it before a presentation if it is still missing.
-  A device registers one statement key, for good.
+  it at start if it is missing, and the SDK, the CLI and the local MCP server make it before a
+  presentation if it is still missing. On a machine that has the hardware, every presentation
+  carries a statement: if one cannot be made (the hardware is busy, its helper or tools are
+  missing, signing fails), the presenter stops before burning and says why, rather than presenting
+  unbound. A machine without the hardware presents unbound unless the challenge requires binding.
+  The hosted MCP server has no hardware of its own; its caller supplies the statement. A device
+  registers one statement key, for good.
 - **What the relay states**, under its signature: `device: { bound, scheme, non_exportability,
   continuity_days, witnessed_share_bps, bound_via, device_ref }`. `non_exportability` is
   `attested` only where an attestation proves the key cannot leave the hardware (App Attest, a TPM
@@ -6534,7 +6565,7 @@ through it to the requester, the challenge, the moment, the burn and the present
   none of it. A phone bound while the person has another bound device starts `unapproved`. The
   person revokes a lost phone with `POST /v1/wallet/device-keys/:device_id/revoke`; the binding can
   never be made again, its statements are refused `device_revoked`, and the standing feed carries
-  the revocation.
+  the revocation; a gate ends sessions bound to that phone once it reads the feed entry.
 - **Requiring it.** A signed challenge may carry `require: { device_binding: true }` (committed
   by a `require=device_binding` line in its signing string). The relay refuses an unbound
   presentation `device_binding_required` before the burn is consumed; the SDK refuses before
@@ -6546,14 +6577,15 @@ through it to the requester, the challenge, the moment, the burn and the present
 **Session content.** The statement's `session` block — `{ ref_sha256, content, origins_seen,
 origins_unwitnessed }` — comes from the observer's own record of the session behind the action:
 `tainted` when the session read outside content that was not witnessed (web pages, email, files,
-tool output, tool descriptions from MCP servers the device does not know), `unknown` when the
-observer has no coverage, `clean` otherwise. It is never taken from the presenter body; without
+tool output, or tools it called from MCP servers the device does not know: the observer sees the
+calls a session makes, so a tool description shown to the model but never called is not in its
+record), `unknown` when the observer has no coverage, `clean` otherwise. It is never taken from the presenter body; without
 it the presentation states `unknown`. The statement is signed by a device key the presenter's own
 account can use, so session content is as strong as that account boundary: an agent running under
 the same account as the observer can drive the signer itself, including naming another session the
 observer recorded. A gate that needs more than that boundary treats `clean` as a step-up signal,
-not proof — the reference policy passes `clean` and steps `tainted` and `unknown` up to a
-gate-written approval.
+not proof. Every reference gate policy, by default, passes `clean` and steps `tainted` and
+`unknown` up to a gate-written approval; an operator may turn that off for a policy.
 
 ## Request-bound presentations
 
@@ -6563,14 +6595,19 @@ A presentation may bind an Ed25519 request-signing key: the present body carries
 the signature Web Bot Auth uses: `tag="web-bot-auth"`, `alg="ed25519"`, `keyid` = the thumbprint;
 covered components `@method`, `@authority`, `@path`, `@query`, `content-digest`, and the
 `provian-presentation` header that carries the token on the first request — the COMPACT token,
-`base64url({ tier, provian_jws })`, since the full form repeats the signed payload outside the JWS;
-verifiers read the payload from the JWS). A gate verifies the
-request signature under the bound key, checks the thumbprint against the presentation, and after an
-allow opens a window keyed by that key: later requests in the window need only the signature, so a
-copied session identifier alone gets nothing. A request with no presentation and no live window
+`base64url({ tier, provian_jws, disclosure_proofs? })`, since the full form repeats the signed
+payload outside the JWS; verifiers read the payload from the JWS, and any disclosure proofs ride
+along). A gate verifies the request signature under the bound key, checks the thumbprint against
+the presentation, and after an allow opens a window keyed by that key, when it has a fresh standing
+feed and the presentation carries a standing handle (otherwise it admits that request and opens no
+window): later requests in the window need only the signature, so a copied session identifier
+alone gets nothing. A gate that already decided the same token (because it also arrived at the
+challenge's return address) uses that decision for the signed request instead of deciding again,
+so the presentation is spent once. A request with no presentation and no live window
 gets `401` with a signed challenge in `WWW-Authenticate: Provian challenge=…`, or `402` with the
 x402 payment requirements and `extensions["provian-presentation"].challenge` when the resource is
-also paid. The SDK's `signedFetch` answers both in one retry.
+also paid. The SDK's `signedFetch` answers both in one retry: it presents once, binding the
+request key, and retries the request signed by that key.
 
 ## Gate-written approvals
 
@@ -6590,17 +6627,22 @@ and the count, and executes only on a match.
 ## The standing feed
 
 Key rotations, device revocations and adverse standing events are published as a signed,
-hash-chained, append-only feed of static files that gates poll from a CDN, never from the relay:
-`feed/v1/head.json` and `feed/v1/segments/<first seq, 12 digits>.json` under
-`https://storage.googleapis.com/provian-ai-standing-feed/` (a gate's feed base URL), refreshed every
-five minutes, each a compact JWS (typ
+hash-chained, append-only feed of static files served from Cloudflare's edge, which gates poll
+without any request to the relay: `feed/v1/head.json` and
+`feed/v1/segments/<first seq, 12 digits>.json` under `https://feed.provian.ai/` (a gate's feed base
+URL), published every five minutes, each a compact JWS (typ
 `provian-standing-feed+jwt`, the Provian JWKS, `iss: "https://provian.ai"`). Entries are
 `{ seq, at, handle, kind, device_ref?, prev }` with `prev` = `sha256:` of the previous entry's
 canonical JSON. An entry names a presenter only by the `standing_handle` (and a device only by the
 `device_ref`) that presentations carry — keyed values that mean nothing to anyone who never
-received one. A rotation is published under the old key's handle. A gate ends the sessions a
-rotation or revocation names, re-runs its policy on an adverse event, and accepts only fresh
-presentations while its copy of the feed is stale.
+received one; the same handle names every event about that presenter, so a gate that holds one
+can link those events to each other, and anyone can see each event's kind and time. A rotation is
+published under the old key's handle. A gate ends the sessions a rotation or revocation names,
+re-runs its policy on an adverse event at that presenter's next request, and accepts only fresh
+presentations while its copy of the feed is stale. Each of these takes effect when the gate reads
+the entry: up to the five-minute publishing interval plus the gate's own polling interval after the
+event. Reading the feed needs no relay call; the rest of the gate's work (verifying presentations)
+still does.
 
 ## Gate outcomes
 
@@ -6618,9 +6660,10 @@ gate action (the gate said, under its own signature, that the person approves fo
 held through no binding the relay can check counts as a third party's. `completed` and `paid` are favorable; `violated_policy`,
 `exceeded_scope`, `harmful_output` and `security_incident` are adverse, join Standing
 (`standing.adverse_gate_outcomes`, always present) and enter the feed. The presenter can contest an
-outcome; the contest shows beside it (`standing.contested_gate_outcomes`). Vocabulary:
-`outcomes.favorable_gates` and `outcomes.adverse_gates` (with 30/90/365-day windows), counted by
-distinct gate domain.
+outcome, favorable or adverse, once; the contest statement (1 to 2,000 characters, counted as
+Unicode code points) shows beside the outcome in the presenter's own lists, and Standing carries
+the count (`standing.contested_gate_outcomes`). Vocabulary: `outcomes.favorable_gates` and
+`outcomes.adverse_gates` (with exact 30/90/365-day windows), counted by distinct gate domain.
 
 The gate that filed an adverse outcome may withdraw it, once, within 31 days of the outcome being
 recorded, under the same key —
@@ -6630,8 +6673,8 @@ signed message `provian-gate-outcome-withdrawal-v1\n` + canonical JSON without `
 returned on acceptance; only the gate domain that filed it may withdraw it, and favorable outcomes
 are not withdrawn. The withdrawal is sealed on the presenter's record (`gate_outcome_withdrawn`,
 record only) and cancels the outcome in Standing, including in any recount from the presenter's
-PEs. The outcome leaves the presenter's list and the gate counts, and the feed carries
-`outcome_withdrawn`. The adverse outcome's own PE stays in the chain. A withdrawn outcome cannot be
+PEs. The outcome stays on the presenter's own list, marked withdrawn; it leaves the gate counts,
+and the feed carries `outcome_withdrawn`. The adverse outcome's own PE stays in the chain. A withdrawn outcome cannot be
 contested or filed again.
 
 ## The replay model

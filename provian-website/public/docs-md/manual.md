@@ -1219,13 +1219,21 @@ test-platform wallets never accrue. Consumed by the streak badges only.
   it hands out the challenge as a camera link, `https://provian.ai/present#c=<encoded envelope>`,
   with a QR page at `/gates/<policy>/present` that updates from `/gates/<policy>/status`. A phone
   camera opens Provian straight to the present screen; after the burn the app posts
-  `{"token": "…"}` to the return address and shows the decision (Provian in the browser sends
-  through the relay's `POST /v1/wallet/present/deliver`). The gate decides once per token and
-  answers a repeat delivery of it with `409 already_decided` and the first decision. A failed
-  delivery is sent again from the kept token, and a presentation that never reached the phone
-  comes back on a same-challenge retry with no new burn. The SDK (`respondToChallenge`), CLI
-  (`provian respond`, `provian present`) and MCP (`provian_present`) presenters send to the return
-  address too; a challenge with no domain behind it keeps Copy and Share. Full rules:
+  `{"token": "…"}` to the return address and shows what the gate answered: its decision, or that
+  it received the token when it answers without one (Provian in the browser sends through the
+  relay's `POST /v1/wallet/present/deliver`). The gate decides once per token. It keeps each
+  challenge and its answer in its state store until the challenge's deadline, so the requester's
+  page and a repeat delivery (`409 already_decided` with the first decision) survive a restart and
+  work across instances that share the store. When a delivery fails, the burn is already spent
+  and the gate may already have decided: the app keeps the token in a delivery queue on the device
+  (in the browser, in that browser's storage), shows it as pending and sends it again on its own
+  until the gate answers. A presentation that never reached the phone comes back with no new burn
+  when the same live request is presented again with the saved burn; a saved burn otherwise pays
+  for the next presentation at the same price. The SDK
+  (`respondToChallenge`), CLI (`provian respond`, `provian present`) and MCP (`provian_present`)
+  presenters send to the return address too, except a request-bound presentation made for a signed
+  retry, which the signed retry itself delivers; a challenge with no domain behind it keeps Copy
+  and Share. Full rules:
   `BURN_TO_PRESENT.md`, "The return address and the camera link".
   Its **optional operator admission log** keeps one receipt per decision, ALLOW and BLOCK alike,
   including unsigned, expired, presenter-mismatch, wrong-tier, false-predicate and replay refusals.
