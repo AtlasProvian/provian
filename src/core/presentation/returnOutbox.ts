@@ -230,8 +230,16 @@ export function createReturnOutbox(deps: ReturnOutboxDeps): ReturnOutbox {
             return await mutate((entries) => {
                 const i = entries.findIndex((e) => e.id === id);
                 const current = i >= 0 ? entries[i] : null;
-                if (current === null || current.kind !== 'pending' || outcome === null) return { entries, result: current };
+                if (current === null || current.kind !== 'pending') return { entries, result: current };
                 const t = now();
+                if (outcome === null) {
+                    // Not tried (e.g. the web app is signed in as another wallet): no attempt is
+                    // counted, and the next look waits the first retry interval.
+                    const waited: PendingReturn = { ...current, nextAttemptAt: t + RETURN_RETRY_FIRST_MS };
+                    const out = [...entries];
+                    out[i] = waited;
+                    return { entries: out, result: waited };
+                }
                 const attempts = current.attempts + 1;
                 let next: ReturnOutboxEntry | null;
                 if (outcome.delivered) {

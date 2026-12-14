@@ -124,7 +124,12 @@ describe('return outbox: durable, resent, dropped when it can no longer matter',
         const deliver = vi.fn<OutboxDeliver>(async () => null);
         const outbox = createReturnOutbox({ storage, now: () => t, deliver });
         const id = await outbox.add({ token: 'tok', challengeEnvelope: ENV, gateName: 'g', address: ADDR });
-        expect(await outbox.deliverNow(id)).toMatchObject({ kind: 'pending', attempts: 0, lastError: null });
+        expect(await outbox.deliverNow(id)).toMatchObject({ kind: 'pending', attempts: 0, lastError: null, nextAttemptAt: T0 + RETURN_RETRY_FIRST_MS });
+        // Not looked at again before the first retry interval (no tight loop); RED: at the interval it is.
+        expect(await outbox.runDue()).toBe(0);
+        t += RETURN_RETRY_FIRST_MS;
+        expect(await outbox.runDue()).toBe(1);
+        expect(deliver).toHaveBeenCalledTimes(2);
         deliver.mockResolvedValueOnce(answered('block'));
         await outbox.deliverNow(id);
         t += RETURN_ANSWER_KEEP_MS - 1;
