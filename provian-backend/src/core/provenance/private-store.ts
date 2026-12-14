@@ -63,7 +63,7 @@ export const PRIVATE_STORE_COLLECTIONS=new Set([
  'pvt_registry_hold_resolver_cursor_v1','pvt_registry_hold_resolver_run_v1',
  'pvt9_claim_inlet_state_v1','pvt_pending_policy_recovery_state',
  'pvt9_reconciliation_reports_v1','pvt_mint_batch_snapshots','pvt_mint_batches',
- 'speech_window_reservations','pe_hash_index','pvt_ordinary_accrual_intake_v1',
+ 'speech_window_reservations','presentation_issued_v1','pe_hash_index','pvt_ordinary_accrual_intake_v1',
  'pvt_accrual_effects','pvt9_pe_split_v1','pe_daily_anchor_segments_v1',
  'pe_daily_anchor_days_v1','pe_daily_anchor_batches',
  'human_approval_requests_v1','presentation_requests_v1','commons_threads',

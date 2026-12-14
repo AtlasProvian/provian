@@ -356,6 +356,14 @@ export const PRIVATE_LOOKUP_EXEMPTIONS: Readonly<Record<string, readonly string[
   "pe_submit_idempotency": [
     "expire_at"
   ],
+  "presentation_issued_v1": [
+    "body",
+    "burn_id",
+    "expire_at",
+    "expires_at",
+    "presentation_json",
+    "wallet_id"
+  ],
   "presentation_requests_v1": [
     "body"
   ],

@@ -3,8 +3,8 @@
  *
  * Every security property ships with a RED control that is observed FAILING, so a
  * green assertion is never vacuous:
- * - REPLAY: a spent burn answers only a retry of its own request (same audience and challenge,
- *   reissued); any other request with it is refused (409).
+ * - REPLAY: a spent burn answers only a retry of its own request, with the ORIGINAL presentation
+ *   byte for byte while it is unexpired; any other request with it is refused (409).
  * - WRONG-REQUESTER: a presentation bound to requester A does not verify for B
  * (audience_mismatch) nor for A's challenge changed (challenge_mismatch).
  * - STALE-WINDOW: an expired presentation does not verify (expired); an
@@ -53,7 +53,7 @@ import {
   produceReputationPresentation,
   producePeFactPresentation,
   producePresentationFromRequest,
-  isSameRequestRetry,
+  originalForRetry,
   type PresenterPrincipal,
 } from './service';
 
@@ -165,11 +165,11 @@ const IAT = NOW;
 const EXP = NOW + 300;
 
 /** Build the binding a client signs, from the SAME shared functions the server uses. */
-function bindingFor(tier: 'pe_fact' | 'reputation', address: string, aud: string, chal: string, jti: string, burnId: string, opts: { peFacts?: { pe_id: string; envelope_hash: string }[]; directive?: DisclosureDirective } = {}): string {
+function bindingFor(tier: 'pe_fact' | 'reputation', address: string, aud: string, chal: string, jti: string, burnId: string, opts: { peFacts?: { pe_id: string; envelope_hash: string }[]; directive?: DisclosureDirective; iat?: number; exp?: number } = {}): string {
   const digest = tier === 'pe_fact'
     ? claimsDigest({ tier: 'pe_fact', pe_facts: opts.peFacts ?? [] })
     : claimsDigest({ tier: 'reputation', reputation_directive: canonicalReputationDirective(opts.directive ?? { redact: [], predicates: [] }) });
-  return presentationBindingString({ tier, presenter_address: address, aud, chal, iat: IAT, exp: EXP, jti, burn_id: burnId, claims_digest: digest });
+  return presentationBindingString({ tier, presenter_address: address, aud, chal, iat: opts.iat ?? IAT, exp: opts.exp ?? EXP, jti, burn_id: burnId, claims_digest: digest });
 }
 
 let store: Store;
@@ -299,24 +299,34 @@ describe('reputation tier — happy path + verify', () => {
 
 // =============================================================================
 describe('RED — replay / single-use', () => {
-  it('a spent burn answers only a retry of its own request; another request is refused (409)', async () => {
+  it('a retry of the same request receives the ORIGINAL presentation; nothing is rewritten; another request is refused (409)', async () => {
     const agent = makeAgentSigner();
     seedBurn(store, BURN, 'aw1');
     const principal: PresenterPrincipal = { kind: 'agent', walletId: 'aw1', address: agent.address, peOwnerUserId: 'agent1', publicKeyHex: agent.pubkeyHex, standing: {} };
-    const mk = (jti: string, challenge = 'chal-1616161616161616', audience = 'r') => {
-      const binding = bindingFor('reputation', agent.address, audience, challenge, jti, BURN);
-      return { principal, burnId: BURN, audience, challenge, iat: IAT, exp: EXP, jti, pop: { scheme: 'ecdsa_sha256_secp256k1' as const, signature: agent.sign(binding), pubkey: agent.pubkeyHex }, directive: { redact: [], predicates: [] }, nowSeconds: NOW };
+    const mk = (jti: string, challenge = 'chal-1616161616161616', audience = 'r', w: { iat?: number; exp?: number; now?: number } = {}) => {
+      const binding = bindingFor('reputation', agent.address, audience, challenge, jti, BURN, { iat: w.iat, exp: w.exp });
+      return { principal, burnId: BURN, audience, challenge, iat: w.iat ?? IAT, exp: w.exp ?? EXP, jti, pop: { scheme: 'ecdsa_sha256_secp256k1' as const, signature: agent.sign(binding), pubkey: agent.pubkeyHex }, directive: { redact: [], predicates: [] }, nowSeconds: w.now ?? NOW };
     };
     const first = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j1'));
     expect(first.ok).toBe(true);
-    // The same request again (the first answer may never have reached the presenter): issued again
-    // from the same burn, one consumption, the record now names the reissued presentation.
-    const retry = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j2'));
+    if (!first.ok) return;
+    const row = { ...(store.get('commons_presentations')?.get(BURN) as Record<string, unknown>) };
+    expect(row).toMatchObject({ presentation_id: 'j1', issued_at: IAT, expires_at: EXP, recorded_at: NOW * 1000, audience: 'r', tier: 'reputation', wallet_id: 'aw1' });
+    const issued = store.get('presentation_issued_v1')?.get(BURN) as Record<string, unknown> | undefined;
+    expect(issued).toMatchObject({ burn_id: BURN, wallet_id: 'aw1', expires_at: EXP });
+    expect((issued?.expire_at as { toMillis(): number }).toMillis()).toBe((EXP + 60) * 1000);
+
+    // The same request again, a minute later (the first answer may never have reached the presenter).
+    const retry = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j2', 'chal-1616161616161616', 'r', { now: NOW + 60 }));
     expect(retry.ok).toBe(true);
     if (!retry.ok) return;
-    expect(retry.presentation.payload.burn_id).toBe(BURN);
-    expect((store.get('commons_presentations')?.get(BURN) as Record<string, unknown> | undefined)?.presentation_id).toBe('j2');
+    // Byte for byte the presentation the burn bought: same jti, iat, exp and signature.
+    expect(JSON.stringify(retry.presentation)).toBe(JSON.stringify(first.presentation));
+    expect(retry.presentation.payload.jti).toBe('j1');
+    // RED vs a reissue: the record is untouched (presentation_id, issued_at, expires_at, recorded_at, requester).
+    expect(store.get('commons_presentations')?.get(BURN)).toEqual(row);
     expect(store.get('burn_consumptions')?.size).toBe(1);
+
     // RED: the spent burn for ANOTHER challenge, or another audience, is refused.
     const other = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j3', 'chal-2727272727272727'));
     expect(other.ok).toBe(false);
@@ -324,6 +334,12 @@ describe('RED — replay / single-use', () => {
     expect(other.status).toBe(409);
     const elsewhere = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j4', 'chal-1616161616161616', 'r2'));
     expect(elsewhere.ok).toBe(false);
+    // RED: once the original has expired, the same request gets nothing new (a fresh token would be a second admission).
+    const late = await produceReputationPresentation({ db: makeDb(store), env: ed.env }, mk('j6', 'chal-1616161616161616', 'r', { iat: EXP + 10, exp: EXP + 310, now: EXP + 10 }));
+    expect(late.ok).toBe(false);
+    if (late.ok) return;
+    expect(late.status).toBe(409);
+    expect(store.get('commons_presentations')?.get(BURN)).toEqual(row);
     // non-vacuous: a FRESH burn works for the other challenge
     seedBurn(store, BURN2, 'aw1');
     const bindingF = bindingFor('reputation', agent.address, 'r', 'chal-2727272727272727', 'j5', BURN2);
@@ -331,20 +347,31 @@ describe('RED — replay / single-use', () => {
     expect(fresh.ok).toBe(true);
   });
 
-  it('isSameRequestRetry: only a presentation consumption, by this wallet, for this audience and challenge', () => {
+  it('originalForRetry: only this wallet\'s presentation consumption, same tier, audience, challenge and requester, unexpired', () => {
     const chal = 'chal-1616161616161616';
     const sha = crypto.createHash('sha256').update(chal).digest('hex');
+    const original = { tier: 'reputation', payload: { jti: 'j1', burn_id: BURN, exp: EXP }, provian_jws: 'x' };
     const consumption = { product: 'presentation', wallet_id: 'aw1' };
-    const prior = { wallet_id: 'aw1', audience: 'r', challenge_sha256: sha };
-    const payload = { aud: 'r', chal };
-    expect(isSameRequestRetry(consumption, prior, 'aw1', payload)).toBe(true);
-    expect(isSameRequestRetry({ ...consumption, product: 'vouch' }, prior, 'aw1', payload)).toBe(false);
-    expect(isSameRequestRetry({ ...consumption, wallet_id: 'aw2' }, prior, 'aw1', payload)).toBe(false);
-    expect(isSameRequestRetry(consumption, { ...prior, wallet_id: 'aw2' }, 'aw1', payload)).toBe(false);
-    expect(isSameRequestRetry(consumption, { ...prior, audience: 'r2' }, 'aw1', payload)).toBe(false);
-    expect(isSameRequestRetry(consumption, prior, 'aw1', { ...payload, chal: 'chal-other-0000000000' })).toBe(false);
-    expect(isSameRequestRetry(consumption, undefined, 'aw1', payload)).toBe(false);
-    expect(isSameRequestRetry(undefined, prior, 'aw1', payload)).toBe(false);
+    const prior = { wallet_id: 'aw1', burn_id: BURN, tier: 'reputation', audience: 'r', challenge_sha256: sha, presentation_id: 'j1', expires_at: EXP, requester_type: 'domain', requester_id: 'gate.example' };
+    const issued = { wallet_id: 'aw1', burn_id: BURN, presentation_json: JSON.stringify(original) };
+    const payload = { tier: 'reputation', aud: 'r', chal, requester: { type: 'domain', id: 'gate.example' } };
+    const at = (o: Partial<{ c: Record<string, unknown> | undefined; p: Record<string, unknown> | undefined; i: Record<string, unknown> | undefined; q: typeof payload | { tier: string; aud: string; chal: string }; now: number; w: string }> = {}) =>
+      originalForRetry('c' in o ? o.c : consumption, 'p' in o ? o.p : prior, 'i' in o ? o.i : issued, o.w ?? 'aw1', BURN, o.q ?? payload, o.now ?? NOW);
+    expect(at()).toEqual(original);
+    expect(at({ c: { ...consumption, product: 'vouch' } })).toBeNull();
+    expect(at({ c: { ...consumption, wallet_id: 'aw2' } })).toBeNull();
+    expect(at({ w: 'aw2' })).toBeNull();
+    expect(at({ p: { ...prior, audience: 'r2' } })).toBeNull();
+    expect(at({ q: { ...payload, chal: 'chal-other-0000000000' } })).toBeNull();
+    expect(at({ q: { ...payload, tier: 'pe_fact' } })).toBeNull();
+    expect(at({ q: { ...payload, requester: { type: 'domain', id: 'other.example' } } })).toBeNull();
+    expect(at({ q: { tier: 'reputation', aud: 'r', chal } })).toBeNull(); // a v1 retry of a v2 presentation
+    expect(at({ now: EXP })).toBeNull();
+    expect(at({ i: { ...issued, presentation_json: JSON.stringify({ ...original, payload: { ...original.payload, jti: 'j9' } }) } })).toBeNull();
+    expect(at({ i: { ...issued, presentation_json: '{' } })).toBeNull();
+    expect(at({ p: undefined })).toBeNull();
+    expect(at({ c: undefined })).toBeNull();
+    expect(at({ i: undefined })).toBeNull();
   });
 });
 

@@ -3753,6 +3753,37 @@
       "indexes": []
     },
     {
+      "collectionGroup": "presentation_issued_v1",
+      "fieldPath": "body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "presentation_issued_v1",
+      "fieldPath": "burn_id",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "presentation_issued_v1",
+      "fieldPath": "wallet_id",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "presentation_issued_v1",
+      "fieldPath": "presentation_json",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "presentation_issued_v1",
+      "fieldPath": "expires_at",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "presentation_issued_v1",
+      "fieldPath": "expire_at",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "pe_hash_index",
       "fieldPath": "body",
       "indexes": []

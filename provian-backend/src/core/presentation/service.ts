@@ -16,7 +16,7 @@
  */
 
 import crypto from 'crypto';
-import type { Firestore } from 'firebase-admin/firestore';
+import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import {
   BURN_CONSUMPTIONS_COLLECTION,
   PVT_BURN_RECORDS_COLLECTION,
@@ -54,6 +54,7 @@ import {
   PRESENTATION_CHALLENGE_MAX_LEN,
   PRESENTATION_AUDIENCE_MAX_LEN,
   COMMONS_PRESENTATIONS_COLLECTION,
+  PRESENTATION_ISSUED_COLLECTION,
   buildPeFactCosignPayload,
   MAX_PE_FACT_CLAIMS,
   claimsDigest,
@@ -456,21 +457,38 @@ async function resolveSignedChallenge(
 }
 
 /**
- * True when a spent burn's presentation answered this exact request: the burn paid for a
- * presentation, from this wallet, to the same audience, against the same challenge. Reissuing it
- * gives the presenter the presentation the burn already bought; it is never a second benefit.
+ * The presentation a spent burn already bought, when this request is a retry of the request it
+ * answered: the same wallet, tier, audience, challenge and verified requester, with that original
+ * presentation still unexpired. The retry receives the ORIGINAL presentation byte for byte (same
+ * jti, iat, exp and signatures), so a gate's single-use check sees one presentation however often
+ * it is fetched, and the presentation record is never rewritten. Anything else answers null.
  */
-export function isSameRequestRetry(
+export function originalForRetry(
   consumption: Record<string, unknown> | undefined,
   prior: Record<string, unknown> | undefined,
+  issued: Record<string, unknown> | undefined,
   walletId: string,
-  payload: { readonly aud: string; readonly chal: string },
-): boolean {
-  if (!consumption || !prior) return false;
-  if (consumption.product !== 'presentation' || consumption.wallet_id !== walletId) return false;
-  if (prior.wallet_id !== walletId || prior.audience !== payload.aud) return false;
+  burnId: string,
+  payload: { readonly tier: string; readonly aud: string; readonly chal: string; readonly requester?: { readonly type: string; readonly id: string } },
+  nowSeconds: number,
+): Presentation | null {
+  if (!consumption || !prior || !issued) return null;
+  if (consumption.product !== 'presentation' || consumption.wallet_id !== walletId) return null;
+  if (prior.wallet_id !== walletId || prior.burn_id !== burnId || prior.tier !== payload.tier || prior.audience !== payload.aud) return null;
   const chal = crypto.createHash('sha256').update(payload.chal).digest('hex');
-  return typeof prior.challenge_sha256 === 'string' && prior.challenge_sha256 === chal;
+  if (typeof prior.challenge_sha256 !== 'string' || prior.challenge_sha256 !== chal) return null;
+  if ((prior.requester_type ?? null) !== (payload.requester?.type ?? null) || (prior.requester_id ?? null) !== (payload.requester?.id ?? null)) return null;
+  if (issued.wallet_id !== walletId || issued.burn_id !== burnId || typeof issued.presentation_json !== 'string') return null;
+  if (typeof prior.expires_at !== 'number' || nowSeconds >= prior.expires_at) return null;
+  let original: Presentation;
+  try {
+    original = JSON.parse(issued.presentation_json) as Presentation;
+  } catch {
+    return null;
+  }
+  const p = original?.payload as { jti?: unknown; burn_id?: unknown; exp?: unknown } | undefined;
+  if (!p || p.jti !== prior.presentation_id || p.burn_id !== burnId || p.exp !== prior.expires_at || original.tier !== payload.tier) return null;
+  return original;
 }
 
 /**
@@ -496,29 +514,34 @@ async function consumeAndRecord(
   const burnRef = db.collection(PVT_BURN_RECORDS_COLLECTION).doc(burnId);
   const consumptionRef = db.collection(BURN_CONSUMPTIONS_COLLECTION).doc(burnId);
   const presentationRef = db.collection(COMMONS_PRESENTATIONS_COLLECTION).doc(burnId);
+  const issuedRef = db.collection(PRESENTATION_ISSUED_COLLECTION).doc(burnId);
+  let replay: Presentation | null = null;
 
   try {
     await db.runTransaction(async (txn) => {
-      const [burnSnap, consumptionSnap, priorSnap] = await Promise.all([txn.get(burnRef), txn.get(consumptionRef), txn.get(presentationRef)]);
+      replay = null; // the transaction body can run more than once
+      const [burnSnap, consumptionSnap, priorSnap, issuedSnap] = await Promise.all([
+        txn.get(burnRef), txn.get(consumptionRef), txn.get(presentationRef), txn.get(issuedRef),
+      ]);
       assertBurnRowUsable(
         burnSnap.exists ? (burnSnap.data() as Record<string, unknown>) : undefined,
         principal.walletId,
         minBurnAtomic,
       );
       if (consumptionSnap.exists) {
-        // A retry of the SAME request (same presenter, audience and challenge) is the presentation
-        // this burn already paid for, issued again: the phone may never have received the first one.
-        // Any other request with a spent burn is refused, so one burn still buys one presentation.
-        if (!isSameRequestRetry(consumptionSnap.data(), priorSnap.exists ? priorSnap.data() : undefined, principal.walletId, payload)) {
-          throw new BurnConsumptionError(409, BURN_ALREADY_CONSUMED);
-        }
-        txn.set(presentationRef, {
-          ...(priorSnap.data() as Record<string, unknown>),
-          presentation_id: payload.jti,
-          issued_at: payload.iat,
-          expires_at: payload.exp,
-          reissued_at: nowMs,
-        } as FirebaseFirestore.DocumentData);
+        // A retry of the SAME request receives the presentation this burn already bought: the first
+        // answer may never have reached the presenter. Nothing is written. Any other request with a
+        // spent burn is refused, so one burn still buys exactly one presentation.
+        replay = originalForRetry(
+          consumptionSnap.data(),
+          priorSnap.exists ? priorSnap.data() : undefined,
+          issuedSnap.exists ? issuedSnap.data() : undefined,
+          principal.walletId,
+          burnId,
+          payload,
+          Math.floor(nowMs / 1000),
+        );
+        if (!replay) throw new BurnConsumptionError(409, BURN_ALREADY_CONSUMED);
         return;
       }
 
@@ -550,8 +573,17 @@ async function consumeAndRecord(
           nowMs,
         }) as unknown as FirebaseFirestore.DocumentData,
       );
+
+      // The issued presentation itself, for a retry of this request until it expires.
+      txn.create(issuedRef, {
+        burn_id: burnId,
+        wallet_id: principal.walletId,
+        presentation_json: JSON.stringify(presentation),
+        expires_at: payload.exp,
+        expire_at: Timestamp.fromMillis((payload.exp + PRESENTATION_CLOCK_SKEW_SECONDS) * 1000),
+      } as FirebaseFirestore.DocumentData);
     });
-    return { ok: true, presentation };
+    return { ok: true, presentation: replay ?? presentation };
   } catch (err) {
     if (err instanceof BurnConsumptionError) {
       if (params.talkingPass && err.message === INSUFFICIENT_BURN_AMOUNT) {

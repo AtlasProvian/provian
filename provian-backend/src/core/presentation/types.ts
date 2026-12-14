@@ -127,6 +127,13 @@ export const PRESENTATION_AUDIENCE_MAX_LEN = 512;
  */
 export const COMMONS_PRESENTATIONS_COLLECTION = 'commons_presentations';
 
+/**
+ * The presentation a burn bought, kept (encrypted, in the private store) until it expires so a
+ * retry of the same request receives that same presentation when the first answer never reached
+ * the presenter. Deleted by its `expire_at` TTL.
+ */
+export const PRESENTATION_ISSUED_COLLECTION = 'presentation_issued_v1';
+
 export type PresentationTier = 'pe_fact' | 'reputation';
 
 /** How the presenter proved possession of their own live key over the binding. */

@@ -5,8 +5,8 @@
  * reproducible mechanism proof the live on-chain drill mirrors on mainnet.
  *
  *   1. STANDALONE: challenge → burn-backed present → offline verify → single-use
- *      holds (the same burn for another request 409s, a retry of the same request is issued
- *      again; the token does not verify to another requester/moment).
+ *      holds (the same burn for another request 409s, a retry of the same request receives the
+ *      original presentation; the token does not verify to another requester/moment).
  *   2. RAIL: a commitment REFUSES with no live handshake (428) → present →
  *      the commitment PASSES (one burn) → a second in-window action still passes
  *      (no new present) → window lapse → refuses again → re-present passes.
@@ -166,12 +166,12 @@ describe('LOOP 1 — standalone: challenge → present → verify → single-use
     const wrongChal = await verifyPresentation(produced.presentation, { publicKeys: ed.publicKeys, expectedAudience: REQUESTER, expectedChallenge: 'different-challenge-00', nowSeconds: now + 10 });
     expect(wrongChal).toEqual({ valid: false, reason: 'challenge_mismatch' });
 
-    // The SAME request again is the presentation this burn bought, issued again (the first answer
-    // may never have reached the presenter); it carries the same burn id.
+    // The SAME request again receives the presentation this burn bought, byte for byte (the first
+    // answer may never have reached the presenter).
     const retry = await producePresentationFromRequest({ db, env: ed.env }, agentPrincipal(presenter, PRESENTER_WALLET),
       buildReputationBody(presenter, { audience: REQUESTER, challenge, burnId, iat: now, jti: 'pres-1-retry' }));
     expect(retry.ok).toBe(true);
-    if (retry.ok) expect(retry.presentation.payload.burn_id).toBe(burnId);
+    if (retry.ok) expect(JSON.stringify(retry.presentation)).toBe(JSON.stringify(produced.presentation));
 
     // RED (single-use burn): the SAME burn for another request 409s — the burn is spent.
     const replay = await producePresentationFromRequest({ db, env: ed.env }, agentPrincipal(presenter, PRESENTER_WALLET),
