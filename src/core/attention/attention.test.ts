@@ -150,7 +150,7 @@ describe('loadAttention', () => {
         const snap = await loadAttention();
         // 1 approval + 2 actionable presentations (challenged excluded) + 1 recovery = 4.
         expect(snap.count).toBe(4);
-        expect(snap.counts).toEqual({ approvals: 1, continuityApprovals: 0, presentations: 2, recovery: 1, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0, challenges: 0, threadPresentations: 0, outcomes: 0 });
+        expect(snap.counts).toEqual({ approvals: 1, continuityApprovals: 0, presentations: 2, recovery: 1, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0, challenges: 0, threadPresentations: 0, outcomes: 0, gateReturns: 0 });
         // RED control: the challenged request must NOT appear.
         expect(snap.items.some((i) => i.presentation?.request_id === 'preq_c')).toBe(false);
         // the three decision requests come first; recovery leads the standing-condition tier.

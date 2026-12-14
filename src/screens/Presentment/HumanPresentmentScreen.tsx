@@ -89,7 +89,10 @@ import { describeDisclosureRequest, describeDisclosureExtras } from '../../core/
 import type { DisclosureAnswerInput } from '../../core/presentation/humanPresentation';
 import type { DisclosureCandidate } from '../../core/meter/presentablePes';
 import { describePredicateSentence, describeField, formatFieldValue } from '../../core/presentation/predicateLabels';
-import { challengeReturnUrl, deliverToReturnAddress, parseChallengeInput, type DeliveryOutcome } from '../../core/presentation/challengeLink';
+import { challengeReturnUrl, parseChallengeInput } from '../../core/presentation/challengeLink';
+import type { AnsweredReturn } from '../../core/presentation/returnOutbox';
+import { returnCardLook, returnCardState, type ReturnCardTone } from '../../core/presentation/returnDisplay';
+import { acknowledgeReturn, queueReturn, refreshReturnOutbox, resendReturnNow, useReturnOutboxStore } from '../../core/presentation/returnOutboxRuntime';
 import * as Clipboard from 'expo-clipboard';
 import { classifyVouchError } from '../../core/commons/vouchModel';
 import { requestAttentionRefresh } from '../../core/attention/attentionRefresh';
@@ -98,6 +101,10 @@ import { readPresentmentCharge } from '../../core/presentation/presentmentCharge
 
 /** Config-mirrored per-tier standalone fee (backend burn_floor_policy defaults). */
 const TIER_FEE_PVT: Record<PresentationTier, number> = { reputation: 15, pe_fact: 5 };
+/** The return card's tone as a theme color (only an accepted answer is green). */
+const RETURN_TONE_COLOR: Record<ReturnCardTone, string> = {
+    neutral: COLORS.platinum, warning: COLORS.warning, success: COLORS.success, error: COLORS.error, muted: COLORS.textMuted,
+};
 /** Byte-mode QR capacity at the default error-correction level is ~2.3 KB; stay under it. */
 const QR_MAX_CHARS = 2000;
 
@@ -147,8 +154,21 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     // Where the request came from: a scanned or linked request shows no raw requester / challenge
     // boxes (a pasted one keeps them, so the person can see what they pasted).
     const [requestSource, setRequestSource] = useState<'scan' | 'link' | 'paste' | null>(() => params?.source ?? null);
-    // The gate's answer once the token went to the challenge's return address.
-    const [delivery, setDelivery] = useState<{ state: 'sending' } | DeliveryOutcome | null>(null);
+    // The presentation on its way back to the gate's return address: its return outbox entry (saved
+    // before the first send, sent again automatically until the gate answers), and the answer this
+    // screen showed once it arrived.
+    const [returnId, setReturnId] = useState<string | null>(() => params?.returnId ?? null);
+    const returnEntry = useReturnOutboxStore((s) => (returnId === null ? null : s.entries.find((e) => e.id === returnId) ?? null));
+    const returnSending = useReturnOutboxStore((s) => returnId !== null && s.sending.includes(returnId));
+    const returnLoaded = useReturnOutboxStore((s) => s.loaded);
+    const [shownAnswer, setShownAnswer] = useState<AnsweredReturn | null>(null);
+    useEffect(() => { if (returnId !== null) void refreshReturnOutbox(); }, [returnId]);
+    useEffect(() => {
+        // The answer is on screen now: keep showing it here, and take it off the attention rows.
+        if (returnEntry?.kind !== 'answered') return;
+        setShownAnswer(returnEntry);
+        void acknowledgeReturn(returnEntry.id);
+    }, [returnEntry]);
     const [showDetails, setShowDetails] = useState(false);
     const [verdict, setVerdict] = useState<ChallengeVerdict | null>(null);
 
@@ -400,21 +420,21 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     const clearRequest = useCallback(() => {
         setEnvelope(null);
         setRequestSource(null);
-        setDelivery(null);
+        setReturnId(null);
+        setShownAnswer(null);
         setAudience('');
         setChallenge('');
         setPredicates([]);
     }, []);
 
-    // Send the token to the gate's return address and show its answer. The phone posts it itself; the
-    // web app asks the relay (its Content-Security-Policy cannot reach the gate's domain). The token
-    // stays here, so a failed send can be retried without presenting again.
-    const sendToGate = useCallback(async (env: ChallengeEnvelope, tok: string) => {
-        setDelivery({ state: 'sending' });
-        const outcome = Platform.OS === 'web'
-            ? await RelayAPIService.deliverPresentation(tok, env)
-            : await deliverToReturnAddress(env, tok, (url, init) => fetch(url, init));
-        setDelivery(outcome);
+    // Send the token to the gate's return address and show its answer. It goes into the return outbox
+    // first (saved on this device), then out: the phone posts it itself, the web app asks the relay
+    // (its Content-Security-Policy cannot reach the gate's domain). A failed send stays saved and is
+    // sent again automatically, after leaving this screen or reloading the web app too.
+    const sendToGate = useCallback(async (env: ChallengeEnvelope, tok: string, gateName: string, wallet: string) => {
+        const id = await queueReturn({ token: tok, challengeEnvelope: env, gateName, address: wallet });
+        setShownAnswer(null);
+        setReturnId(id);
     }, []);
 
     const doPresent = useCallback(async () => {
@@ -574,7 +594,8 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 void loadBalance();
                 // A verified domain requester named a return address: the token goes back on its own.
                 if (!deliverTo && !selfChallenge && decision.signedEnvelope !== null && challengeReturnUrl(decision.signedEnvelope) !== null) {
-                    void sendToGate(decision.signedEnvelope, out.token);
+                    // Unsaveable (storage refused): the token stays on screen to hand over by hand.
+                    await sendToGate(decision.signedEnvelope, out.token, requesterName, address).catch(() => undefined);
                 }
                 // deliver the token where the caller said — answer a forum challenge, or present
                 // inside a thread (verify-at-submit on the relay). The presentation is already produced
@@ -702,7 +723,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
         } finally {
             setBusy(false);
         }
-    }, [ready, address, envelope, verdict, fee, feeAtomic, prGatePrice, tier, audience, challenge, shared, isStanding, answeredFields, predicates, peRows, chosenPes, loadBalance, deliverTo, commonsAct, commonsActName, selfChallenge, passKind, navigation, t, disclosureRequests, discElected, discCandidates, sendToGate]);
+    }, [ready, address, envelope, verdict, fee, feeAtomic, prGatePrice, tier, audience, challenge, shared, isStanding, answeredFields, predicates, peRows, chosenPes, loadBalance, deliverTo, commonsAct, commonsActName, selfChallenge, passKind, navigation, t, disclosureRequests, discElected, discCandidates, sendToGate, requesterName]);
 
     const confirm = useCallback(() => {
         // On a retry we already hold an unspent burn — say so, and don't threaten a
@@ -791,12 +812,11 @@ export default function HumanPresentmentScreen(): React.ReactElement {
         [facts, predicates],
     );
 
-    // The delivery as one of three views: sending, the gate's answer, or a failed send.
-    const dv: { kind: 'sending' } | { kind: 'failed' } | { kind: 'answered'; answer: 'allow' | 'block' | 'unknown'; reasons: readonly string[] } | null =
-        delivery === null ? null
-            : 'state' in delivery ? { kind: 'sending' }
-            : delivery.delivered ? { kind: 'answered', answer: delivery.answer, reasons: delivery.reasons }
-            : { kind: 'failed' };
+    // The presentation on its way back to its gate, as one card (`returnDisplay.ts`).
+    const returnCard = returnId === null ? null
+        : returnCardState({ loaded: returnLoaded, entry: returnEntry, sending: returnSending, shownAnswer });
+    const returnLook = returnCard === null ? null : returnCardLook(returnCard);
+    const returnName = shownAnswer?.gateName ?? returnEntry?.gateName ?? requesterName;
 
     if (scanning) {
         return (
@@ -841,45 +861,33 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                         <Text style={styles.ledeStrong}>{t('trustLayer.presenter.feeBurn', { fee })}</Text>
                         {deliverTo.kind === 'challenge' ? t('trustLayer.presenter.ledeChallengeTail') : t('trustLayer.presenter.ledeThreadTail')}
                     </Text>
-                ) : envelope === null && !token ? (
+                ) : envelope === null && !token && returnId === null ? (
                     <Text style={styles.lede}>{t('trustLayer.presenter.lede', { fee })}</Text>
                 ) : null}
 
                 {prGatePrice !== null && <Text style={styles.lede}>{t(ownerExemptPr ? 'trustLayer.presenter.prGateOwnerExemptNotice' : 'trustLayer.presenter.prGateNotice')}</Text>}
 
-                {token && dv !== null ? (
+                {returnId !== null && returnLook !== null ? (
                     // The token went to the gate's return address: show the gate's answer, no token to hand over.
                     <View style={styles.proofCard} testID="gate-delivery">
                         <View style={styles.proofHeader}>
-                            <Ionicons
-                                name={dv.kind === 'sending' ? 'paper-plane-outline' : dv.kind === 'failed' ? 'cloud-offline-outline' : dv.answer === 'block' ? 'close-circle' : 'shield-checkmark'}
-                                size={20}
-                                color={dv.kind === 'sending' ? COLORS.platinum : dv.kind === 'failed' ? COLORS.warning : dv.answer === 'block' ? COLORS.error : COLORS.success}
-                            />
-                            <Text style={styles.proofTitle}>
-                                {dv.kind === 'sending' ? t('trustLayer.presenter.sendingTo', { name: requesterName })
-                                    : dv.kind === 'failed' ? t('trustLayer.presenter.sendFailed', { name: requesterName })
-                                    : dv.answer === 'allow' ? t('trustLayer.presenter.gateAccepted', { name: requesterName })
-                                    : dv.answer === 'block' ? t('trustLayer.presenter.gateDeclined', { name: requesterName })
-                                    : t('trustLayer.presenter.gateReceived', { name: requesterName })}
-                            </Text>
+                            <Ionicons name={returnLook.icon} size={20} color={RETURN_TONE_COLOR[returnLook.tone]} />
+                            <Text style={styles.proofTitle}>{t(returnLook.titleKey, { name: returnName })}</Text>
                         </View>
-                        {dv.kind === 'sending' && <ActivityIndicator color={COLORS.platinum} style={{ marginVertical: SPACING.m }} />}
-                        {dv.kind === 'answered' && dv.reasons.length > 0 && (
+                        {returnLook.busy && <ActivityIndicator color={COLORS.platinum} style={{ marginVertical: SPACING.m }} />}
+                        {returnLook.bodyKeys.map((key) => <Text key={key} style={styles.proofRow}>{t(key, { name: returnName })}</Text>)}
+                        {returnLook.reasons.length > 0 && (
                             <View style={styles.reasonList}>
-                                {dv.reasons.map((r, i) => <Text key={i} style={styles.reasonText}>{r}</Text>)}
+                                {returnLook.reasons.map((r, i) => <Text key={i} style={styles.reasonText}>{r}</Text>)}
                             </View>
                         )}
-                        {dv.kind === 'failed' && (
-                            <>
-                                <Text style={styles.proofRow}>{t('trustLayer.presenter.sendFailedBody')}</Text>
-                                <ActionTouchable style={styles.shareBtn} onPress={() => { if (envelope) void sendToGate(envelope, token); }}>
-                                    <Ionicons name="refresh" size={18} color={COLORS.black} />
-                                    <Text style={styles.shareBtnText}>{t('trustLayer.presenter.sendAgain')}</Text>
-                                </ActionTouchable>
-                            </>
+                        {returnLook.canResend && (
+                            <ActionTouchable style={styles.shareBtn} onPress={() => { void resendReturnNow(returnId); }}>
+                                <Ionicons name="refresh" size={18} color={COLORS.black} />
+                                <Text style={styles.shareBtnText}>{t('trustLayer.presenter.sendAgain')}</Text>
+                            </ActionTouchable>
                         )}
-                        {deviceSummary !== null && dv.kind !== 'sending' && (
+                        {deviceSummary !== null && !returnLook.busy && (
                             <View style={[styles.deviceRow, { marginTop: SPACING.m }]}>
                                 <Ionicons name={deviceSummary.bound ? 'phone-portrait-outline' : 'remove-circle-outline'} size={16} color={deviceSummary.bound ? COLORS.platinum : COLORS.textMuted} />
                                 <Text style={styles.deviceText}>
@@ -888,11 +896,10 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                 </Text>
                             </View>
                         )}
-                        {dv.kind !== 'sending' && (
-                            <ActionTouchable onPress={() => navigation.goBack()}>
-                                <Text style={styles.again}>{t('common.done')}</Text>
-                            </ActionTouchable>
-                        )}
+                        {/* Leaving is safe while it is still on its way: the return outbox keeps sending it. */}
+                        <ActionTouchable onPress={() => navigation.goBack()}>
+                            <Text style={styles.again}>{t('common.done')}</Text>
+                        </ActionTouchable>
                     </View>
                 ) : token ? (
                     <View style={styles.proofCard}>

@@ -1434,7 +1434,7 @@
     "src/core/wallet/SeedManager.ts": "33a01cdf507527d7f61de9bd70f4381789a365eca311556846cb588a0ddb1ed2",
     "src/core/wallet/TransactionService.estimateFee.test.ts": "78674a6509b27272f8ab63f7bcee111829cfb4301a05ff8d2bbcadd64ce40576",
     "src/core/wallet/TransactionService.ts": "e9dee81b9eac887e70ea895a7e26508264400b97a133faca88c966010e75e095",
-    "src/services/RelayAPIService.ts": "8679be1bd550c9d6985303057bd6d911047cd4f73886544c84af20afbc6a5d7b",
+    "src/services/RelayAPIService.ts": "af5b9cf97e87b4a881e2c29ec0af0297046bd7e07b45dbe66c18f7c3e1fc41a7",
     "src/services/__tests__/RelayAPIService.recoursePrivate.test.ts": "39fa20e46326412277da2d86d1ec3d404f6c7093fb1b562c81b43e22bb9800a5"
   }
 }

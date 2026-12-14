@@ -1,7 +1,9 @@
 /**
  * Which gate outcomes this person has already seen. A new outcome a site files about the person
- * stays in their attention rows until they open it; opening the outcomes list marks every row it
- * showed as seen. Outcome ids are not secret, so AsyncStorage holds the set.
+ * stays in their attention rows until they open THAT outcome: tap it in the outcomes list, or open
+ * it from a notification or an attention row. Loading the list marks nothing; another outcome that
+ * merely appeared on the same page keeps its own reminder. Outcome ids are not secret, so
+ * AsyncStorage holds the set.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GateOutcome } from '../../services/RelayAPIService';
@@ -28,6 +30,12 @@ export async function markOutcomesSeen(ids: readonly string[]): Promise<void> {
     if (!added) return;
     const list = [...seen].slice(-MAX_IDS);
     try { await AsyncStorage.setItem(KEY, JSON.stringify(list)); } catch { /* best effort */ }
+}
+
+/** The person opened this one outcome: it alone is marked seen. */
+export async function markOutcomeOpened(id: string): Promise<void> {
+    if (typeof id !== 'string' || id.length === 0) return;
+    await markOutcomesSeen([id]);
 }
 
 /** An outcome needs the person while it is new to them and still stands (a withdrawn one does not). */
