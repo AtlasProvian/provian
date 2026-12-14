@@ -37,7 +37,7 @@
       "entitlements": {
         "aps-environment": "production"
       },
-      "buildNumber": "2026121302"
+      "buildNumber": "2026121401"
     },
     "android": {
       "adaptiveIcon": {
@@ -47,7 +47,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.provian.wallet",
-      "versionCode": 170,
+      "versionCode": 171,
       "googleServicesFile": "./config/firebase/google-services.json",
       "permissions": [
         "INTERNET",
@@ -76,6 +76,16 @@
               "scheme": "https",
               "host": "provian.ai",
               "path": "/p"
+            },
+            {
+              "scheme": "https",
+              "host": "provian.ai",
+              "path": "/present"
+            },
+            {
+              "scheme": "https",
+              "host": "provian.ai",
+              "path": "/pair/scan"
             }
           ],
           "category": [
