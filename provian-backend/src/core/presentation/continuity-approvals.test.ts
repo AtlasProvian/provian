@@ -44,7 +44,7 @@ import {
   rotationCarryMessage,
   verifyRotationCosign,
 } from './continuity-approvals';
-import { continuityFloorMs, PRESENTER_CONTINUITY_EPOCHS_COLLECTION, readDeviceContinuity } from './device-continuity';
+import { computeContinuity, continuityFloorMs, PRESENTER_CONTINUITY_EPOCHS_COLLECTION, readDeviceContinuity } from './device-continuity';
 import { deviceStatementMessage, verifyDeviceStatement, type DeviceStatementCore } from './device-statement';
 import { bindPhoneDeviceKey, PHONE_DEVICE_KEYS_COLLECTION, revokePhoneDeviceKey } from './phone-device-keys';
 import { METER_DEVICE_TIPS_COLLECTION } from '../meter/meter-store';
@@ -377,5 +377,53 @@ describe('TPM device statements', () => {
     // RED: a quote over another binding.
     const other = await verifyDeviceStatement(deps, AGENT, { ...st, binding_sha256: 'a'.repeat(64) }, binding);
     expect(other).toEqual({ ok: false, reason: 'device_statement_binding_mismatch' });
+  });
+});
+
+describe('the witnessed share counts active devices only', () => {
+  const HUMAN = { kind: 'human' as const, walletId: 'w1', peOwnerUserId: 'u1' };
+  const devA = { owner_type: 'agent', owner_wallet_id: 'aw1', status: 'active', bound_via: 'registration', continuity_origin_ms: NOW - 10 * 86_400_000 };
+  it('current device 30 acts + a revoked sibling 70 acts reads 10,000 bps; RED: the all-status denominator read 3,000', async () => {
+    put('devices/dev_a', devA);
+    put('devices/dev_b', { ...devA, status: 'revoked' });
+    put(`${METER_DEVICE_TIPS_COLLECTION}/dev_a`, { device_id: 'dev_a', witnessed_acts: 30 });
+    put(`${METER_DEVICE_TIPS_COLLECTION}/dev_b`, { device_id: 'dev_b', witnessed_acts: 70 });
+    const c = await readDeviceContinuity(db, AGENT, 'dev_a', devA, NOW);
+    expect(c.witnessed_acts).toBe(30);
+    expect(c.witnessed_share_bps).toBe(10_000);
+    // RED control: the old denominator summed every owned row, revoked included (30 + 70).
+    const allStatus = computeContinuity({ device: devA, deviceActs: 30, presenterActs: 100, floorMs: null, nowMs: NOW });
+    expect(allStatus.witnessed_share_bps).toBe(3_000);
+    expect(c.witnessed_share_bps).not.toBe(allStatus.witnessed_share_bps);
+  });
+  it('RED: a second ACTIVE sibling still counts in the denominator', async () => {
+    put('devices/dev_a', devA);
+    put('devices/dev_b', { ...devA, status: 'revoked' });
+    put('devices/dev_c', devA);
+    put(`${METER_DEVICE_TIPS_COLLECTION}/dev_a`, { device_id: 'dev_a', witnessed_acts: 30 });
+    put(`${METER_DEVICE_TIPS_COLLECTION}/dev_b`, { device_id: 'dev_b', witnessed_acts: 70 });
+    put(`${METER_DEVICE_TIPS_COLLECTION}/dev_c`, { device_id: 'dev_c', witnessed_acts: 70 });
+    const c = await readDeviceContinuity(db, AGENT, 'dev_a', devA, NOW);
+    expect(c.witnessed_share_bps).toBe(3_000);
+  });
+  it('the row limit bounds active devices: 100 revoked siblings never crowd out an active one', async () => {
+    put('devices/dev_a', devA);
+    for (let i = 0; i < 100; i++) put(`devices/dev_r${String(i).padStart(3, '0')}`, { ...devA, status: 'revoked' });
+    put('devices/dev_z', devA);
+    put(`${METER_DEVICE_TIPS_COLLECTION}/dev_a`, { device_id: 'dev_a', witnessed_acts: 30 });
+    put(`${METER_DEVICE_TIPS_COLLECTION}/dev_z`, { device_id: 'dev_z', witnessed_acts: 70 });
+    const c = await readDeviceContinuity(db, AGENT, 'dev_a', devA, NOW);
+    // dev_z sorts after the 100 revoked rows; an all-status limited query would have missed it (10,000).
+    expect(c.witnessed_share_bps).toBe(3_000);
+  });
+  it('a person: a revoked phone binding leaves the denominator; RED: an active one stays', async () => {
+    const mac = { owner_type: 'human', owner_user_id: 'u1', status: 'active', bound_via: 'registration', continuity_origin_ms: NOW - 86_400_000 };
+    put('devices/mac1', mac);
+    put(`${METER_DEVICE_TIPS_COLLECTION}/mac1`, { device_id: 'mac1', actor_id: 'u1', witnessed_acts: 30 });
+    put(`${PHONE_DEVICE_KEYS_COLLECTION}/u1__phone1`, { owner_type: 'human', owner_user_id: 'u1', device_id: 'phone1', status: 'revoked', app_key_id: 'k', bound_via: 'unapproved', continuity_origin_ms: NOW, acts_at_bind: 0, created_at: NOW });
+    put(`${METER_DEVICE_TIPS_COLLECTION}/phone1`, { device_id: 'phone1', actor_id: 'u1', witnessed_acts: 70 });
+    expect((await readDeviceContinuity(db, HUMAN, 'mac1', mac, NOW)).witnessed_share_bps).toBe(10_000);
+    put(`${PHONE_DEVICE_KEYS_COLLECTION}/u1__phone1`, { owner_type: 'human', owner_user_id: 'u1', device_id: 'phone1', status: 'active', app_key_id: 'k', bound_via: 'unapproved', continuity_origin_ms: NOW, acts_at_bind: 0, created_at: NOW });
+    expect((await readDeviceContinuity(db, HUMAN, 'mac1', mac, NOW)).witnessed_share_bps).toBe(3_000);
   });
 });

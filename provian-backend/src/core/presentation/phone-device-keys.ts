@@ -143,16 +143,20 @@ export async function listPhoneDeviceKeys(db: Pick<Firestore, 'collection'>, use
   return snap.docs.map((d) => d.data() as PhoneDeviceKeyDoc).filter((d) => d.owner_user_id === userId);
 }
 
-/** A person's phone bindings with their act baselines (for the continuity share). */
+/**
+ * A person's ACTIVE phone bindings with their act baselines (for the continuity share). Revoked
+ * bindings are excluded in the query, so the row limit bounds active phones only.
+ */
 export async function phoneDeviceBindingsOf(
   db: Pick<Firestore, 'collection'>,
   userId: string,
 ): Promise<Array<{ device_id: string; acts_at_bind: number }>> {
-  const snap = await db.collection(PHONE_DEVICE_KEYS_COLLECTION).where('owner_user_id', '==', userId).limit(MAX_PHONES).get();
+  const snap = await db.collection(PHONE_DEVICE_KEYS_COLLECTION)
+    .where('owner_user_id', '==', userId).where('status', '==', 'active').limit(MAX_PHONES).get();
   const out: Array<{ device_id: string; acts_at_bind: number }> = [];
   for (const d of snap.docs) {
     const data = d.data() as Partial<PhoneDeviceKeyDoc>;
-    if (typeof data.device_id !== 'string' || data.owner_user_id !== userId) continue;
+    if (typeof data.device_id !== 'string' || data.owner_user_id !== userId || data.status !== 'active') continue;
     const base = typeof data.acts_at_bind === 'number' && Number.isFinite(data.acts_at_bind) && data.acts_at_bind > 0 ? Math.floor(data.acts_at_bind) : 0;
     out.push({ device_id: data.device_id, acts_at_bind: base });
   }

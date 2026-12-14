@@ -4,7 +4,9 @@
  * Computed by the relay at issuance, never supplied by the presenter:
  *   - `witnessed_acts` / `first_witnessed_ms` are kept on the device's meter tip, incremented in the
  *     same transaction that accepts each batch the device witnessed.
- *   - the presenter's total is the sum over its own registered devices (bounded by the device list).
+ *   - the presenter's total is the sum over its own ACTIVE devices (registered machines and bound
+ *     phones). A revoked device's acts leave the denominator: the share is the device's part of the
+ *     work the presenter's current devices witnessed.
  *   - the device's continuity starts at `continuity_origin_ms` (its registration, or — when an
  *     already-bound device of the same owner or the linked human approved it — the approver's
  *     origin, carried) and is clipped to the start of the presenter's current key epoch unless that
@@ -22,7 +24,7 @@ export const PRESENTER_CONTINUITY_EPOCHS_COLLECTION = 'presenter_continuity_epoc
 export const DEVICE_BOUND_VIA = ['registration', 'existing_device', 'linked_human', 'unapproved'] as const;
 export type DeviceBoundVia = (typeof DEVICE_BOUND_VIA)[number];
 const DAY_MS = 86_400_000;
-/** The most devices one presenter's share is summed over (the device list is bounded far below this). */
+/** The most active devices one presenter's share is summed over (the device list is bounded far below this). */
 const MAX_PRESENTER_DEVICES = 100;
 
 /**
@@ -113,17 +115,19 @@ export async function readDeviceContinuity(
   device: Readonly<Record<string, unknown>>,
   nowMs: number,
 ): Promise<DeviceContinuity> {
+  // Active devices only, queried as such so the row limit bounds active devices, never revoked ones.
   const devices = presenter.kind === 'agent'
-    ? db.collection('devices').where('owner_wallet_id', '==', presenter.walletId).where('owner_type', '==', 'agent')
-    : db.collection('devices').where('owner_user_id', '==', presenter.peOwnerUserId).where('owner_type', '==', 'human');
+    ? db.collection('devices').where('owner_wallet_id', '==', presenter.walletId).where('owner_type', '==', 'agent').where('status', '==', 'active')
+    : db.collection('devices').where('owner_user_id', '==', presenter.peOwnerUserId).where('owner_type', '==', 'human').where('status', '==', 'active');
   const [owned, epochSnap, walletSnap] = await Promise.all([
     devices.limit(MAX_PRESENTER_DEVICES).get(),
     db.collection(PRESENTER_CONTINUITY_EPOCHS_COLLECTION).doc(presenter.walletId).get(),
     presenter.kind === 'agent' ? db.collection('agent_wallets').doc(presenter.walletId).get() : Promise.resolve(null),
   ]);
-  const ids = new Set(owned.docs.map((d) => d.id));
+  const ids = new Set(owned.docs.filter((d) => (d.data() as { status?: unknown }).status === 'active').map((d) => d.id));
   // A person's phones run their meter lanes under their session device ids (the phone registry). A
-  // phone counts only the acts recorded after its binding: its tip's earlier acts are the baseline.
+  // phone counts only the acts recorded after its binding: its tip's earlier acts are the baseline. A
+  // revoked phone binding leaves the denominator like a revoked machine.
   const baseline = new Map<string, number>();
   if (presenter.kind === 'human') {
     for (const p of await phoneDeviceBindingsOf(db, presenter.peOwnerUserId)) {
