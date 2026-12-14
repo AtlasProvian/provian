@@ -5,6 +5,7 @@
  */
 import type { TFunction } from 'i18next';
 import type { CanonicalDisclosureRequest, DisclosedRecord, DisclosureContent } from './disclosureRequest';
+import { ISSUER_ROOT_NAMES } from './predicateLabels';
 
 const CONTENT_KEY: Record<DisclosureContent, string> = {
     description: 'trustLayer.disclosure.contentDescription',
@@ -17,23 +18,61 @@ function short(hex: string): string {
     return hex.length > 16 ? `${hex.slice(0, 8)}…${hex.slice(-6)}` : hex;
 }
 
-/** One line naming WHAT the request asks for (which records). */
-export function describeDisclosureRequest(t: TFunction, req: CanonicalDisclosureRequest): string {
+const HOSTNAME_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+/**
+ * A witness issuer or signer by the name people know it by: a pinned hardware root by its maker
+ * (Apple App Attest, AWS Nitro Enclaves…), `chain:<name>` as that blockchain, a domain as itself.
+ * The short key appears only when nothing better is known (an unpinned root, a device id, a key).
+ */
+export function witnessDisplayName(t: TFunction, name: string): string {
+    if (/^[0-9a-f]{64}$/.test(name)) {
+        const known = ISSUER_ROOT_NAMES[name];
+        return known ?? t('trustLayer.disclosure.witnessKey', { key: short(name) });
+    }
+    if (name.startsWith('chain:')) {
+        const chain = name.slice('chain:'.length);
+        return t('trustLayer.disclosure.witnessChainNamed', { chain: chain.charAt(0).toUpperCase() + chain.slice(1) });
+    }
+    if (HOSTNAME_RE.test(name)) return name;
+    return t('trustLayer.disclosure.witnessDeviceNamed', { id: short(name) });
+}
+
+/**
+ * One line naming WHAT the request asks for, in words. A request for one named record shows that
+ * record (its type and date) when this phone holds it, and says so when it does not.
+ */
+export function describeDisclosureRequest(
+    t: TFunction,
+    req: CanonicalDisclosureRequest,
+    held?: readonly { readonly actionType: string; readonly timestamp: number }[],
+    actionLabel: (actionType: string) => string = (a) => a,
+): string {
     if (req.kind === 'pe') {
-        const base = t('trustLayer.disclosure.reqPe', { digest: short(req.output_digest) });
-        return req.issuer !== undefined ? `${base} ${t('trustLayer.disclosure.reqIssuerTail', { issuer: short(req.issuer) })}` : base;
+        const record = held?.[0];
+        const base = held === undefined
+            ? t('trustLayer.disclosure.reqPeWords')
+            : record !== undefined
+                ? t('trustLayer.disclosure.reqPeHeld', { type: actionLabel(record.actionType), date: new Date(record.timestamp).toLocaleDateString() })
+                : t('trustLayer.disclosure.reqPeNotHeld');
+        return req.issuer !== undefined ? `${base} ${t('trustLayer.disclosure.reqIssuerTail', { issuer: witnessDisplayName(t, req.issuer) })}` : base;
     }
     if (req.issuer !== undefined && req.signer !== undefined) {
-        return t('trustLayer.disclosure.reqWitnessBoth', { issuer: short(req.issuer), signer: short(req.signer), limit: req.limit });
+        return t('trustLayer.disclosure.reqWitnessBoth', { issuer: witnessDisplayName(t, req.issuer), signer: witnessDisplayName(t, req.signer), limit: req.limit });
     }
-    if (req.issuer !== undefined) return t('trustLayer.disclosure.reqWitnessIssuer', { issuer: short(req.issuer), limit: req.limit });
-    return t('trustLayer.disclosure.reqWitnessSigner', { signer: short(req.signer ?? ''), limit: req.limit });
+    if (req.issuer !== undefined) return t('trustLayer.disclosure.reqWitnessIssuer', { issuer: witnessDisplayName(t, req.issuer), limit: req.limit });
+    return t('trustLayer.disclosure.reqWitnessSigner', { signer: witnessDisplayName(t, req.signer ?? ''), limit: req.limit });
+}
+
+/** A record field path (`metadata.lines`) as words (`metadata lines`). */
+export function fieldPathWords(path: string): string {
+    return path.split('.').map((seg) => seg.replace(/_/g, ' ')).join(' ');
 }
 
 /** The extra the request asks beyond the metadata floor: named fields and elected content. */
 export function describeDisclosureExtras(t: TFunction, req: CanonicalDisclosureRequest): string[] {
     const out: string[] = [];
-    if (req.fields && req.fields.length > 0) out.push(t('trustLayer.disclosure.fieldsLine', { fields: req.fields.join(', ') }));
+    if (req.fields && req.fields.length > 0) out.push(t('trustLayer.disclosure.fieldsLine', { fields: req.fields.map(fieldPathWords).join(', ') }));
     if (req.content && req.content.length > 0) out.push(t('trustLayer.disclosure.contentLine', { content: req.content.map((c) => t(CONTENT_KEY[c])).join(', ') }));
     return out;
 }

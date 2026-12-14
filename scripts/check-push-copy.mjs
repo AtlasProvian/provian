@@ -30,7 +30,7 @@ export function pushSourceCopy(text, file) {
   visit(source);
   return copy;
 }
-const files = ['server.ts','routes/agent-invite.ts','routes/human-promises.ts','core/commons/job-notify.ts','core/commons/threads.ts','core/commons/forum.ts','core/pe/presentation-request-store.ts','core/pe/human-approval-request-store.ts'];
+const files = ['server.ts','routes/agent-invite.ts','routes/human-promises.ts','core/commons/job-notify.ts','core/commons/threads.ts','core/commons/forum.ts','core/pe/presentation-request-store.ts','core/pe/human-approval-request-store.ts','core/gates/outcome-notify.ts'];
 const known = new Set(Object.values(catalog));
 let evaluated = 0;
 for (const file of files) {

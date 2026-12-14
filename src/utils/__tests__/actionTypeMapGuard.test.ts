@@ -223,13 +223,8 @@ const x = 1;
  * a visible diff that needs its own justification.
  */
 const KNOWN_VIOLATION_BASELINE: readonly string[] = [
-    // Pre-existing (pass-2 commit fecfccc2): PresentationRequesterScreen declares
-    // humanizeField/humanizePredicate, which humanize VOCABULARY PREDICATE FIELD
-    // names (continuity.chain_depth → "chain depth"), NOT PE action types — so
-    // getActionTypeDisplay (an action-type map) does not apply. The `humanize*`
-    // heuristic false-matches them. Tracked here (a product call on whether to add
-    // a central field-label map) rather than smuggled into an unrelated commit.
-    'src/screens/Presentment/PresentationRequesterScreen.tsx',
+    // Empty: PresentationRequesterScreen's own humanizeField/humanizePredicate were replaced by the
+    // central vocabulary label map (src/core/presentation/predicateLabels.ts).
 ];
 
 describe('the real src/screens corpus', () => {

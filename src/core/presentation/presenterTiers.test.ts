@@ -18,7 +18,7 @@ describe('presenter tier options', () => {
     it('the presenter screen draws its picker from these options and forces reputation for a Commons act', () => {
         const src = readFileSync(resolve(__dirname, '../../screens/Presentment/HumanPresentmentScreen.tsx'), 'utf8');
         expect(src).toContain('presenterTierOptions(commonsAct?.kind ?? null)');
-        expect(src).toContain('{tierOptions.length > 1 && (');
+        expect(src).toContain('{tierOptions.length > 1 && envelope === null && (');
         expect(src).toContain('{tierOptions.map((tr) => (');
         expect(src).toContain("if (commonsAct !== null) setTier('reputation');");
         // RED control: the picker's old hard-coded tier list is gone, so pe_fact cannot be drawn for a hire.

@@ -1,4 +1,5 @@
 import type { MarkerHealthBody } from '../core/capture/markerHealth';
+import { readGateAnswer, type DeliveryOutcome } from '../core/presentation/challengeLink';
 import { asSlowStep } from '../core/ui/slowStep';
 import { collectCursorRows } from '../core/commons/collectCursorRows';
 import type { HomeBalanceVerification } from '../core/protocol/homeBalanceVerification';
@@ -643,6 +644,10 @@ export interface GateOutcome {
     presentation_id: string;
     contested: boolean;
     contest_statement?: string;
+    /** The site withdrew this outcome; it counts nowhere and shows as withdrawn. */
+    withdrawn?: boolean;
+    /** unix seconds, when the site withdrew it */
+    withdrawn_at?: number;
 }
 
 /** The longest contest statement the relay accepts. */
@@ -684,6 +689,8 @@ export function parseGateOutcomeRow(r: unknown): GateOutcome | null {
         presentation_id: typeof o.presentation_id === 'string' ? o.presentation_id : '',
         contested: o.contested === true,
         ...(typeof o.contest_statement === 'string' ? { contest_statement: o.contest_statement } : {}),
+        ...(o.withdrawn === true ? { withdrawn: true } : {}),
+        ...(o.withdrawn === true && typeof o.withdrawn_at === 'number' && Number.isFinite(o.withdrawn_at) ? { withdrawn_at: o.withdrawn_at } : {}),
     };
 }
 
@@ -3308,6 +3315,26 @@ class RelayAPIService {
         });
         if (!response.ok) throw new Error(`requester_key_http_${response.status}`);
         return response.json();
+    }
+
+    /**
+     * The web app's delivery of a presentation token to the return address of a challenge signed by
+     * a domain requester (the page cannot reach that domain itself). The relay sends only this
+     * wallet's own presentation answering exactly that challenge. Never throws.
+     */
+    async deliverPresentation(token: string, challengeEnvelope: unknown): Promise<DeliveryOutcome> {
+        try {
+            const response = await this.makeAuthenticatedRequest('/v1/wallet/present/deliver', {
+                method: 'POST',
+                body: JSON.stringify({ token, challenge_envelope: challengeEnvelope }),
+                timeoutMs: 20_000,
+            });
+            const body = (await response.json().catch(() => ({}))) as { delivered?: unknown; answer?: unknown; error?: unknown };
+            if (response.ok && body.delivered === true) return { delivered: true, ...readGateAnswer(body.answer) };
+            return { delivered: false, error: typeof body.error === 'string' ? body.error : `http_${response.status}` };
+        } catch (e) {
+            return { delivered: false, error: e instanceof Error ? e.message : 'unreachable' };
+        }
     }
 
     /** Read-only issuance proof validation. The encrypted request is never retained. */

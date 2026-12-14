@@ -142,7 +142,7 @@ describe('a third-party presentation requester verifies in the browser', () => {
         expect(relayKeysPath).toBe('/v1/wallet/present/requester-keys');
         const router = readFileSync(join(root, 'provian-backend/src/routes/wallet-presentation.ts'), 'utf8');
         expect(router).toContain(`router.post('${relayKeysPath.replace('/v1/wallet', '')}'`);
-        expect(readFileSync(join(root, 'provian-backend/src/server.ts'), 'utf8')).toContain("app.use('/v1/wallet', authenticate, createWalletPresentationRouter(");
+        expect(readFileSync(join(root, 'provian-backend/src/server.ts'), 'utf8')).toContain("mountWalletTokenRouters(app, authenticate, [createWalletPresentationRouter(");
     });
 
     it('the web key source reaches the requester\'s key under the CSP, and the signature verifies', async () => {

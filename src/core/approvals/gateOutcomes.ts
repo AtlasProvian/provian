@@ -13,7 +13,7 @@ export function outcomeLabelKey(outcome: string): string | null {
     return (GATE_OUTCOME_NAMES as readonly string[]).includes(outcome) ? `gateOutcomes.outcome.${outcome}` : null;
 }
 
-/** Only an adverse outcome the person has not contested yet can be contested. */
-export function canContestOutcome(o: Pick<GateOutcome, 'group' | 'contested'>): boolean {
-    return o.group === 'adverse' && !o.contested;
+/** Only an adverse outcome the person has not contested yet, and the site has not withdrawn, can be contested. */
+export function canContestOutcome(o: Pick<GateOutcome, 'group' | 'contested' | 'withdrawn'>): boolean {
+    return o.group === 'adverse' && !o.contested && o.withdrawn !== true;
 }

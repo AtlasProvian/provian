@@ -127,6 +127,16 @@ function AttentionContent({ embedded = false, recourseMonth, archiveFull }: Home
                 subtitle: countered ? t('attention.promiseCounteredSub') : t('attention.promiseOfferSub'),
             };
         }
+        if (item.kind === 'outcome' && item.outcome) {
+            const adverse = item.outcome.group === 'adverse';
+            return {
+                icon: adverse ? 'alert-circle-outline' : 'checkmark-circle-outline', tint: adverse ? COLORS.error : COLORS.success,
+                title: adverse ? t('attention.outcomeAdverseTitle') : t('attention.outcomeFavorableTitle'),
+                subtitle: adverse
+                    ? t('attention.outcomeAdverseSub', { site: item.outcome.gate_domain })
+                    : t('attention.outcomeFavorableSub', { site: item.outcome.gate_domain }),
+            };
+        }
         if (item.kind === 'consent' && item.consent) {
             return {
                 icon: 'eye-outline', tint: COLORS.primary,
@@ -193,6 +203,10 @@ function AttentionContent({ embedded = false, recourseMonth, archiveFull }: Home
         }
         if (item.kind === 'promise' && item.promise) {
             navigation.navigate('PromiseDetail', { promiseId: item.promise.promise_id });
+            return;
+        }
+        if (item.kind === 'outcome' && item.outcome) {
+            navigation.navigate('GateOutcomes', { outcomeId: item.outcome.outcome_id });
             return;
         }
         if (item.kind === 'consent') {

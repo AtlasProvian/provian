@@ -18,7 +18,9 @@ import RelayAPIService, {
     type AgentLinkRequest,
     type RelayHumanPromiseDocument,
     type ContinuityApprovalRequest,
+    type GateOutcome,
 } from '../../services/RelayAPIService';
+import { seenOutcomeIds, outcomeNeedsAttention } from '../approvals/gateOutcomeSeen';
 import {
     unreadThreads, getMyHumanJobs, getJobDispute, getHumanJobEscrowFunding, getPendingConsents,
     getMyChallenges, getPendingThreadPresentationRequests,
@@ -31,7 +33,7 @@ import { agentNameFor, loadAgentNameMap, type AgentNameMap } from '../agents/age
 export type AttentionKind =
     | 'approval' | 'continuity' | 'presentation' | 'recovery' | 'recovery_anchor' | 'thread' | 'job'
     | 'link_request' | 'promise' | 'consent'
-    | 'challenge' | 'thread_presentation';
+    | 'challenge' | 'thread_presentation' | 'outcome';
 
 /**
  * (item 9): why a human promise waits on me — `answer` (an offer / counter I have not signed)
@@ -76,6 +78,8 @@ export interface AttentionItem {
     readonly challenge?: CommonsChallenge;
     /** a presentation request inside one of my threads, addressed to me, not yet presented. */
     readonly threadPresentation?: ThreadPresentationRequest;
+    /** a site filed this outcome about the person and they have not opened it yet. */
+    readonly outcome?: GateOutcome;
     /** Item 4: a request to publish a PE this person is a party to. */
     readonly consent?: PublicationConsent;
     /**
@@ -102,6 +106,7 @@ export interface AttentionCounts {
     readonly consents: number;
     readonly challenges: number;
     readonly threadPresentations: number;
+    readonly outcomes: number;
 }
 
 export interface AttentionSnapshot {
@@ -118,7 +123,7 @@ export interface AttentionSnapshot {
 
 const ZERO_COUNTS: AttentionCounts = {
     approvals: 0, continuityApprovals: 0, presentations: 0, recovery: 0, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0,
-    challenges: 0, threadPresentations: 0,
+    challenges: 0, threadPresentations: 0, outcomes: 0,
 };
 const EMPTY: AttentionSnapshot = { items: [], count: 0, counts: ZERO_COUNTS, answered: false };
 
@@ -258,7 +263,7 @@ function consentIsPending(c: PublicationConsent, nowMs: number): boolean {
  * existing order holds: recovery alerts at the top of theirs, then newest first.
  */
 const DECISION_REQUEST_KINDS: ReadonlySet<AttentionKind> = new Set<AttentionKind>([
-    'link_request', 'approval', 'continuity', 'presentation', 'promise', 'consent', 'challenge', 'thread_presentation',
+    'link_request', 'approval', 'continuity', 'presentation', 'promise', 'consent', 'challenge', 'thread_presentation', 'outcome',
 ]);
 
 /** 0 = a request waiting on the human's decision; 1 = everything else. Lower sorts first. */
@@ -291,7 +296,7 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
             }
         };
         const strict = { throwOnError: true } as const;
-        const [approvals, continuity, presentations, recovery, threads, jobs, linkReqs, promises, consents, challenges, threadPresentations, names] = await Promise.all([
+        const [approvals, continuity, presentations, recovery, threads, jobs, linkReqs, promises, consents, challenges, threadPresentations, outcomes, seenOutcomes, names] = await Promise.all([
             counted(() => RelayAPIService.getWalletApprovalRequests(undefined, strict), [] as HumanApprovalRequest[]),
             counted(() => RelayAPIService.getContinuityApprovals(undefined, strict), [] as ContinuityApprovalRequest[]),
             counted(() => RelayAPIService.getWalletPresentationRequests(undefined, strict), [] as HumanPresentationRequest[]),
@@ -303,6 +308,8 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
             counted(() => getPendingConsents().then((r) => r?.consents ?? []), [] as PublicationConsent[]),
             counted(() => getMyChallenges().then((r) => r?.challenges ?? []), [] as CommonsChallenge[]),
             counted(() => getPendingThreadPresentationRequests().then((r) => r?.requests ?? []), [] as ThreadPresentationRequest[]),
+            counted(() => RelayAPIService.getGateOutcomes(), [] as GateOutcome[]),
+            safely(() => seenOutcomeIds(), new Set<string>()),
             // Agent names only label items; a failure there changes no count.
             safely(() => loadAgentNameMap(), new Map() as AgentNameMap),
         ]);
@@ -335,6 +342,7 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
         const openChallenges = (Array.isArray(challenges) ? challenges : []).filter((c) => challengeNeedsMyAnswer(c, now));
         const liveThreadPresentations = (Array.isArray(threadPresentations) ? threadPresentations : [])
             .filter((r) => threadPresentationNeedsMe(r, now));
+        const newOutcomes = (Array.isArray(outcomes) ? outcomes : []).filter((o) => outcomeNeedsAttention(o, seenOutcomes));
         const liveConsents = (Array.isArray(consents) ? consents : []).filter((c) => consentIsPending(c, now));
         // Not published: ONE item for the human — publishing fixes every such agent at once, no
         // per-agent tap. Every agent row stays (and still opens re-key): an agent whose machine is
@@ -378,6 +386,9 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
         for (const r of liveThreadPresentations) {
             items.push({ kind: 'thread_presentation', id: `thread_presentation:${r.request_id}`, threadPresentation: r, sortAt: r.created_at_ms });
         }
+        for (const o of newOutcomes) {
+            items.push({ kind: 'outcome', id: `outcome:${o.outcome_id}`, outcome: o, sortAt: o.occurred_at * 1000 });
+        }
         for (const c of liveConsents) {
             items.push({ kind: 'consent', id: `consent:${c.consent_id}`, consent: c, sortAt: c.requested_at });
         }
@@ -405,6 +416,7 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
                 consents: liveConsents.length,
                 challenges: openChallenges.length,
                 threadPresentations: liveThreadPresentations.length,
+                outcomes: newOutcomes.length,
             },
         };
     } catch {

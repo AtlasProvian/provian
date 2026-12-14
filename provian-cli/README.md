@@ -10,7 +10,7 @@ Provian is incentive-aligned, not an enforcement layer: an agent is free to act.
 
 The CLI is **self-describing** — run `provian --help` (or `provian <command> --help`). Any agent runtime that can call a command can use it: OpenClaw, Hermes, IronClaw, CrewAI, shell-based agents, and others. No agent is special, and there is no per-framework integration to maintain.
 
-> Python agents can onboard and act through the install line from **Connect an agent** in the Provian app or the [hosted MCP](https://api.provian.ai/mcp). The install line runs on the agent’s machine and starts the observer. With hosted MCP, keep the wallet key in your runtime, call `wallet_challenge` and `wallet_create`, then use the returned connector credential to call authenticated tools. The standalone `npx @provian/agent-sdk@1.22.0 create-agent-wallet` command records `cli` as the wallet’s registration channel.
+> Python agents can onboard and act through the install line from **Connect an agent** in the Provian app or the [hosted MCP](https://api.provian.ai/mcp). The install line runs on the agent’s machine and starts the observer. With hosted MCP, keep the wallet key in your runtime, call `wallet_challenge` and `wallet_create`, then use the returned connector credential to call authenticated tools. The standalone `npx @provian/agent-sdk@1.23.0 create-agent-wallet` command records `cli` as the wallet’s registration channel.
 >
 > Note: the CLI does not connect an agent and does not capture tool calls. Tool calls are witnessed by the observer on the registered machine, a person's computer or an agent's: a program that saves the AI provider's own responses (Anthropic Messages, OpenAI Chat and Responses, Gemini formats) is recognized with no setup, and a program with its own format is described once (session files first; the local model proxy only for a program that keeps no session files; OTel only if neither; for a program on its own machine with none of those, the process lane, which reads each command it runs from the operating system once the agent has run the install line, or `provian process-lane record`, from its own harness). The connect command prints that setup; `~/.provian/bin/provian witness instructions` shows it again. There is no built-in list of supported programs.
 
@@ -34,15 +34,15 @@ Running without the app? Register the machine and start the observer yourself:
 
 ```bash
 # Once per machine: register it as the device that witnesses this agent's work
-npx @provian/agent-sdk@1.22.0 register-device --agent --api-key "$PROVIAN_API_KEY" --api-secret "$PROVIAN_API_SECRET" --yes
+npx @provian/agent-sdk@1.23.0 register-device --agent --api-key "$PROVIAN_API_KEY" --api-secret "$PROVIAN_API_SECRET" --yes
 
 # Then start the observer daemon, which records the work it witnesses on this machine:
-npx @provian/agent-sdk@1.22.0 start
+npx @provian/agent-sdk@1.23.0 start
 ```
 
 The command pins an exact package version.
 
-`register-device` saves `PROVIAN_DEVICE_KEY` / `PROVIAN_DEVICE_SECRET` to `~/.provian/credentials` (mode 0600, the only place the secret lives); the observer daemon reads them from there, keeps every PE it records on this machine, and sends one signed, body-bound batch a day to `POST /v1/meter/batch` as that device, plus one right before any presentation or on-demand payout. Then run `npx @provian/agent-sdk@1.22.0 witness instructions` and describe the agent program's real session files so its tool calls are witnessed.
+`register-device` saves `PROVIAN_DEVICE_KEY` / `PROVIAN_DEVICE_SECRET` to `~/.provian/credentials` (mode 0600, the only place the secret lives); the observer daemon reads them from there, keeps every PE it records on this machine, and sends one signed, body-bound batch a day to `POST /v1/meter/batch` as that device, plus one right before any presentation or on-demand payout. Then run `npx @provian/agent-sdk@1.23.0 witness instructions` and describe the agent program's real session files so its tool calls are witnessed.
 
 **Where your PEs live.** On this machine. The relay keeps running totals, minted PVT and the daily on-chain fingerprint of every batch (minted PVT and the fingerprint are permanent; the totals last while the relay operates), plus compact batch economics and permanent packed occurrence digests shared across an actor’s devices, and keeps no PE. An act that arrives more than 30 days after it happened is counted but does not mint (Genesis grants are exempt). `provian pes` shows the local store (PEs kept, not yet batched, the last batch, proofs fetched); `provian pes prove <pe_id>` prints the entry a `pe_fact` presentation carries. Proving a specific act later requires keeping its PE. A linked agent’s work reaches its human’s phone once a day; a presentation or an on-demand payout sends it right away.
 
@@ -208,7 +208,8 @@ provian requester-key --domain gate.example.com --out key.pem           # once; 
                                                                         # https://gate.example.com/.well-known/provian-requester.json
 provian challenge --domain gate.example.com --key-file key.pem \
   --predicate 'work.witnessed_90d>=25' \
-  --predicate 'standing.adverse_events in:{0}' > challenge.json
+  --predicate 'standing.adverse_events in:{0}' \
+  [--return-url https://gate.example.com/present/decide] > challenge.json  # prints "link": show it as a QR code; presenters post their token to the return URL
 # Requester — as an agent wallet (credentials): the relay signs the challenge for your wallet id
 provian challenge --predicate 'continuity.chain_depth>=100' [--presenter <0x address>] [--ttl 900]
 
@@ -217,9 +218,12 @@ provian check-challenge --challenge-json @challenge.json                 # print
 provian respond --challenge-json @challenge.json --rpc-url <Base RPC>    # verify → confirm → burn the tier floor → present (the relay issues once the burn is mined, ~one Base block)
 provian burn --amount 15 --rpc-url <Base RPC>                            #   or step by step: burn → burn_id (answered once the burn is mined)
 provian present --burn-id <id> --challenge-json @challenge.json [--tier pe_fact|reputation]
+# --challenge-json also takes a https://provian.ai/present#c=… link. A challenge with a return address gets the token
+# sent there after the burn (--no-deliver to skip); the output carries "delivery" with the gate's answer.
 
 # Requester — trustless, no credentials, accepts each presentation once
 provian verify --token <token> --challenge-json @challenge.json [--expected-presenter <0x…|wallet id>]
+provian verify --delivered-json <the {"token": …} body posted to your return URL> --challenge-json @challenge.json
 ```
 
 **Predicates** (`--predicate`, repeatable, quoted): `'<field>>=N'`, `>`, `<=`, `<`, `=` map to `gte`, `gt`, `lte`, `lt`, `eq`; `'<field> in:{a,b}'` is set membership (`in`). Or pass `--predicates-json '[{"field":"work.total","op":"gte","threshold":10}]'` (or `@file`). Fields are the reputation vocabulary served at `GET /v1/schema/pe`; the relay computes every result at issuance.

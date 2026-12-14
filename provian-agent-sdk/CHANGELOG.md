@@ -1,3 +1,9 @@
+## 1.23.0
+
+- A signed domain challenge can carry a return address on the requester's own domain (`issuePresentationChallenge({ returnUrl })`). `respondToChallenge` sends the presentation there after the burn and returns the gate's answer as `delivery` (`deliver: false` skips it). A gate reads the posted body with `readDeliveredPresentation`.
+- Challenges travel as links a phone camera opens: `challengeLink(envelope)` makes `https://provian.ai/present#c=…`, and `parseChallengeLink` / `parseChallengeInput` read a link or raw JSON. `respondToChallenge` accepts either.
+- The schema file names the current signed pricing template.
+
 ## 1.22.0
 
 - Presentations are device-bound: each carries a statement signed inside the presenting device's hardware and committed to the exact binding. A signed challenge can require it (`require: { device_binding: true }`), and a device without one is refused before anything burns.

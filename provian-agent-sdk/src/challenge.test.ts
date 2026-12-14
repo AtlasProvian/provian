@@ -24,6 +24,7 @@ import {
   requesterWellKnownDocument,
   createMemorySeenStore,
   createFileSeenStore,
+  isChallengeReturnUrl,
   CHALLENGE_MAX_TTL_SECONDS,
   type ChallengeEnvelope,
   type RequesterJwk,
@@ -536,5 +537,68 @@ describe('pinned vectors: require=device_binding challenge + rkey binding (relay
       chal: 'a'.repeat(64), iat: 1790000100, exp: 1790000400, jti: 'pres_x', burnId: 'c'.repeat(64), claimsDigest: 'd'.repeat(64),
       requester: { type: 'domain', id: 'gate.example.com' }, chalExp: 1790000900,
     })).toBe(VECTORS.binding_v2);
+  });
+});
+
+// ── Return address (`return=`), pinned identically in every package ───────────────────────────
+const RETURN_VECTORS = {
+  signing_string: 'provian-challenge-v1\naud=gate.example.com\nchal=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\niat=1790000000\nexp=1790000900\nreq=domain:gate.example.com\nkid=k1\npresenter=\npredicates=4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\nreturn=https://gate.example.com/gates/onboarding/decide',
+  envelope: {
+    v: 1,
+    audience: 'gate.example.com',
+    challenge: 'a'.repeat(64),
+    issuedAt: 1790000000,
+    expiresAt: 1790000900,
+    requester: { type: 'domain', id: 'gate.example.com', kid: 'k1' },
+    return: 'https://gate.example.com/gates/onboarding/decide',
+    sig: 'wCKhi7R6guyvFGbWMAq6y8qVlZglo7ci5P87VYSI-rM1qYPJJnSg8F53mi7rrPvhM-OXbeqc7OzUuwfiZ2blDA',
+  },
+} as const;
+
+describe('pinned vectors: return= challenge line', () => {
+  const r = RETURN_VECTORS.envelope;
+  const fields = { audience: r.audience, challenge: r.challenge, issuedAt: r.issuedAt, expiresAt: r.expiresAt, requester: r.requester, return: r.return };
+
+  it('the return= line is byte-identical across packages, and the signed envelope reproduces exactly', () => {
+    expect(challengeSigningString(fields)).toBe(RETURN_VECTORS.signing_string);
+    expect(signChallengeEnvelope(fields, SEED_KEY)).toEqual(RETURN_VECTORS.envelope);
+  });
+
+  it('a return-bearing envelope verifies; changing or stripping the address breaks the signature (RED)', async () => {
+    const opts = { fetchRequesterKeys: async () => DOMAIN_KEYS, nowSeconds: IN_WINDOW };
+    const parsed = parseChallengeEnvelope(JSON.stringify(RETURN_VECTORS.envelope)) as ChallengeEnvelope;
+    expect(parsed.return).toBe(r.return);
+    expect((await verifyChallengeEnvelope(parsed, opts)).status).toBe('verified');
+    const { return: _drop, ...stripped } = RETURN_VECTORS.envelope;
+    expect(await verifyChallengeEnvelope(stripped as unknown as ChallengeEnvelope, opts)).toMatchObject({ status: 'invalid', reason: 'bad_signature' });
+    const moved = { ...RETURN_VECTORS.envelope, return: 'https://gate.example.com/gates/other/decide' };
+    expect(await verifyChallengeEnvelope(moved as unknown as ChallengeEnvelope, opts)).toMatchObject({ status: 'invalid', reason: 'bad_signature' });
+  });
+
+  it('RED: a return address on any other host, port, userinfo or with a fragment is refused before any key fetch', async () => {
+    let fetched = 0;
+    const opts = { fetchRequesterKeys: async () => { fetched++; return DOMAIN_KEYS; }, nowSeconds: IN_WINDOW };
+    for (const bad of [
+      'https://evil.example.com/x', 'https://gate.example.com.evil.com/x', 'https://gate.example.com@evil.com/x',
+      'https://gate.example.com:8443/x', 'http://gate.example.com/x', 'https://gate.example.com/x#frag',
+      'https://GATE.example.com/x', 'https://gate.example.com', 'https://gate.example.com/x y', `https://gate.example.com/${'a'.repeat(600)}`,
+    ]) {
+      const env = { ...RETURN_VECTORS.envelope, return: bad } as unknown as ChallengeEnvelope;
+      expect(checkSignedStructure(env)).toBe('bad_return');
+      expect(await verifyChallengeEnvelope(env, opts)).toMatchObject({ status: 'invalid', reason: 'bad_return' });
+    }
+    expect(fetched).toBe(0);
+    expect(isChallengeReturnUrl('https://gate.example.com/gates/a/decide?s=1', 'gate.example.com')).toBe(true);
+  });
+
+  it('RED: a wallet requester cannot name a return address, and an unsigned challenge cannot carry one', () => {
+    const wallet = { ...RETURN_VECTORS.envelope, audience: 'wallet_x', requester: { type: 'wallet', id: 'wallet_x', address: '0x' + 'ab'.repeat(20), kid: 'k1' }, return: 'https://wallet_x/x' };
+    expect(checkSignedStructure(wallet as unknown as ChallengeEnvelope)).toBe('bad_return');
+    expect(parseChallengeEnvelope({ audience: 'gate.example.com', challenge: 'a'.repeat(64), return: 'https://gate.example.com/x' })).toBeNull();
+    expect(parseChallengeEnvelope({ ...RETURN_VECTORS.envelope, return: 42 })).toBeNull();
+  });
+
+  it('a challenge without `return` signs the pre-existing bytes (no line added)', () => {
+    expect(challengeSigningString({ ...fields, return: undefined })).not.toContain('return=');
   });
 });

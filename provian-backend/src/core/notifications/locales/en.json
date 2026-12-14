@@ -44,5 +44,9 @@
   "m64535bab4c4c": "Provian test push",
   "m36a790aab583": "If you can read this, relay → phone push works.",
   "mecd617b51e55": "Device approval requested",
-  "m4a98275cac79": "Your agent is asking you to approve a device or key change. Tap to review."
+  "m4a98275cac79": "Your agent is asking you to approve a device or key change. Tap to review.",
+  "m89152fc6e982": "A site reported a problem",
+  "mbd374da3b981": "A site reported an outcome",
+  "m547887f9067d": "{{value0}} filed an adverse outcome on your record. Tap to see it and contest it.",
+  "m349df0a547d2": "{{value0}} filed a good outcome on your record. Tap to see it."
 }

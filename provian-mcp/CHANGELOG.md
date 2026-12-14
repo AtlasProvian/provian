@@ -1,3 +1,9 @@
+## 1.10.0
+
+- `present_challenge` returns a camera link (`link`) for every challenge. Locally it can sign as your own domain (`domain`, `key_file`, `kid`) and name a return address on it (`return_url`).
+- `present` sends the presentation to the challenge's return address after it is made and returns the answer as `delivery` (`deliver: false` skips it). It accepts a challenge link as well as the envelope.
+- `verify_presentation` verifies a body a presenter posted to your return address (`delivered_body`).
+
 ## 1.8.3
 
 - README only, no code change: names Grok Build (formerly Cursor).

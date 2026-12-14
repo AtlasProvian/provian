@@ -13,6 +13,12 @@ const getLinkRequests = vi.fn();
 const listMyHumanPromises = vi.fn();
 const getLinkedAgentIdentities = vi.fn();
 const getHumanRecoveryAnchor = vi.fn();
+const getGateOutcomes = vi.fn();
+const seenOutcomeIds = vi.fn();
+vi.mock('../approvals/gateOutcomeSeen', async (orig) => ({
+    ...(await orig<typeof import('../approvals/gateOutcomeSeen')>()),
+    seenOutcomeIds: () => seenOutcomeIds(),
+}));
 
 vi.mock('../../services/RelayAPIService', () => ({
     default: {
@@ -25,6 +31,7 @@ vi.mock('../../services/RelayAPIService', () => ({
         getLinkedAgentIdentities: () => getLinkedAgentIdentities(),
         getCachedLinkedAgentIdentities: () => null,
         getHumanRecoveryAnchor: () => getHumanRecoveryAnchor(),
+        getGateOutcomes: () => getGateOutcomes(),
     },
 }));
 
@@ -64,6 +71,8 @@ beforeEach(() => {
     getPendingConsents.mockReset().mockResolvedValue({ consents: [] });
     getMyChallenges.mockReset().mockResolvedValue({ challenges: [], present_to_prefix: '' });
     getPendingThreadPresentationRequests.mockReset().mockResolvedValue({ requests: [], count: 0 });
+    getGateOutcomes.mockReset().mockResolvedValue([]);
+    seenOutcomeIds.mockReset().mockResolvedValue(new Set<string>());
 });
 
 const ME = '0x00000000000000000000000000000000000000aa';
@@ -141,7 +150,7 @@ describe('loadAttention', () => {
         const snap = await loadAttention();
         // 1 approval + 2 actionable presentations (challenged excluded) + 1 recovery = 4.
         expect(snap.count).toBe(4);
-        expect(snap.counts).toEqual({ approvals: 1, continuityApprovals: 0, presentations: 2, recovery: 1, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0, challenges: 0, threadPresentations: 0 });
+        expect(snap.counts).toEqual({ approvals: 1, continuityApprovals: 0, presentations: 2, recovery: 1, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0, challenges: 0, threadPresentations: 0, outcomes: 0 });
         // RED control: the challenged request must NOT appear.
         expect(snap.items.some((i) => i.presentation?.request_id === 'preq_c')).toBe(false);
         // the three decision requests come first; recovery leads the standing-condition tier.
@@ -484,5 +493,24 @@ describe('continuity approvals in the attention center', () => {
         getContinuityApprovals.mockRejectedValue(new Error('HTTP 503'));
         const snap = await loadAttention();
         expect(snap.answered).toBe(false);
+    });
+});
+
+describe('gate outcomes in the attention rows', () => {
+    const outcome = (id: string, extra: Record<string, unknown> = {}) => ({
+        outcome_id: id, gate_domain: 'gate.example.com', outcome: 'violated_policy', group: 'adverse',
+        occurred_at: 1790000000, presentation_id: 'p', contested: false, ...extra,
+    });
+    it('a new outcome is a row that opens it; RED: a seen one and a withdrawn one are not', async () => {
+        getGateOutcomes.mockResolvedValue([outcome('go_new'), outcome('go_seen'), outcome('go_withdrawn', { withdrawn: true })]);
+        seenOutcomeIds.mockResolvedValue(new Set(['go_seen']));
+        const snap = await loadAttention();
+        expect(snap.items.filter((i) => i.kind === 'outcome').map((i) => i.outcome?.outcome_id)).toEqual(['go_new']);
+        expect(snap.counts.outcomes).toBe(1);
+        expect(snap.answered).toBe(true);
+    });
+    it('a failed outcomes read is not an answer', async () => {
+        getGateOutcomes.mockRejectedValue(new Error('HTTP 503'));
+        expect((await loadAttention()).answered).toBe(false);
     });
 });

@@ -6,11 +6,13 @@
  * domain, the outcome, its date and whether it is favorable or adverse. An adverse outcome the
  * person has not contested offers Contest: a statement in their own words (biometric), which then
  * shows beside the outcome everywhere the outcome shows. Nothing here hides or removes an outcome.
+ * Opened from a push or an attention row, the screen leads with that one outcome. A withdrawn
+ * outcome stays listed, marked withdrawn. Every outcome the list shows is marked seen.
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Alert, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useRoute, type RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
@@ -20,10 +22,15 @@ import { ActionTouchable } from '../../components/ScreenActions';
 import { errorDisplayCopy } from '../../i18n/displayCopy';
 import { withBiometricAction, assertBiometricAction } from '../../core/security/biometricAction';
 import { canContestOutcome, outcomeLabelKey } from '../../core/approvals/gateOutcomes';
+import { markOutcomesSeen } from '../../core/approvals/gateOutcomeSeen';
+import { requestAttentionRefresh } from '../../core/attention/attentionRefresh';
+import type { AppParamList } from '../../navigation/types';
 
 export default function GateOutcomesScreen(): React.ReactElement {
     const { t } = useTranslation();
     const navigation = useNavigation();
+    const route = useRoute<RouteProp<AppParamList, 'GateOutcomes'>>();
+    const focusId = route.params?.outcomeId;
     const [outcomes, setOutcomes] = useState<GateOutcome[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -34,8 +41,10 @@ export default function GateOutcomesScreen(): React.ReactElement {
 
     const load = useCallback(async () => {
         try {
-            setOutcomes(await RelayAPIService.getGateOutcomes());
+            const rows = await RelayAPIService.getGateOutcomes();
+            setOutcomes(rows);
             setLoadError(false);
+            void markOutcomesSeen(rows.map((o) => o.outcome_id)).then(() => requestAttentionRefresh(true));
         } catch {
             setLoadError(true);
         }
@@ -50,6 +59,13 @@ export default function GateOutcomesScreen(): React.ReactElement {
         await load();
         setRefreshing(false);
     }, [load]);
+
+    // The outcome this screen was opened for leads the list.
+    const ordered = useMemo(() => {
+        if (!focusId) return outcomes;
+        const focused = outcomes.filter((o) => o.outcome_id === focusId);
+        return focused.length ? [...focused, ...outcomes.filter((o) => o.outcome_id !== focusId)] : outcomes;
+    }, [outcomes, focusId]);
 
     const outcomeLabel = useCallback((outcome: string) => {
         const key = outcomeLabelKey(outcome);
@@ -103,20 +119,29 @@ export default function GateOutcomesScreen(): React.ReactElement {
                         <Ionicons name="document-text-outline" size={40} color={COLORS.textMuted} />
                         <Text style={styles.empty}>{t('gateOutcomes.empty')}</Text>
                     </View>
-                ) : outcomes.map((o) => {
+                ) : ordered.map((o) => {
                     const adverse = o.group === 'adverse';
+                    const withdrawn = o.withdrawn === true;
                     const open = contesting === o.outcome_id;
                     return (
-                        <View key={o.outcome_id} style={[styles.card, adverse && styles.adverseCard]}>
+                        <View key={o.outcome_id} style={[styles.card, adverse && !withdrawn && styles.adverseCard, withdrawn && styles.withdrawnCard, o.outcome_id === focusId && styles.focusCard]}>
                             <View style={styles.row}>
-                                <Ionicons name={adverse ? 'alert-circle' : 'checkmark-circle'} size={18} color={adverse ? COLORS.error : COLORS.success} />
+                                <Ionicons name={withdrawn ? 'remove-circle-outline' : adverse ? 'alert-circle' : 'checkmark-circle'} size={18}
+                                    color={withdrawn ? COLORS.textMuted : adverse ? COLORS.error : COLORS.success} />
                                 <Text style={styles.domain} numberOfLines={1}>{o.gate_domain}</Text>
-                                <Text style={[styles.group, { color: adverse ? COLORS.error : COLORS.success }]}>
-                                    {adverse ? t('gateOutcomes.adverse') : t('gateOutcomes.favorable')}
+                                <Text style={[styles.group, { color: withdrawn ? COLORS.textMuted : adverse ? COLORS.error : COLORS.success }]}>
+                                    {withdrawn ? t('gateOutcomes.withdrawn') : adverse ? t('gateOutcomes.adverse') : t('gateOutcomes.favorable')}
                                 </Text>
                             </View>
-                            <Text style={styles.outcome}>{outcomeLabel(o.outcome)}</Text>
+                            <Text style={[styles.outcome, withdrawn && styles.withdrawnText]}>{outcomeLabel(o.outcome)}</Text>
                             <Text style={styles.date}>{t('gateOutcomes.recordedOn', { date: new Date(o.occurred_at * 1000).toLocaleDateString() })}</Text>
+                            {withdrawn && (
+                                <Text style={styles.withdrawnNote}>
+                                    {typeof o.withdrawn_at === 'number'
+                                        ? t('gateOutcomes.withdrawnOn', { date: new Date(o.withdrawn_at * 1000).toLocaleDateString() })
+                                        : t('gateOutcomes.withdrawnNote')}
+                                </Text>
+                            )}
                             {o.contested && (
                                 <View style={styles.statementBox}>
                                     <Text style={styles.contestedLabel}>{t('gateOutcomes.contested')}</Text>
@@ -184,6 +209,10 @@ const styles = StyleSheet.create({
         borderWidth: 1, borderColor: 'rgba(200,205,214,0.08)', marginBottom: SPACING.m,
     },
     adverseCard: { borderColor: COLORS.error },
+    withdrawnCard: { opacity: 0.7 },
+    focusCard: { borderWidth: 2 },
+    withdrawnText: { textDecorationLine: 'line-through', color: COLORS.textMuted },
+    withdrawnNote: { color: COLORS.textSecondary, fontSize: 13, lineHeight: 19, marginTop: SPACING.s },
     row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.s },
     domain: { flex: 1, minWidth: 0, color: COLORS.text, fontSize: 15, fontWeight: '700' },
     group: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },

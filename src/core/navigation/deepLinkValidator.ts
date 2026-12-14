@@ -61,9 +61,22 @@ const PROMISE_KEY = /^[A-Za-z0-9_-]{43}$/; // 32 bytes, base64url, unpadded
 const AGENT_INVITE_ID = /^inv_[A-Za-z0-9_-]{8,128}$/;
 /** Agent wallet id (`wallet_aw_<uuid>`). */
 const AGENT_WALLET_ID = /^wallet_aw_[A-Za-z0-9-]{8,128}$/;
+/** A gate's challenge (`/present#c=<base64url envelope>`) and a computer pairing code (`/pair/scan#code=`). */
+export const CHALLENGE_LINK_PATH = '/present';
+export const PAIRING_LINK_PATH = '/pair/scan';
+const PAIRING_CODE = /^[0-9a-f]{12}$/;
+const CHALLENGE_LINK_FORM: Record<string, RegExp> = { c: BASE64URL };
+const PAIRING_LINK_FORM: Record<string, RegExp> = { code: PAIRING_CODE };
 const WEB_APP_FORMS: Record<string, Record<string, RegExp>> = {
     [PROMISE_IMPORT_PATH]: { d: BASE64URL, k: PROMISE_KEY },
     [WEB_APP_LINK_PATH]: { invite: AGENT_INVITE_ID, agent_wallet: AGENT_WALLET_ID },
+    [CHALLENGE_LINK_PATH]: CHALLENGE_LINK_FORM,
+    [PAIRING_LINK_PATH]: PAIRING_LINK_FORM,
+};
+/** The camera-openable provian.ai links whose payload rides only the fragment. */
+const SITE_FRAGMENT_FORMS: Record<string, Record<string, RegExp>> = {
+    [CHALLENGE_LINK_PATH]: CHALLENGE_LINK_FORM,
+    [PAIRING_LINK_PATH]: PAIRING_LINK_FORM,
 };
 
 /** Exact path match, tolerating one trailing slash (the site exports trailingSlash: true). */
@@ -198,7 +211,10 @@ export function deepLinkValidator(url: string): ParsedDeepLink | null {
         }
         isPromiseImport = host === PROMISE_IMPORT_HOST;
     } else if (scheme === HTTPS_SCHEME && host === WEB_APP_HTTPS_HOST) {
-        return parseWebAppLink(pathname, query, rawFragment);
+        return parseFragmentLink(WEB_APP_HTTPS_HOST, WEB_APP_FORMS, pathname, query, rawFragment);
+    } else if (scheme === HTTPS_SCHEME && host === PROMISE_IMPORT_HTTPS_HOST
+        && Object.keys(SITE_FRAGMENT_FORMS).some((p) => isExactPath(pathname, p))) {
+        return parseFragmentLink(PROMISE_IMPORT_HTTPS_HOST, SITE_FRAGMENT_FORMS, pathname, query, rawFragment);
     } else if (scheme === HTTPS_SCHEME) {
         const promisePath = isExactPath(pathname, PROMISE_IMPORT_PATH);
 
@@ -240,21 +256,22 @@ export function deepLinkValidator(url: string): ParsedDeepLink | null {
 }
 
 /**
- * The web app's own link (app.provian.ai/p or /link, everything in the fragment), or null. Exact
- * path; no query; every fragment key exactly once, from that path's allowlist, in its exact shape.
+ * A link whose payload rides only the fragment (the web app's app.provian.ai/p, /link, /present and
+ * /pair/scan; the site's provian.ai/present and /pair/scan), or null. Exact path; no query; every
+ * fragment key exactly once, from that path's allowlist, in its exact shape.
  */
-function parseWebAppLink(pathname: string, query: string, rawFragment: string): ParsedDeepLink | null {
-    const path = Object.keys(WEB_APP_FORMS).find((p) => isExactPath(pathname, p));
+function parseFragmentLink(host: string, forms: Record<string, Record<string, RegExp>>, pathname: string, query: string, rawFragment: string): ParsedDeepLink | null {
+    const path = Object.keys(forms).find((p) => isExactPath(pathname, p));
     if (!path) {
-        console.warn(`[DeepLink] Rejected ${WEB_APP_HTTPS_HOST} link: path="${pathname}"`);
+        console.warn(`[DeepLink] Rejected ${host} link: path="${pathname}"`);
         return null;
     }
     if (query.length > 0) {
-        console.warn(`[DeepLink] Rejected ${WEB_APP_HTTPS_HOST}${path} link carrying a query string`);
+        console.warn(`[DeepLink] Rejected ${host}${path} link carrying a query string`);
         return null;
     }
-    const shapes = WEB_APP_FORMS[path];
-    const maxLen = path === PROMISE_IMPORT_PATH ? PROMISE_IMPORT_PARAM_MAX : DEFAULT_PARAM_MAX;
+    const shapes = forms[path];
+    const maxLen = path === PROMISE_IMPORT_PATH || path === CHALLENGE_LINK_PATH ? PROMISE_IMPORT_PARAM_MAX : DEFAULT_PARAM_MAX;
     if (rawFragment.length > maxLen * 2) return null;
     const values = new Map<string, string>();
     for (const pair of rawFragment.split('&')) {
@@ -277,12 +294,24 @@ function parseWebAppLink(pathname: string, query: string, rawFragment: string): 
     }
     return {
         scheme: HTTPS_SCHEME,
-        host: WEB_APP_HTTPS_HOST,
+        host,
         pathname: path,
         params,
         fragment,
-        rawUrl: `${HTTPS_SCHEME}://${WEB_APP_HTTPS_HOST}${path}`,
+        rawUrl: `${HTTPS_SCHEME}://${host}${path}`,
     };
+}
+
+/** A gate challenge link (provian.ai or app.provian.ai /present#c=…); the encoded envelope is `params.c`. */
+export function isChallengeLink(deepLink: ParsedDeepLink): boolean {
+    return deepLink.scheme === HTTPS_SCHEME && (deepLink.host === PROMISE_IMPORT_HTTPS_HOST || deepLink.host === WEB_APP_HTTPS_HOST)
+        && deepLink.pathname === CHALLENGE_LINK_PATH && typeof deepLink.params.c === 'string';
+}
+
+/** A computer pairing link (provian.ai or app.provian.ai /pair/scan#code=…); the code is `params.code`. */
+export function isPairingLink(deepLink: ParsedDeepLink): boolean {
+    return deepLink.scheme === HTTPS_SCHEME && (deepLink.host === PROMISE_IMPORT_HTTPS_HOST || deepLink.host === WEB_APP_HTTPS_HOST)
+        && deepLink.pathname === PAIRING_LINK_PATH && typeof deepLink.params.code === 'string';
 }
 
 /** True iff this parsed link is the web app's own form (app.provian.ai/p or /link). */

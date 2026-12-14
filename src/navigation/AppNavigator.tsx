@@ -1,6 +1,7 @@
 import { CommonsWriteHost } from '../components/commons/CommonsWriteSheet';
 import BuildWithProvianScreen from '../screens/Vision/BuildWithProvianScreen';
 import ComputerPairingScreen from '../screens/Agent/ComputerPairingScreen';
+import ScanScreen from '../screens/Scan/ScanScreen';
 import CommonsHowItWorksScreen from '../screens/Commons/CommonsHowItWorksScreen';
 import React, { useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet, Linking, Platform } from 'react-native';
@@ -62,7 +63,9 @@ import { openBehindLock, type LockAwareNavigation } from './openBehindLock';
 import { kickMailboxReceiver, startPhoneMeter } from '../core/meter/phoneMeterRuntime';
 import { legalAcceptanceCurrent } from '../core/legal/legalAcceptance';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { deepLinkValidator, matchesPath, isPromiseImportLink, isWebAppLink } from '../core/navigation/deepLinkValidator';
+import { deepLinkValidator, matchesPath, isPromiseImportLink, isWebAppLink, isChallengeLink, isPairingLink } from '../core/navigation/deepLinkValidator';
+import { challengeFromLinkFragment } from '../core/presentation/challengeLink';
+import type { ProtectedNavTarget } from './pendingProtectedNav';
 import PromiseService from '../core/promises/PromiseService';
 
 import ExitStrategyInfoScreen from '../screens/Settings/Export/ExitStrategyInfoScreen';
@@ -172,6 +175,11 @@ const WebVaultCloudRecovery = withWebVault(CloudRecoveryScreen);
 // detail once onboarding/navigation is ready. The secret key is never stashed.
 type PendingPromiseImport = { promiseId: string };
 let pendingPromiseImport: PendingPromiseImport | null = null;
+
+// A gate challenge or a computer pairing code opened from a provian.ai link (a phone camera, a tap)
+// before onboarding finished: the screen to open once the wallet exists. Only the parsed request is
+// held, never a key.
+let pendingLinkTarget: ProtectedNavTarget | null = null;
 
 /**
  * A sidebar destination is followed only while the sidebar may show for the route and wallet as they
@@ -321,6 +329,29 @@ const AppNavigator = ({ navigationRef, onReady }: AppNavigatorProps) => {
                 return;
             }
 
+            // A gate's challenge (provian.ai/present#c=…) opens the present-and-burn screen with the
+            // request filled in; a computer pairing code (provian.ai/pair/scan#code=…) opens pairing.
+            // Both need a wallet and sit behind the lock.
+            if (isChallengeLink(parsed) || isPairingLink(parsed)) {
+                let target: ProtectedNavTarget | null = null;
+                if (isChallengeLink(parsed)) {
+                    const envelope = challengeFromLinkFragment(parsed.params.c ?? '');
+                    if (envelope) target = { screen: 'HumanPresentment', params: { challengeEnvelope: envelope, source: 'link' } };
+                } else {
+                    target = { screen: 'ComputerPairing', params: { code: parsed.params.code } };
+                }
+                if (!target) {
+                    console.warn('[AppNavigator] Challenge link carried no well-formed challenge');
+                    return;
+                }
+                if (useWalletStore.getState().onboardingComplete && navigationRef?.current) {
+                    openBehindLock(navigationRef.current as LockAwareNavigation, useWalletStore.getState().isAuthenticated === true, target);
+                } else {
+                    pendingLinkTarget = target;
+                }
+                return;
+            }
+
             // Agent-to-human link invitation handler
             if (parsed.host === 'link' || matchesPath(parsed, '/link')) {
                 const inviteId = parsed.params?.invite;
@@ -386,6 +417,15 @@ const AppNavigator = ({ navigationRef, onReady }: AppNavigatorProps) => {
         if (!hasHydrated || onboardingComplete) return;
         void startDeferredInviteCheck();
     }, [hasHydrated, onboardingComplete]);
+
+    // Replay a challenge / pairing link that arrived before onboarding finished.
+    useEffect(() => {
+        if (!onboardingComplete || !navigationRef?.current) return;
+        const stashed = pendingLinkTarget;
+        if (!stashed) return;
+        pendingLinkTarget = null;
+        openBehindLock(navigationRef.current as LockAwareNavigation, useWalletStore.getState().isAuthenticated === true, stashed);
+    }, [onboardingComplete, navigationRef]);
 
     // Replay a promise-import deep link that arrived before onboarding finished.
     // The promise is already decrypted + persisted; this only navigates to it.
@@ -569,6 +609,7 @@ const AppNavigator = ({ navigationRef, onReady }: AppNavigatorProps) => {
                 <Stack.Screen name="CreatePromise" component={CreatePromiseScreen} />
                 <Stack.Screen name="PromiseDetail" component={PromiseDetailScreen} />
                 <Stack.Screen name="ScanPromise" component={ScanPromiseScreen} />
+                <Stack.Screen name="Scan" component={ScanScreen} />
 
                 {/* Chat */}
                 <Stack.Screen name="ChatWebView" component={ChatWebViewScreen} />

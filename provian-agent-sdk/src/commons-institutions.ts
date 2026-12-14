@@ -52,6 +52,7 @@ import {
   type PresentationSeenStore,
 } from './challenge';
 import type { PresentationRequester } from './presentation';
+import { challengeReturnUrl, deliverPresentation, parseChallengeInput, type PresentationDelivery } from './challenge-link';
 
 /**
  * a presenter's hook, called with the verdict of an ACCEPTABLE challenge (`verified` or
@@ -3810,6 +3811,11 @@ export class CommonsInstitutions {
       disclosures?: readonly DisclosureAnswerInput[];
       /** Bind this request-signing key (the presentation then rides in signed HTTP requests). */
       requestKey?: RequestKey;
+      /**
+       * Send the token to the challenge's return address after presenting (default true). Only a
+       * signed domain challenge names one; the result's `delivery` carries the gate's answer.
+       */
+      deliver?: boolean;
     },
   ): Promise<{
     token: string;
@@ -3820,8 +3826,10 @@ export class CommonsInstitutions {
     presentation: unknown;
     /** whom this presentation went to — `verified` (signed) or `unverified` (legacy). */
     requesterVerdict: ChallengeVerdict;
+    /** The gate's answer when the token went to the challenge's return address; absent when none was named. */
+    delivery?: PresentationDelivery;
   }> {
-    const parsed = parseChallengeEnvelope(challenge);
+    const parsed = typeof challenge === 'string' ? parseChallengeInput(challenge) : parseChallengeEnvelope(challenge);
     if (!parsed) {
       throw new ProvianValidationError('challenge must carry a non-empty {audience, challenge}');
     }
@@ -3915,6 +3923,10 @@ export class CommonsInstitutions {
       ...(opts.requestKey ? { requestKey: opts.requestKey } : {}),
     });
 
+    // The token goes back to the gate on its own when its verified challenge names a return address.
+    const delivery = opts.deliver !== false && requesterVerdict.status === 'verified' && challengeReturnUrl(parsed) !== null
+      ? await deliverPresentation(parsed, pres.token, { fetchFn: this.config.fetch })
+      : undefined;
     return {
       token: pres.token,
       tier,
@@ -3923,6 +3935,7 @@ export class CommonsInstitutions {
       burnAmountAtomic: amount.toString(),
       presentation: pres.presentation,
       requesterVerdict,
+      ...(delivery ? { delivery } : {}),
     };
   }
 
@@ -5314,7 +5327,7 @@ export class CommonsInstitutions {
    * API auth (Bearer api_key:api_secret); the relay mints a single-use token
    * (device-registration scope only) and emails:
    *
-   *   npx @provian/agent-sdk@1.22.0 register-device --agent-token <token>
+   *   npx @provian/agent-sdk@1.23.0 register-device --agent-token <token>
    *
    * The token is NEVER returned over the wire - the response is { sent,
    * expires_at } only. Work the resulting device witnesses becomes Provenance

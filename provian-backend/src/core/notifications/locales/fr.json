@@ -44,5 +44,9 @@
   "m64535bab4c4c": "Provian test push",
   "m36a790aab583": "Si vous pouvez lire ceci, la fonction relais → notification téléphonique fonctionne.",
   "mecd617b51e55": "Approbation d'appareil demandée",
-  "m4a98275cac79": "Votre agent vous demande d'approuver un appareil ou un changement de clé. Touchez pour vérifier."
+  "m4a98275cac79": "Votre agent vous demande d'approuver un appareil ou un changement de clé. Touchez pour vérifier.",
+  "m89152fc6e982": "Un site a signalé un problème",
+  "mbd374da3b981": "Un site a signalé un résultat",
+  "m547887f9067d": "{{value0}} a déposé un résultat défavorable sur ton dossier. Touche pour le voir et le contester.",
+  "m349df0a547d2": "{{value0}} a déposé un bon résultat sur ton dossier. Touche pour le voir."
 }

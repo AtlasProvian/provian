@@ -34,6 +34,11 @@ import {
   issuePresentationChallenge,
   normalizePredicateRequests,
   parseChallengeEnvelope,
+  challengeLink,
+  parseChallengeLink,
+  deliverPresentation,
+  challengeReturnUrl,
+  readDeliveredPresentation,
   requesterWellKnownDocument,
   signDomainChallenge,
   verifyChallengeEnvelope,
@@ -351,6 +356,12 @@ function parseTier(flags: Flags): PresentationTier | undefined {
  * the envelope). Structural only — the caller verifies it.
  */
 export function parseChallengeArg(value: string): ChallengeEnvelope {
+  // The provian.ai challenge link (https://provian.ai/present#c=…) is accepted as well as the JSON.
+  if (value.trim().startsWith('https://')) {
+    const linked = parseChallengeLink(value);
+    if (!linked) throw new Error('--challenge-json is not a provian.ai challenge link (https://provian.ai/present#c=…)');
+    return linked;
+  }
   let obj = readJsonArg(value, 'challenge-json');
   if (typeof obj === 'object' && obj !== null && !Array.isArray(obj)) {
     const inner = (obj as Record<string, unknown>).challenge;
@@ -433,6 +444,10 @@ export async function cmdPresentationChallenge(flags: Flags, lists: Lists = {}, 
     const unsigned = flags.unsigned === true;
     const domainRaw = str(flags, 'domain');
     const keyFile = str(flags, 'key-file');
+    const returnUrl = str(flags, 'return-url');
+    if (returnUrl !== undefined && (domainRaw === undefined || keyFile === undefined)) {
+      throw new Error('--return-url needs a domain-signed challenge (--domain <host> --key-file <pem>): the address must be on that domain');
+    }
 
     let env: ChallengeEnvelope;
     let signer: string;
@@ -445,7 +460,7 @@ export async function cmdPresentationChallenge(flags: Flags, lists: Lists = {}, 
       if (audience !== undefined && audience !== domain) throw new Error('A domain-signed challenge\'s audience is the domain itself (drop --audience)');
       const kid = str(flags, 'kid') ?? DEFAULT_REQUESTER_KID;
       const privateKeyPem = readFileSync(keyFile, 'utf8');
-      env = issuePresentationChallenge({ requester: { domain, kid, privateKeyPem }, predicates, ...(disclosures.length > 0 ? { disclosures } : {}), presenter, ttlSeconds });
+      env = issuePresentationChallenge({ requester: { domain, kid, privateKeyPem }, predicates, ...(disclosures.length > 0 ? { disclosures } : {}), presenter, ttlSeconds, ...(returnUrl !== undefined ? { returnUrl } : {}) });
       signer = `${domain} — SIGNED (domain key ${kid}; presenters verify it at https://${domain}${REQUESTER_WELL_KNOWN_PATH})`;
     } else if (unsigned) {
       const aud = audience ?? process.env.PROVIAN_AGENT_WALLET_ID;
@@ -473,7 +488,12 @@ export async function cmdPresentationChallenge(flags: Flags, lists: Lists = {}, 
       signed,
       requester: signer,
       expires_at: env.expiresAt ?? null,
-      next: 'Hand the "challenge" object (the wire envelope) to the presenter over any channel; keep it for: provian verify --token <token> --challenge-json <this JSON>',
+      // The link form: a phone camera opens it straight in Provian; any Provian surface accepts it.
+      link: challengeLink(env),
+      ...(env.return !== undefined ? { return: env.return } : {}),
+      next: env.return !== undefined
+        ? `Show "link" as a QR code or send it. The presenter's app posts the token to ${env.return} as {"token": "…"}; verify it there (provian verify --delivered-json <that body> --challenge-json <this JSON>).`
+        : 'Show "link" as a QR code or send it (or hand over the "challenge" object); keep the challenge for: provian verify --token <token> --challenge-json <this JSON>',
       challenge: env,
     };
   } catch (err) {
@@ -588,6 +608,7 @@ export async function cmdRespond(flags: Flags, lists: Lists = {}, depsIn?: Parti
         ...(peFacts.length > 0 ? { peFacts } : {}),
         ...(disclosures ? { disclosures } : {}),
         ...(deps.fetchRequesterKeys ? { fetchRequesterKeys: deps.fetchRequesterKeys } : {}),
+        ...(flags['no-deliver'] === true ? { deliver: false } : {}),
         // Called with an ACCEPTABLE verdict (verified / unverified) BEFORE the burn.
         onRequester: async (verdict) => {
           line = requesterLine(verdict);
@@ -612,6 +633,7 @@ export async function cmdRespond(flags: Flags, lists: Lists = {}, depsIn?: Parti
         burn_id: out.burnId,
         burn_tx: out.txHash,
         burn_amount_atomic: out.burnAmountAtomic,
+        ...(out.delivery ? { delivery: out.delivery } : {}),
         ...(flags['request-key'] === true ? { request_key_thumbprint: deps.requestKey(cfg.walletId).thumbprint } : {}),
         ...(disclosures ? { disclosures: disclosures.map((d) => ({ request: d.request, election: d.election, records: (d.records ?? []).length })) } : {}),
       };
@@ -694,7 +716,12 @@ export async function cmdPresent(flags: Flags, lists: Lists = {}, depsIn?: Parti
       ...(env && isSignedChallenge(env) ? { challengeEnvelope: env, requesterVerdict: verdict } : {}),
       ...(flags['request-key'] === true ? { requestKey: deps.requestKey(cfg.walletId) } : {}),
     });
+    // The token goes back to the gate on its own when its verified challenge names a return address.
+    const delivery = env && verdict.status === 'verified' && flags['no-deliver'] !== true && challengeReturnUrl(env) !== null
+      ? await deliverPresentation(env, out.token, deps.fetchFn ? { fetchFn: deps.fetchFn } : {})
+      : undefined;
     return { status: 'ok', requester: line, verdict: verdict.status, tier: out.tier, token: out.token, presentation_id: burnId,
+      ...(delivery ? { delivery } : {}),
       ...(flags['request-key'] === true ? { request_key_thumbprint: deps.requestKey(cfg.walletId).thumbprint } : {}), ...(disclosures ? { disclosures: disclosures.map((d) => ({ request: d.request, election: d.election, records: (d.records ?? []).length })) } : {}) };
   } catch (err) {
     return fail(err);
@@ -716,7 +743,11 @@ export async function cmdVerifyPresentation(flags: Flags, lists: Lists = {}, dep
   }
   const deps = withDefaults(depsIn);
   try {
-    const token = requireStr(flags, 'token', 'Usage: provian verify --token <token> --challenge-json <the challenge you issued> (or --audience <id> --challenge <nonce>)');
+    // A token posted to your return address arrives as {"token": "…"}: pass that body with --delivered-json.
+    const delivered = str(flags, 'delivered-json');
+    const deliveredToken = delivered !== undefined ? readDeliveredPresentation(readJsonArg(delivered, 'delivered-json')) : null;
+    if (delivered !== undefined && deliveredToken === null) throw new Error('--delivered-json must be the body the presenter posted: {"token": "…"}');
+    const token = deliveredToken ?? requireStr(flags, 'token', 'Usage: provian verify --token <token> (or --delivered-json <body>) --challenge-json <the challenge you issued> (or --audience <id> --challenge <nonce>)');
     const envRaw = str(flags, 'challenge-json');
     const env = envRaw !== undefined ? parseChallengeArg(envRaw) : undefined;
     const audience = str(flags, 'audience');
@@ -844,8 +875,10 @@ when it asks again. One presentation opens the relationship, not one per transac
 REQUESTER
   provian challenge [--predicate <expr>]... [--predicates-json <json|@file>]
                     [--presenter <0x address>] [--ttl <seconds>]
-      Issue a challenge and print it as JSON. Hand the "challenge" object (the wire
-      envelope) to the presenter over any channel. It is SIGNED:
+      Issue a challenge and print it as JSON, with "link": the same challenge as a
+      provian.ai link (https://provian.ai/present#c=…). Show the link as a QR code:
+      a phone camera opens it straight in Provian. Or hand over the "challenge"
+      object (the wire envelope) on any channel. It is SIGNED:
         default                      wallet-signed by the Provian relay (needs agent
                                      credentials: PROVIAN_API_KEY/SECRET/AGENT_WALLET_ID);
                                      the audience is your wallet id
@@ -853,6 +886,10 @@ REQUESTER
                                      domain-signed locally with your own key — no
                                      Provian account (make the key with requester-key)
         --unsigned --audience <id>   UNSIGNED — presenters see it as UNVERIFIED
+      --return-url <https://<host>/…> (domain-signed only) names where the
+      presenter's app sends the token after the burn: it POSTs {"token": "…"}
+      there and shows your answer, so nobody copies anything. The address must be
+      on <host> itself; any other host is refused before any burn.
       --presenter addresses it to one presenter; --ttl 60..604800 (default 900).
       --envelope-only prints just the wire envelope.
 
@@ -862,12 +899,13 @@ REQUESTER
       https://<host>/.well-known/provian-requester.json (to rotate, publish the new
       key beside the old one).
 
-  provian verify --token <token> --challenge-json <json|@file>
+  provian verify (--token <token> | --delivered-json <body|@file>) --challenge-json <json|@file|link>
                  [--expected-presenter <0x address|wallet id>] [--predicate <expr>]...
                  [--rpc-url <Base RPC>] [--no-onchain] [--accept-again]
       Verify a presentation. TRUSTLESS, no credentials. --challenge-json (the
       challenge you issued) fills audience, challenge, predicates, presenter,
       deadline and requester; or pass --audience + --challenge (+ --predicate).
+      --delivered-json takes the body a presenter posted to your return address.
       ACCEPTS ONCE: a presentation already accepted is refused "replayed"
       (remembered in ~/.provian/presentations-seen.json; --seen-store <path> to
       move it, --accept-again to disable). pe_fact is checked ON-CHAIN on Base by
@@ -893,7 +931,9 @@ PRESENTER (every path verifies the challenge BEFORE any burn)
   provian respond --challenge-json <json|@file> [--tier reputation|pe_fact]
                   [--pe <pe_id>]... --rpc-url <Base RPC> [--yes] [--request-key]
       verify → print the requester → confirm (skip with --yes) → burn the tier
-      floor → present. Prints the token, presentation_id, and the burn tx. Tier
+      floor → present. Prints the token, presentation_id, and the burn tx. When
+      the verified challenge names a return address the token is sent there and
+      "delivery" shows the gate's answer (--no-deliver to keep it local). Tier
       defaults to reputation when the challenge names predicates, else pe_fact
       (which needs --pe). Refusals exit non-zero and never burn.
       --pe names a PE in THIS machine's store (\`provian pes\`): the relay keeps no
@@ -903,8 +943,9 @@ PRESENTER (every path verifies the challenge BEFORE any burn)
   provian present --burn-id <id> --challenge-json <json|@file>
                   [--tier pe_fact|reputation] [--pe <pe_id>]... [--request-key]
       Present against a burn you already made (provian burn). Verifies the
-      challenge first. Legacy: --audience + --challenge instead of --challenge-json
-      (shown UNVERIFIED).
+      challenge first, and sends the token to a return address the challenge
+      names (--no-deliver to skip). Legacy: --audience + --challenge instead of
+      --challenge-json (shown UNVERIFIED). --challenge-json also takes the link.
 
   respond / present sign with the sovereign key from PROVIAN_AGENT_PRIVATE_KEY or
   --from-stdin (never argv) and need agent credentials.

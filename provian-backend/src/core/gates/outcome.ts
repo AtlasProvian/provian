@@ -74,6 +74,7 @@ export const FAVORABLE_OUTCOMES = ['completed', 'paid'] as const;
 export const ADVERSE_OUTCOMES = ['violated_policy', 'exceeded_scope', 'harmful_output', 'security_incident'] as const;
 export type GateOutcomeKind = (typeof FAVORABLE_OUTCOMES)[number] | (typeof ADVERSE_OUTCOMES)[number];
 import type { GateOutcomeGroup } from './outcome-stats';
+import { notifyOutcomeFiled, type OutcomeNotice } from './outcome-notify';
 export type { GateOutcomeGroup } from './outcome-stats';
 export * from './outcome-stats';
 
@@ -174,6 +175,8 @@ export interface GateOutcomeDeps extends PeGenerationDeps {
   /** Test seam: the presenter-domain resolver (defaults to {@link resolvePresenterDomains}). */
   readonly presenterDomains?: (db: Firestore, presenter: PresenterRef) => Promise<PresenterDomainSet>;
   readonly env?: Record<string, string | undefined>;
+  /** Test seam: tell the person an outcome was filed about them (defaults to a push, {@link notifyOutcomeFiled}). */
+  readonly notifyOutcome?: (notice: OutcomeNotice) => Promise<unknown>;
 }
 
 export interface StoredGateOutcome {
@@ -375,6 +378,11 @@ export async function acceptGateOutcome(deps: GateOutcomeDeps, body: unknown, no
   const sealed = group === 'favorable'
     ? await generatePE(deps, { ...common, actionType: 'gate_outcome_favorable', witnessClass: 'relay_verified' })
     : await generatePE(deps, { ...common, actionType: 'gate_outcome_adverse', witnessClass: 'relay_verified' });
+  // The outcome is sealed: tell the person it is about. Not awaited, so the gate's answer never waits
+  // on a push, and a failed push never undoes the outcome (the app's attention rows show it anyway).
+  void (deps.notifyOutcome ?? ((n: OutcomeNotice) => notifyOutcomeFiled(db, n)))({
+    presenterKind: row.presenter_kind, presenterWalletId: row.wallet_id, outcomeId, group, gate: record.gate,
+  }).catch(() => undefined);
   return { outcome_id: outcomeId, presentation_id: record.presentation_id, group, outcome: record.outcome, gate: record.gate, pe_id: sealed.peId };
 }
 
@@ -466,6 +474,8 @@ export function toPresenterFacingOutcome(o: StoredGateOutcome): Record<string, u
     contested: o.contested === true,
     contest: o.contest ? { statement: o.contest.statement, statement_sha256: o.contest.statement_sha256, contested_at_ms: o.contest.contested_at_ms } : null,
     ...(o.contest ? { contest_statement: o.contest.statement } : {}),
+    withdrawn: o.withdrawn === true,
+    ...(o.withdrawn === true && o.withdrawal ? { withdrawn_at: o.withdrawal.withdrawn_at } : {}),
   };
 }
 
@@ -489,8 +499,8 @@ export async function listGateOutcomes(
   rows.sort((a, b) => (b.recorded_at_ms - a.recorded_at_ms) || (a.outcome_id < b.outcome_id ? 1 : -1));
   const page = rows.slice(0, GATE_OUTCOMES_PAGE_SIZE);
   const last = page[page.length - 1];
-  // A withdrawn outcome no longer shows; the page cursor still advances past it.
-  return { outcomes: page.filter((r) => r.withdrawn !== true), next_cursor: rows.length > GATE_OUTCOMES_PAGE_SIZE && last ? { sortValue: last.recorded_at_ms, documentId: last.outcome_id } : null };
+  // A withdrawn outcome stays in the presenter's own list, marked withdrawn (it counts nowhere).
+  return { outcomes: page, next_cursor: rows.length > GATE_OUTCOMES_PAGE_SIZE && last ? { sortValue: last.recorded_at_ms, documentId: last.outcome_id } : null };
 }
 
 // =============================================================================

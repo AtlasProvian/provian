@@ -1,10 +1,11 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as SecureStore from 'expo-secure-store';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { pairingCodeFromQr } from '../../core/scan/scanRouter';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 import type { AppParamList } from '../../navigation/types';
@@ -15,7 +16,6 @@ import { actionStyles, DestinationRow, PrimaryAction } from '../../components/Sc
 import { useWalletStore } from '../../store/walletStore';
 import RelayAPIService, { type ComputerPairingStatus } from '../../services/RelayAPIService';
 
-const QR_PREFIX = 'provian-computer:';
 const waitingKey = (wallet: string) => `provian.pairing.${wallet.toLowerCase()}`;
 const normalizeCode = (raw: string) => raw.replace(/[\s-]/g, '').toLowerCase();
 const validCode = (code: string) => /^[0-9a-f]{12}$/.test(code);
@@ -40,6 +40,10 @@ export default function ComputerPairingScreen() {
     const [loaded, setLoaded] = useState(false);
     const hapticPlayed = useRef(false);
     const code = normalizeCode(input);
+    // A code handed over by the Home scan button or a provian.ai/pair/scan link: filled in, still confirmed here.
+    const route = useRoute<RouteProp<AppParamList, 'ComputerPairing'>>();
+    const handedCode = route.params?.code;
+    useEffect(() => { if (handedCode && validCode(handedCode)) setInput(handedCode.toUpperCase()); }, [handedCode]);
 
     useFocusEffect(useCallback(() => {
         let live = true;
@@ -136,9 +140,9 @@ export default function ComputerPairingScreen() {
                     <>
                         <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
                             onBarcodeScanned={({ data }) => {
-                                if (!data.startsWith(QR_PREFIX)) return;
-                                const scanned = data.slice(QR_PREFIX.length);
-                                if (!validCode(scanned)) return;
+                                // The provian.ai/pair/scan link (what a phone camera opens) or the older provian-computer: code.
+                                const scanned = pairingCodeFromQr(data);
+                                if (scanned === null) return;
                                 setInput(scanned.toUpperCase());
                                 setScanning(false);
                                 setError(false);

@@ -149,6 +149,10 @@ export default function HomeScreen() {
                 {locked && <ActionPressable onPress={() => stack.navigate('Lockdown')} accessibilityRole="button">
                     <Text style={styles.warning}>{t('dashboard.lockdownBadge')}</Text>
                 </ActionPressable>}
+                <ActionPressable onPress={() => stack.navigate('Scan')} accessibilityRole="button" accessibilityLabel={t('scan.button')}
+                    hitSlop={8} style={styles.scanButton} testID="home-scan">
+                    <Ionicons name="scan-outline" size={24} color={COLORS.text} />
+                </ActionPressable>
                 <AppMenu />
             </View>
             <ScrollView contentContainerStyle={styles.content} refreshControl={
@@ -254,6 +258,7 @@ const styles = StyleSheet.create({
     safe: { flex: 1, backgroundColor: COLORS.background },
     header: { flexDirection: 'row', alignItems: 'center', gap: SPACING.m, paddingHorizontal: SPACING.l, paddingBottom: SPACING.m },
     headerTitle: { flex: 1 },
+    scanButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: BORDER_RADIUS.round, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface },
     title: { color: COLORS.text, fontSize: 32, fontWeight: '700' },
     content: { paddingHorizontal: SPACING.l, paddingBottom: 134, gap: SPACING.l },
     balanceCard: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: BORDER_RADIUS.xl, padding: SPACING.m },

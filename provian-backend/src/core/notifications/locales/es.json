@@ -44,5 +44,9 @@
   "m64535bab4c4c": "Prueba Provian",
   "m36a790aab583": "Si puedes leer esto, la función de retransmisión → notificación al teléfono funciona.",
   "mecd617b51e55": "Aprobación de dispositivo solicitada",
-  "m4a98275cac79": "Tu agente te pide aprobar un dispositivo o un cambio de clave. Toca para revisarlo."
+  "m4a98275cac79": "Tu agente te pide aprobar un dispositivo o un cambio de clave. Toca para revisarlo.",
+  "m89152fc6e982": "Un sitio informó un problema",
+  "mbd374da3b981": "Un sitio informó un resultado",
+  "m547887f9067d": "{{value0}} registró un resultado adverso en tu historial. Toca para verlo e impugnarlo.",
+  "m349df0a547d2": "{{value0}} registró un buen resultado en tu historial. Toca para verlo."
 }

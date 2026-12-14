@@ -68,6 +68,8 @@ import {
   isSignedChallenge,
   checkSignedStructure,
   signDomainChallenge,
+  isChallengeReturnUrl,
+  CHALLENGE_RETURN_MAX_LEN,
   createMemorySeenStore,
   CHALLENGE_MIN_TTL_SECONDS,
   CHALLENGE_MAX_TTL_SECONDS,
@@ -76,6 +78,7 @@ import {
   type EnvelopeRequester,
   type PresentationSeenStore,
 } from './challenge';
+import { parseChallengeInput } from './challenge-link';
 
 // ── Constants that MUST match the backend (core/presentation/types.ts) ───────
 export const PRESENTATION_VERSION = 1;
@@ -157,6 +160,13 @@ export function issuePresentationChallenge(params: {
   requester?: DomainRequesterSigningKey;
   /** Signed challenges only: require a device-bound presentation (`require=device_binding`). */
   requireDeviceBinding?: boolean;
+  /**
+   * Signed challenges only: where the presenter's app sends the presentation token after the burn
+   * (`return=`), so the presentation comes back to you without anyone copying it. Must be an https
+   * URL on `requester.domain` itself (no other host, no port, no fragment); POST `{ token }` arrives
+   * there. Read it back with {@link readDeliveredPresentation}.
+   */
+  returnUrl?: string;
 }): PresentationChallenge {
   const audience = params.audience ?? params.requester?.domain;
   if (!audience || typeof audience !== 'string') {
@@ -164,6 +174,12 @@ export function issuePresentationChallenge(params: {
   }
   if (params.requireDeviceBinding && !params.requester) {
     throw new Error('only a signed challenge can require device binding (pass requester)');
+  }
+  if (params.returnUrl !== undefined) {
+    if (!params.requester) throw new Error('only a signed domain challenge can carry a return address (pass requester)');
+    if (!isChallengeReturnUrl(params.returnUrl, params.requester.domain)) {
+      throw new Error(`returnUrl must be an https URL on ${params.requester.domain} itself (no other host, port or fragment, at most ${CHALLENGE_RETURN_MAX_LEN} characters)`);
+    }
   }
   if (params.requester && audience !== params.requester.domain) {
     throw new Error('a signed challenge\'s audience must equal requester.domain');
@@ -193,6 +209,7 @@ export function issuePresentationChallenge(params: {
       predicates,
       disclosures,
       ...(params.requireDeviceBinding ? { require: { device_binding: true as const } } : {}),
+      ...(params.returnUrl !== undefined ? { return: params.returnUrl } : {}),
     }) as PresentationChallenge;
   }
   return {
@@ -213,10 +230,11 @@ export function issuePresentationChallenge(params: {
  * body). Returns the envelope (`{ audience, challenge, predicates? }` plus, when present, the
  * signed fields `v`/`issuedAt`/`expiresAt`/`presenter`/`requester`/`sig`) or `null` when it is
  * not a well-formed challenge. Structural only — a presenter MUST still run
- * `verifyChallengeEnvelope` before burning. Delegates to {@link parseChallengeEnvelope}.
+ * `verifyChallengeEnvelope` before burning. Accepts the provian.ai challenge link
+ * (`https://provian.ai/present#c=…`) as well as the raw JSON.
  */
 export function parseChallengePayload(data: string): ChallengeEnvelope | null {
-  return parseChallengeEnvelope(data);
+  return parseChallengeInput(data);
 }
 
 // ── Presentation shapes (the subset the requester reads) ─────────────────────

@@ -99,6 +99,10 @@ export interface ChallengeEnvelope {
   /** What the requester requires of the presentation before any burn is spent. Committed by a
    *  `require=` signing-string line ONLY when present. */
   readonly require?: ChallengeRequirements;
+  /** Where the presenter's app sends the presentation token after the burn: an https URL on the
+   *  requester's own verified domain. Signed domain challenges only. Committed by a `return=`
+   *  signing-string line ONLY when present. */
+  readonly return?: string;
   readonly sig?: string;
 }
 
@@ -124,6 +128,22 @@ export function challengeRequirementsString(req: ChallengeRequirements | undefin
   return names.length > 0 ? names.join(',') : null;
 }
 
+/** The longest return address a challenge may carry. */
+export const CHALLENGE_RETURN_MAX_LEN = 512;
+const RETURN_PATH_RE = /^\/[A-Za-z0-9\-._~!$&'()*+,;=:@%/?]*$/;
+
+/**
+ * True when `url` is a return address a domain requester may name: exactly `https://<domain>`
+ * (no userinfo, no port, no other host), then a path and optional query, no fragment, at most
+ * CHALLENGE_RETURN_MAX_LEN characters. Any other address is refused.
+ */
+export function isChallengeReturnUrl(url: unknown, domain: string): url is string {
+  if (typeof url !== 'string' || url.length === 0 || url.length > CHALLENGE_RETURN_MAX_LEN) return false;
+  const prefix = `https://${domain}`;
+  if (!url.startsWith(prefix)) return false;
+  return RETURN_PATH_RE.test(url.slice(prefix.length));
+}
+
 /** One Ed25519 public key from a requester's well-known document or the Provian JWKS. */
 export interface RequesterJwk {
   readonly kty: string;
@@ -142,6 +162,7 @@ export type ChallengeInvalidReason =
   | 'audience_not_requester'
   | 'bad_window'
   | 'bad_presenter'
+  | 'bad_return'
   | 'bad_signature'
   | 'key_not_found'
   | 'requester_key_unreachable';
@@ -223,6 +244,11 @@ export function parseChallengeEnvelope(raw: unknown): ChallengeEnvelope | null {
     if (req === null) return null;
     if (challengeRequirementsString(req) !== null) env.require = req;
   }
+  if (obj.return !== undefined) {
+    // A return address needs a verified domain behind it: an unsigned challenge cannot carry one.
+    if (typeof obj.return !== 'string' || (obj.requester === undefined && obj.sig === undefined)) return null;
+    env.return = obj.return;
+  }
   if (obj.sig !== undefined) env.sig = obj.sig;
   return env as unknown as ChallengeEnvelope;
 }
@@ -244,6 +270,7 @@ export function challengeSigningString(env: {
   predicates?: readonly PredicateRequest[];
   disclosures?: readonly CanonicalDisclosureRequest[];
   require?: ChallengeRequirements;
+  return?: string;
 }): string {
   const lines = [
     CHALLENGE_SIGNING_TAG,
@@ -261,6 +288,8 @@ export function challengeSigningString(env: {
   if (env.disclosures !== undefined && env.disclosures.length > 0) lines.push(`disclosures=${challengeDisclosuresDigest(env.disclosures)}`);
   const required = challengeRequirementsString(env.require);
   if (required !== null) lines.push(`require=${required}`);
+  // The return line exists ONLY when the challenge names a return address (pre-existing bytes unchanged).
+  if (env.return !== undefined) lines.push(`return=${env.return}`);
   return lines.join('\n');
 }
 
@@ -282,6 +311,7 @@ export function checkSignedStructure(env: ChallengeEnvelope): ChallengeInvalidRe
   const ttl = (env.expiresAt as number) - (env.issuedAt as number);
   if (ttl < CHALLENGE_MIN_TTL_SECONDS || ttl > CHALLENGE_MAX_TTL_SECONDS) return 'bad_window';
   if (env.presenter !== undefined && (typeof env.presenter !== 'string' || !ADDRESS_RE.test(env.presenter))) return 'bad_presenter';
+  if (env.return !== undefined && (r.type !== 'domain' || !isChallengeReturnUrl(env.return, r.id as string))) return 'bad_return';
   if (typeof env.sig !== 'string' || env.sig.length === 0) return 'bad_signature';
   return null;
 }
@@ -422,6 +452,7 @@ export async function verifyChallengeEnvelope(
     predicates: env.predicates,
     disclosures: env.disclosures,
     require: env.require,
+    return: env.return,
   });
 
   let keys: readonly RequesterJwk[];
@@ -487,6 +518,7 @@ export function signChallengeEnvelope(
     predicates?: readonly PredicateRequest[];
     disclosures?: readonly CanonicalDisclosureRequest[];
     require?: ChallengeRequirements;
+    return?: string;
   },
   privateKey: crypto.KeyObject | string,
 ): ChallengeEnvelope {
@@ -500,6 +532,7 @@ export function signChallengeEnvelope(
   if (fields.predicates && fields.predicates.length > 0) env.predicates = [...fields.predicates];
   if (fields.disclosures && fields.disclosures.length > 0) env.disclosures = [...fields.disclosures];
   if (challengeRequirementsString(fields.require) !== null) env.require = { ...fields.require };
+  if (fields.return !== undefined) env.return = fields.return;
   env.issuedAt = fields.issuedAt;
   env.expiresAt = fields.expiresAt;
   if (fields.presenter !== undefined) env.presenter = fields.presenter.toLowerCase();
@@ -556,6 +589,8 @@ export function signDomainChallenge(params: {
   predicates?: readonly PredicateRequest[];
   disclosures?: readonly CanonicalDisclosureRequest[];
   require?: ChallengeRequirements;
+  /** Where the presenter's app sends the token after the burn: https://<domain>/… only. */
+  return?: string;
 }): ChallengeEnvelope {
   if (!DOMAIN_RE.test(params.domain)) throw new Error('requester.domain must be a lowercase DNS hostname');
   if (!KID_RE.test(params.kid)) throw new Error('requester.kid must match ^[A-Za-z0-9._-]{1,128}$');
@@ -569,6 +604,7 @@ export function signDomainChallenge(params: {
     predicates: params.predicates,
     disclosures: params.disclosures,
     ...(params.require ? { require: params.require } : {}),
+    ...(params.return !== undefined ? { return: params.return } : {}),
   }, params.privateKeyPem);
   const structural = checkSignedStructure(env);
   if (structural) throw new Error(`signed challenge is not well-formed (${structural})`);

@@ -53,12 +53,16 @@ import { publishHumanRecoveryAnchor, readHumanRecoveryAnchor } from '../core/hum
 import { stakeHumanVouch, readVouchPage } from '../core/commons/burn-vouch';
 import type { AgentBankDeps } from '../core/agent-bank/types';
 import { fetchRequesterKeysGuarded } from '../core/presentation/requester-keys';
+import { deliverToReturnAddress, type ReturnDeliveryDeps } from '../core/presentation/return-delivery';
+import type { RequesterJwk } from '../core/presentation/challenge';
 
 export interface WalletPresentationDeps {
   readonly db: Firestore;
   readonly env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
   /** The SSRF-guarded requester key fetch (test seam; production uses fetchRequesterKeysGuarded). */
   readonly fetchRequesterKeys?: (domain: string) => Promise<ReadonlyArray<{ kty: string; crv?: string; x?: string; kid: string }>>;
+  /** Test seams for the return-address delivery (DNS and the pinned POST). */
+  readonly returnDelivery?: Pick<ReturnDeliveryDeps, 'resolveHostname' | 'post' | 'nowSeconds'>;
 }
 
 export function createWalletPresentationRouter(deps: WalletPresentationDeps): Router {
@@ -489,6 +493,32 @@ export function createWalletPresentationRouter(deps: WalletPresentationDeps): Ro
       res.json({ keys });
     } catch {
       res.status(502).json({ error: 'requester_key_unreachable' });
+    }
+  });
+
+  // The web app's way to send a presentation token to the return address of a challenge signed by
+  // a domain requester (the phone app sends it itself; the page's Content-Security-Policy cannot
+  // reach the requester's domain). Only this wallet's own presentation answering exactly that
+  // challenge is sent, under the relay's outbound guards; the gate's answer comes back.
+  router.post('/present/deliver', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Authentication required' }); return; }
+      const principal = await resolveHumanPrincipal(deps.db, userId);
+      if (!principal.ok) { res.status(principal.status).json({ error: principal.error }); return; }
+      const r = await deliverToReturnAddress({
+        db: deps.db,
+        fetchRequesterKeys: async (domain) => [...await (deps.fetchRequesterKeys ?? fetchRequesterKeysGuarded)(domain)] as RequesterJwk[],
+        ...(deps.returnDelivery ?? {}),
+      }, principal.principal.walletId, req.body);
+      if (!r.ok) { res.status(r.httpStatus).json({ error: r.error }); return; }
+      res.json(r.delivered
+        ? { delivered: true, status: r.status, answer: r.answer }
+        : { delivered: false, error: r.error, ...(r.status !== undefined ? { status: r.status } : {}) });
+    } catch (error) {
+      console.error('[WalletPresentation] deliver error:', error instanceof Error ? error.message : 'unknown');
+      res.status(503).json({ error: 'presentation_delivery_unavailable' });
     }
   });
 

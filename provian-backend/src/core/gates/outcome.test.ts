@@ -314,7 +314,7 @@ function signWithdrawal(fields: Record<string, unknown>, key: crypto.KeyObject =
 describe('a gate withdrawing its own adverse outcome', () => {
   const presenter = { kind: 'agent' as const, walletId: 'wallet_aw_1', actorId: 'agent-ext', address: null };
 
-  it('through the relay route: seals gate_outcome_withdrawn, clears the list and the gate counters, stages outcome_withdrawn', async () => {
+  it('through the relay route: seals gate_outcome_withdrawn, marks it withdrawn in the list, clears the gate counters, stages outcome_withdrawn', async () => {
     const { db, deps } = world();
     await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
     const id = `${BURN}__adverse`;
@@ -329,7 +329,10 @@ describe('a gate withdrawing its own adverse outcome', () => {
       metadata: { outcome_id: id, gate_domain: GATE, outcome: 'exceeded_scope', withdrawn_pe_id: 'pe_test_1', withdrawn_action_type: 'gate_outcome_adverse', withdrawn_day: utcDayKey(NOW) },
     });
     expect(db.store.get(`${GATE_OUTCOMES_COLLECTION}/${id}`)).toMatchObject({ withdrawn: true, withdrawal: { pe_id: 'pe_test_2' } });
-    expect((await listGateOutcomes(db as unknown as Firestore, 'wallet_aw_1')).outcomes).toHaveLength(0);
+    // The presenter still sees it, marked withdrawn (it counts nowhere).
+    const listed = (await listGateOutcomes(db as unknown as Firestore, 'wallet_aw_1')).outcomes;
+    expect(listed).toHaveLength(1);
+    expect(toPresenterFacingOutcome(listed[0]!)).toMatchObject({ withdrawn: true, withdrawn_at: expect.any(Number) });
     const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
     expect(stats.adverse_gates).toBe(0);
     expect(stats.adverse_recent).toEqual({});
@@ -393,7 +396,9 @@ describe('a gate withdrawing its own adverse outcome', () => {
     expect(stats.adverse_gates).toBe(1);
     expect(Object.keys(stats.adverse_recent)).toHaveLength(1);
     expect([...db.store.keys()].some((k) => k.startsWith('gate_outcome_pairs_v1/') && k.includes('__adverse__'))).toBe(true);
-    expect((await listGateOutcomes(db as unknown as Firestore, 'wallet_aw_1')).outcomes.map((o) => o.outcome_id)).toEqual([`${BURN2}__adverse`]);
+    const listed = (await listGateOutcomes(db as unknown as Firestore, 'wallet_aw_1')).outcomes;
+    expect(listed.filter((o) => o.withdrawn !== true).map((o) => o.outcome_id)).toEqual([`${BURN2}__adverse`]);
+    expect(listed.filter((o) => o.withdrawn === true)).toHaveLength(1);
   });
 
   it('standing: the withdrawal cancels the adverse count, live and in a recount; RED: the same fields on another type cancel nothing', () => {

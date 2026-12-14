@@ -6,7 +6,7 @@
  * remote /mcp endpoint). Never edit the mirror directly; edit the canonical
  * copy and run `scripts/sync-mcp-core.sh` from the repo root.
  *
- * The core is transport-agnostic: the stdio server (npx @provian/mcp@1.9.0) and the
+ * The core is transport-agnostic: the stdio server (npx @provian/mcp@1.10.0) and the
  * relay's streamable-HTTP /mcp endpoint both assemble the SAME tool set from
  * these definitions. Handlers speak to the Provian REST API over fetch — they
  * never reach into relay internals, so every existing auth path, rate limit,
@@ -156,6 +156,11 @@ export interface ToolContext {
    * hosted endpoint, which holds no device.
    */
   produceDeviceStatement?: (walletId: string, binding: string) => Record<string, unknown> | null;
+  /**
+   * Local mode only: read a file the caller named on this machine (a domain requester's key PEM for
+   * present_challenge). Absent on the hosted endpoint, which never reads the relay's own disk for a caller.
+   */
+  readLocalFile?: (path: string) => string;
   /** Local mode only: does this wallet have a hardware device statement source on this machine? */
   hasDeviceStatementSource?: (walletId: string) => boolean;
   withLocalSovereignIdentity?: <T>(

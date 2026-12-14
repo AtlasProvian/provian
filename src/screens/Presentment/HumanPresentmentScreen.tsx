@@ -88,6 +88,9 @@ import type { CanonicalDisclosureRequest } from '../../core/presentation/disclos
 import { describeDisclosureRequest, describeDisclosureExtras } from '../../core/presentation/disclosureDisplay';
 import type { DisclosureAnswerInput } from '../../core/presentation/humanPresentation';
 import type { DisclosureCandidate } from '../../core/meter/presentablePes';
+import { describePredicateSentence, describeField, formatFieldValue } from '../../core/presentation/predicateLabels';
+import { challengeReturnUrl, deliverToReturnAddress, parseChallengeInput, type DeliveryOutcome } from '../../core/presentation/challengeLink';
+import * as Clipboard from 'expo-clipboard';
 import { classifyVouchError } from '../../core/commons/vouchModel';
 import { requestAttentionRefresh } from '../../core/attention/attentionRefresh';
 import { provianPrGatePrice, provianPrGateOwnerExempt } from '../../core/presentation/prGatePrice';
@@ -116,11 +119,6 @@ const GROUP_LABEL_KEY: Record<string, string> = {
     share: 'trustLayer.ownProfile.group.share',
 };
 
-const OP_LABEL: Record<string, string> = { gte: '≥', gt: '>', lte: '≤', lt: '<', eq: '=', in: 'in' };
-
-function describePredicate(p: PredicateRequest): string {
-    return p.op === 'in' ? `${p.field} in {${(p.set ?? []).join(', ')}}` : `${p.field} ${OP_LABEL[p.op] ?? p.op} ${p.threshold ?? ''}`;
-}
 
 type PresentmentRoute = RouteProp<AppParamList, 'HumanPresentment'>;
 /** a thread / remote request may also hand over the relay-signed challenge envelope. */
@@ -146,6 +144,12 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     const params = route.params as PresentmentParams;
     // the requester's challenge envelope (signed or unsigned), verified BEFORE any burn.
     const [envelope, setEnvelope] = useState<ChallengeEnvelope | null>(() => initialPresentmentEnvelope(params));
+    // Where the request came from: a scanned or linked request shows no raw requester / challenge
+    // boxes (a pasted one keeps them, so the person can see what they pasted).
+    const [requestSource, setRequestSource] = useState<'scan' | 'link' | 'paste' | null>(() => params?.source ?? null);
+    // The gate's answer once the token went to the challenge's return address.
+    const [delivery, setDelivery] = useState<{ state: 'sending' } | DeliveryOutcome | null>(null);
+    const [showDetails, setShowDetails] = useState(false);
     const [verdict, setVerdict] = useState<ChallengeVerdict | null>(null);
 
     const [tier, setTier] = useState<PresentationTier>('reputation');
@@ -267,6 +271,11 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     const prGatePrice = provianPrGatePrice(envelope, verdict);
     const ownerExemptPr = provianPrGateOwnerExempt(envelope, verdict);
     useEffect(() => { if (prGatePrice !== null) setTier('reputation'); }, [prGatePrice]);
+    // A loaded request decides the presentation type; the tier picker is only for a hand-typed request.
+    useEffect(() => { if (envelope !== null) setTier('reputation'); }, [envelope]);
+    // The verified domain requester's return address: the token goes there on its own after the burn.
+    const returnUrl = verdict?.status === 'verified' ? challengeReturnUrl(envelope) : null;
+    const requesterName = verdict?.status === 'verified' ? requesterDisplay(verdict.requester) : (envelope?.audience ?? audience).trim();
     const fee = ownerExemptPr ? 0 : Math.max(floor ? floor[tier] : TIER_FEE_PVT[tier], prGatePrice ?? 0);
     const feeAtomic = useMemo(() => ethers.parseUnits(String(fee), 18).toString(), [fee]);
     useEffect(() => {
@@ -363,34 +372,49 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     // One path for a scanned QR and a pasted request: parse the (signed or unsigned) envelope, then
     // the verdict effect decides who is asking. Validate the JSON shape + the requester-binding bounds
     // BEFORE trusting it, so a hostile/malformed request can never seed a burn.
-    const loadRequest = useCallback((data: string): boolean => {
-        const parsed = parseChallengeEnvelope(data);
+    const loadRequest = useCallback((data: string, source: 'scan' | 'paste'): boolean => {
+        const parsed = parseChallengeInput(data);
         if (!parsed) {
             Alert.alert(t('trustLayer.presenter.notValidRequestTitle'), t('trustLayer.presenter.notValidRequestBody'));
             return false;
         }
         setEnvelope(parsed);
+        setRequestSource(source);
         setAudience(parsed.audience);
         setChallenge(parsed.challenge);
         setPredicates([...(parsed.predicates ?? [])]);
-        if ((parsed.predicates?.length ?? 0) > 0) setTier('reputation');
+        // A request decides the presentation type: a gate's request is answered with the reputation tier.
+        setTier('reputation');
         return true;
     }, [t]);
 
     const handleScanned = useCallback((e: { data: string }) => {
         setScanning(false);
-        loadRequest(e.data);
+        loadRequest(e.data, 'scan');
     }, [loadRequest]);
 
     const applyPasted = useCallback(() => {
-        if (loadRequest(pasteText)) { setPasteOpen(false); setPasteText(''); }
+        if (loadRequest(pasteText, 'paste')) { setPasteOpen(false); setPasteText(''); }
     }, [loadRequest, pasteText]);
 
     const clearRequest = useCallback(() => {
         setEnvelope(null);
+        setRequestSource(null);
+        setDelivery(null);
         setAudience('');
         setChallenge('');
         setPredicates([]);
+    }, []);
+
+    // Send the token to the gate's return address and show its answer. The phone posts it itself; the
+    // web app asks the relay (its Content-Security-Policy cannot reach the gate's domain). The token
+    // stays here, so a failed send can be retried without presenting again.
+    const sendToGate = useCallback(async (env: ChallengeEnvelope, tok: string) => {
+        setDelivery({ state: 'sending' });
+        const outcome = Platform.OS === 'web'
+            ? await RelayAPIService.deliverPresentation(tok, env)
+            : await deliverToReturnAddress(env, tok, (url, init) => fetch(url, init));
+        setDelivery(outcome);
     }, []);
 
     const doPresent = useCallback(async () => {
@@ -548,6 +572,10 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 await forgetProducedBurn(address, operation.broadcast, burnId); // consumed by the produced presentation
                 setSavedBurn(false);
                 void loadBalance();
+                // A verified domain requester named a return address: the token goes back on its own.
+                if (!deliverTo && !selfChallenge && decision.signedEnvelope !== null && challengeReturnUrl(decision.signedEnvelope) !== null) {
+                    void sendToGate(decision.signedEnvelope, out.token);
+                }
                 // deliver the token where the caller said — answer a forum challenge, or present
                 // inside a thread (verify-at-submit on the relay). The presentation is already produced
                 // and its burn consumed; delivery failing leaves the token on screen to hand over by hand.
@@ -674,7 +702,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
         } finally {
             setBusy(false);
         }
-    }, [ready, address, envelope, verdict, fee, feeAtomic, prGatePrice, tier, audience, challenge, shared, isStanding, answeredFields, predicates, peRows, chosenPes, loadBalance, deliverTo, commonsAct, commonsActName, selfChallenge, passKind, navigation, t, disclosureRequests, discElected, discCandidates]);
+    }, [ready, address, envelope, verdict, fee, feeAtomic, prGatePrice, tier, audience, challenge, shared, isStanding, answeredFields, predicates, peRows, chosenPes, loadBalance, deliverTo, commonsAct, commonsActName, selfChallenge, passKind, navigation, t, disclosureRequests, discElected, discCandidates, sendToGate]);
 
     const confirm = useCallback(() => {
         // On a retry we already hold an unspent burn — say so, and don't threaten a
@@ -763,6 +791,13 @@ export default function HumanPresentmentScreen(): React.ReactElement {
         [facts, predicates],
     );
 
+    // The delivery as one of three views: sending, the gate's answer, or a failed send.
+    const dv: { kind: 'sending' } | { kind: 'failed' } | { kind: 'answered'; answer: 'allow' | 'block' | 'unknown'; reasons: readonly string[] } | null =
+        delivery === null ? null
+            : 'state' in delivery ? { kind: 'sending' }
+            : delivery.delivered ? { kind: 'answered', answer: delivery.answer, reasons: delivery.reasons }
+            : { kind: 'failed' };
+
     if (scanning) {
         return (
             <SafeAreaView style={styles.safe} edges={['top']}>
@@ -806,13 +841,60 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                         <Text style={styles.ledeStrong}>{t('trustLayer.presenter.feeBurn', { fee })}</Text>
                         {deliverTo.kind === 'challenge' ? t('trustLayer.presenter.ledeChallengeTail') : t('trustLayer.presenter.ledeThreadTail')}
                     </Text>
-                ) : (
+                ) : envelope === null && !token ? (
                     <Text style={styles.lede}>{t('trustLayer.presenter.lede', { fee })}</Text>
-                )}
+                ) : null}
 
                 {prGatePrice !== null && <Text style={styles.lede}>{t(ownerExemptPr ? 'trustLayer.presenter.prGateOwnerExemptNotice' : 'trustLayer.presenter.prGateNotice')}</Text>}
 
-                {token ? (
+                {token && dv !== null ? (
+                    // The token went to the gate's return address: show the gate's answer, no token to hand over.
+                    <View style={styles.proofCard} testID="gate-delivery">
+                        <View style={styles.proofHeader}>
+                            <Ionicons
+                                name={dv.kind === 'sending' ? 'paper-plane-outline' : dv.kind === 'failed' ? 'cloud-offline-outline' : dv.answer === 'block' ? 'close-circle' : 'shield-checkmark'}
+                                size={20}
+                                color={dv.kind === 'sending' ? COLORS.platinum : dv.kind === 'failed' ? COLORS.warning : dv.answer === 'block' ? COLORS.error : COLORS.success}
+                            />
+                            <Text style={styles.proofTitle}>
+                                {dv.kind === 'sending' ? t('trustLayer.presenter.sendingTo', { name: requesterName })
+                                    : dv.kind === 'failed' ? t('trustLayer.presenter.sendFailed', { name: requesterName })
+                                    : dv.answer === 'allow' ? t('trustLayer.presenter.gateAccepted', { name: requesterName })
+                                    : dv.answer === 'block' ? t('trustLayer.presenter.gateDeclined', { name: requesterName })
+                                    : t('trustLayer.presenter.gateReceived', { name: requesterName })}
+                            </Text>
+                        </View>
+                        {dv.kind === 'sending' && <ActivityIndicator color={COLORS.platinum} style={{ marginVertical: SPACING.m }} />}
+                        {dv.kind === 'answered' && dv.reasons.length > 0 && (
+                            <View style={styles.reasonList}>
+                                {dv.reasons.map((r, i) => <Text key={i} style={styles.reasonText}>{r}</Text>)}
+                            </View>
+                        )}
+                        {dv.kind === 'failed' && (
+                            <>
+                                <Text style={styles.proofRow}>{t('trustLayer.presenter.sendFailedBody')}</Text>
+                                <ActionTouchable style={styles.shareBtn} onPress={() => { if (envelope) void sendToGate(envelope, token); }}>
+                                    <Ionicons name="refresh" size={18} color={COLORS.black} />
+                                    <Text style={styles.shareBtnText}>{t('trustLayer.presenter.sendAgain')}</Text>
+                                </ActionTouchable>
+                            </>
+                        )}
+                        {deviceSummary !== null && dv.kind !== 'sending' && (
+                            <View style={[styles.deviceRow, { marginTop: SPACING.m }]}>
+                                <Ionicons name={deviceSummary.bound ? 'phone-portrait-outline' : 'remove-circle-outline'} size={16} color={deviceSummary.bound ? COLORS.platinum : COLORS.textMuted} />
+                                <Text style={styles.deviceText}>
+                                    {!deviceSummary.bound ? t('trustLayer.presenter.deviceNotBound')
+                                        : deviceSummary.nonExportability === 'attested' ? t('trustLayer.presenter.deviceBoundAttested') : t('trustLayer.presenter.deviceBoundAsserted')}
+                                </Text>
+                            </View>
+                        )}
+                        {dv.kind !== 'sending' && (
+                            <ActionTouchable onPress={() => navigation.goBack()}>
+                                <Text style={styles.again}>{t('common.done')}</Text>
+                            </ActionTouchable>
+                        )}
+                    </View>
+                ) : token ? (
                     <View style={styles.proofCard}>
                         <View style={styles.proofHeader}>
                             <Ionicons name="shield-checkmark" size={20} color={COLORS.platinum} />
@@ -843,10 +925,16 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                             </View>
                         )}
                         <Text style={styles.tokenText} selectable numberOfLines={4}>{token}</Text>
-                        <ActionTouchable style={styles.shareBtn} onPress={shareToken}>
-                            <Ionicons name="share-outline" size={18} color={COLORS.black} />
-                            <Text style={styles.shareBtnText}>{t('trustLayer.presenter.shareToken')}</Text>
-                        </ActionTouchable>
+                        <View style={styles.tokenActions}>
+                            <ActionTouchable style={styles.shareBtn} onPress={() => { void Clipboard.setStringAsync(token).then(() => Alert.alert(t('trustLayer.presenter.copied'))); }}>
+                                <Ionicons name="copy-outline" size={18} color={COLORS.black} />
+                                <Text style={styles.shareBtnText}>{t('trustLayer.presenter.copyToken')}</Text>
+                            </ActionTouchable>
+                            <ActionTouchable style={styles.shareBtn} onPress={shareToken}>
+                                <Ionicons name="share-outline" size={18} color={COLORS.black} />
+                                <Text style={styles.shareBtnText}>{t('trustLayer.presenter.shareToken')}</Text>
+                            </ActionTouchable>
+                        </View>
                         <ActionTouchable onPress={() => { setToken(null); setDeviceSummary(null); }}>
                             <Text style={styles.again}>{t('trustLayer.presenter.presentAgain')}</Text>
                         </ActionTouchable>
@@ -854,6 +942,8 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 ) : (
                     <>
                         {!compact && (<>
+                        {/* Scan / paste: shown until a request is loaded (a pasted one keeps them, to paste again). */}
+                        {(envelope === null || requestSource === 'paste') && (
                         <View style={styles.requestLinks}>
                             <ActionTouchable onPress={onScan} disabled={busy} style={styles.requestLink} accessibilityRole="button">
                                 <Ionicons name="qr-code-outline" size={16} color={COLORS.primary} />
@@ -864,7 +954,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                 <Text style={styles.scanLink}>{t('trustLayer.presenter.pasteLink')}</Text>
                             </ActionTouchable>
                         </View>
-                        <Text style={styles.inputLabel}>{t('trustLayer.presenter.audienceLabel')}</Text>
+                        )}
                         {/* a digital (non-QR) request — a signed challenge sent by chat, email or an agent — is pasted here. */}
                         {pasteOpen && (
                             <View style={styles.pasteBlock}>
@@ -879,19 +969,24 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                 </ActionTouchable>
                             </View>
                         )}
+                        {/* The raw requester and challenge: for a typed or pasted request only. A scanned or linked
+                            request shows who is asking by name below instead. */}
+                        {requestSource !== 'scan' && requestSource !== 'link' && (<>
+                        <Text style={styles.inputLabel}>{t('trustLayer.presenter.audienceLabel')}</Text>
                         {/* A loaded request is fixed — editing its fields would present to something it didn't ask. */}
                         <TextInput style={styles.input} value={audience} onChangeText={setAudience} placeholder={t('trustLayer.presenter.audiencePlaceholder')} placeholderTextColor={COLORS.textMuted} autoCapitalize="none" editable={!busy && envelope === null} />
 
                         <Text style={styles.inputLabel}>{t('trustLayer.presenter.challengeLabel')}</Text>
                         <TextInput style={styles.input} value={challenge} onChangeText={setChallenge} placeholder={t('trustLayer.presenter.challengePlaceholder')} placeholderTextColor={COLORS.textMuted} autoCapitalize="none" editable={!busy && envelope === null} />
+                        </>)}
                         {envelope !== null && (
                             <ActionTouchable onPress={clearRequest} disabled={busy} style={{ marginTop: SPACING.s }}>
                                 <Text style={styles.scanLink}>{t('trustLayer.presenter.clearRequest')}</Text>
                             </ActionTouchable>
                         )}
 
-                        {/* Tier picker (both tiers on the mobile presenter; a hire or a vouch offers reputation only). */}
-                        {tierOptions.length > 1 && (
+                        {/* Tier picker: only for a hand-typed request. A loaded request decides the type itself. */}
+                        {tierOptions.length > 1 && envelope === null && (
                         <View style={styles.tierRow}>
                             {tierOptions.map((tr) => (
                                 <ActionTouchable key={tr} style={[styles.tierBtn, tier === tr && styles.tierBtnActive]} onPress={() => setTier(tr)} disabled={busy}>
@@ -914,7 +1009,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                 <View style={[styles.requesterCard, styles.requesterCardVerified]}>
                                     <Ionicons name="shield-checkmark" size={18} color={COLORS.success} />
                                     <View style={{ flex: 1 }}>
-                                        <Text style={styles.requesterTitle} selectable>{t('trustLayer.presenter.requesterVerified', { identity: requesterDisplay(verdict.requester) })}</Text>
+                                        <Text style={styles.requesterTitle} selectable>{t('trustLayer.presenter.whoAsks', { name: requesterDisplay(verdict.requester) })}</Text>
                                         <Text style={styles.requesterHint}>
                                             {verdict.requester.type === 'domain'
                                                 ? t('trustLayer.presenter.requesterVerifiedDomainHint', { domain: verdict.requester.id })
@@ -942,34 +1037,24 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                             </View>
                         )}
 
-                        {/* The requester's named predicates ride the challenge; the presenter sees exactly what is asked. */}
+                        {/* What they ask: each question as a sentence, with this person's own answer beside it,
+                            computed from the live record (Provian recomputes and co-signs the yes / no). */}
                         {predicates.length > 0 && (
-                            <View style={styles.predCard}>
-                                <Text style={styles.howTitle}>{t('trustLayer.presenter.requesterAsks')}</Text>
-                                {predicates.map((p, i) => (
-                                    <View key={`${p.field}-${i}`} style={styles.predRow}>
-                                        <Ionicons name="help-circle-outline" size={16} color={COLORS.platinum} />
-                                        <Text style={styles.predText}>{describePredicate(p)}</Text>
-                                    </View>
-                                ))}
-                                <Text style={styles.disclosureHint}>{t('trustLayer.presenter.predicatesHint')}</Text>
-
-                                {/* The RESULTS you're about to co-sign, computed against your live record. */}
-                                {predicatePreview.length > 0 && (
-                                    <View style={styles.previewBlock}>
-                                        <Text style={styles.previewTitle}>{t('trustLayer.presenter.willCoSign')}</Text>
-                                        {predicatePreview.map(({ p, result }, i) => (
-                                            <View key={`prev-${p.field}-${i}`} style={styles.previewRow}>
-                                                <Ionicons name={result ? 'checkmark-circle' : 'close-circle'} size={16} color={result ? COLORS.success : COLORS.error} />
-                                                <Text style={styles.previewText} numberOfLines={1}>{describePredicate(p)}</Text>
-                                                <Text style={[styles.previewVerdict, { color: result ? COLORS.success : COLORS.error }]}>
-                                                    {result ? t('trustLayer.presenter.answerYes') : t('trustLayer.presenter.answerNo')}
-                                                </Text>
-                                            </View>
-                                        ))}
-                                        <Text style={styles.previewHint}>{t('trustLayer.presenter.willAnswerHint')}</Text>
-                                    </View>
-                                )}
+                            <View style={styles.predCard} testID="predicate-sentences">
+                                <Text style={styles.howTitle}>{t('trustLayer.presenter.theyAsk')}</Text>
+                                {predicates.map((p, i) => {
+                                    const answer = facts === null ? null : evaluatePredicateLocally(p, facts);
+                                    return (
+                                        <View key={`${p.field}-${i}`} style={styles.previewRow}>
+                                            <Ionicons name={answer === null ? 'ellipse-outline' : answer ? 'checkmark-circle' : 'close-circle'} size={16}
+                                                color={answer === null ? COLORS.textMuted : answer ? COLORS.success : COLORS.error} />
+                                            <Text style={styles.predSentence}>{describePredicateSentence(t, p)}</Text>
+                                            <Text style={[styles.previewVerdict, { color: answer === null ? COLORS.textMuted : answer ? COLORS.success : COLORS.error }]}>
+                                                {answer === null ? '…' : answer ? t('trustLayer.presenter.answerYes') : t('trustLayer.presenter.answerNo')}
+                                            </Text>
+                                        </View>
+                                    );
+                                })}
                             </View>
                         )}
 
@@ -978,7 +1063,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                         {disclosureRequests.length > 0 && (
                             <View style={styles.predCard} testID="disclosure-requests">
                                 <Text style={styles.howTitle}>{t('trustLayer.presenter.discTitle')}</Text>
-                                <Text style={styles.disclosureHint}>{t('trustLayer.presenter.discHint')}</Text>
+                                {showDetails && <Text style={styles.disclosureHint}>{t('trustLayer.presenter.discHint')}</Text>}
                                 {disclosureRequests.map((req, i) => {
                                     const on = discElected.has(i);
                                     const cands = discCandidates.get(i);
@@ -986,9 +1071,9 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                         <View key={`disc-${i}`} style={styles.previewBlock}>
                                             <ActionTouchable style={styles.discRow} onPress={() => toggleDisclosure(i)} accessibilityRole="switch" accessibilityState={{ checked: on }}>
                                                 <View style={styles.discLeft}>
-                                                    <Text style={styles.predText}>{describeDisclosureRequest(t, req)}</Text>
+                                                    <Text style={styles.predSentence}>{describeDisclosureRequest(t, req, req.kind === 'pe' ? cands : undefined, (a) => getActionTypeDisplay(a).label)}</Text>
                                                     {describeDisclosureExtras(t, req).map((line, j) => <Text key={j} style={styles.discField}>{line}</Text>)}
-                                                    <Text style={styles.discField}>{t('trustLayer.disclosure.floorLine')}</Text>
+                                                    {showDetails && <Text style={styles.discField}>{t('trustLayer.disclosure.floorLine')}</Text>}
                                                 </View>
                                                 <View style={styles.discRight}>
                                                     <Text style={[styles.discState, on && { color: COLORS.platinum }]}>{on ? t('trustLayer.presenter.discOn') : t('trustLayer.presenter.discOff')}</Text>
@@ -1018,9 +1103,21 @@ export default function HumanPresentmentScreen(): React.ReactElement {
 
                         {/* Presenting consumes a single-use on-chain burn of the tier floor. A pass says its
                             price and what it covers in its own words above; this note is for a gate's presentation. */}
-                        {passKind ? null : <Text style={styles.burnNote}>{t('trustLayer.presenter.burnCost', { fee })}</Text>}
+                        {/* One line: what is shared, and that everything else stays private. The field-by-field list is behind Details. */}
+                        {tier === 'reputation' && (
+                            <View style={styles.shareLineRow}>
+                                <Text style={styles.shareLine}>
+                                    {electedRecordCount > 0
+                                        ? t('trustLayer.presenter.shareLineRecords', { count: electedRecordCount })
+                                        : t('trustLayer.presenter.shareLine')}
+                                </Text>
+                                <ActionTouchable onPress={() => setShowDetails((v) => !v)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" testID="present-details">
+                                    <Text style={styles.scanLink}>{showDetails ? t('trustLayer.presenter.hideDetails') : t('trustLayer.presenter.details')}</Text>
+                                </ActionTouchable>
+                            </View>
+                        )}
 
-                        {tier === 'reputation' ? (
+                        {tier === 'reputation' ? (!showDetails ? null :
                             <View style={styles.disclosureCard}>
                                 <View style={styles.rowBetween}>
                                     <Text style={styles.howTitle}>{t('trustLayer.presenter.discloseTitle')}</Text>
@@ -1039,8 +1136,8 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                         {g.fields.map((f) => (
                                             <View key={f} style={styles.discRow}>
                                                 <View style={styles.discLeft}>
-                                                    <Text style={styles.discField} numberOfLines={1}>{f.slice(g.group.length + 1)}</Text>
-                                                    <Text style={styles.discValue}>{facts[f]}</Text>
+                                                    <Text style={styles.discField} numberOfLines={2}>{describeField(t, f).label}</Text>
+                                                    <Text style={styles.discValue}>{formatFieldValue(t, describeField(t, f).unit, facts[f] as number)}</Text>
                                                 </View>
                                                 <View style={styles.discRight}>
                                                     <Text style={styles.discState}>{t('trustLayer.presenter.stateAlways')}</Text>
@@ -1064,8 +1161,8 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                             return (
                                                 <View key={f} style={styles.discRow}>
                                                     <View style={styles.discLeft}>
-                                                        <Text style={styles.discField} numberOfLines={1}>{f.slice(g.group.length + 1)}</Text>
-                                                        <Text style={styles.discValue}>{facts[f]}</Text>
+                                                        <Text style={styles.discField} numberOfLines={2}>{describeField(t, f).label}</Text>
+                                                        <Text style={styles.discValue}>{formatFieldValue(t, describeField(t, f).unit, facts[f] as number)}</Text>
                                                     </View>
                                                     <View style={styles.discRight}>
                                                         <Text style={styles.discState}>{locked ? t('trustLayer.presenter.stateAlways') : answered ? t('trustLayer.presenter.stateAnswered') : on ? t('trustLayer.presenter.stateShared') : t('trustLayer.presenter.stateWithheld')}</Text>
@@ -1157,6 +1254,12 @@ const styles = StyleSheet.create({
     predCard: { backgroundColor: COLORS.surface, borderRadius: BORDER_RADIUS.l, padding: SPACING.l, borderWidth: 1, borderColor: COLORS.platinumMuted, marginTop: SPACING.l },
     predRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.s, paddingVertical: SPACING.xs },
     predText: { color: COLORS.text, fontSize: 13, fontFamily: 'monospace', flex: 1 },
+    predSentence: { color: COLORS.text, fontSize: 14, lineHeight: 20, flex: 1 },
+    shareLineRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.m, marginTop: SPACING.l },
+    shareLine: { flex: 1, color: COLORS.textSecondary, fontSize: 13, lineHeight: 19 },
+    tokenActions: { flexDirection: 'row', gap: SPACING.s },
+    reasonList: { alignSelf: 'stretch', gap: SPACING.xs, marginTop: SPACING.s },
+    reasonText: { color: COLORS.textSecondary, fontSize: 13, lineHeight: 18 },
     previewBlock: { marginTop: SPACING.m, borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: SPACING.s },
     previewTitle: { color: COLORS.platinum, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: SPACING.xs },
     previewRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.s, paddingVertical: SPACING.xs },

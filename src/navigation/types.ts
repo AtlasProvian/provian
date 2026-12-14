@@ -21,7 +21,8 @@ export type AppParamList = {
     // Vision (accessible before and after onboarding)
     Vision: undefined;
     BuildWithProvian: undefined;
-    ComputerPairing: undefined;
+    /** `code`: a pairing code from a scanned QR or a provian.ai/pair/scan link, filled in for confirmation. */
+    ComputerPairing: { code?: string } | undefined;
 
     // Onboarding
     Onboarding: undefined;
@@ -105,6 +106,8 @@ export type AppParamList = {
         predicates?: Array<{ field: string; op: 'gte' | 'gt' | 'lte' | 'lt' | 'eq' | 'in'; threshold?: number; set?: number[] }>;
         /** a (relay-)signed challenge envelope — verified before any burn, forwarded to /present. */
         challengeEnvelope?: unknown;
+        /** The request came from a scanned QR code or a provian.ai link (no raw requester / challenge boxes). */
+        source?: 'scan' | 'link';
         /** Where the produced token goes: answer a forum challenge, or present inside a thread. */
         deliverTo?: { kind: 'challenge'; challengeId: string } | { kind: 'thread'; threadId: string; requestId: string }
             /** the reputation presentation backs a vouch for `targetId` (the audience). */
@@ -139,7 +142,8 @@ export type AppParamList = {
     DeviceManagement: { deviceId?: string } | undefined;
 
     // WalletConnect
-    WalletConnect: undefined;
+    /** `uri`: a WalletConnect pairing code the Home scan button read; Connect pairs with it at once. */
+    WalletConnect: { uri?: string } | undefined;
     WalletConnectSecurity: undefined;
     PeArchive: { buy?: boolean } | undefined;
     CommonsBlocked: undefined;
@@ -159,7 +163,10 @@ export type AppParamList = {
     /** `openedAt` changes on every open from a link or a notification, so a screen already showing
      *  this promise reloads it instead of keeping what it showed. */
     PromiseDetail: { promiseId: string; openedAt?: number };
-    ScanPromise: undefined;
+    /** `initialData`: a promise code the Home scan button already read. */
+    ScanPromise: { initialData?: string } | undefined;
+    /** The Home scan button: one camera for every Provian code. */
+    Scan: undefined;
 
     // Chat
     ChatWebView: { providerId: string };
@@ -205,7 +212,7 @@ export type AppParamList = {
     OwnProfile: undefined;      // the actor's own reputation vocabulary
     ApprovalInbox: undefined;   // human-approval requests from agents
     ContinuityApprovals: undefined; // an agent's device / key-change continuity requests
-    GateOutcomes: undefined;    // outcomes sites recorded on the person's presentations
+    GateOutcomes: { outcomeId?: string } | undefined;    // outcomes sites recorded on the person's presentations; outcomeId opens that one
 
     // human surface
     AttentionCenter: undefined; // one place for everything needing the human's action

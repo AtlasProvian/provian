@@ -266,6 +266,53 @@ well-known key could not be fetched), `challenge_predicates_missing` (the disclo
 not answer every predicate the challenge asks), or `predicates_require_reputation_tier`
 (a `pe_fact` presentation against a challenge that names predicates).
 
+## The return address and the camera link
+
+A signed **domain** challenge may carry a `return` URL: where the presenter sends the token after
+the burn, so the presentation reaches the gate with no copy and paste.
+
+```json
+{ "…": "…", "requester": { "type": "domain", "id": "gate.example.com", "kid": "k1" },
+  "return": "https://gate.example.com/gates/onboarding/decide", "sig": "…" }
+```
+
+- The address must be on the requester's own verified domain: it starts with exactly
+  `https://<requester.id>`, its path starts with `/`, it has no fragment, and it is at most 512
+  characters. Any other host, a port, or a userinfo part is refused (`bad_return`). A wallet
+  requester or an unsigned challenge cannot carry one; an unsigned envelope that names a `return`
+  is not a challenge at all.
+- The signature commits to it: when present, `return=<url>` is the last line of the signing
+  string, after `predicates=` (and after `require=` when the challenge has one). A challenge
+  without `return` signs exactly as before.
+- **Delivery.** The presenter `POST`s `{"token":"<presentation token>"}` as JSON to the return
+  address and reads the gate's JSON answer. Redirects are not followed. A `2xx` answer, or a
+  `403`/`409` with a body (the gate's decision, or "already decided"), counts as delivered. The
+  gate decides once per token; a repeat delivery of the same token gets the first decision back
+  as `409 { "already_decided": true, "decision", "reasons" }`, never a second decision.
+- **Retry without a second burn.** If the delivery fails (the network drops, the gate is down),
+  the presenter keeps the token and sends it again while the challenge is valid. If the burn
+  itself never came back to the phone, presenting the same challenge again with the same burn
+  returns the original presentation and burns nothing new.
+- The phone sends from the device. Provian in a browser (app.provian.ai) sends through the
+  relay's `POST /v1/wallet/present/deliver` (wallet auth), which posts only the caller's own
+  presentation, only to the return address of the signed challenge it answered, through the same
+  SSRF guard as every relay fetch.
+
+**The camera link.** Any challenge can travel as a link a phone camera opens:
+`https://provian.ai/present#c=<base64url of the envelope JSON>`. With Provian installed the phone
+opens the present screen with the request filled in; without it, the page offers the app and
+Provian in the browser (`https://app.provian.ai/present#c=…`). The request rides the fragment,
+which no server sees. Raw envelope JSON keeps working everywhere a challenge is accepted. Make
+links with SDK `challengeLink(envelope)` (`parseChallengeLink` reads one back), CLI
+`provian challenge … --return-url <url>` (prints `link`), or MCP `provian_present_challenge`
+(returns `link`).
+
+The presenter surfaces send to the return address on their own: the app after the burn (it shows
+the gate's decision), SDK `respondToChallenge` (returns `delivery`; pass `deliver: false` to
+skip), CLI `provian respond` / `provian present` (`--no-deliver` to skip), and MCP
+`provian_present` (`deliver: false` to skip). A gate reads what was sent to it with SDK
+`readDeliveredPresentation(body)` or CLI `provian verify --delivered-json`.
+
 ## Predicates — the wire grammar
 
 A predicate is one of:

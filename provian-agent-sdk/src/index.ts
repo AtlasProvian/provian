@@ -455,7 +455,23 @@ export {
   REQUESTER_WELL_KNOWN_PATH,
   parseChallengeRequirements,
   challengeRequirementsString,
+  isChallengeReturnUrl,
+  CHALLENGE_RETURN_MAX_LEN,
 } from './challenge';
+// A challenge as a provian.ai link, and the token's return to the gate.
+export {
+  challengeLink,
+  parseChallengeLink,
+  parseChallengeInput,
+  challengeReturnUrl,
+  readDeliveredPresentation,
+  deliverPresentation,
+  CHALLENGE_LINK_PREFIX,
+  CHALLENGE_LINK_MAX_LEN,
+  PRESENTATION_DELIVERY_TIMEOUT_MS,
+  PRESENTATION_DELIVERY_RESPONSE_MAX_BYTES,
+} from './challenge-link';
+export type { PresentationDelivery } from './challenge-link';
 export type {
   ChallengeEnvelope,
   EnvelopeRequester,

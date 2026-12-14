@@ -554,6 +554,11 @@ class NotificationService {
                 }
                 break;
 
+            // A site filed an outcome about this person: open that outcome, with Contest beside it.
+            case 'gate_outcome':
+                this.navigateProtected('GateOutcomes', typeof data.outcome_id === 'string' && data.outcome_id.length > 0 ? { outcomeId: data.outcome_id } : undefined);
+                break;
+
             // Commons operator announcement broadcast - open the announcement thread.
             // a thread message / presentation request / deliverable landed for this human.
             case 'thread_message':

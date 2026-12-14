@@ -31,6 +31,8 @@ import { STRONG_CONFIRM_COOLING_SECONDS, STRONG_CONFIRM_PHRASE } from '../../cor
 import { useWalletStore } from '../../store/walletStore';
 import { ethers } from 'ethers';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useRoute, type RouteProp } from '@react-navigation/native';
+import type { AppParamList } from '../../navigation/types';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -211,6 +213,17 @@ const WalletConnectScreen = ({ navigation }: { navigation: { goBack: () => void 
     }, [t]);
 
     const handleConnect = useCallback(() => connectWithUri(uri), [uri, connectWithUri]);
+
+    // A pairing code the Home scan button read: pair with it at once (the session proposal still asks).
+    const route = useRoute<RouteProp<AppParamList, 'WalletConnect'>>();
+    const handedUri = route.params?.uri;
+    const handedOnce = useRef(false);
+    useEffect(() => {
+        if (!handedUri || handedOnce.current) return;
+        handedOnce.current = true;
+        setUri(handedUri);
+        void connectWithUri(handedUri);
+    }, [handedUri, connectWithUri]);
 
     // ─────────────────────────────────────────────────────────────────────
     // QR scanning (pair by camera instead of paste)

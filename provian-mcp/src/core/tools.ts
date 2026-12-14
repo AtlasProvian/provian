@@ -95,6 +95,7 @@ import {
   jwkThumbprint,
 } from './presentation';
 import { normalizeDisclosureRequests, canonicalDisclosureRequest, disclosureRequestMatches } from './disclosure-request';
+import { challengeLink, parseChallengeLink, challengeReturnUrl, deliverPresentation, readDeliveredPresentation, signDomainChallengeLocal } from './challenge-link';
 import {
   CHALLENGE_DEFAULT_TTL_SECONDS,
   CHALLENGE_MAX_TTL_SECONDS,
@@ -118,7 +119,7 @@ import type {
 } from './types';
 
 /** Version reported by both transports. Keep in sync with provian-mcp/package.json. */
-export const PROVIAN_MCP_VERSION = '1.9.0';
+export const PROVIAN_MCP_VERSION = '1.10.0';
 export const PROVIAN_MCP_SERVER_NAME = 'provian';
 
 const ELIGIBILITY_DISCLAIMER =
@@ -1713,8 +1714,10 @@ function challengeFromArgs(args: Record<string, unknown>): ChallengeArgs {
   const audience = requireString(args, 'audience');
   const challenge = requireString(args, 'challenge');
   if (args.challenge_envelope !== undefined && args.challenge_envelope !== null) {
-    const env = parseChallengeEnvelope(args.challenge_envelope);
-    if (!env) return { error: 'challenge_envelope is malformed (need audience, a 16–512 char challenge, and well-formed predicates)' };
+    // The provian.ai challenge link (https://provian.ai/present#c=…) is accepted as well as the envelope.
+    const linked = typeof args.challenge_envelope === 'string' && args.challenge_envelope.trim().startsWith('https://');
+    const env = linked ? parseChallengeLink(args.challenge_envelope as string) : parseChallengeEnvelope(args.challenge_envelope);
+    if (!env) return { error: linked ? 'challenge_envelope is not a provian.ai challenge link (https://provian.ai/present#c=…)' : 'challenge_envelope is malformed (need audience, a 16–512 char challenge, and well-formed predicates)' };
     if ((audience && audience !== env.audience) || (challenge && challenge !== env.challenge)) {
       return { error: 'audience/challenge disagree with challenge_envelope — pass the envelope alone' };
     }
@@ -1847,6 +1850,16 @@ const presentChallenge: ProvianToolDef = {
         description: 'Optional requester-named DISCLOSURE requests (reputation tier). ' + DISCLOSURE_GRAMMAR,
         items: { type: 'object' },
       },
+      domain: {
+        type: 'string',
+        description: 'Local stdio only: sign as this DOMAIN requester with your own key (no Provian account) instead of your wallet. Needs key_file. Presenters verify it at https://<domain>/.well-known/provian-requester.json.',
+      },
+      key_file: { type: 'string', description: 'Local stdio only, with domain: the Ed25519 private-key PEM `provian requester-key` wrote. Read from disk here; never pass key material itself.' },
+      kid: { type: 'string', description: "With domain: the key id published in the domain's well-known document (default k1)." },
+      return_url: {
+        type: 'string',
+        description: "With domain: where the presenter's app sends the presentation token after the burn — an https URL on that domain itself. It POSTs {\"token\": \"…\"} there and shows your answer, so nobody copies anything. Verify that body with verify_presentation (delivered_body). An address on any other host is refused.",
+      },
     },
   },
   requiresAuth: false,
@@ -1864,6 +1877,34 @@ const presentChallenge: ProvianToolDef = {
     if (presenterRaw !== null && !/^0x[0-9a-fA-F]{40}$/.test(presenterRaw)) return errorResult('presenter must be a 0x-prefixed 40-hex EVM address');
     const presenter = presenterRaw ? presenterRaw.toLowerCase() : undefined;
     const audience = requireString(args, 'audience');
+    const domain = requireString(args, 'domain');
+    const keyFile = requireString(args, 'key_file');
+    const returnUrl = requireString(args, 'return_url');
+
+    if (domain !== null || keyFile !== null || returnUrl !== null) {
+      if (domain === null || keyFile === null) return errorResult('domain signing needs both domain and key_file (make the key with: provian requester-key --domain <host> --out <path>); return_url needs a domain-signed challenge');
+      if (ctx.mode !== 'local' || !ctx.readLocalFile) return errorResult('domain signing reads your key file from this machine, so it runs only in the local stdio server');
+      if (audience && audience !== domain.toLowerCase()) return errorResult("a domain-signed challenge's audience is the domain itself; omit audience");
+      let env: ChallengeEnvelope;
+      try {
+        env = signDomainChallengeLocal({
+          domain: domain.toLowerCase(), kid: requireString(args, 'kid') ?? 'k1', privateKeyPem: ctx.readLocalFile(keyFile),
+          ttlSeconds: ttl, predicates, disclosures, ...(presenter ? { presenter } : {}), ...(returnUrl !== null ? { returnUrl } : {}),
+        });
+      } catch (err) {
+        return errorResult(`could not sign the challenge: ${(err as Error).message}`);
+      }
+      return jsonResult({
+        challenge_envelope: env,
+        link: challengeLink(env),
+        signed: true,
+        requester: env.requester,
+        ...(env.return !== undefined ? { return: env.return } : {}),
+        next_step: env.return !== undefined
+          ? `Show link as a QR code or send it. The presenter's app posts {"token": "…"} to ${env.return}; verify that body with verify_presentation (delivered_body) passing this challenge_envelope.`
+          : 'Show link as a QR code or send it (or hand over challenge_envelope verbatim). Verify with verify_presentation passing this challenge_envelope.',
+      });
+    }
 
     if (ctx.auth) {
       const walletId = requireString(args, 'wallet_id') ?? localIdentity(ctx)?.walletId ?? null;
@@ -1886,10 +1927,11 @@ const presentChallenge: ProvianToolDef = {
       if (!env || !isSignedChallenge(env)) return errorResult('the relay returned a malformed challenge envelope', res.body);
       return jsonResult({
         challenge_envelope: wire,
+        link: challengeLink(env),
         signed: true,
         requester: env.requester,
         next_step:
-          'Hand challenge_envelope to the presenter verbatim. They run check_challenge on it (verdict: verified, requester = your wallet) before burning, then present with it. Verify with verify_presentation passing this same challenge_envelope.',
+          'Show link as a QR code or send it (a phone camera opens it in Provian), or hand challenge_envelope to the presenter verbatim. They run check_challenge on it (verdict: verified, requester = your wallet) before burning, then present with it. Verify with verify_presentation passing this same challenge_envelope.',
       });
     }
 
@@ -1899,6 +1941,7 @@ const presentChallenge: ProvianToolDef = {
     const env = issueUnsignedChallenge({ audience, predicates, disclosures, ttlSeconds: ttl, presenter });
     return jsonResult({
       challenge_envelope: env,
+      link: challengeLink(env),
       signed: false,
       warning:
         'UNSIGNED challenge: no agent credentials are configured, so nothing proves who issued it — presenters will see "unverified (unsigned challenge)". Configure credentials to get a relay-signed challenge.',
@@ -2093,6 +2136,7 @@ const present: ProvianToolDef = {
       pop_pubkey: { type: 'string', description: 'Pre-signed mode: your 64-byte uncompressed secp256k1 public key (128 hex).' },
       ttl_seconds: { type: 'integer', minimum: 60, maximum: 900, description: 'Local mode: presentation lifetime (clamped 60–900). Default 300.' },
       request_key_jwk: { type: 'object', description: "Bind an Ed25519 request-signing key (public JWK {kty:'OKP', crv:'Ed25519', x}) so the presentation can ride in RFC 9421 signed HTTP requests: its RFC 7638 thumbprint is signed into the binding as the line 'rkey=<thumbprint>' after every other line, and the payload states it as request_key_thumbprint. Never a private key." },
+      deliver: { type: 'boolean', description: "Default true: when the verified challenge names a return address (a domain requester's own https URL), the token is POSTed there as {\"token\": \"…\"} and the result's delivery carries the gate's answer." },
       device_statement: { type: 'object', description: "Pre-signed mode: a device statement your registered hardware device signed over sha256 of this exact binding (`provian-device-statement-v1\\n<canonical JSON of {v, device_id, scheme, binding_sha256, iat, session?}>`). Local stdio attaches one automatically when this wallet's device on this machine has a Secure Enclave key." },
     },
     required: ['wallet_id'],
@@ -2316,7 +2360,11 @@ const present: ProvianToolDef = {
       return errorResult(`Present failed with HTTP ${res.status}`, { relay: res.body, requester: view });
     }
     const out = res.body && typeof res.body === 'object' ? (res.body as Record<string, unknown>) : { relay: res.body };
-    return jsonResult({ ...out, requester: view });
+    // The token goes back to the gate on its own when its verified challenge names a return address.
+    const delivery = view.status === 'verified' && typeof out.token === 'string' && args.deliver !== false && challengeReturnUrl(env) !== null
+      ? await deliverPresentation(env, out.token, ctx.mode === 'local' ? { fetchFn: ctx.fetchImpl } : {})
+      : undefined;
+    return jsonResult({ ...out, requester: view, ...(delivery ? { delivery } : {}) });
   },
 };
 
@@ -2328,6 +2376,7 @@ const verifyPresentation: ProvianToolDef = {
     type: 'object',
     properties: {
       token: { type: 'string', description: 'The opaque presentation token the presenter returned (base64url).' },
+      delivered_body: { description: 'Alternatively, the body a presenter POSTed to your return address: {"token": "…"} (object or JSON string).' },
       presentation: { type: 'object', description: 'Alternatively, the structured presentation object.' },
       challenge_envelope: {
         description: 'The EXACT challenge envelope you issued with present_challenge (object or JSON string). Preferred: it carries every expectation.',
@@ -2346,7 +2395,8 @@ const verifyPresentation: ProvianToolDef = {
   handler: async (args, ctx) => {
     const body: Record<string, unknown> = {};
     if (args.challenge_envelope !== undefined && args.challenge_envelope !== null) {
-      const env = parseChallengeEnvelope(args.challenge_envelope);
+      const env = typeof args.challenge_envelope === 'string' && args.challenge_envelope.trim().startsWith('https://')
+        ? parseChallengeLink(args.challenge_envelope) : parseChallengeEnvelope(args.challenge_envelope);
       if (!env) return errorResult('challenge_envelope is malformed');
       body.challenge_envelope = env;
     }
@@ -2368,7 +2418,10 @@ const verifyPresentation: ProvianToolDef = {
     if (args.require_device_binding === true) body.require_device_binding = true;
     const expectedRequestKey = requireString(args, 'expected_request_key_thumbprint');
     if (expectedRequestKey) body.expected_request_key_thumbprint = expectedRequestKey;
-    if (typeof args.token === 'string') body.token = args.token;
+    const deliveredToken = args.delivered_body !== undefined ? readDeliveredPresentation(args.delivered_body) : null;
+    if (args.delivered_body !== undefined && deliveredToken === null) return errorResult('delivered_body must be the body the presenter posted: {"token": "…"}');
+    if (deliveredToken !== null) body.token = deliveredToken;
+    else if (typeof args.token === 'string') body.token = args.token;
     else if (args.presentation && typeof args.presentation === 'object') body.presentation = args.presentation;
     else return errorResult('a presentation `token` string or `presentation` object is required');
 
@@ -3842,7 +3895,7 @@ function hostedProvianPrefix(plat: NodeJS.Platform = process.platform): string {
   return plat === 'win32' ? '& "$HOME\\.provian\\bin\\provian.cmd"' : '"$HOME/.provian/bin/provian"';
 }
 function recourseCommands(sub: string): { npx: string; hosted: string; cli: string } {
-  return { npx: `npx @provian/agent-sdk@1.22.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
+  return { npx: `npx @provian/agent-sdk@1.23.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
     cli: `npx -y @provian/cli@1.13.0 recourse ${sub}` };
 }
 function recordOf(value: unknown): Record<string, unknown> | null {

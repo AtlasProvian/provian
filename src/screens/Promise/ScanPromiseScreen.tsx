@@ -1,6 +1,6 @@
 import { ActionTouchable, PrimaryAction, SecondaryAction } from '../../components/ScreenActions';
 import ProvianIcon from '../../components/ProvianIcon';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -27,7 +27,7 @@ const DISPLAY_NAME_KEY = 'provian_user_display_name';
 
 type ScanState = 'scanning' | 'preview' | 'accepting' | 'success' | 'offline_acceptance' | 'acceptance_success';
 
-const ScanPromiseScreen = ({ navigation }: any) => {
+const ScanPromiseScreen = ({ navigation, route }: any) => {
     const { t } = useTranslation();
     const { address, userName } = useWalletStore();
     const { colors: themeColors } = useTheme();
@@ -125,6 +125,16 @@ const ScanPromiseScreen = ({ navigation }: any) => {
             );
         }
     };
+
+    // A promise code the Home scan button already read: handled as if scanned here, once the identity is loaded.
+    const handedData: string | undefined = typeof route?.params?.initialData === 'string' ? route.params.initialData : undefined;
+    const handedOnce = useRef(false);
+    useEffect(() => {
+        if (!handedData || handedOnce.current || !myIdentifier) return;
+        handedOnce.current = true;
+        void handleBarCodeScanned({ data: handedData });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [handedData, myIdentifier]);
 
     // Handle when creator scans an acceptance QR from acceptor
     const handleAcceptanceQRScanned = async (acceptancePayload: AcceptanceQRPayload) => {

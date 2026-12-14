@@ -49,6 +49,7 @@ import {
 import type { ChallengeEnvelope } from '../../core/presentation/challengeEnvelope';
 import { canonicalDisclosureRequest, DISCLOSURE_CONTENT_ELECTIONS, type CanonicalDisclosureRequest, type DisclosureAnswer, type DisclosureContent } from '../../core/presentation/disclosureRequest';
 import { describeDisclosureRequest, describeDisclosureExtras, describeDisclosedRecord } from '../../core/presentation/disclosureDisplay';
+import { describePredicateSentence } from '../../core/presentation/predicateLabels';
 import { getActionTypeDisplay } from '../../utils/actionTypeDisplay';
 import { acceptVerifiedPresentation, type RequesterRejectReason } from '../../core/presentation/acceptedPresentations';
 import type { AppParamList } from '../../navigation/types';
@@ -104,32 +105,6 @@ const PREDICATE_PRESETS: readonly PredicatePreset[] = [
 
 const OP_LABEL: Record<PredicateOp, string> = { gte: '≥', gt: '>', lte: '≤', lt: '<', eq: '=', in: 'in' };
 
-/** Turn a raw vocabulary field into everyday words for display (i18n keys; falls back to the raw name). */
-const FIELD_LABEL: Record<string, string> = {
-    'standing.adverse_events': 'trustLayer.requester.field.adverseEvents',
-    'standing.bond_active': 'trustLayer.requester.field.bondActive',
-    'accountability.human_beneficiary': 'trustLayer.requester.field.humanBeneficiary',
-    'work.witnessed': 'trustLayer.requester.field.witnessedWork',
-    'continuity.chain_depth': 'trustLayer.requester.field.chainDepth',
-    'continuity.active_days': 'trustLayer.requester.field.activeDays',
-    'continuity.streak_days': 'trustLayer.requester.field.streakDays',
-    'continuity.highest_attestation_rank': 'trustLayer.requester.field.attestationRank',
-    'consumption.independent_parties': 'trustLayer.requester.field.independentConsumers',
-    'money.witnessed_financial': 'trustLayer.requester.field.witnessedFinancial',
-};
-function humanizeField(t: TFunction, field: string): string {
-    const key = FIELD_LABEL[field];
-    return key ? t(key) : field;
-}
-
-/** A friendly, whole-sentence rendering of a predicate for display. */
-function humanizePredicate(t: TFunction, p: PredicateRequest): string {
-    const name = humanizeField(t, p.field);
-    if (p.op === 'in') return t('trustLayer.requester.predicateYes', { name });
-    if (p.field === 'standing.adverse_events' && p.op === 'lte' && (p.threshold ?? 0) <= 0) return t('trustLayer.requester.cleanRecordShort');
-    return `${name} ${OP_LABEL[p.op]} ${p.threshold ?? ''}`;
-}
-
 interface DraftPredicate { field: string; op: PredicateOp; value: string; label?: string; unit?: string; tunable?: boolean }
 
 /** A requester-named disclosure request as drafted on screen. */
@@ -159,9 +134,9 @@ function draftToRequest(d: DraftPredicate): PredicateRequest | null {
     return { field, op: d.op, threshold };
 }
 
-/** Legible rendering used in the issued list + verify results (delegates to humanize). */
+/** Legible rendering used in the issued list + verify results: the shared plain-words sentence. */
 function describePredicate(t: TFunction, p: PredicateRequest): string {
-    return humanizePredicate(t, p);
+    return describePredicateSentence(t, p);
 }
 
 interface VerifyView {

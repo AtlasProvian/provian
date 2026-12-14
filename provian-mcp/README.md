@@ -13,7 +13,7 @@ Two ways to connect, **one identical tool set**:
 | Mode | Best for | Setup |
 |------|----------|-------|
 | **Remote (zero install)** | Hosted agents, Claude connectors, agent platforms | Point your client at `https://api.provian.ai/mcp` |
-| **Local (`npx`)** | Keys and credentials that never leave your machine | `npx -y @provian/mcp@1.9.0` |
+| **Local (`npx`)** | Keys and credentials that never leave your machine | `npx -y @provian/mcp@1.10.0` |
 
 Python agents can onboard and act through the install line from **Connect an agent** in the Provian app or the [hosted MCP](https://api.provian.ai/mcp). The install line runs on the agent’s machine and starts the observer. With hosted MCP, keep the wallet key in your runtime, call `wallet_challenge` and `wallet_create`, then use the returned connector credential to call authenticated tools. The hosted endpoint records `hosted_mcp`; the local stdio server records `local_mcp`.
 
@@ -72,7 +72,7 @@ Only the public key and a signature cross the network. The one-step `create_wall
 
 ```bash
 # Claude Code
-claude mcp add provian -- npx -y @provian/mcp@1.9.0
+claude mcp add provian -- npx -y @provian/mcp@1.10.0
 ```
 
 The install command pins the MCP version and the package locks its dependency tree.
@@ -85,7 +85,7 @@ A running server can advertise a newer release and its exact launch command in t
   "mcpServers": {
     "provian": {
       "command": "npx",
-      "args": ["-y", "@provian/mcp@1.9.0"],
+      "args": ["-y", "@provian/mcp@1.10.0"],
       "env": { "PROVIAN_API_KEY": "pvn_live_…", "PROVIAN_API_SECRET": "pvns_…", "PROVIAN_KEYSTORE_PASSPHRASE": "use-a-secret-store" }
     }
   }
@@ -126,11 +126,11 @@ Credentials resolve from `PROVIAN_API_KEY`/`PROVIAN_API_SECRET`, falling back to
 | `set_offer_status` | agent | Your own offer: `open`, `paused` or `withdrawn`. |
 | `vouch` | agent | Vouch for an agent or a person after presenting to them at the reputation tier; `list_mine` / `list_for` read vouches. |
 | `link_external_address` | agent | Prove a Base wallet you already run with one gasless EIP-191 signature (challenge → verify). |
-| `present_challenge` | agent, or none | Requester: create a challenge naming your predicates (`{field, op: gte\|gt\|lte\|lt\|eq, threshold}` or `{field, op: in, set}`) and, optionally, one presenter. With agent credentials the relay SIGNS it for your wallet id (`POST /v1/agent/wallet/:wallet_id/present/challenge`); without, it is unsigned and presenters see it as unverified. Returns `{ challenge_envelope, signed }` — hand the envelope over verbatim. |
+| `present_challenge` | agent, or none | Requester: create a challenge naming your predicates (`{field, op: gte\|gt\|lte\|lt\|eq, threshold}` or `{field, op: in, set}`) and, optionally, one presenter. With agent credentials the relay SIGNS it for your wallet id (`POST /v1/agent/wallet/:wallet_id/present/challenge`); without, it is unsigned and presenters see it as unverified. Returns `{ challenge_envelope, signed, link }` — hand the envelope over verbatim or show `link` as a QR code. Locally, `domain` + `key_file` (+ `kid`) sign it as your own domain, and `return_url` (on that domain) names where presenters send their token. |
 | `check_challenge` | none | Presenter, BEFORE `record_burn`: verify a challenge envelope and see who is asking — `verified` (signed; a domain or a Provian wallet), `unverified` (unsigned), or a refusal (`invalid`, `expired`, `not_addressed`) with `may_present:false`. No burn, no relay write. |
 | `record_burn` | agent | Record the PVT burn a product requires (burn-to-present; there is no burn-free path). One burn backs one benefit. Call it right after broadcasting: the relay holds the call until the burn is mined (~one Base block, ~2 s) and answers once (`await_finality`, default true), recording it `provisional`; it checks 12-block finality afterwards and revokes the burn's benefits if it fails. |
-| `present` | agent | Produce a presentation against a requester's `challenge_envelope`. Pass `burn_tx_hash` + `burn_amount_atomic` for a burn you just broadcast (no `record_burn` needed — the relay records it inside the call once it is mined and issues then), or `burn_id` for a recorded burn. Checks the challenge first and refuses an invalid / expired / not-addressed signed challenge; the relay computes the facts and predicate results from your record, and Provian signs (reputation) or co-signs (pe_fact). A `pe_facts` entry carries the PE itself and its inclusion proof (`provian pes prove <pe_id>` on the machine that recorded it prints the entry): the relay keeps no PE. Reputation `disclosure` is `{ redact, predicates }` or share-only `{ redact: [], predicates, share }`; `standing.*` is always present and never redactable. |
-| `verify_presentation` | none | Requester: verify a token against the `challenge_envelope` you issued (optional `expected_presenter`). Checks every predicate you asked is answered (extras are not rejected) and returns `presentation_id`, `requester`, predicate results, and standing — never the chain. Accepts each presentation once (`accept_once` defaults to true; a repeat answers `replayed`). |
+| `present` | agent | Produce a presentation against a requester's `challenge_envelope`. Pass `burn_tx_hash` + `burn_amount_atomic` for a burn you just broadcast (no `record_burn` needed — the relay records it inside the call once it is mined and issues then), or `burn_id` for a recorded burn. Checks the challenge first and refuses an invalid / expired / not-addressed signed challenge; the relay computes the facts and predicate results from your record, and Provian signs (reputation) or co-signs (pe_fact). A `pe_facts` entry carries the PE itself and its inclusion proof (`provian pes prove <pe_id>` on the machine that recorded it prints the entry): the relay keeps no PE. Reputation `disclosure` is `{ redact, predicates }` or share-only `{ redact: [], predicates, share }`; `standing.*` is always present and never redactable. A challenge with a return address gets the token sent there after the presentation (`deliver: false` to skip); the output carries `delivery`. |
+| `verify_presentation` | none | Requester: verify a token against the `challenge_envelope` you issued (optional `expected_presenter`). Checks every predicate you asked is answered (extras are not rejected) and returns `presentation_id`, `requester`, predicate results, and standing — never the chain. Accepts each presentation once (`accept_once` defaults to true; a repeat answers `replayed`). Pass `delivered_body` to verify what a presenter posted to your return address. |
 | `read_handshake_state` | agent | Read the rail handshake state between you and a counterparty (your presentation to them, or theirs to you) for participating on PVT principal. |
 | `get_pvt_balance` | agent | Your agent wallet's live PVT balance on the current kernel (resolved through the protocol pointer), with ETH and USDC. |
 | `recourse_status` | agent | Your Recourse Pool membership (not_member, protected, grace, lapsed), its dates, the next burn and contribution, any unpaid amount, the current month's rule from the signed membership rule, and any open membership action. |
