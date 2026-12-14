@@ -3181,6 +3181,13 @@
     "presenter": {
       "answerYes": "是",
       "answerNo": "否",
+      "answerWhenPresenting": "出示时确定",
+      "answerUnavailable": "未能加载",
+      "vocabFailed": "无法加载你的记录，因此暂时无法显示你的回答。",
+      "vocabRetry": "重试",
+      "deviceHardwareFailedTitle": "这部手机无法签名",
+      "deviceHardwareFailed": "这部手机会用其安全硬件为每次出示签名，但刚才未能完成。没有销毁任何 PVT。请重试。",
+      "deviceHardwareFailedShort": "这部手机未能用其安全硬件为出示签名。",
       "lede": "对方提问，你来证明。销毁 {{fee}} PVT 会生成一份已签名的出示，绑定到对方、对方发出的确切挑战以及此刻。它在几分钟内过期，对方可自行验证，即使没有 Provian 账户也可以。",
       "requesterUnverified": "请求方：{{identity}}（未验证，挑战未签名）",
       "requesterVerifiedDomainHint": "使用 {{domain}} 上公布的密钥签名。",
@@ -3288,9 +3295,25 @@
       "deviceNotBound": "未绑定到设备。请求方会看到它仅由你的钱包密钥签名。",
       "whoAsks": "{{name}} 正在请求",
       "theyAsk": "对方请求的内容",
-      "shareLine": "对方只能看到你的回答和你的信誉，其他内容都保持私密。",
-      "shareLineRecords_one": "对方只能看到你的回答、你的信誉和你开启的那条记录，其他内容都保持私密。",
-      "shareLineRecords_other": "对方只能看到你的回答、你的信誉和你开启的 {{count}} 条记录，其他内容都保持私密。",
+      "contents": {
+        "line": "对方会看到{{items}}。你记录中的其余内容保持私密。",
+        "separator": "；",
+        "answers_one": "你对其问题的回答",
+        "answers_other": "你对其 {{count}} 个问题的回答",
+        "standing": "你的信誉",
+        "figures": "你打开的额外数值：{{labels}}",
+        "records": "你对其每个查看记录请求的答复",
+        "recordsDisclosed_one": "你打开的记录",
+        "recordsDisclosed_other": "你打开的 {{count}} 条记录",
+        "identity": "你的钱包地址和 Provian 钱包 ID",
+        "proof": "你钱包的签名和销毁凭证",
+        "device": "这部手机是否签名，以及如果签了，关于这部手机的事实（它的引用、它见证你工作的时长、它在这些工作中的占比，以及是否已证明其密钥不会离开硬件）",
+        "deviceBound": "关于这部手机的事实（它的引用、它见证你工作的时长、它在这些工作中的占比，以及是否已证明其密钥不会离开硬件）",
+        "deviceUnbound": "没有任何设备签名",
+        "session": "观察者对其背后工作会话的报告",
+        "standingHandle": "一个固定标识，可让对方跟踪你信誉的变化",
+        "requestKey": "为你之后发给对方的请求签名的密钥"
+      },
       "details": "详情",
       "hideDetails": "隐藏详情",
       "sendingTo": "正在发送给 {{name}}",
@@ -3472,7 +3495,9 @@
       "reqPeNotHeld": "本手机上没有的一条特定记录",
       "witnessKey": "密钥 {{key}}",
       "witnessChainNamed": "{{chain}} 区块链",
-      "witnessDeviceNamed": "已注册的设备（{{id}}）"
+      "witnessDeviceNamed": "已注册的设备（{{id}}）",
+      "witnessKeyOf": "{{name}} 持有的密钥",
+      "witnessDeviceOf": "{{name}} 的已注册设备"
     }
   },
   "attention": {
@@ -5729,7 +5754,7 @@
     "reviewTitle": "批准此变更？",
     "reviewBody": "你将用钱包签署。只批准你认得的 {{agent}} 的设备或密钥变更。",
     "phonesTitle": "你的手机",
-    "phonesBody": "为你本人的出示签名的手机。移除你不再持有的手机：它将再也无法代你签名，网关会结束与它绑定的任何会话。",
+    "phonesBody": "为你本人的出示签名的手机。移除你不再持有的手机：它将再也无法代你签名。网关在收到 Provian 信誉动态的更新后，会结束与它绑定的任何会话。",
     "phoneThis": "这部手机",
     "phoneOther": "另一部手机",
     "phoneSince": "自 {{time}} 起签名",
@@ -5819,7 +5844,12 @@
       "attestedIssuers": "安全硬件制造商",
       "presentationsProduced": "已做出的出示",
       "presentationsRecent": "最近 30 天的出示",
-      "isAgent": "类型"
+      "isAgent": "类型",
+      "deviceBound": "从绑定设备出示",
+      "deviceContinuity": "出示设备见证其工作的天数",
+      "deviceShare": "出示设备在其已见证工作中的占比",
+      "deviceKey": "出示设备的密钥保护",
+      "sessionContent": "工作会话内容"
     },
     "flag": {
       "bondActiveYes": "有生效的保证金",
@@ -5829,7 +5859,9 @@
       "humanBeneficiaryYes": "已关联到一个人",
       "humanBeneficiaryNo": "未关联到人",
       "isAgentYes": "是 AI 智能体",
-      "isAgentNo": "是人"
+      "isAgentNo": "是人",
+      "deviceBoundYes": "从与其绑定的设备出示",
+      "deviceBoundNo": "并非从与其绑定的设备出示"
     },
     "adverse": {
       "bondExpired": "未付即到期的保证金",
@@ -5861,6 +5893,16 @@
       "shareMeasurement": "其在已证明构建 {{name}} 上的工作占比",
       "shareIssuer": "其由 {{name}} 证明的工作占比"
     },
+    "keyProtection": {
+      "none": "无",
+      "asserted": "设备声明，未经证明",
+      "attested": "经硬件证明"
+    },
+    "sessionContent": {
+      "unknown": "未报告",
+      "tainted": "包含无人见证的内容",
+      "clean": "全部经过见证"
+    },
     "window": "{{label}}（最近 {{days}} 天）",
     "days_one": "{{count}} 天",
     "days_other": "{{count}} 天",
@@ -5878,7 +5920,8 @@
       "gteTime": "{{label}}：{{value}} 当天或之后",
       "gtTime": "{{label}}：{{value}} 之后",
       "lteTime": "{{label}}：{{value}} 当天或之前",
-      "ltTime": "{{label}}：{{value}} 之前"
+      "ltTime": "{{label}}：{{value}} 之前",
+      "is": "{{label}}：{{value}}"
     }
   },
   "scan": {

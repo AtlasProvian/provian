@@ -3,11 +3,12 @@ import i18next, { type TFunction } from 'i18next';
 import { readFileSync } from 'fs';
 import path from 'path';
 import en from '../../i18n/locales/en.json';
-import { describeField, describePredicateSentence, formatFieldValue, ISSUER_ROOT_NAMES, FIXED_FIELDS } from './predicateLabels';
+import { describeField, describePredicateSentence, formatFieldValue, ISSUER_ROOT_NAMES, FIXED_FIELDS, ISSUANCE_TIME_FIELD_SPECS, WITNESS_CLASS_KEYS } from './predicateLabels';
+import { ISSUANCE_TIME_FIELDS } from './presentationContents';
 
 // The single source: the PE schema the relay serves, as the SDK ships it.
 const SCHEMA = JSON.parse(readFileSync(path.resolve(__dirname, '../../../provian-agent-sdk/schema/pe-schema.json'), 'utf8')) as {
-    presentation: { vocabulary: { groups: { group: string; fields: string[] }[]; windows: { fields: string[] } } };
+    presentation: { vocabulary: { groups: { group: string; fields: string[] }[]; windows: { fields: string[] }; dynamic_patterns: { pattern: string; regex: string }[] } };
     hardware: { schemes: { scheme: string; root_fingerprint_sha256: string }[] };
 };
 
@@ -45,6 +46,60 @@ describe('every served vocabulary field has plain words', () => {
         const roots = SCHEMA.hardware.schemes.map((s) => s.root_fingerprint_sha256).filter((fp) => fp.length === 64);
         expect(roots.length).toBeGreaterThan(0);
         expect(Object.keys(ISSUER_ROOT_NAMES).sort()).toEqual([...roots].sort());
+    });
+
+    it('every issuance-time fact (device and session) is known, with words, never its own name', () => {
+        expect(ISSUANCE_TIME_FIELDS.length).toBe(5); // RED guard: never a pass over an empty population
+        for (const f of ISSUANCE_TIME_FIELDS) {
+            const d = describeField(t, f);
+            expect(d.known, f).toBe(true);
+            expect(d.label, f).not.toBe(f);
+            expect(d.label, f).not.toContain('vocab.');
+        }
+        // and the words table names exactly those facts (no stale entry)
+        expect(Object.keys(ISSUANCE_TIME_FIELD_SPECS).sort()).toEqual([...ISSUANCE_TIME_FIELDS].sort());
+    });
+
+    it('every dynamic pattern the schema serves is known for every witness class and a sample of each name', () => {
+        const patterns = SCHEMA.presentation.vocabulary.dynamic_patterns;
+        expect(patterns.length).toBeGreaterThan(5);
+        const samples: string[] = [];
+        for (const { pattern, regex } of patterns) {
+            const re = new RegExp(regex);
+            const classes = pattern.includes('<witness_class>') ? Object.keys(WITNESS_CLASS_KEYS) : ['x'];
+            for (const win of pattern.includes('[_<window>]') ? ['', '_30d'] : ['']) {
+                for (const cls of classes) {
+                    const f = pattern
+                        .replace('[_<window>]', win)
+                        .replace('<witness_class>', cls)
+                        .replace(/<family>|<class>/, 'git')
+                        .replace('<coarse>', 'us')
+                        .replace('<digest>', `sha384:${'a'.repeat(96)}`)
+                        .replace('<fingerprint>', Object.keys(ISSUER_ROOT_NAMES)[0] as string);
+                    expect(re.test(f), f).toBe(true);
+                    samples.push(f);
+                }
+            }
+        }
+        expect(samples.length).toBeGreaterThan(20);
+        for (const f of samples) {
+            const d = describeField(t, f);
+            expect(d.known, f).toBe(true);
+            expect(d.label, f).not.toContain('vocab.');
+        }
+    });
+
+    it('the issuance-time facts read as sentences: a device question, a key level and a session level', () => {
+        expect(describePredicateSentence(t, { field: 'device.bound', op: 'eq', threshold: 1 }, 'en-US')).toBe('Presented from a device bound to them');
+        expect(describePredicateSentence(t, { field: 'device.continuity_days', op: 'gte', threshold: 30 }, 'en-US')).toBe('Days the presenting device has witnessed their work: at least 30 days');
+        expect(describePredicateSentence(t, { field: 'device.non_exportability', op: 'eq', threshold: 2 }, 'en-US')).toBe('Presenting device’s key protection: proven by its hardware');
+        expect(describePredicateSentence(t, { field: 'device.non_exportability', op: 'gte', threshold: 1 }, 'en-US')).toBe('Presenting device’s key protection: at least stated by the device, not proven');
+        expect(describePredicateSentence(t, { field: 'session.content', op: 'eq', threshold: 2 }, 'en-US')).toBe('Work session content: all witnessed');
+        expect(describePredicateSentence(t, { field: 'device.witnessed_share_bps', op: 'gte', threshold: 5000 }, 'en-US')).toBe('The presenting device’s share of their witnessed work: at least 50%');
+    });
+
+    it('RED: a windowed form of an issuance-time fact is not a real field and falls back', () => {
+        expect(describeField(t, 'device.continuity_days_30d').known).toBe(false);
     });
 
     it('RED: an unknown field falls back to its own name, marked unknown', () => {

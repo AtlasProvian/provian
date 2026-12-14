@@ -3181,6 +3181,13 @@
     "presenter": {
       "answerYes": "はい",
       "answerNo": "いいえ",
+      "answerWhenPresenting": "提示するときに確定",
+      "answerUnavailable": "読み込めません",
+      "vocabFailed": "記録を読み込めなかったため、まだ回答を表示できません。",
+      "vocabRetry": "もう一度試す",
+      "deviceHardwareFailedTitle": "このスマートフォンで署名できませんでした",
+      "deviceHardwareFailed": "このスマートフォンはすべてのプレゼンテーションにセキュアハードウェアで署名しますが、今はそれができませんでした。何もバーンされていません。もう一度お試しください。",
+      "deviceHardwareFailedShort": "このスマートフォンはセキュアハードウェアでプレゼンテーションに署名できませんでした。",
       "lede": "相手が求め、あなたが証明します。{{fee}} PVT のバーンで、相手・相手が発行したチャレンジ・この瞬間に結び付いた署名付きの提示が作られます。数分で失効し、相手は Provian アカウントがなくても自分で検証できます。",
       "requesterUnverified": "リクエスト元: {{identity}}（未検証、署名なしのチャレンジ）",
       "requesterVerifiedDomainHint": "{{domain}} で公開されている鍵で署名されています。",
@@ -3288,9 +3295,25 @@
       "deviceNotBound": "デバイスに紐づいていません。依頼元には、ウォレットの鍵だけで署名されたことが示されます。",
       "whoAsks": "{{name}} が求めています",
       "theyAsk": "求められている内容",
-      "shareLine": "相手に見えるのは、あなたの回答と評判だけです。それ以外は非公開のままです。",
-      "shareLineRecords_one": "相手に見えるのは、あなたの回答、評判、オンにした記録だけです。それ以外は非公開のままです。",
-      "shareLineRecords_other": "相手に見えるのは、あなたの回答、評判、オンにした {{count}} 件の記録だけです。それ以外は非公開のままです。",
+      "contents": {
+        "line": "相手に見えるのは、{{items}}です。それ以外の記録は非公開のままです。",
+        "separator": "、",
+        "answers_one": "相手の質問へのあなたの回答",
+        "answers_other": "相手の{{count}}件の質問へのあなたの回答",
+        "standing": "あなたの評判",
+        "figures": "あなたがオンにした追加の数値（{{labels}}）",
+        "records": "記録の閲覧を求める各リクエストへのあなたの回答",
+        "recordsDisclosed_one": "あなたがオンにした記録",
+        "recordsDisclosed_other": "あなたがオンにした{{count}}件の記録",
+        "identity": "あなたのウォレットアドレスと Provian ウォレット ID",
+        "proof": "あなたのウォレットの署名とバーンの参照",
+        "device": "このスマートフォンが署名したかどうか、署名した場合はそのスマートフォンに関する事実（スマートフォンへの参照、あなたの作業を証明してきた期間、その作業に占める割合、鍵がハードウェアの外に出ないことが証明されているか）",
+        "deviceBound": "このスマートフォンに関する事実（スマートフォンへの参照、あなたの作業を証明してきた期間、その作業に占める割合、鍵がハードウェアの外に出ないことが証明されているか）",
+        "deviceUnbound": "どのデバイスも署名していないこと",
+        "session": "その背後の作業セッションについてオブザーバーが報告した内容",
+        "standingHandle": "あなたの評判の変化を追跡できる固定のハンドル",
+        "requestKey": "今後の相手へのリクエストに署名する鍵"
+      },
       "details": "詳細",
       "hideDetails": "詳細を隠す",
       "sendingTo": "{{name}} に送信中",
@@ -3472,7 +3495,9 @@
       "reqPeNotHeld": "この電話にない特定の記録 1 件",
       "witnessKey": "鍵 {{key}}",
       "witnessChainNamed": "{{chain}} ブロックチェーン",
-      "witnessDeviceNamed": "登録済みデバイス（{{id}}）"
+      "witnessDeviceNamed": "登録済みデバイス（{{id}}）",
+      "witnessKeyOf": "{{name}}が保有する鍵",
+      "witnessDeviceOf": "{{name}}の登録済みデバイス"
     }
   },
   "attention": {
@@ -5729,7 +5754,7 @@
     "reviewTitle": "この変更を承認しますか？",
     "reviewBody": "ウォレットで署名します。{{agent}} について心当たりのあるデバイスや鍵の変更だけを承認してください。",
     "phonesTitle": "あなたのスマートフォン",
-    "phonesBody": "あなた自身のプレゼンテーションに署名するスマートフォンです。手元にないものは削除してください。そのスマートフォンは二度とあなたの代わりに署名できなくなり、ゲートはそれに結び付いたセッションを終了します。",
+    "phonesBody": "あなた自身のプレゼンテーションに署名するスマートフォンです。手元にないものは削除してください。そのスマートフォンは二度とあなたの代わりに署名できなくなります。各ゲートは Provian の評判フィードから更新を受け取った時点で、それに結び付いたセッションを終了します。",
     "phoneThis": "このスマートフォン",
     "phoneOther": "別のスマートフォン",
     "phoneSince": "{{time}} から署名中",
@@ -5819,7 +5844,12 @@
       "attestedIssuers": "セキュアハードウェアのメーカー",
       "presentationsProduced": "作成した提示",
       "presentationsRecent": "過去 30 日の提示",
-      "isAgent": "種類"
+      "isAgent": "種類",
+      "deviceBound": "紐付けられたデバイスからの提示",
+      "deviceContinuity": "提示したデバイスがその人の作業を証明してきた日数",
+      "deviceShare": "その人の証明済み作業に占める、提示したデバイスの割合",
+      "deviceKey": "提示したデバイスの鍵の保護",
+      "sessionContent": "作業セッションの内容"
     },
     "flag": {
       "bondActiveYes": "有効なボンドあり",
@@ -5829,7 +5859,9 @@
       "humanBeneficiaryYes": "人にリンク済み",
       "humanBeneficiaryNo": "人にリンクされていません",
       "isAgentYes": "AI エージェント",
-      "isAgentNo": "人"
+      "isAgentNo": "人",
+      "deviceBoundYes": "その人に紐付けられたデバイスから提示",
+      "deviceBoundNo": "その人に紐付けられたデバイスからの提示ではない"
     },
     "adverse": {
       "bondExpired": "未払いのまま期限切れになったボンド",
@@ -5861,6 +5893,16 @@
       "shareMeasurement": "証明済みビルド {{name}} での作業の割合",
       "shareIssuer": "{{name}} が証明した作業の割合"
     },
+    "keyProtection": {
+      "none": "なし",
+      "asserted": "デバイスの申告のみ（未証明）",
+      "attested": "ハードウェアで証明済み"
+    },
+    "sessionContent": {
+      "unknown": "報告なし",
+      "tainted": "誰も証明していない内容を含む",
+      "clean": "すべて証明済み"
+    },
     "window": "{{label}}（過去 {{days}} 日）",
     "days_one": "{{count}} 日",
     "days_other": "{{count}} 日",
@@ -5878,7 +5920,8 @@
       "gteTime": "{{label}}: {{value}} 以降",
       "gtTime": "{{label}}: {{value}} より後",
       "lteTime": "{{label}}: {{value}} 以前",
-      "ltTime": "{{label}}: {{value}} より前"
+      "ltTime": "{{label}}: {{value}} より前",
+      "is": "{{label}}: {{value}}"
     }
   },
   "scan": {

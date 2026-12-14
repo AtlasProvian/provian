@@ -177,12 +177,19 @@ export function normalizePredicateRequests(raw: unknown): PredicateRequest[] | n
  * Evaluate one predicate LOCALLY against the presenter's own live vocabulary,
  * so the presenter can PREVIEW the yes/no it is about to co-sign before the burn.
  * Mirrors the backend's comparison semantics (the relay recomputes and co-signs the
- * authoritative result; this is a preview only). A field the vocabulary does not
- * carry reads as 0 (the same absence-is-zero rule the relay uses for a flat count),
- * so a `gte 1` over a never-observed fact previews `false` rather than erroring.
+ * authoritative result; this is a preview only).
+ *
+ * MISSING IS UNKNOWN, never zero: null when the vocabulary could not be read (`facts` null) or
+ * does not carry the field — a fact the relay adds only at issuance (the device and session
+ * facts), a predicate-only field the self view never shows, or anything this screen has not been
+ * told. The preview then says the answer is known when the person presents, never a definite
+ * yes / no that the issued presentation could contradict. A field present with 0 is an observed
+ * zero and answers normally.
  */
-export function evaluatePredicateLocally(p: PredicateRequest, facts: Record<string, number>): boolean {
-  const value = Number.isFinite(facts[p.field]) ? facts[p.field] : 0;
+export function evaluatePredicateLocally(p: PredicateRequest, facts: Readonly<Record<string, number>> | null): boolean | null {
+  if (facts === null || !Object.prototype.hasOwnProperty.call(facts, p.field)) return null;
+  const value = facts[p.field];
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   switch (p.op) {
     case 'gte': return value >= (p.threshold ?? 0);
     case 'gt': return value > (p.threshold ?? 0);

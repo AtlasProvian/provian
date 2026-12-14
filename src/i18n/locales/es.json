@@ -3180,6 +3180,13 @@
     "presenter": {
       "answerYes": "sí",
       "answerNo": "no",
+      "answerWhenPresenting": "se sabrá al presentar",
+      "answerUnavailable": "sin cargar",
+      "vocabFailed": "No se pudo cargar tu historial, así que todavía no se pueden mostrar tus respuestas.",
+      "vocabRetry": "Intentar de nuevo",
+      "deviceHardwareFailedTitle": "Este teléfono no pudo firmar",
+      "deviceHardwareFailed": "Este teléfono firma cada presentación con su hardware seguro y no pudo hacerlo ahora. No se quemó nada. Inténtalo de nuevo.",
+      "deviceHardwareFailedShort": "Este teléfono no pudo firmar la presentación con su hardware seguro.",
       "lede": "Una contraparte pregunta; tú lo demuestras. Una quema de {{fee}} PVT produce una presentación firmada vinculada a ella, al desafío exacto que emitió y a este momento. Caduca en minutos, y la contraparte la verifica por sí misma, incluso sin cuenta de Provian.",
       "requesterUnverified": "Solicitante: {{identity}} · No verificado (desafío sin firmar)",
       "requesterVerifiedDomainHint": "Firmado con la clave publicada en {{domain}}.",
@@ -3287,9 +3294,25 @@
       "deviceNotBound": "No vinculada a un dispositivo. El solicitante ve que la firmó solo la clave de tu billetera.",
       "whoAsks": "{{name}} te lo pide",
       "theyAsk": "Lo que piden",
-      "shareLine": "Ven tus respuestas y tu reputación. Todo lo demás sigue siendo privado.",
-      "shareLineRecords_one": "Ven tus respuestas, tu reputación y el registro que activaste. Todo lo demás sigue siendo privado.",
-      "shareLineRecords_other": "Ven tus respuestas, tu reputación y los {{count}} registros que activaste. Todo lo demás sigue siendo privado.",
+      "contents": {
+        "line": "Ven {{items}}. El resto de tu historial sigue siendo privado.",
+        "separator": "; ",
+        "answers_one": "tu respuesta a su pregunta",
+        "answers_other": "tus respuestas a sus {{count}} preguntas",
+        "standing": "tu reputación",
+        "figures": "los números adicionales que activaste: {{labels}}",
+        "records": "tu respuesta a cada una de sus solicitudes para ver registros",
+        "recordsDisclosed_one": "el registro que activaste",
+        "recordsDisclosed_other": "los {{count}} registros que activaste",
+        "identity": "la dirección de tu billetera y tu ID de billetera de Provian",
+        "proof": "la firma de tu billetera y la referencia de la quema",
+        "device": "si este teléfono la firmó y, en ese caso, datos del teléfono (una referencia a él, cuánto tiempo ha atestiguado tu trabajo, su parte de ese trabajo y si está demostrado que su clave no sale de su hardware)",
+        "deviceBound": "datos de este teléfono (una referencia a él, cuánto tiempo ha atestiguado tu trabajo, su parte de ese trabajo y si está demostrado que su clave no sale de su hardware)",
+        "deviceUnbound": "que ningún dispositivo la firmó",
+        "session": "lo que un observador informó sobre la sesión de trabajo detrás de ella",
+        "standingHandle": "un identificador fijo que les permite seguir los cambios en tu reputación",
+        "requestKey": "la clave que firma tus solicitudes posteriores a ellos"
+      },
       "details": "Detalles",
       "hideDetails": "Ocultar detalles",
       "sendingTo": "Enviando a {{name}}",
@@ -3471,7 +3494,9 @@
       "reqPeNotHeld": "Un registro concreto que este teléfono no tiene",
       "witnessKey": "clave {{key}}",
       "witnessChainNamed": "la blockchain de {{chain}}",
-      "witnessDeviceNamed": "un dispositivo registrado ({{id}})"
+      "witnessDeviceNamed": "un dispositivo registrado ({{id}})",
+      "witnessKeyOf": "una clave de {{name}}",
+      "witnessDeviceOf": "un dispositivo registrado de {{name}}"
     }
   },
   "attention": {
@@ -5728,7 +5753,7 @@
     "reviewTitle": "¿Aprobar este cambio?",
     "reviewBody": "Lo firmas con tu billetera. Aprueba solo un cambio de dispositivo o de clave que reconozcas para {{agent}}.",
     "phonesTitle": "Tus teléfonos",
-    "phonesBody": "Teléfonos que firman tus propias presentaciones. Quita uno que ya no tengas: nunca podrá volver a firmar por ti, y las puertas cierran cualquier sesión vinculada a él.",
+    "phonesBody": "Teléfonos que firman tus propias presentaciones. Quita uno que ya no tengas: nunca podrá volver a firmar por ti. Cada puerta cierra cualquier sesión vinculada a él cuando recibe la actualización del registro de reputación de Provian.",
     "phoneThis": "Este teléfono",
     "phoneOther": "Otro teléfono",
     "phoneSince": "Firma desde {{time}}",
@@ -5818,7 +5843,12 @@
       "attestedIssuers": "Fabricantes de hardware seguro",
       "presentationsProduced": "Presentaciones hechas",
       "presentationsRecent": "Presentaciones en los últimos 30 días",
-      "isAgent": "Tipo"
+      "isAgent": "Tipo",
+      "deviceBound": "Presentado desde un dispositivo vinculado",
+      "deviceContinuity": "Días que el dispositivo que presenta ha atestiguado su trabajo",
+      "deviceShare": "Parte de su trabajo atestiguado que corresponde al dispositivo que presenta",
+      "deviceKey": "Protección de la clave del dispositivo que presenta",
+      "sessionContent": "Contenido de la sesión de trabajo"
     },
     "flag": {
       "bondActiveYes": "Tiene una fianza activa",
@@ -5828,7 +5858,9 @@
       "humanBeneficiaryYes": "Vinculado a una persona",
       "humanBeneficiaryNo": "No vinculado a una persona",
       "isAgentYes": "Es un agente de IA",
-      "isAgentNo": "Es una persona"
+      "isAgentNo": "Es una persona",
+      "deviceBoundYes": "Presentado desde un dispositivo vinculado a esa persona",
+      "deviceBoundNo": "No presentado desde un dispositivo vinculado a esa persona"
     },
     "adverse": {
       "bondExpired": "Fianzas vencidas sin pagar",
@@ -5860,6 +5892,16 @@
       "shareMeasurement": "Parte de su trabajo en la build probada {{name}}",
       "shareIssuer": "Parte de su trabajo probado por {{name}}"
     },
+    "keyProtection": {
+      "none": "ninguna",
+      "asserted": "declarada por el dispositivo, sin demostrar",
+      "attested": "demostrada por su hardware"
+    },
+    "sessionContent": {
+      "unknown": "no informado",
+      "tainted": "incluyó contenido que nadie atestiguó",
+      "clean": "todo atestiguado"
+    },
     "window": "{{label}} (últimos {{days}} días)",
     "days_one": "{{count}} día",
     "days_other": "{{count}} días",
@@ -5877,7 +5919,8 @@
       "gteTime": "{{label}}: el {{value}} o después",
       "gtTime": "{{label}}: después del {{value}}",
       "lteTime": "{{label}}: el {{value}} o antes",
-      "ltTime": "{{label}}: antes del {{value}}"
+      "ltTime": "{{label}}: antes del {{value}}",
+      "is": "{{label}}: {{value}}"
     }
   },
   "scan": {

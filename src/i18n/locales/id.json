@@ -3180,6 +3180,13 @@
     "presenter": {
       "answerYes": "ya",
       "answerNo": "tidak",
+      "answerWhenPresenting": "diketahui saat Anda menyajikan",
+      "answerUnavailable": "belum dimuat",
+      "vocabFailed": "Catatan Anda tidak dapat dimuat, jadi jawaban Anda belum bisa ditampilkan.",
+      "vocabRetry": "Coba lagi",
+      "deviceHardwareFailedTitle": "Ponsel ini tidak bisa menandatangani",
+      "deviceHardwareFailed": "Ponsel ini menandatangani setiap presentasi dengan perangkat keras amannya, dan tadi tidak bisa melakukannya. Tidak ada yang dibakar. Coba lagi.",
+      "deviceHardwareFailedShort": "Ponsel ini tidak bisa menandatangani presentasi dengan perangkat keras amannya.",
       "lede": "Pihak lain bertanya; Anda membuktikan. Pembakaran {{fee}} PVT menghasilkan presentasi bertanda tangan yang terikat pada mereka, pada tantangan persis yang mereka terbitkan, dan pada saat ini. Presentasi kedaluwarsa dalam hitungan menit, dan mereka memverifikasinya sendiri, bahkan tanpa akun Provian.",
       "requesterUnverified": "Peminta: {{identity}} · Belum terverifikasi (tantangan tanpa tanda tangan)",
       "requesterVerifiedDomainHint": "Ditandatangani dengan kunci yang dipublikasikan di {{domain}}.",
@@ -3287,9 +3294,25 @@
       "deviceNotBound": "Tidak terikat ke perangkat. Peminta melihat bahwa ini ditandatangani hanya oleh kunci dompet Anda.",
       "whoAsks": "{{name}} meminta",
       "theyAsk": "Yang mereka minta",
-      "shareLine": "Mereka melihat jawaban dan reputasi Anda. Selebihnya tetap privat.",
-      "shareLineRecords_one": "Mereka melihat jawaban, reputasi, dan rekaman yang Anda aktifkan. Selebihnya tetap privat.",
-      "shareLineRecords_other": "Mereka melihat jawaban, reputasi, dan {{count}} rekaman yang Anda aktifkan. Selebihnya tetap privat.",
+      "contents": {
+        "line": "Mereka melihat {{items}}. Bagian lain dari catatan Anda tetap privat.",
+        "separator": "; ",
+        "answers_one": "jawaban Anda atas pertanyaan mereka",
+        "answers_other": "jawaban Anda atas {{count}} pertanyaan mereka",
+        "standing": "reputasi Anda",
+        "figures": "angka tambahan yang Anda aktifkan: {{labels}}",
+        "records": "jawaban Anda atas setiap permintaan mereka untuk melihat catatan",
+        "recordsDisclosed_one": "catatan yang Anda aktifkan",
+        "recordsDisclosed_other": "{{count}} catatan yang Anda aktifkan",
+        "identity": "alamat dompet Anda dan ID dompet Provian Anda",
+        "proof": "tanda tangan dompet Anda dan referensi pembakaran",
+        "device": "apakah ponsel ini menandatanganinya dan, jika ya, fakta tentang ponsel itu (referensi ke ponsel itu, berapa lama ponsel itu menyaksikan pekerjaan Anda, porsinya atas pekerjaan itu, dan apakah terbukti kuncinya tetap di perangkat kerasnya)",
+        "deviceBound": "fakta tentang ponsel ini (referensi ke ponsel ini, berapa lama ponsel ini menyaksikan pekerjaan Anda, porsinya atas pekerjaan itu, dan apakah terbukti kuncinya tetap di perangkat kerasnya)",
+        "deviceUnbound": "bahwa tidak ada perangkat yang menandatanganinya",
+        "session": "apa yang dilaporkan pengamat tentang sesi kerja di baliknya",
+        "standingHandle": "penanda tetap yang memungkinkan mereka mengikuti perubahan reputasi Anda",
+        "requestKey": "kunci yang menandatangani permintaan Anda berikutnya kepada mereka"
+      },
       "details": "Detail",
       "hideDetails": "Sembunyikan detail",
       "sendingTo": "Mengirim ke {{name}}",
@@ -3471,7 +3494,9 @@
       "reqPeNotHeld": "Satu rekaman tertentu yang tidak ada di ponsel ini",
       "witnessKey": "kunci {{key}}",
       "witnessChainNamed": "blockchain {{chain}}",
-      "witnessDeviceNamed": "perangkat terdaftar ({{id}})"
+      "witnessDeviceNamed": "perangkat terdaftar ({{id}})",
+      "witnessKeyOf": "kunci milik {{name}}",
+      "witnessDeviceOf": "perangkat terdaftar milik {{name}}"
     }
   },
   "attention": {
@@ -5728,7 +5753,7 @@
     "reviewTitle": "Setujui perubahan ini?",
     "reviewBody": "Anda menandatangani ini dengan dompet Anda. Setujui hanya perubahan perangkat atau kunci yang Anda kenali untuk {{agent}}.",
     "phonesTitle": "Ponsel Anda",
-    "phonesBody": "Ponsel yang menandatangani presentasi Anda sendiri. Hapus ponsel yang tidak lagi Anda miliki: ponsel itu tidak akan pernah bisa menandatangani untuk Anda lagi, dan gerbang mengakhiri setiap sesi yang terikat padanya.",
+    "phonesBody": "Ponsel yang menandatangani presentasi Anda sendiri. Hapus ponsel yang tidak lagi Anda miliki: ponsel itu tidak akan pernah bisa menandatangani untuk Anda lagi. Gerbang mengakhiri setiap sesi yang terikat padanya setelah gerbang menerima pembaruan dari umpan reputasi Provian.",
     "phoneThis": "Ponsel ini",
     "phoneOther": "Ponsel lain",
     "phoneSince": "Menandatangani sejak {{time}}",
@@ -5818,7 +5843,12 @@
       "attestedIssuers": "Pembuat perangkat keras aman",
       "presentationsProduced": "Presentasi yang dibuat",
       "presentationsRecent": "Presentasi dalam 30 hari terakhir",
-      "isAgent": "Jenis"
+      "isAgent": "Jenis",
+      "deviceBound": "Disajikan dari perangkat yang terikat",
+      "deviceContinuity": "Hari perangkat penyaji telah menyaksikan pekerjaan mereka",
+      "deviceShare": "Porsi perangkat penyaji atas pekerjaan mereka yang disaksikan",
+      "deviceKey": "Perlindungan kunci perangkat penyaji",
+      "sessionContent": "Isi sesi kerja"
     },
     "flag": {
       "bondActiveYes": "Memiliki jaminan aktif",
@@ -5828,7 +5858,9 @@
       "humanBeneficiaryYes": "Tertaut ke seseorang",
       "humanBeneficiaryNo": "Tidak tertaut ke seseorang",
       "isAgentYes": "Agen AI",
-      "isAgentNo": "Manusia"
+      "isAgentNo": "Manusia",
+      "deviceBoundYes": "Disajikan dari perangkat yang terikat pada mereka",
+      "deviceBoundNo": "Tidak disajikan dari perangkat yang terikat pada mereka"
     },
     "adverse": {
       "bondExpired": "Jaminan yang kedaluwarsa tanpa dibayar",
@@ -5860,6 +5892,16 @@
       "shareMeasurement": "Porsi kerja mereka pada build terbukti {{name}}",
       "shareIssuer": "Porsi kerja mereka yang dibuktikan oleh {{name}}"
     },
+    "keyProtection": {
+      "none": "tidak ada",
+      "asserted": "dinyatakan perangkat, belum terbukti",
+      "attested": "dibuktikan oleh perangkat kerasnya"
+    },
+    "sessionContent": {
+      "unknown": "tidak dilaporkan",
+      "tainted": "memuat konten yang tidak disaksikan siapa pun",
+      "clean": "semua disaksikan"
+    },
     "window": "{{label}} ({{days}} hari terakhir)",
     "days_one": "{{count}} hari",
     "days_other": "{{count}} hari",
@@ -5877,7 +5919,8 @@
       "gteTime": "{{label}}: pada atau setelah {{value}}",
       "gtTime": "{{label}}: setelah {{value}}",
       "lteTime": "{{label}}: pada atau sebelum {{value}}",
-      "ltTime": "{{label}}: sebelum {{value}}"
+      "ltTime": "{{label}}: sebelum {{value}}",
+      "is": "{{label}}: {{value}}"
     }
   },
   "scan": {
