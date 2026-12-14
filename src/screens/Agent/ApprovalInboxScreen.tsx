@@ -53,8 +53,11 @@ import { agentNameFor, loadAgentNameMap, type AgentNameMap } from '../../core/ag
 import { requestAttentionRefresh } from '../../core/attention/attentionRefresh';
 import SeedManager from '../../core/wallet/SeedManager';
 import { ActionWallet } from '../../core/security/ActionWallet';
-import { requesterKeyFetcher } from '../../core/presentation/challengeEnvelope';
-import { buildGateApprovalAnswer, verifyGateActionOnDevice, type GateActionCheck } from '../../core/approvals/gateAction';
+import { fetchRequesterKeysHttps, requesterKeyFetcher } from '../../core/presentation/challengeEnvelope';
+import { buildGateApprovalAnswer, gateCheckCouldNotReach, verifyGateActionOnDevice, type GateActionCheck } from '../../core/approvals/gateAction';
+
+/** How long the inbox waits for a gate's published key before calling the gate unreachable. */
+const INBOX_KEY_FETCH_TIMEOUT_MS = 15_000;
 
 function formatExpiry(expiresAtMs: number, t: (k: string, o?: Record<string, unknown>) => string): string {
     if (!expiresAtMs) return '';
@@ -77,6 +80,8 @@ export default function ApprovalInboxScreen(): React.ReactElement {
     const [busyId, setBusyId] = useState<string | null>(null);
     // The phone's own verdict on each gate-written request (absent = still checking).
     const [checks, setChecks] = useState<Map<string, GateActionCheck>>(new Map());
+    // Bumped by "Try again" on a request whose gate key could not be fetched.
+    const [recheck, setRecheck] = useState(0);
     // Item 4: show the agent's NAME (the human's name for it), never the raw wallet id.
     const [names, setNames] = useState<AgentNameMap>(new Map());
     const agentLabel = useCallback(
@@ -97,7 +102,13 @@ export default function ApprovalInboxScreen(): React.ReactElement {
     // key and the action hash against the relay's. Nothing from such a request shows until it passes.
     useEffect(() => {
         let cancelled = false;
-        const fetchKeys = requesterKeyFetcher(Platform.OS, (domain) => RelayAPIService.fetchPresentationRequesterKeys(domain));
+        // A gate that has scaled to zero can take several seconds to answer its first request, so the
+        // inbox allows longer than the presentation screen before it calls the gate unreachable.
+        const fetchKeys = requesterKeyFetcher(
+            Platform.OS,
+            (domain) => RelayAPIService.fetchPresentationRequesterKeys(domain),
+            (domain) => fetchRequesterKeysHttps(domain, { timeoutMs: INBOX_KEY_FETCH_TIMEOUT_MS }),
+        );
         const gateRequests = requests.filter((r) => r.kind === 'gate_action');
         void Promise.all(gateRequests.map(async (r) => {
             const check = await verifyGateActionOnDevice({
@@ -112,7 +123,16 @@ export default function ApprovalInboxScreen(): React.ReactElement {
             if (!cancelled) setChecks(new Map(pairs));
         });
         return () => { cancelled = true; };
-    }, [requests]);
+    }, [requests, recheck]);
+
+    const retryCheck = useCallback((requestId: string) => {
+        setChecks((prev) => {
+            const next = new Map(prev);
+            next.delete(requestId);
+            return next;
+        });
+        setRecheck((n) => n + 1);
+    }, []);
 
     useFocusEffect(
         useCallback(() => {
@@ -249,6 +269,26 @@ export default function ApprovalInboxScreen(): React.ReactElement {
                     <View style={styles.checkingRow}>
                         <ActivityIndicator size="small" color={COLORS.platinum} />
                         <Text style={styles.checkingText}>{t('trustLayer.approvalInbox.gateVerifying')}</Text>
+                    </View>
+                ),
+            };
+        }
+        if (gateCheckCouldNotReach(check)) {
+            const domain = req.gate_domain || t('trustLayer.approvalInbox.gateUnknownDomain');
+            return {
+                checking: false,
+                canApprove: false,
+                body: (
+                    <View style={styles.unreachableBox}>
+                        <View style={styles.signedRow}>
+                            <Ionicons name="cloud-offline-outline" size={16} color={COLORS.warning} />
+                            <Text style={styles.unreachableTitle}>{t('trustLayer.approvalInbox.gateUnreachable', { domain })}</Text>
+                        </View>
+                        <Text style={styles.refusalBody}>{t('trustLayer.approvalInbox.gateUnreachableBody', { domain })}</Text>
+                        <ActionTouchable style={styles.retryBtn} onPress={() => retryCheck(req.request_id)}>
+                            <Ionicons name="refresh" size={16} color={COLORS.platinum} />
+                            <Text style={styles.retryBtnText}>{t('trustLayer.approvalInbox.gateRetry')}</Text>
+                        </ActionTouchable>
                     </View>
                 ),
             };
@@ -412,6 +452,10 @@ const styles = StyleSheet.create({
     refusalBox: { padding: SPACING.m, borderRadius: BORDER_RADIUS.m, borderWidth: 1, borderColor: COLORS.error },
     refusalTitle: { flex: 1, color: COLORS.error, fontSize: 14, fontWeight: '700' },
     refusalBody: { color: COLORS.textSecondary, fontSize: 13, lineHeight: 19 },
+    unreachableBox: { padding: SPACING.m, borderRadius: BORDER_RADIUS.m, borderWidth: 1, borderColor: COLORS.warning },
+    unreachableTitle: { flex: 1, color: COLORS.warning, fontSize: 14, fontWeight: '700' },
+    retryBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: SPACING.xs, marginTop: SPACING.s, paddingVertical: SPACING.xs, paddingHorizontal: SPACING.m, borderRadius: BORDER_RADIUS.m, borderWidth: 1, borderColor: COLORS.platinum },
+    retryBtnText: { color: COLORS.platinum, fontSize: 14, fontWeight: '600' },
     actionRow: { flexDirection: 'row', gap: SPACING.s, marginTop: SPACING.m },
     approveBtn: {
         flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.xs,

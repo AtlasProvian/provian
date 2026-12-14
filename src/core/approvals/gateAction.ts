@@ -75,6 +75,14 @@ export type GateActionCheck =
     | { readonly ok: true; readonly envelope: GateActionEnvelope; readonly actionSha256: string }
     | { readonly ok: false; readonly reason: GateActionCheckFailure };
 
+/**
+ * True when the phone could not fetch the gate's published key: the request is unverified, not shown
+ * to be forged, so the inbox offers to try again rather than reporting a failed signature.
+ */
+export function gateCheckCouldNotReach(check: GateActionCheck): boolean {
+    return check.ok !== true && check.reason === 'requester_key_unreachable';
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
     return typeof v === 'object' && v !== null && !Array.isArray(v);
 }

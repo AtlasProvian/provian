@@ -9,8 +9,10 @@ import { hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
 import { ethers } from 'ethers';
 import {
     buildGateApprovalAnswer, gateActionSha256, gateActionSigningString, gateApprovalMessage, parseGateAction,
-    verifyGateActionOnDevice, type GateActionCheck,
+    gateCheckCouldNotReach, verifyGateActionOnDevice, type GateActionCheck,
 } from './gateAction';
+import { fetchRequesterKeysHttps } from '../presentation/challengeEnvelope';
+import en from '../../i18n/locales/en.json';
 import { continuityApprovalMessage } from './continuityApproval';
 import { canContestOutcome, contestStatementLength, contestStatementSendable, outcomeLabelKey, CONTEST_INPUT_MAX_UNITS } from './gateOutcomes';
 import type { RequesterJwk } from '../presentation/challengeEnvelope';
@@ -115,6 +117,40 @@ describe('verifyGateActionOnDevice', () => {
         const own = gateActionSha256(parseGateAction(changed)!);
         expect((await verifyGateActionOnDevice({ ...base, gateAction: changed, relayActionSha256: own })).ok).toBe(true);
         expect(await verifyGateActionOnDevice({ ...base, gateAction: changed })).toEqual({ ok: false, reason: 'action_hash_mismatch' });
+    });
+});
+
+describe('a gate key the phone could not fetch', () => {
+    it('a key fetch that fails or times out is "could not reach", not a failed signature', async () => {
+        const offline = await verifyGateActionOnDevice({ ...base, fetchRequesterKeys: async () => { throw new Error('offline'); } });
+        expect(gateCheckCouldNotReach(offline)).toBe(true);
+        // A gate still cold-starting: the real fetcher with a fetch that never answers, under a short timeout.
+        const hanging = await verifyGateActionOnDevice({
+            ...base,
+            fetchRequesterKeys: (d) => fetchRequesterKeysHttps(d, { timeoutMs: 20, fetchImpl: () => new Promise(() => undefined) }),
+        });
+        expect(hanging).toEqual({ ok: false, reason: 'requester_key_unreachable' });
+        expect(gateCheckCouldNotReach(hanging)).toBe(true);
+    });
+
+    it('RED: a forged, unknown-key or expired request is never offered a retry as unreachable', async () => {
+        const forged = await verifyGateActionOnDevice({ ...base, gateAction: { ...ENV, text: `${ENV.text} ` } });
+        const unknownKid = await verifyGateActionOnDevice({ ...base, fetchRequesterKeys: async () => [{ ...KEYS[0], kid: 'k2' }] });
+        const expired = await verifyGateActionOnDevice({ ...base, nowSeconds: ENV.exp });
+        const good = await verifyGateActionOnDevice(base);
+        for (const c of [forged, unknownKid, expired, good]) expect(gateCheckCouldNotReach(c)).toBe(false);
+        expect(forged).toEqual({ ok: false, reason: 'bad_signature' });
+        expect(good.ok).toBe(true);
+    });
+
+    it('the unreachable copy says the gate was not reached and that nothing was decided', () => {
+        const inbox = (en as unknown as { trustLayer: { approvalInbox: Record<string, string> } }).trustLayer.approvalInbox;
+        expect(inbox.gateUnreachable).toContain('{{domain}}');
+        expect(inbox.gateUnreachableBody).toContain('{{domain}}');
+        expect(inbox.gateUnreachableBody).not.toMatch(/signature/i);
+        expect(inbox.gateRetry.length).toBeGreaterThan(0);
+        // RED control: the forged-request copy is the one that names the signature.
+        expect(inbox.gateUnverifiedBody).toMatch(/signature/i);
     });
 });
 
