@@ -31,7 +31,7 @@ import {
   decodePresentationToken,
   type Presentation,
 } from '../core/presentation/types';
-import { verifyPresentation } from '../core/presentation/verify';
+import { verifyPresentation, TRANSIENT_PRESENTATION_REFUSALS } from '../core/presentation/verify';
 import { normalizePredicateRequests, predicateMatchesRequest, type PredicateRequest } from '../core/presentation/disclosure';
 import { normalizeDisclosureRequests, disclosureRequestMatches, type CanonicalDisclosureRequest } from '../core/presentation/disclosure-request';
 import { parseChallengeEnvelope, isSignedChallenge, checkSignedStructure } from '../core/presentation/challenge';
@@ -297,6 +297,9 @@ export function createPresentRouter(deps: PresentRouterDeps = {}): Router {
           challenge_expires_at: result.challenge_expires_at,
           payload: result.payload,
         });
+      } else if (TRANSIENT_PRESENTATION_REFUSALS.has(result.reason)) {
+        // The check could not be made. A 503 tells a gate to retry; it is not an answer about the token.
+        res.status(503).json({ valid: false, error: result.reason, retryable: true });
       } else {
         res.json({ valid: false, reason: result.reason });
       }

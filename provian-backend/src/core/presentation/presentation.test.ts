@@ -658,6 +658,14 @@ describe('pe_fact on-chain leaf binding — positive + RED control', () => {
     if (good.valid) expect(good.onchain_checked).toBe(true);
     expect(verifyPE).toHaveBeenCalledTimes(1);
 
+    // A Base read that throws proves nothing either way: the answer is the transient
+    // `onchain_check_unavailable`, never the refusal a gate would record. RED control: a read that
+    // answers false is still the definite refusal.
+    const throwing = { verifyPE: async () => { throw new Error('rpc 429'); } };
+    expect(await verifyPresentation(r.presentation, { publicKeys: ed.publicKeys, peAnchorContract: throwing, nowSeconds: NOW + 1 })).toEqual({ valid: false, reason: 'onchain_check_unavailable' });
+    expect(await verifyPresentation(r.presentation, { publicKeys: ed.publicKeys, peAnchorContract: { verifyPE: async () => false }, nowSeconds: NOW + 1 })).toEqual({ valid: false, reason: 'pe_fact_proof_onchain_invalid' });
+    verifyPE.mockClear();
+
     // ATTACK: keep the genuine anchored leaf(HASH_A), but claim HASH_B and re-sign
     // the PoP over the forgery so checkCommon passes. To isolate the LEAF binding
     // (not the co-sign) as what stops it, ALSO mint a Provian co-sign over the

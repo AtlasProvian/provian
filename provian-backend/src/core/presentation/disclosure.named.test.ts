@@ -364,6 +364,8 @@ describe('a tampered disclosure fails verification', () => {
     // A dropped proof → refused; the on-chain hop failing → refused.
     expect(await verifyPresentation({ ...presentation, disclosure_proofs: [] }, verifyOpts(env))).toEqual({ valid: false, reason: 'disclosure_record_invalid' });
     expect(await verifyPresentation(presentation, verifyOpts(env, { peAnchorContract: { verifyPE: async () => false } }))).toEqual({ valid: false, reason: 'disclosure_record_invalid' });
+    // The on-chain read failing (it threw) is not a refusal of the record: it is the transient answer.
+    expect(await verifyPresentation(presentation, verifyOpts(env, { peAnchorContract: { verifyPE: async () => { throw new Error('rpc timeout'); } } }))).toEqual({ valid: false, reason: 'onchain_check_unavailable' });
     // The token round-trips.
     expect((await verifyPresentation(decodePresentationToken(encodePresentationToken(presentation))!, verifyOpts(env))).valid).toBe(true);
   });

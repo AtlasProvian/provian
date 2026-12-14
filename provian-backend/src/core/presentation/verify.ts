@@ -119,7 +119,13 @@ export type PresentationRefusal =
   /** The request-signing key the verifier saw is not the one this presentation bound. */
   | 'request_key_mismatch'
   /** A pe_fact payload's device / session / request-key / handle facts differ from Provian's co-sign. */
-  | 'gate_facts_mismatch';
+  | 'gate_facts_mismatch'
+  /** The on-chain leaf check could not be made (the Base read threw). This says nothing about the
+   *  presentation: the route answers 503 so a gate retries instead of recording a refusal. */
+  | 'onchain_check_unavailable';
+
+/** Refusals that describe the read, not the presentation. A caller must not record them as an answer. */
+export const TRANSIENT_PRESENTATION_REFUSALS: ReadonlySet<PresentationRefusal> = new Set<PresentationRefusal>(['onchain_check_unavailable']);
 
 export interface VerifyPresentationOptions {
   /** Provian public keys (from the JWKS) — required to verify a reputation JWS. */
@@ -497,8 +503,8 @@ async function checkDisclosedRecords(
         if (typeof batchId !== 'string' || !Array.isArray(proof.merkle_proof)) return { refusal: 'disclosure_record_invalid', onchain };
         const key = `${batchId}:${leafValue.toLowerCase()}`;
         if (!verifiedLeaves.has(key)) {
-          let ok = false;
-          try { ok = await contract.verifyPE(batchId, leafValue, proof.merkle_proof); } catch { ok = false; }
+          let ok: boolean;
+          try { ok = await contract.verifyPE(batchId, leafValue, proof.merkle_proof); } catch { return { refusal: 'onchain_check_unavailable', onchain }; }
           if (!ok) return { refusal: 'disclosure_record_invalid', onchain };
           verifiedLeaves.add(key);
         }
@@ -853,11 +859,12 @@ export async function verifyPresentation(
       }
       const dedupeKey = `${batchId}:${leafValue.toLowerCase()}`;
       if (verifiedLeaves.has(dedupeKey)) continue; // this exact proof already verified
-      let ok = false;
+      let ok: boolean;
       try {
         ok = await opts.peAnchorContract.verifyPE(batchId, leafValue, proof.merkle_proof);
       } catch {
-        ok = false;
+        // The Base read failed: the proof is neither shown valid nor shown invalid.
+        return { valid: false, reason: 'onchain_check_unavailable' };
       }
       if (!ok) return { valid: false, reason: 'pe_fact_proof_onchain_invalid' };
       verifiedLeaves.add(dedupeKey);
