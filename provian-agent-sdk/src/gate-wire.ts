@@ -28,10 +28,14 @@
  * the relay's rule, checked the same way before any surface sends one.
  */
 
-/** The largest challenge envelope any surface accepts, in UTF-8 bytes of its compact JSON. */
-export const CHALLENGE_ENVELOPE_MAX_BYTES = 16 * 1024;
+/**
+ * The largest challenge envelope any surface accepts, in UTF-8 bytes of its compact JSON. It is
+ * above the largest envelope the field rules allow (64 questions of 64 values, 16 record requests
+ * of 32 six-level fields, every name at its longest), so no valid request is refused for size.
+ */
+export const CHALLENGE_ENVELOPE_MAX_BYTES = 512 * 1024;
 /** The longest challenge link any surface reads or writes (the base64url of the largest envelope, with either prefix). */
-export const CHALLENGE_LINK_MAX_LEN = 22_000;
+export const CHALLENGE_LINK_MAX_LEN = 700_000;
 /** The end-to-end deadline for delivering a presentation to a return address. */
 export const RETURN_DELIVERY_DEADLINE_MS = 15_000;
 /** The largest answer a gate may send back. */

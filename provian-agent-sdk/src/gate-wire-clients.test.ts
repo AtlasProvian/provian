@@ -73,12 +73,17 @@ describe('challenge size: every request the SDK accepts makes a link every reade
     expect(parseChallengeLink(CHALLENGE_LINK_PREFIX + 'A'.repeat(CHALLENGE_LINK_MAX_LEN))).toBeNull();
   });
 
-  it('RED: issuing a request no reader would open throws instead of handing it out', () => {
+  it('issuing the largest request the field rules allow succeeds, and its link opens', () => {
+    // 64 questions of 64 values each: far larger than any QR code, still within the shared limit,
+    // so issuance never refuses a request the field rules allow.
     const fields = schemaFields();
     const huge = Array.from({ length: 64 }, (_, i) => ({ field: fields[i % fields.length], op: 'in' as const, set: Array.from({ length: 64 }, (_, j) => 1_000_000_000.5 + j) }));
-    expect(() => issuePresentationChallenge({ audience: 'gate.example.com', predicates: huge })).toThrow(/larger than/);
-    // Control: the same shape, small, is issued.
-    expect(() => issuePresentationChallenge({ audience: 'gate.example.com', predicates: huge.slice(0, 2) })).not.toThrow();
+    const env = issuePresentationChallenge({ audience: 'gate.example.com', predicates: huge });
+    expect(utf8ByteLength(JSON.stringify(env))).toBeGreaterThan(50 * 1024);
+    expect(parseChallengeLink(challengeLink(env))).toEqual(env);
+    // RED control: the same writer refuses an envelope past the limit (no reader would open it).
+    const over = { ...env, requester: { type: 'domain' as const, id: 'gate.example.com', kid: 'k'.repeat(CHALLENGE_ENVELOPE_MAX_BYTES) } };
+    expect(() => challengeLink(over as ChallengeEnvelope)).toThrow(/longer than/);
   });
 });
 

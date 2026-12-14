@@ -218,9 +218,9 @@ provian check-challenge --challenge-json @challenge.json                 # print
 provian respond --challenge-json @challenge.json --rpc-url <Base RPC>    # verify → confirm → burn the tier floor → present (the relay issues once the burn is mined, ~one Base block)
 provian burn --amount 15 --rpc-url <Base RPC>                            #   or step by step: burn → burn_id (answered once the burn is mined)
 provian present --burn-id <id> --challenge-json @challenge.json [--tier pe_fact|reputation]
-# --challenge-json also takes a https://provian.ai/present#c=… link, up to 22,000 characters: the link of any challenge
-# a Provian surface accepts (a challenge is at most 16 KiB of JSON; a larger one is refused everywhere, and issuing one
-# fails). A challenge with a return address gets the token sent there after the burn (--no-deliver to skip; with
+# --challenge-json also takes a https://provian.ai/present#c=… link, up to 700,000 characters: the link of any challenge
+# a Provian surface accepts (a challenge is at most 512 KiB of JSON, more than the field rules ever allow; a larger one is
+# refused everywhere, and issuing one fails). A challenge with a return address gets the token sent there after the burn (--no-deliver to skip; with
 # --request-key only with --deliver, since the signed retry to the resource is that presentation's delivery), within
 # one 15-second deadline. The output carries "delivery" with the gate's answer (decision allow, block or received;
 # reasons; repeat for a 409) and a one-line "delivery_summary": a 204, or a 2xx naming no decision, is "received",

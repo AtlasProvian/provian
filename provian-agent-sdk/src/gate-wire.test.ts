@@ -69,3 +69,47 @@ describe('the gate wire', () => {
     expect(parseContestStatement('😀'.repeat(CONTEST_STATEMENT_MAX_CODE_POINTS + 1))).toBeNull();
   });
 });
+
+describe('the largest valid challenge fits every reader', async () => {
+  const { parseChallengeEnvelope } = await import('./challenge');
+  const { challengeLink, parseChallengeLink } = await import('./challenge-link');
+  const { PREDICATE_SET_MAX } = await import('./presentation');
+  const { DISCLOSURE_REQUESTS_MAX, DISCLOSURE_FIELDS_MAX, DISCLOSURE_FIELD_PATH_MAX_DEPTH } = await import('./disclosure-request');
+
+  /** Every field at its longest: 64 questions of 64 of the longest numbers, 16 record requests of 32 six-level fields. */
+  function largestEnvelope(): Record<string, unknown> {
+    const num = (i: number) => -1.7976931348623157e308 + i * 1e292;
+    const predicates = Array.from({ length: PREDICATE_SET_MAX }, (_, i) => ({
+      field: `f${String(i).padStart(3, '0')}`.padEnd(128, 'x'), op: 'in',
+      set: Array.from({ length: PREDICATE_SET_MAX }, (_, n) => num(n)),
+    }));
+    // A field path is at most 256 characters of at most six segments.
+    const seg = (r: number, f: number, d: number) => `${r}_${f}_${d}_`.padEnd(d === DISCLOSURE_FIELD_PATH_MAX_DEPTH - 1 ? 46 : 41, 'y');
+    const disclosures = Array.from({ length: DISCLOSURE_REQUESTS_MAX }, (_, r) => ({
+      kind: 'witness', issuer: `i${r}`.padEnd(128, 'z'), signer: `s${r}`.padEnd(128, 'w'), limit: 50,
+      fields: Array.from({ length: DISCLOSURE_FIELDS_MAX }, (_, f) => Array.from({ length: DISCLOSURE_FIELD_PATH_MAX_DEPTH }, (_, d) => seg(r, f, d)).join('.')),
+      content: ['artifacts', 'description', 'fact_tier', 'intent'],
+    }));
+    return { v: 1, audience: 'a'.repeat(512), challenge: 'c'.repeat(512), predicates, disclosures, issuedAt: 1790000000, expiresAt: 1790000900 };
+  }
+
+  it('parses, stays within the envelope limit and round-trips its link', () => {
+    const env = parseChallengeEnvelope(largestEnvelope());
+    expect(env).not.toBeNull();
+    const bytes = utf8ByteLength(JSON.stringify(env));
+    expect(bytes).toBeGreaterThan(200 * 1024); // the construction really is large
+    expect(bytes).toBeLessThanOrEqual(CHALLENGE_ENVELOPE_MAX_BYTES);
+    const link = challengeLink(env!);
+    expect(link.length).toBeLessThanOrEqual(CHALLENGE_LINK_MAX_LEN);
+    expect(parseChallengeLink(link)).toEqual(env);
+  });
+
+  it('RED: an envelope past the limit is refused by the parser and its link by the reader', () => {
+    // A field the parser carries through unbounded (the requester block) pushes it over.
+    const over = { ...largestEnvelope(), requester: { type: 'domain', id: 'gate.example.com', kid: 'k'.repeat(CHALLENGE_ENVELOPE_MAX_BYTES) } };
+    expect(challengeEnvelopeWithinLimit(over)).toBe(false);
+    expect(parseChallengeEnvelope(over)).toBeNull();
+    const link = 'https://provian.ai/present#c=' + Buffer.from(JSON.stringify(over), 'utf8').toString('base64url');
+    expect(parseChallengeLink(link)).toBeNull();
+  });
+});

@@ -34,24 +34,31 @@ function auditEnvelope(): Record<string, unknown> {
     return { audience: 'gate.example.com', challenge: 'a'.repeat(64), predicates: fields.map((field) => ({ field, op: 'gte', threshold: 1 })) };
 }
 
-/** An unsigned envelope whose compact JSON is exactly `bytes` UTF-8 bytes. */
+/**
+ * An envelope whose compact JSON is exactly `bytes` UTF-8 bytes. The field rules cap every list
+ * well below the size limit, so the size is reached through the requester block, which every
+ * parser carries through unchanged (its key id is checked only when the signature is verified).
+ */
 function envelopeOfBytes(bytes: number): Record<string, unknown> {
-    const num = (i: number) => 100_000_000_000_000 + i; // 15 digits each
-    const predicates: { field: string; op: 'in'; set: number[] }[] = [];
     const size = (env: Record<string, unknown>) => utf8ByteLength(JSON.stringify(env));
-    const env = (challengeLen: number) => ({ audience: 'gate.example.com', challenge: 'c'.repeat(challengeLen), predicates });
-    // Whole predicates of 64 numbers while a full one still fits with room to tune.
-    while (size(env(16)) + 1100 < bytes - 400) predicates.push({ field: `work.total`, op: 'in', set: Array.from({ length: 64 }, (_, i) => num(i)) });
-    // A last predicate filled number by number, then the challenge length takes up the remainder.
-    const last: { field: string; op: 'in'; set: number[] } = { field: 'work.total', op: 'in', set: [num(0)] };
-    predicates.push(last);
-    while (last.set.length < 64 && size(env(16)) + 16 < bytes - 100) last.set.push(num(last.set.length));
-    const remainder = bytes - size(env(16));
-    expect(remainder).toBeGreaterThanOrEqual(0);
-    expect(remainder).toBeLessThanOrEqual(496);
-    const out = env(16 + remainder);
-    expect(size(out)).toBe(bytes);
-    return out;
+    const requester = { type: 'domain', id: 'gate.example.com', kid: '' };
+    const env: Record<string, unknown> = { v: 1, audience: 'gate.example.com', challenge: 'a'.repeat(64), issuedAt: 1790000000, expiresAt: 1790000900, requester, sig: 'x'.repeat(86) };
+    requester.kid = 'k'.repeat(bytes - size(env));
+    expect(size(env)).toBe(bytes);
+    return env;
+}
+
+/** The largest envelope the field rules allow: 64 questions of 64 of the longest numbers, 16 record requests of 32 longest fields. */
+function largestValidEnvelope(): Record<string, unknown> {
+    const num = (i: number) => -1.7976931348623157e308 + i * 1e292;
+    const predicates = Array.from({ length: 64 }, (_, i) => ({ field: `f${String(i).padStart(3, '0')}`.padEnd(128, 'x'), op: 'in', set: Array.from({ length: 64 }, (_, n) => num(n)) }));
+    const seg = (r: number, f: number, d: number) => `${r}_${f}_${d}_`.padEnd(d === 5 ? 46 : 41, 'y');
+    const disclosures = Array.from({ length: 16 }, (_, r) => ({
+        kind: 'witness', issuer: `i${r}`.padEnd(128, 'z'), signer: `s${r}`.padEnd(128, 'w'), limit: 50,
+        fields: Array.from({ length: 32 }, (_, f) => Array.from({ length: 6 }, (_, d) => seg(r, f, d)).join('.')),
+        content: ['artifacts', 'description', 'fact_tier', 'intent'],
+    }));
+    return { v: 1, audience: 'gate.example.com', challenge: 'c'.repeat(512), predicates, disclosures, issuedAt: 1790000000, expiresAt: 1790000900 };
 }
 
 /** Every reader's verdict on one envelope delivered as a link: the parsed audience, or null. */
@@ -83,6 +90,12 @@ describe('every request within the shared limit opens everywhere', () => {
         expect(challengeLink(env as unknown as ChallengeEnvelope).length).toBeGreaterThan(4096); // the old reader limit
         expect(readEverywhere(env)).toEqual(ALL_OPEN);
         expect(parseChallengeLink(challengeLink(env as unknown as ChallengeEnvelope))?.predicates).toHaveLength(60);
+    });
+
+    it('the largest envelope the field rules allow opens everywhere', () => {
+        const env = largestValidEnvelope();
+        expect(utf8ByteLength(JSON.stringify(env))).toBeGreaterThan(200 * 1024);
+        expect(readEverywhere(env)).toEqual(ALL_OPEN);
     });
 
     it('the largest envelope the limit allows opens everywhere, and its link fits the link limit with either prefix', () => {

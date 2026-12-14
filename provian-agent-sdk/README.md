@@ -982,9 +982,10 @@ const challenge = issuePresentationChallenge({
 });
 // Show challengeLink(challenge) as a QR code (a phone camera opens Provian straight to it), or hand
 // JSON.stringify(challenge) to the presenter over any channel; keep `challenge`. A challenge is at
-// most CHALLENGE_ENVELOPE_MAX_BYTES (16 KiB) of JSON: every surface refuses a larger one (issuing
-// one throws), so every challenge any surface accepts has a link of at most CHALLENGE_LINK_MAX_LEN
-// (22,000) characters that every reader opens. With a returnUrl, the presenter's app, SDK
+// most CHALLENGE_ENVELOPE_MAX_BYTES (512 KiB) of JSON, more than the field rules ever allow: every
+// surface refuses a larger one (issuing one throws), so every challenge any surface accepts has a
+// link of at most CHALLENGE_LINK_MAX_LEN (700,000) characters that every reader opens. A QR code
+// holds about 2,900 bytes, so keep a request you print as a QR code small. With a returnUrl, the presenter's app, SDK
 // (respondToChallenge), CLI and MCP POST {"token": "…"} there on their own (a presentation bound to
 // a request key is the exception: its signed retry to your resource is its delivery): read that
 // body with readDeliveredPresentation(body) and verify it below. Answer with JSON
