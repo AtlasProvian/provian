@@ -74,13 +74,18 @@ describe('present — device statements', () => {
     expect((calls[0].body?.device_statement as Record<string, unknown>).binding_sha256).toBe(createHash('sha256').update(signed[0]).digest('hex'));
   });
 
-  it('RED: required and the device does not sign → refused, no relay call; optional → presents unbound', async () => {
+  it('RED: the device does not sign → refused whether or not binding is required, before the presenter signs, no relay call', async () => {
     const failing = { hasDeviceStatementSource: () => true, produceDeviceStatement: () => { throw new Error('locked'); } };
-    const a = ctxWith(presentOk, failing);
-    const r = await callProvianTool('present', presentArgs(envelope({ device_binding: true })), a.ctx);
-    expect(r.isError).toBe(true);
-    expect(a.calls).toHaveLength(0);
-    const b = ctxWith(presentOk, failing);
+    for (const env of [envelope({ device_binding: true }), envelope()]) {
+      const a = ctxWith(presentOk, failing);
+      const r = await callProvianTool('present', presentArgs(env), a.ctx);
+      expect(r.isError).toBe(true);
+      expect(r.content[0].text).toMatch(/device_binding_unavailable[\s\S]*nothing was signed or presented/);
+      expect(a.calls).toHaveLength(0);
+      expect(a.signed).toHaveLength(0);
+    }
+    // Control: no hardware here at all → an ordinary request presents unbound.
+    const b = ctxWith(presentOk, { hasDeviceStatementSource: () => false });
     const ok = await callProvianTool('present', presentArgs(envelope()), b.ctx);
     expect(ok.isError).not.toBe(true);
     expect(b.calls[0].body?.device_statement).toBeUndefined();

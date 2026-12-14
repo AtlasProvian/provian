@@ -29,6 +29,7 @@ import {
 } from './device-credentials';
 import { signEip191Message } from './eip191';
 import { hasLocalDeviceStatementSource, produceLocalDeviceStatement } from './device-statement';
+import { ensureLocalDeviceStatementKey } from './device-provisioning';
 import { sealToRecoveryAnchor } from './core/recovery-seal';
 import { signPoPChallenge, derivePublicKeyFromPrivateKey } from './core/crypto';
 import {
@@ -110,6 +111,9 @@ export function buildLocalContext(env: NodeJS.ProcessEnv = process.env): ToolCon
     produceDeviceStatement: (walletId, binding) => produceLocalDeviceStatement(walletId, binding, { env }),
     readLocalFile: (path) => readFileSync(path, 'utf8'),
     hasDeviceStatementSource: (walletId) => hasLocalDeviceStatementSource(walletId, { env }),
+    ensureDeviceStatementKey: (walletId) => ensureLocalDeviceStatementKey(walletId, {
+      env, relayUrl: (env.PROVIAN_RELAY_URL || DEFAULT_RELAY_URL).replace(/\/$/, ''),
+    }),
     withLocalSovereignIdentity: (fn) => {
       const passphrase = env.PROVIAN_KEYSTORE_PASSPHRASE;
       if (!passphrase) {
