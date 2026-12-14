@@ -58,7 +58,7 @@ import {
   type GateOutcomeStatsDoc,
 } from './outcome-stats';
 import { gateIsPresenterDomain, resolvePresenterDomains, type PresenterDomainSet, type PresenterRef } from './presenter-domains';
-import { utcDayKey } from '../pvt/actor-stats';
+import { ACTOR_STATS_APPLIED_COLLECTION, ACTOR_STATS_COLLECTION, coerceActorStats, utcDayKey } from '../pvt/actor-stats';
 
 export const GATE_OUTCOME_KIND = 'provian-gate-outcome';
 export const GATE_OUTCOME_SIGNING_TAG = 'provian-gate-outcome-v1';
@@ -614,12 +614,23 @@ export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, 
   let nextStats: GateOutcomeStatsDoc | null = null;
   let dropPair = false;
   let epoch = actor.epoch;
+  const actorStatsRef = db.collection(ACTOR_STATS_COLLECTION).doc(actor.actorId);
+  const appliedRef = db.collection(ACTOR_STATS_APPLIED_COLLECTION).doc(preRow.pe_id);
   const precondition = async (txn: Transaction): Promise<void> => {
-    const [snap, statsSnap, others] = await Promise.all([txn.get(outcomeRef), txn.get(statsRef), txn.get(othersQuery)]);
+    const [snap, statsSnap, others, actorStatsSnap, appliedSnap] = await Promise.all([
+      txn.get(outcomeRef), txn.get(statsRef), txn.get(othersQuery), txn.get(actorStatsRef), txn.get(appliedRef),
+    ]);
     if (!snap.exists) throw new GateOutcomeError(404, 'outcome_not_found');
     const row = snap.data() as StoredGateOutcome;
     if (row.gate_domain !== record.gate || row.group !== 'adverse') throw new GateOutcomeError(409, 'outcome_changed');
     if (row.withdrawn === true) throw new GateOutcomeError(409, 'outcome_already_withdrawn');
+    // The withdrawal cancels a count Standing already holds; until the outcome is counted (its
+    // pricing can be retried later), it is refused so the gate retries.
+    const actorStats = coerceActorStats(actor.actorId, actorStatsSnap.exists ? actorStatsSnap.data() : null);
+    const counted = appliedSnap.exists
+      || actorStats.fold_recent_pe_ids.includes(row.pe_id)
+      || (actorStats.fold_floor_ms !== null && row.recorded_at_ms < actorStats.fold_floor_ms);
+    if (!counted) throw new GateOutcomeError(409, 'outcome_not_yet_counted');
     const remainingDays = others.docs
       .map((d) => d.data() as StoredGateOutcome)
       .filter((o) => o.outcome_id !== row.outcome_id && o.withdrawn !== true)

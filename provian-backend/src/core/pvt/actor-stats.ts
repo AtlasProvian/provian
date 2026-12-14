@@ -804,9 +804,12 @@ export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump
   // A pre- document that already holds an adverse type has an unknown split: it stays null
   // (the vocabulary refuses it) until the backfill re-folds it. Every other document starts at {}.
   const adverseBase = current.adverse_by_type ?? (hasAdverseTypeKey(current.by_type) ? null : {});
-  // A gate's withdrawal (sealed only by the relay as `gate_outcome_withdrawn`) cancels the adverse
-  // outcome it names, live and in any recount: one fewer adverse event of that type, on its day.
-  const cancels = typeKey === GATE_OUTCOME_WITHDRAWN_TYPE ? comp?.standingWithdrawsAdverse ?? null : null;
+  // A gate's withdrawal cancels the adverse outcome it names, live and in any recount: one fewer
+  // adverse event of that type, on its day. Only the relay seals it: the exact type (never a case or
+  // punctuation variant a device lane could submit as a new type) under the relay-verified class.
+  const cancels = bump.actionType === GATE_OUTCOME_WITHDRAWN_TYPE && cls === 'relay_verified'
+    ? comp?.standingWithdrawsAdverse ?? null
+    : null;
   const adverseCounted = adverseBase === null
     ? null
     : (adverse === 1 ? bumpKey(adverseBase, typeKey, ACTOR_STATS_MAX_TYPE_KEYS, VOCABULARY_NAMED_TYPES) : adverseBase);

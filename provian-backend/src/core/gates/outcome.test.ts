@@ -22,6 +22,8 @@ jest.mock('../agent-bank/pe-utils', () => ({
       params.atomicEntityWrite?.(txn, peId, { prevHash: 'p', newHash: 'n', timestamp: 0 });
     });
     sealed.push({ actionType: params.actionType, metadata: params.metadata, witnessClass: params.witnessClass, walletId: params.walletId, agentId: params.agentId });
+    // As pricing does once the act is counted in Standing.
+    await deps.db.collection('actor_stats_applied').doc(peId).set({ actor_id: params.agentId, by: 'bump', at_ms: 0 });
     return { peId, peHash: 'n', prevHash: 'p' };
   },
 }));
@@ -355,6 +357,12 @@ describe('a gate withdrawing its own adverse outcome', () => {
       ['outcome_bad_signature', async () => refusal(withdrawGateOutcome(await filed(), { ...signWithdrawal({}), withdrawn_at: NOW_S + 101 }, at))],
       ['outcome_wrong_key', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ kid: 'gate-2' }), at))],
       ['requester_key_unreachable', async () => refusal(withdrawGateOutcome({ ...(await filed()), fetchRequesterKeys: async () => { throw new Error('down'); } }, signWithdrawal({}), at))],
+      // The outcome's own count has not reached Standing yet (its pricing is pending a retry).
+      ['outcome_not_yet_counted', async () => {
+        const deps = await filed();
+        (deps.db as unknown as { store: Map<string, unknown> }).store.delete('actor_stats_applied/pe_test_1');
+        return refusal(withdrawGateOutcome(deps, signWithdrawal({}), at));
+      }],
     ];
     for (const [expected, run] of cases) expect(await run()).toBe(expected);
     expect(sealed).toHaveLength(0);
@@ -378,10 +386,10 @@ describe('a gate withdrawing its own adverse outcome', () => {
   });
 
   it('standing: the withdrawal cancels the adverse count, live and in a recount; RED: the same fields on another type cancel nothing', () => {
-    const bump = (actionType: string, metadata: Record<string, unknown>, ts: number): ActorStatsBump => ({
-      actorId: 'agent-ext', actionType, family: 'other', witnessClass: 'relay_verified', timestampMs: ts, attestationTier: null,
+    const bump = (actionType: string, metadata: Record<string, unknown>, ts: number, witnessClass = 'relay_verified'): ActorStatsBump => ({
+      actorId: 'agent-ext', actionType, family: 'other', witnessClass, timestampMs: ts, attestationTier: null,
       witnessObservedTokens: null, bodyDeclaredTokens: null, independentOriginCount: 0, approvalsCited: 0,
-      composition: deriveCompositionSignals(metadata, null, { witnessClass: 'relay_verified' }),
+      composition: deriveCompositionSignals(metadata, null, { witnessClass }),
     });
     const day = utcDayKey(NOW);
     const withdrawal = { outcome_id: `${BURN}__adverse`, withdrawn_pe_id: 'pe_1', withdrawn_action_type: 'gate_outcome_adverse', withdrawn_day: day };
@@ -396,6 +404,17 @@ describe('a gate withdrawing its own adverse outcome', () => {
     const forged = applyActorStatsBump(filedStats, bump('gate_outcome_contested', withdrawal, NOW + 1), NOW + 1);
     expect(forged.adverse_by_type).toEqual({ gate_outcome_adverse: 1 });
     expect(forged.days[day].adv).toBe(1);
+    // RED: a case or punctuation variant (a never-seen type a device could submit) and the exact type
+    // under any class but relay_verified cancel nothing.
+    for (const variant of ['GATE_OUTCOME_WITHDRAWN', 'Gate_Outcome_Withdrawn', 'gate-outcome-withdrawn']) {
+      const v = applyActorStatsBump(filedStats, bump(variant, withdrawal, NOW + 1), NOW + 1);
+      expect(v.adverse_by_type).toEqual({ gate_outcome_adverse: 1 });
+      expect(v.days[day].adv).toBe(1);
+    }
+    for (const cls of ['device_observed', 'actor_declared', 'hardware_rooted']) {
+      const v = applyActorStatsBump(filedStats, bump('gate_outcome_withdrawn', withdrawal, NOW + 1, cls), NOW + 1);
+      expect(v.adverse_by_type).toEqual({ gate_outcome_adverse: 1 });
+    }
     // A withdrawal with nothing left to cancel never goes below zero.
     const twice = applyActorStatsBump(after, bump('gate_outcome_withdrawn', withdrawal, NOW + 2), NOW + 2);
     expect(twice.adverse_by_type).toEqual({});
