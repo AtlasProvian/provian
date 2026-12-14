@@ -3,6 +3,10 @@ import {
   CHALLENGE_ENVELOPE_MAX_BYTES, CHALLENGE_LINK_MAX_LEN, CONTEST_STATEMENT_MAX_CODE_POINTS,
   challengeEnvelopeWithinLimit, parseContestStatement, readReturnAnswer, utf8ByteLength,
 } from './gate-wire';
+import { parseChallengeEnvelope } from './challenge';
+import { challengeLink, parseChallengeLink } from './challenge-link';
+import { PREDICATE_SET_MAX } from './presentation';
+import { DISCLOSURE_REQUESTS_MAX, DISCLOSURE_FIELDS_MAX, DISCLOSURE_FIELD_PATH_MAX_DEPTH } from './disclosure-request';
 
 describe('the gate wire', () => {
   it('reads a JSON decision on a 2xx, and a 2xx with no decision as received, never acceptance', () => {
@@ -70,11 +74,7 @@ describe('the gate wire', () => {
   });
 });
 
-describe('the largest valid challenge fits every reader', async () => {
-  const { parseChallengeEnvelope } = await import('./challenge');
-  const { challengeLink, parseChallengeLink } = await import('./challenge-link');
-  const { PREDICATE_SET_MAX } = await import('./presentation');
-  const { DISCLOSURE_REQUESTS_MAX, DISCLOSURE_FIELDS_MAX, DISCLOSURE_FIELD_PATH_MAX_DEPTH } = await import('./disclosure-request');
+describe('the largest valid challenge fits every reader', () => {
 
   /** Every field at its longest: 64 questions of 64 of the longest numbers, 16 record requests of 32 six-level fields. */
   function largestEnvelope(): Record<string, unknown> {
