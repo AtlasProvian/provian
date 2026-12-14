@@ -1,5 +1,12 @@
 # @provian/cli release notes
 
+## 1.14.0
+
+- `provian challenge --return-url <url>` names where presenters send their token (on your own domain, domain-signed challenges only); every challenge prints a camera link (`link`).
+- `provian respond` and `provian present` accept a `https://provian.ai/present#c=…` link and send the presentation to the challenge's return address after the burn (`--no-deliver` skips it); the output carries `delivery` with the gate's answer.
+- `provian verify --delivered-json` verifies the body a presenter posted to your return address.
+- Needs `@provian/agent-sdk` 1.23.0, which this release bundles.
+
 ## 1.13.0
 
 - `provian hardware-key` with no flag sets up this machine's device key itself: the Secure Enclave on a Mac, the TPM on Windows and Linux. `--secure-enclave`, `--tpm` and `--tpm-key` choose one. A machine that has the hardware always binds its presentations to it.
