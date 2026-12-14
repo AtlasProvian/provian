@@ -1,5 +1,16 @@
 # @provian/cli release notes
 
+## 1.15.0
+
+- `provian outcomes` pages past the newest 50 (`--cursor <c>`, or `--all` for every page).
+- `provian contest` checks the statement against the relay's rule before sending: 1 to 2,000 Unicode code points after trimming.
+- A presentation made with `--request-key` (for a signed retry) is not sent to the return address unless `--deliver` is given: the signed retry delivers it.
+- Delivery output adds `delivery_summary`; a gate's answer with no decision reads as received, never as accepted. Any 403 is a refusal, an oversized answer stops at 64 KiB, and one 15-second deadline covers the delivery.
+- On a machine with the hardware, a presentation that cannot carry a device statement stops before the burn instead of going unbound.
+- Links up to 700,000 characters: every challenge the field rules allow.
+- Declares `viem`, which its tests import.
+- Needs `@provian/agent-sdk` 1.24.0, which this release bundles.
+
 ## 1.14.0
 
 - `provian challenge --return-url <url>` names where presenters send their token (on your own domain, domain-signed challenges only); every challenge prints a camera link (`link`).
