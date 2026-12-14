@@ -66,7 +66,7 @@ import {
   type PeFactProof,
 } from './types';
 import { verifyPresenterPop } from './verify';
-import { RAIL_COMMONS_AUDIENCE } from '../rail/handshake';
+import { RAIL_COMMONS_AUDIENCE, RAIL_HANDSHAKE_WINDOW_MS } from '../rail/handshake';
 import { recordFirstPartyBurn, burnIdFor, BURN_RECORD_MAX_WAIT_MS, type BurnRecordDeps } from './burn-record';
 import {
   parseChallengeEnvelope,
@@ -482,7 +482,14 @@ export function originalForRetry(
   if (payload.aud !== RAIL_COMMONS_AUDIENCE && (typeof prior.challenge_sha256 !== 'string' || prior.challenge_sha256 !== chal)) return null;
   if ((prior.requester_type ?? null) !== (payload.requester?.type ?? null) || (prior.requester_id ?? null) !== (payload.requester?.id ?? null)) return null;
   if (issued.wallet_id !== walletId || issued.burn_id !== burnId || typeof issued.presentation_json !== 'string') return null;
-  if (typeof prior.expires_at !== 'number' || nowSeconds >= prior.expires_at) return null;
+  // An outside audience: only while the original is unexpired (later, a fresh token would be a second
+  // admission). The talking pass: while the pass it opened is live, the relay being its only consumer.
+  if (typeof prior.expires_at !== 'number') return null;
+  if (payload.aud === RAIL_COMMONS_AUDIENCE) {
+    if (typeof prior.recorded_at !== 'number' || nowSeconds * 1000 >= prior.recorded_at + RAIL_HANDSHAKE_WINDOW_MS) return null;
+  } else if (nowSeconds >= prior.expires_at) {
+    return null;
+  }
   let original: Presentation;
   try {
     original = JSON.parse(issued.presentation_json) as Presentation;
@@ -583,7 +590,9 @@ async function consumeAndRecord(
         wallet_id: principal.walletId,
         presentation_json: JSON.stringify(presentation),
         expires_at: payload.exp,
-        expire_at: Timestamp.fromMillis((payload.exp + PRESENTATION_CLOCK_SKEW_SECONDS) * 1000),
+        expire_at: Timestamp.fromMillis(payload.aud === RAIL_COMMONS_AUDIENCE
+          ? nowMs + RAIL_HANDSHAKE_WINDOW_MS + PRESENTATION_CLOCK_SKEW_SECONDS * 1000
+          : (payload.exp + PRESENTATION_CLOCK_SKEW_SECONDS) * 1000),
       } as FirebaseFirestore.DocumentData);
     });
     return { ok: true, presentation: replay ?? presentation };

@@ -368,9 +368,14 @@ describe('RED — replay / single-use', () => {
     expect(at({ q: { tier: 'reputation', aud: 'r', chal } })).toBeNull(); // a v1 retry of a v2 presentation
     expect(at({ now: EXP })).toBeNull();
     // The Commons talking pass: the relay is the only consumer, so a retry's fresh challenge still gets the original.
-    const commons = { ...prior, audience: 'provian:commons', requester_type: undefined, requester_id: undefined };
+    const commons = { ...prior, audience: 'provian:commons', requester_type: undefined, requester_id: undefined, recorded_at: NOW * 1000 };
     const commonsPayload = { tier: 'reputation', aud: 'provian:commons', chal: 'chal-fresh-retry-000000' };
     expect(at({ p: commons, q: commonsPayload })).toEqual(original);
+    // ...and after the presentation expired, while the seven-day pass it opened is live.
+    expect(at({ p: commons, q: commonsPayload, now: EXP + 3600 })).toEqual(original);
+    // RED: once the pass is over, the burn is spent.
+    expect(at({ p: commons, q: commonsPayload, now: NOW + 7 * 86400 })).toBeNull();
+    expect(at({ p: { ...commons, recorded_at: undefined }, q: commonsPayload })).toBeNull();
     // RED: an outside audience with a fresh challenge gets nothing (the original is bound to the old one).
     expect(at({ q: { ...payload, chal: 'chal-fresh-retry-000000' } })).toBeNull();
     // RED: the talking pass still needs the same wallet, tier and audience.
@@ -933,6 +938,9 @@ describe('the Commons talking pass takes a 15 PVT burn at presentation — human
     expect(JSON.stringify(retry.presentation)).toBe(JSON.stringify(first.presentation));
     expect(coll(store, 'commons_presentations').get(BURN)).toEqual(row);
     expect(coll(store, 'burn_consumptions').size).toBe(1);
+    // The original is kept for the life of the pass (seven days), not just the presentation's minutes.
+    const issued = coll(store, 'presentation_issued_v1').get(BURN) as Record<string, unknown>;
+    expect((issued.expire_at as { toMillis(): number }).toMillis()).toBe((row.recorded_at as number) + 7 * 86400 * 1000 + 60 * 1000);
     // RED: the same spent burn to an outside audience with a fresh challenge is refused.
     const outside = await attempt('gate.example', 'jtalk3');
     expect(outside.ok).toBe(false);
