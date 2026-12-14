@@ -981,7 +981,7 @@ PRESENTER (every path verifies the challenge BEFORE any burn)
       names, as respond does (--no-deliver to skip; with --request-key only
       with --deliver). Legacy: --audience + --challenge instead of
       --challenge-json (shown UNVERIFIED). --challenge-json also takes the link
-      (links up to 22,000 characters: any challenge a Provian surface accepts).
+      (links up to 700,000 characters: any challenge a Provian surface accepts).
 
   respond / present sign with the sovereign key from PROVIAN_AGENT_PRIVATE_KEY or
   --from-stdin (never argv) and need agent credentials.

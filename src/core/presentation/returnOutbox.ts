@@ -214,11 +214,17 @@ export function createReturnOutbox(deps: ReturnOutboxDeps): ReturnOutbox {
     };
 
     const attempt = async (id: string, onlyIfDue: boolean): Promise<ReturnOutboxEntry | null> => {
-        if (sending.has(id)) return mutate((entries) => ({ entries, result: entries.find((e) => e.id === id) ?? null }));
-        const entry = await mutate((entries) => ({ entries, result: entries.find((e) => e.id === id) ?? null }));
-        if (entry === null || entry.kind !== 'pending') return entry;
-        if (onlyIfDue && entry.nextAttemptAt > now()) return entry;
-        sending.add(id);
+        // Check and claim the send under the outbox lock, in one step: two attempts for the same
+        // entry (a resend timer and a Send-again tap, say) can never both send its token.
+        const claim = await mutate((entries) => {
+            const found = entries.find((e) => e.id === id) ?? null;
+            if (found === null || found.kind !== 'pending' || sending.has(id)) return { entries, result: { entry: found, claimed: false } };
+            if (onlyIfDue && found.nextAttemptAt > now()) return { entries, result: { entry: found, claimed: false } };
+            sending.add(id);
+            return { entries, result: { entry: found, claimed: true } };
+        });
+        if (!claim.claimed || claim.entry === null || claim.entry.kind !== 'pending') return claim.entry;
+        const entry = claim.entry;
         try { deps.onChange?.(await readReturnOutbox(storage)); } catch { /* listener */ }
         let outcome: DeliveryOutcome | null;
         try {
