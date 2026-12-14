@@ -22,7 +22,8 @@ import {
   STANDING_FEED_STATE_COLLECTION,
   STANDING_FEED_TYP,
 } from './publisher';
-import { BucketStandingFeedSink, FEED_HEAD_PATH, feedSegmentPath, isStandingFeedPath, LocalDirectoryStandingFeedSink, resolveStandingFeedSink, type FeedBucket, type StandingFeedSink } from './sink';
+import { FEED_HEAD_PATH, feedSegmentPath, isStandingFeedPath, LocalDirectoryStandingFeedSink, R2StandingFeedSink, resolveStandingFeedSink, type FeedFetch, type StandingFeedSink } from './sink';
+import { sha256Hex, signSigV4 } from './sigv4';
 
 const SECRET = 'ab'.repeat(32);
 const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
@@ -140,7 +141,7 @@ describe('standing feed publisher', () => {
     expect(sink.files.size).toBe(0);
   });
 
-  it('sinks: only feed paths are written; no bucket and no dir = no sink', async () => {
+  it('sinks: only feed paths are written; no sink named and no dir = no sink', async () => {
     expect(isStandingFeedPath('feed/v1/head.json')).toBe(true);
     expect(isStandingFeedPath('feed/v1/segments/000000000042.json')).toBe(true);
     expect(isStandingFeedPath('feed/v1/segments/42.json')).toBe(false);
@@ -150,32 +151,93 @@ describe('standing feed publisher', () => {
     await local.put(FEED_HEAD_PATH, 'x.y.z');
     expect(fs.readFileSync(path.join(dir, FEED_HEAD_PATH), 'utf8')).toBe('x.y.z');
     await expect(local.put('feed/v1/../../escape.json', 'x')).rejects.toThrow('refused');
-    const noBucket = async (): Promise<FeedBucket> => { throw new Error('no bucket expected'); };
-    expect(await resolveStandingFeedSink({}, noBucket)).toBeNull();
-    expect(await resolveStandingFeedSink({ STANDING_FEED_SINK_DIR: dir }, noBucket)).toBeInstanceOf(LocalDirectoryStandingFeedSink);
+    expect(await resolveStandingFeedSink({})).toBeNull();
+    expect(await resolveStandingFeedSink({ STANDING_FEED_SINK_DIR: dir })).toBeInstanceOf(LocalDirectoryStandingFeedSink);
+    // RED: an unknown sink name refuses rather than falling back to the directory.
+    await expect(resolveStandingFeedSink({ STANDING_FEED_SINK: 'gcs', STANDING_FEED_SINK_DIR: dir })).rejects.toThrow('standing feed sink unknown');
     fs.rmSync(dir, { recursive: true, force: true });
   });
+});
 
-  it('the bucket sink writes each feed file whole, the head with a short cache life; RED: any other path writes nothing', async () => {
-    const saved: Array<{ path: string; body: string; contentType: string; cacheControl: string }> = [];
-    const bucket: FeedBucket = { async save(p, body, o) { saved.push({ path: p, body, ...o }); } };
-    const asked: string[] = [];
-    const sink = await resolveStandingFeedSink({ STANDING_FEED_BUCKET: 'provian-ai-standing-feed', STANDING_FEED_SINK_DIR: '/tmp/x' },
-      async (name) => { asked.push(name); return bucket; });
-    expect(sink).toBeInstanceOf(BucketStandingFeedSink);
-    expect(asked).toEqual(['provian-ai-standing-feed']);
+describe('the Cloudflare R2 sink', () => {
+  const R2_ENV = {
+    STANDING_FEED_SINK: 'r2',
+    STANDING_FEED_R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    STANDING_FEED_R2_BUCKET: 'provian-standing-feed',
+    STANDING_FEED_R2_ACCESS_KEY_ID: 'a'.repeat(32),
+    STANDING_FEED_R2_SECRET_ACCESS_KEY: 'b'.repeat(64),
+  };
+  const CONFIG = { accountId: R2_ENV.STANDING_FEED_R2_ACCOUNT_ID, bucket: R2_ENV.STANDING_FEED_R2_BUCKET, accessKeyId: 'a'.repeat(32), secretAccessKey: 'b'.repeat(64) };
+  type Sent = { url: string; method: string; headers: Record<string, string>; body: string; redirect: string };
+  const recorder = (status: (url: string) => number = () => 200) => {
+    const sent: Sent[] = [];
+    const fetchImpl: FeedFetch = async (url, init) => {
+      sent.push({ url, method: init.method, headers: init.headers, body: init.body, redirect: init.redirect });
+      return { status: status(url), text: async () => '' };
+    };
+    return { sent, fetchImpl };
+  };
+
+  it('each put is one signed PUT to the R2 object URL with the feed file content type and cache life', async () => {
+    const { sent, fetchImpl } = recorder();
+    const sink = await resolveStandingFeedSink({ ...R2_ENV, STANDING_FEED_SINK_DIR: '/tmp/x' }, fetchImpl);
+    expect(sink).toBeInstanceOf(R2StandingFeedSink);
     await sink!.put(FEED_HEAD_PATH, 'h.e.ad');
     await sink!.put(feedSegmentPath(1), 's.e.g');
     await sink!.put(feedSegmentPath(201), 's.e.g2');
-    // The first segment can be replaced (the empty segment of a feed with no events), so it is never
-    // kept; a later segment is written once.
-    expect(saved).toEqual([
-      { path: 'feed/v1/head.json', body: 'h.e.ad', contentType: 'application/json', cacheControl: 'public, max-age=30, no-transform' },
-      { path: 'feed/v1/segments/000000000001.json', body: 's.e.g', contentType: 'application/json', cacheControl: 'public, max-age=0, no-transform' },
-      { path: 'feed/v1/segments/000000000201.json', body: 's.e.g2', contentType: 'application/json', cacheControl: 'public, max-age=300, no-transform' },
+    const base = 'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/provian-standing-feed/';
+    expect(sent.map((r) => [r.method, r.url, r.body, r.redirect, r.headers['content-type'], r.headers['cache-control']])).toEqual([
+      ['PUT', `${base}feed/v1/head.json`, 'h.e.ad', 'error', 'application/json', 'public, max-age=30, no-transform'],
+      ['PUT', `${base}feed/v1/segments/000000000001.json`, 's.e.g', 'error', 'application/json', 'public, max-age=0, no-transform'],
+      ['PUT', `${base}feed/v1/segments/000000000201.json`, 's.e.g2', 'error', 'application/json', 'public, max-age=300, no-transform'],
     ]);
+    const signedHeaderList = 'cache-control;content-type;host;x-amz-content-sha256;x-amz-date';
+    for (const r of sent) {
+      expect(Object.keys(r.headers).sort()).toEqual(['authorization', 'cache-control', 'content-type', 'x-amz-content-sha256', 'x-amz-date']);
+      expect(r.headers['x-amz-content-sha256']).toBe(sha256Hex(r.body));
+      expect(r.headers['x-amz-date']).toMatch(/^\d{8}T\d{6}Z$/);
+      const day = r.headers['x-amz-date'].slice(0, 8);
+      expect(r.headers.authorization.startsWith(`AWS4-HMAC-SHA256 Credential=${'a'.repeat(32)}/${day}/auto/s3/aws4_request, SignedHeaders=${signedHeaderList}, Signature=`)).toBe(true);
+      // The signature covers this exact request: re-signed from what was sent, it matches.
+      const { authorization, ...signedHeaders } = r.headers;
+      const input = { method: 'PUT', url: r.url, headers: signedHeaders, payloadSha256: sha256Hex(r.body), region: 'auto', service: 's3', amzDate: r.headers['x-amz-date'] };
+      expect(signSigV4(input, { accessKeyId: CONFIG.accessKeyId, secretAccessKey: CONFIG.secretAccessKey }).authorization).toBe(authorization);
+      // RED: the same request signed with another secret does not match.
+      expect(signSigV4(input, { accessKeyId: CONFIG.accessKeyId, secretAccessKey: 'c'.repeat(64) }).authorization).not.toBe(authorization);
+    }
+  });
+
+  it('RED: any other path, or a missing or malformed setting, writes nothing and refuses', async () => {
+    const { sent, fetchImpl } = recorder();
+    const sink = await resolveStandingFeedSink(R2_ENV, fetchImpl);
     await expect(sink!.put('feed/v1/../../index.html', 'x')).rejects.toThrow('refused');
     await expect(sink!.put('index.html', 'x')).rejects.toThrow('refused');
-    expect(saved).toHaveLength(3);
+    for (const name of ['STANDING_FEED_R2_ACCOUNT_ID', 'STANDING_FEED_R2_BUCKET', 'STANDING_FEED_R2_ACCESS_KEY_ID', 'STANDING_FEED_R2_SECRET_ACCESS_KEY']) {
+      await expect(resolveStandingFeedSink({ ...R2_ENV, [name]: '' }, fetchImpl)).rejects.toThrow(name);
+    }
+    await expect(resolveStandingFeedSink({ ...R2_ENV, STANDING_FEED_R2_ACCOUNT_ID: 'evil.example.com/x' }, fetchImpl)).rejects.toThrow('not an account id');
+    await expect(resolveStandingFeedSink({ ...R2_ENV, STANDING_FEED_R2_BUCKET: 'Bad_Bucket' }, fetchImpl)).rejects.toThrow('not a bucket name');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('a failed write throws: a non-2xx answer or a network failure', async () => {
+    const bad = recorder(() => 403);
+    await expect(new R2StandingFeedSink(CONFIG, bad.fetchImpl).put(FEED_HEAD_PATH, 'x')).rejects.toThrow('http_403');
+    const down = new R2StandingFeedSink(CONFIG, async () => { throw new Error('connect ECONNREFUSED'); });
+    await expect(down.put(FEED_HEAD_PATH, 'x')).rejects.toThrow('standing feed write failed');
+  });
+
+  it('RED: an R2 write failure on the segment leaves every event unsequenced and releases the lease', async () => {
+    const db = createFakeFirestore();
+    let failing = true;
+    const { sent, fetchImpl } = recorder((url) => (failing && url.includes('/segments/') ? 500 : 200));
+    const sink = (await resolveStandingFeedSink(R2_ENV, fetchImpl))!;
+    const id = stage(db, { kind: 'adverse_event', wallet: 'w1', source: 'pe_1', atMs: NOW });
+    await expect(run(db, sink)).rejects.toThrow('http_500');
+    expect(db.store.get(`${STANDING_FEED_EVENTS_COLLECTION}/${id}`)).toMatchObject({ sequenced: false });
+    expect(db.store.get(`${STANDING_FEED_STATE_COLLECTION}/${STANDING_FEED_HEAD_DOC}`)).toBeUndefined();
+    failing = false;
+    expect(await run(db, sink)).toMatchObject({ status: 'published', latest_seq: 1 });
+    expect(sent.some((r) => r.url.endsWith('/feed/v1/head.json'))).toBe(true);
   });
 });

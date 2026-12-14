@@ -66,7 +66,7 @@ import {
 import { countPresentationsProducedSince, PRESENTATION_ACTIVITY_RECENT_WINDOW_MS } from '../commons/presentation-activity';
 import { readInvalidationFloorStrict } from '../rail/invalidation';
 import { WITNESS_CLASSES } from '../pvt/policy/evidence-class';
-import { emptyGateOutcomeStats, gatesInWindow, readGateOutcomeStats, type GateOutcomeStatsDoc } from '../gates/outcome-stats';
+import { emptyGateOutcomeCounts, readGateOutcomeCounts, type GateOutcomeCounts } from '../gates/outcome-stats';
 import {
   isPredicateOnlyField,
   PAYMENT_VOLUME_FIELD,
@@ -233,7 +233,7 @@ export function assembleVocabulary(input: {
   readonly presentationsRecent: number;
   readonly presentationsWindowed: Readonly<Record<VocabularyWindow, number>>;
   /** Distinct gates that reported outcomes for this presenter (absent: an observed none). */
-  readonly gateOutcomes?: GateOutcomeStatsDoc;
+  readonly gateOutcomes?: GateOutcomeCounts;
 }): VocabularyFacts {
   const { stats, nowMs } = input;
   const facts: Record<string, number> = {};
@@ -334,7 +334,7 @@ export function assembleVocabulary(input: {
   facts['standing.contested_gate_outcomes'] = sumTypes(stats, GATE_OUTCOME_CONTESTED_TYPES);
 
   // Outcomes — distinct gate domains that reported a favorable / adverse outcome for this presenter.
-  const gateOutcomes = input.gateOutcomes ?? emptyGateOutcomeStats(input.principal.walletId);
+  const gateOutcomes = input.gateOutcomes ?? emptyGateOutcomeCounts();
   facts['outcomes.favorable_gates'] = gateOutcomes.favorable_gates;
   facts['outcomes.adverse_gates'] = gateOutcomes.adverse_gates;
 
@@ -403,8 +403,8 @@ export function assembleVocabulary(input: {
     facts[`money.promise_fulfillment_rate_bps${sfx}`] = rateBps(pf, pd);
     facts[`${PAYMENT_VOLUME_FIELD}${sfx}`] = atomicUsdcToUsdNumber(pay.toString());
     facts[`standing.adverse_events${sfx}`] = adv;
-    facts[`outcomes.favorable_gates${sfx}`] = gatesInWindow(gateOutcomes.favorable_recent, nowMs, w);
-    facts[`outcomes.adverse_gates${sfx}`] = gatesInWindow(gateOutcomes.adverse_recent, nowMs, w);
+    facts[`outcomes.favorable_gates${sfx}`] = gateOutcomes.favorable_windows[w];
+    facts[`outcomes.adverse_gates${sfx}`] = gateOutcomes.adverse_windows[w];
     facts[`presentations.produced${sfx}`] = input.presentationsWindowed[w];
     setShares(facts, `share.witness${sfx}`, mergeMaps(buckets, (b) => b.wc), n);
     setShares(facts, `share.model${sfx}`, mergeMaps(buckets, (b) => b.m), n);
@@ -467,8 +467,9 @@ export async function computeActorVocabulary(deps: VocabularyDeps, principal: Vo
     principal.kind === 'human'
       ? countWhere(db, 'linked_agents', 'agent_wallets', [['linked_human_user_id', principal.peOwnerUserId]])
       : Promise.resolve(0),
-    // One document per presenter, maintained when each outcome is recorded (bounded read).
-    strictRead('gate_outcomes', () => readGateOutcomeStats(db, principal.walletId)),
+    // The lifetime counts document plus an exact count() per group and window over the presenter's
+    // per-gate documents (no cap at any size).
+    strictRead('gate_outcomes', () => readGateOutcomeCounts(db, principal.walletId, nowMs)),
   ]);
 
   // A v1 document upgraded in place has only partial v2 history (days / measurements / payment

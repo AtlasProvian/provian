@@ -4,10 +4,11 @@
  * The feed is a set of static files a CDN serves; gates poll the CDN, never the relay. The
  * publisher writes through this interface. Two implementations exist:
  *
- * - {@link LocalDirectoryStandingFeedSink}: a local directory (`STANDING_FEED_SINK_DIR`). Every
+ * - {@link R2StandingFeedSink} (`STANDING_FEED_SINK=r2`): a Cloudflare R2 bucket, written through
+ *   R2's S3-compatible API with AWS Signature Version 4 and served as static files from the
+ *   bucket's custom domain through Cloudflare's edge cache. Each write replaces one object whole.
+ * - {@link LocalDirectoryStandingFeedSink} (`STANDING_FEED_SINK_DIR`): a local directory. Every
  *   write is atomic (temporary file + rename), so a reader never sees half a file.
- * - {@link BucketStandingFeedSink}: a public Cloud Storage bucket (`STANDING_FEED_BUCKET`), written
- *   through the relay's own service account. Each write replaces one object whole.
  *
  * Only the two file shapes the feed defines may be written (`feed/v1/head.json` and
  * `feed/v1/segments/<first seq>.json`); any other path is refused, so a caller can never write
@@ -15,6 +16,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { amzDateOf, sha256Hex, signSigV4 } from './sigv4';
 
 export const STANDING_FEED_SINK_DIR_ENV = 'STANDING_FEED_SINK_DIR';
 export const FEED_HEAD_PATH = 'feed/v1/head.json';
@@ -48,65 +50,139 @@ export class LocalDirectoryStandingFeedSink implements StandingFeedSink {
   }
 }
 
-/** The bucket the feed is published to; its objects are public and served from Google's edge. */
-export const STANDING_FEED_BUCKET_ENV = 'STANDING_FEED_BUCKET';
-
 /**
- * Seconds a reader (or Google's edge cache) may keep each file. The head is rewritten every run, so
- * it is short; a segment after the first is written once, so it may be kept longer; the first
- * segment is not kept at all (see put). A gate's staleness limit is far above both.
+ * Seconds a reader (or the edge cache) may keep each file. The head is rewritten every run, so it
+ * is short; a segment after the first is written once, so it may be kept longer; the first segment
+ * is not kept at all (see {@link feedCacheControl}). A gate's staleness limit is far above both.
  */
 export const FEED_HEAD_MAX_AGE_SECONDS = 30;
 export const FEED_SEGMENT_MAX_AGE_SECONDS = 300;
+export const FEED_CONTENT_TYPE = 'application/json';
 
-/** The one call the sink makes on a bucket: write one object whole (never resumable, never partial). */
-export interface FeedBucket {
-  save(objectPath: string, body: string, options: { contentType: string; cacheControl: string }): Promise<void>;
+/**
+ * The Cache-Control each feed file is written with. The head is rewritten every run. The first
+ * segment is the one file replaced after it is first written (the empty segment of a feed with no
+ * events yet), so it is never kept; every later segment is written once.
+ */
+export function feedCacheControl(relativePath: string): string {
+  const maxAge = relativePath === FEED_HEAD_PATH ? FEED_HEAD_MAX_AGE_SECONDS
+    : relativePath === feedSegmentPath(1) ? 0 : FEED_SEGMENT_MAX_AGE_SECONDS;
+  return `public, max-age=${maxAge}, no-transform`;
 }
 
-const BUCKET_NAME_RE = /^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/;
+// =============================================================================
+// Cloudflare R2
+// =============================================================================
 
-/** A Cloud Storage bucket sink: each put is a single whole-object write. */
-export class BucketStandingFeedSink implements StandingFeedSink {
-  constructor(private readonly bucket: FeedBucket) {}
+export const STANDING_FEED_SINK_ENV = 'STANDING_FEED_SINK';
+export const STANDING_FEED_R2_ACCOUNT_ID_ENV = 'STANDING_FEED_R2_ACCOUNT_ID';
+export const STANDING_FEED_R2_BUCKET_ENV = 'STANDING_FEED_R2_BUCKET';
+export const STANDING_FEED_R2_ACCESS_KEY_ID_ENV = 'STANDING_FEED_R2_ACCESS_KEY_ID';
+export const STANDING_FEED_R2_SECRET_ACCESS_KEY_ENV = 'STANDING_FEED_R2_SECRET_ACCESS_KEY';
+/** R2's SigV4 region and service. */
+export const R2_REGION = 'auto';
+export const R2_SERVICE = 's3';
+/** How long one object write may take before it counts as failed. */
+export const R2_PUT_TIMEOUT_MS = 20_000;
+
+const R2_ACCOUNT_ID_RE = /^[0-9a-f]{32}$/;
+const R2_BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+const R2_KEY_RE = /^[A-Za-z0-9]{16,128}$/;
+
+export interface R2SinkConfig {
+  readonly accountId: string;
+  readonly bucket: string;
+  readonly accessKeyId: string;
+  readonly secretAccessKey: string;
+}
+
+/** The one network call the sink makes (an injected fetch in tests). */
+export type FeedFetch = (url: string, init: { method: 'PUT'; headers: Record<string, string>; body: string; redirect: 'error'; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
+
+/** The R2 endpoint of one object: `https://<account id>.r2.cloudflarestorage.com/<bucket>/<key>`. */
+export function r2ObjectUrl(config: Pick<R2SinkConfig, 'accountId' | 'bucket'>, relativePath: string): string {
+  return `https://${config.accountId}.r2.cloudflarestorage.com/${config.bucket}/${relativePath}`;
+}
+
+/** A Cloudflare R2 bucket sink: each put is one signed whole-object PUT; any non-2xx throws. */
+export class R2StandingFeedSink implements StandingFeedSink {
+  constructor(
+    private readonly config: R2SinkConfig,
+    private readonly fetchImpl: FeedFetch = (url, init) => fetch(url, init),
+    private readonly nowMs: () => number = Date.now,
+  ) {
+    if (!R2_ACCOUNT_ID_RE.test(config.accountId)) throw new Error('standing feed R2 account id is not an account id');
+    if (!R2_BUCKET_RE.test(config.bucket)) throw new Error('standing feed R2 bucket name is not a bucket name');
+    if (!R2_KEY_RE.test(config.accessKeyId) || !R2_KEY_RE.test(config.secretAccessKey)) throw new Error('standing feed R2 credentials are malformed');
+  }
+
+  /** The signed request for one write (exported shape for tests). */
+  signedPut(relativePath: string, body: string): { url: string; headers: Record<string, string> } {
+    if (!isStandingFeedPath(relativePath)) throw new Error(`standing feed path refused: ${relativePath}`);
+    const url = r2ObjectUrl(this.config, relativePath);
+    const amzDate = amzDateOf(this.nowMs());
+    const payloadSha256 = sha256Hex(Buffer.from(body, 'utf8'));
+    const signed = signSigV4({
+      method: 'PUT',
+      url,
+      headers: {
+        'cache-control': feedCacheControl(relativePath),
+        'content-type': FEED_CONTENT_TYPE,
+        'x-amz-content-sha256': payloadSha256,
+        'x-amz-date': amzDate,
+      },
+      payloadSha256,
+      region: R2_REGION,
+      service: R2_SERVICE,
+      amzDate,
+    }, { accessKeyId: this.config.accessKeyId, secretAccessKey: this.config.secretAccessKey });
+    // fetch sets Host from the URL itself (the same value that was signed).
+    const { host: _host, ...headers } = signed.headers;
+    return { url, headers };
+  }
 
   async put(relativePath: string, body: string): Promise<void> {
-    if (!isStandingFeedPath(relativePath)) throw new Error(`standing feed path refused: ${relativePath}`);
-    // The head is rewritten every run. The first segment is the one file replaced after it is first
-    // written (the empty segment of a feed with no events yet), so it is never kept; every later
-    // segment is written once.
-    const maxAge = relativePath === FEED_HEAD_PATH ? FEED_HEAD_MAX_AGE_SECONDS
-      : relativePath === feedSegmentPath(1) ? 0 : FEED_SEGMENT_MAX_AGE_SECONDS;
-    await this.bucket.save(relativePath, body, { contentType: 'application/json', cacheControl: `public, max-age=${maxAge}, no-transform` });
+    const { url, headers } = this.signedPut(relativePath, body);
+    let res: { status: number; text(): Promise<string> };
+    try {
+      res = await this.fetchImpl(url, { method: 'PUT', headers, body, redirect: 'error', signal: AbortSignal.timeout(R2_PUT_TIMEOUT_MS) });
+    } catch (err) {
+      throw new Error(`standing feed write failed: ${relativePath}: ${err instanceof Error ? err.message : 'request failed'}`);
+    }
+    if (res.status < 200 || res.status >= 300) {
+      await res.text().catch(() => '');
+      throw new Error(`standing feed write failed: ${relativePath}: http_${res.status}`);
+    }
   }
 }
 
-/** The bucket through the relay's own service account (firebase-admin's storage client). */
-export async function gcsFeedBucket(bucketName: string): Promise<FeedBucket> {
-  if (!BUCKET_NAME_RE.test(bucketName)) throw new Error('standing feed bucket name is not a bucket name');
-  const { getStorage } = await import('firebase-admin/storage');
-  const bucket = getStorage().bucket(bucketName);
+/** The R2 settings from the environment; any missing or malformed one refuses (never a fallback). */
+export function r2SinkConfigFromEnv(env: Record<string, string | undefined>): R2SinkConfig {
+  const need = (name: string): string => {
+    const v = env[name]?.trim();
+    if (!v) throw new Error(`standing feed sink r2 needs ${name}`);
+    return v;
+  };
   return {
-    async save(objectPath, body, options) {
-      await bucket.file(objectPath).save(body, {
-        resumable: false,
-        contentType: options.contentType,
-        metadata: { cacheControl: options.cacheControl },
-      });
-    },
+    accountId: need(STANDING_FEED_R2_ACCOUNT_ID_ENV),
+    bucket: need(STANDING_FEED_R2_BUCKET_ENV),
+    accessKeyId: need(STANDING_FEED_R2_ACCESS_KEY_ID_ENV),
+    secretAccessKey: need(STANDING_FEED_R2_SECRET_ACCESS_KEY_ENV),
   };
 }
 
 /**
- * The configured sink, or null when none is configured (the publisher then refuses to run). A
- * bucket wins over a directory; a bucket name that is not one refuses rather than falling back.
+ * The configured sink, or null when none is configured (the publisher then refuses to run).
+ * `STANDING_FEED_SINK=r2` selects R2, every setting required; with it unset, a local directory
+ * (`STANDING_FEED_SINK_DIR`) is used when named. Any other sink name refuses rather than falling back.
  */
 export async function resolveStandingFeedSink(
   env: Record<string, string | undefined> = process.env,
-  bucketFor: (name: string) => Promise<FeedBucket> = gcsFeedBucket,
+  fetchImpl?: FeedFetch,
 ): Promise<StandingFeedSink | null> {
-  const bucket = env[STANDING_FEED_BUCKET_ENV]?.trim();
-  if (bucket) return new BucketStandingFeedSink(await bucketFor(bucket));
+  const kind = env[STANDING_FEED_SINK_ENV]?.trim();
+  if (kind === 'r2') return new R2StandingFeedSink(r2SinkConfigFromEnv(env), fetchImpl);
+  if (kind !== undefined && kind !== '') throw new Error(`standing feed sink unknown: ${kind}`);
   const dir = env[STANDING_FEED_SINK_DIR_ENV];
   if (typeof dir !== 'string' || dir.trim().length === 0) return null;
   return new LocalDirectoryStandingFeedSink(dir.trim());

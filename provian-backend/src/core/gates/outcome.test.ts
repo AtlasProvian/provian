@@ -36,8 +36,13 @@ import {
   contestGateOutcome,
   GateOutcomeError,
   GATE_OUTCOMES_COLLECTION,
-  gatesInWindow,
   listGateOutcomes,
+  applyGateOutcomeToPair,
+  gateOutcomePairDocId,
+  GATE_OUTCOME_PAIRS_COLLECTION,
+  GATE_OUTCOME_STATS_COLLECTION,
+  GATE_OUTCOME_WINDOWS_VERSION,
+  readGateOutcomeCounts,
   readGateOutcomeStats,
   toPresenterFacingOutcome,
   withdrawGateOutcome,
@@ -47,6 +52,9 @@ import {
 import { createGateOutcomesRouter } from '../../routes/gate-outcomes';
 import { applyActorStatsBump, deriveCompositionSignals, emptyActorStats, utcDayKey, adverseDecisionNeedsEnvelope, type ActorStatsBump } from '../pvt/actor-stats';
 import { createAgentOutcomesRouter } from '../../routes/outcomes-agent';
+import { createWalletOutcomesRouter } from '../../routes/outcomes-wallet';
+import { decodeKeysetCursor, encodeKeysetCursor } from '../pagination/keyset-cursor';
+import { CONTEST_STATEMENT_MAX_CODE_POINTS } from '../presentation/gate-wire';
 import { forgePagesDomains, gateIsPresenterDomain, gateStaffId, gateStaffRows, GATE_STAFF_COLLECTION, resolvePresenterDomains } from './presenter-domains';
 
 const GATE = 'gate.example.com';
@@ -99,7 +107,7 @@ describe('accepting a gate outcome', () => {
     expect(db.store.get(`${GATE_OUTCOMES_COLLECTION}/${BURN}__favorable`)).toMatchObject({ contested: false, presenter_wallet_id: 'wallet_aw_1', pe_id: 'pe_test_1' });
     const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
     expect(stats.favorable_gates).toBe(1);
-    expect(gatesInWindow(stats.favorable_recent, NOW, 30)).toBe(1);
+    expect((await readGateOutcomeCounts(db as unknown as Firestore, 'wallet_aw_1', NOW)).favorable_windows[30]).toBe(1);
     // No feed event for a favorable outcome.
     expect([...db.store.keys()].some((k) => k.startsWith('standing_feed_events_v1/'))).toBe(false);
   });
@@ -335,7 +343,7 @@ describe('a gate withdrawing its own adverse outcome', () => {
     expect(toPresenterFacingOutcome(listed[0]!)).toMatchObject({ withdrawn: true, withdrawn_at: expect.any(Number) });
     const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
     expect(stats.adverse_gates).toBe(0);
-    expect(stats.adverse_recent).toEqual({});
+    expect((await readGateOutcomeCounts(db as unknown as Firestore, 'wallet_aw_1', NOW + 100_000)).adverse_windows).toEqual({ 30: 0, 90: 0, 365: 0 });
     expect([...db.store.keys()].some((k) => k.startsWith('gate_outcome_pairs_v1/') && k.includes('__adverse__'))).toBe(false);
     const kinds = [...db.store.entries()].filter(([k]) => k.startsWith('standing_feed_events_v1/')).map(([, v]) => (v as { kind: string }).kind).sort();
     expect(kinds).toEqual(['adverse_outcome', 'outcome_withdrawn']);
@@ -394,7 +402,7 @@ describe('a gate withdrawing its own adverse outcome', () => {
     await withdrawGateOutcome(deps, signWithdrawal({}), NOW + 200_000);
     const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
     expect(stats.adverse_gates).toBe(1);
-    expect(Object.keys(stats.adverse_recent)).toHaveLength(1);
+    expect((await readGateOutcomeCounts(db as unknown as Firestore, 'wallet_aw_1', NOW + 200_000)).adverse_windows[30]).toBe(1);
     expect([...db.store.keys()].some((k) => k.startsWith('gate_outcome_pairs_v1/') && k.includes('__adverse__'))).toBe(true);
     const listed = (await listGateOutcomes(db as unknown as Firestore, 'wallet_aw_1')).outcomes;
     expect(listed.filter((o) => o.withdrawn !== true).map((o) => o.outcome_id)).toEqual([`${BURN2}__adverse`]);
@@ -437,5 +445,234 @@ describe('a gate withdrawing its own adverse outcome', () => {
     expect(twice.days[day].adv).toBe(0);
     // A recount that cannot read a withdrawal's envelope cannot decide the actor's standing.
     expect(adverseDecisionNeedsEnvelope('gate_outcome_withdrawn')).toBe(true);
+  });
+});
+
+// =============================================================================
+// Rolling distinct-gate windows: exact at any size, per group.
+// =============================================================================
+
+describe('rolling distinct-gate counts', () => {
+  const DAY_MS = 86_400_000;
+  const W = 'wallet_aw_1';
+  const counts = (db: ReturnType<typeof world>['db'], at: number) => readGateOutcomeCounts(db as unknown as Firestore, W, at);
+
+  it('4,000 distinct favorable gates yesterday + 1 new today reads 4,001 for 30, 90 and 365 days (no cap)', async () => {
+    const { db, deps } = world();
+    const yesterday = NOW - DAY_MS;
+    for (let i = 0; i < 4000; i++) {
+      const gate = `g${i}.example.com`;
+      db.store.set(`${GATE_OUTCOME_PAIRS_COLLECTION}/${gateOutcomePairDocId(W, 'favorable', gate)}`,
+        applyGateOutcomeToPair(null, { walletId: W, group: 'favorable', gate, momentMs: yesterday, nowMs: yesterday }) as unknown as Record<string, unknown>);
+    }
+    db.store.set(`${GATE_OUTCOME_STATS_COLLECTION}/${W}`, { wallet_id: W, favorable_gates: 4000, adverse_gates: 0, windows_v: GATE_OUTCOME_WINDOWS_VERSION, rev: 4000, updated_at_ms: yesterday });
+    // Today's outcome from a new gate goes through the real acceptance path.
+    await acceptGateOutcome(deps, sign({}), NOW);
+    const c = await counts(db, NOW);
+    expect(c.favorable_gates).toBe(4001);
+    expect(c.favorable_windows).toEqual({ 30: 4001, 90: 4001, 365: 4001 });
+    expect(c.adverse_windows).toEqual({ 30: 0, 90: 0, 365: 0 });
+    // RED: the earlier capped map held at most 4,000 recent gates and read 4,000 here.
+    expect(c.favorable_windows[30]).not.toBe(4000);
+    // A repeat report from a gate already counted adds no gate.
+    const BURN2 = 'b'.repeat(64);
+    db.store.set(`commons_presentations/${BURN2}`, { ...(db.store.get(`commons_presentations/${BURN}`) as Record<string, unknown>), burn_id: BURN2 });
+    db.store.set(`burn_consumptions/${BURN2}`, { burn_id: BURN2, product: 'presentation', wallet_id: W, ref: 'jti-2' });
+    await acceptGateOutcome(deps, sign({ presentation_id: BURN2 }), NOW + 1000);
+    expect((await counts(db, NOW + 1000)).favorable_windows[30]).toBe(4001);
+  });
+
+  it('RED: a gate whose last outcome is 31 days old is out of the 30-day count and in the 90-day count', async () => {
+    const { db, deps } = world();
+    await acceptGateOutcome(deps, sign({}), NOW);
+    // Twenty-nine days on, the gate still counts in all three windows (GREEN beside the RED).
+    expect((await counts(db, NOW + 29 * DAY_MS)).favorable_windows).toEqual({ 30: 1, 90: 1, 365: 1 });
+    const later = await counts(db, NOW + 31 * DAY_MS);
+    expect(later.favorable_windows).toEqual({ 30: 0, 90: 1, 365: 1 });
+    expect(later.favorable_gates).toBe(1);
+  });
+
+  it('RED: withdrawing an adverse outcome removes its gate from the window counts; another gate stays', async () => {
+    const { db, deps } = world();
+    const BURN2 = 'b'.repeat(64);
+    const OTHER = 'other.example.com';
+    db.store.set(`commons_presentations/${BURN2}`, { ...(db.store.get(`commons_presentations/${BURN}`) as Record<string, unknown>), burn_id: BURN2, audience: OTHER, requester_id: OTHER });
+    db.store.set(`burn_consumptions/${BURN2}`, { burn_id: BURN2, product: 'presentation', wallet_id: W, ref: 'jti-2' });
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+    await acceptGateOutcome(deps, sign({ outcome: 'harmful_output', presentation_id: BURN2, gate: OTHER }), NOW);
+    expect((await counts(db, NOW + 100_000)).adverse_windows).toEqual({ 30: 2, 90: 2, 365: 2 });
+    await withdrawGateOutcome(deps, signWithdrawal({}), NOW + 100_000);
+    const after = await counts(db, NOW + 100_000);
+    expect(after.adverse_windows).toEqual({ 30: 1, 90: 1, 365: 1 });
+    expect(after.adverse_gates).toBe(1);
+  });
+
+  it('a withdrawal moves the gate back to its latest remaining report', async () => {
+    const { db, deps } = world();
+    const BURN2 = 'b'.repeat(64);
+    // An older adverse outcome from the same gate, recorded 40 days ago.
+    db.store.set(`commons_presentations/${BURN2}`, { ...(db.store.get(`commons_presentations/${BURN}`) as Record<string, unknown>), burn_id: BURN2, issued_at: NOW_S - 40 * 86400 - 3600 });
+    db.store.set(`burn_consumptions/${BURN2}`, { burn_id: BURN2, product: 'presentation', wallet_id: W, ref: 'jti-2' });
+    await acceptGateOutcome(deps, sign({ outcome: 'harmful_output', presentation_id: BURN2, occurred_at: NOW_S - 40 * 86400 - 60 }), NOW - 40 * DAY_MS);
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+    expect((await counts(db, NOW + 100_000)).adverse_windows).toEqual({ 30: 1, 90: 1, 365: 1 });
+    await withdrawGateOutcome(deps, signWithdrawal({}), NOW + 100_000);
+    // RED: the gate's remaining report is 40 days old, so it leaves the 30-day window but stays counted.
+    const after = await counts(db, NOW + 100_000);
+    expect(after.adverse_windows).toEqual({ 30: 0, 90: 1, 365: 1 });
+    expect(after.adverse_gates).toBe(1);
+  });
+
+  it('a stats document from before the window layout is rebuilt from the outcome rows; RED: its pairs alone count nothing', async () => {
+    const { db, deps } = world();
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+    await acceptGateOutcome(deps, sign({ outcome: 'paid' }), NOW);
+    // Rewind to the old layout: capped day maps on the stats document, pairs without last_ms.
+    db.store.set(`${GATE_OUTCOME_STATS_COLLECTION}/${W}`, { wallet_id: W, favorable_gates: 1, adverse_gates: 1, favorable_recent: {}, adverse_recent: {}, updated_at_ms: NOW });
+    for (const group of ['favorable', 'adverse'] as const) {
+      db.store.set(`${GATE_OUTCOME_PAIRS_COLLECTION}/${gateOutcomePairDocId(W, group, GATE)}`, { wallet_id: W, group, gate_domain: GATE, first_at_ms: NOW });
+    }
+    // A stale pair for a gate whose only outcome row no longer counts (withdrawn) is removed.
+    const STALE = gateOutcomePairDocId(W, 'adverse', 'stale.example.com');
+    db.store.set(`${GATE_OUTCOME_PAIRS_COLLECTION}/${STALE}`, { wallet_id: W, group: 'adverse', gate_domain: 'stale.example.com', first_at_ms: NOW });
+    db.store.set(`${GATE_OUTCOMES_COLLECTION}/${'c'.repeat(64)}__adverse`, {
+      outcome_id: `${'c'.repeat(64)}__adverse`, presenter_wallet_id: W, group: 'adverse', gate_domain: 'stale.example.com',
+      occurred_at: NOW_S - 60, recorded_at_ms: NOW, withdrawn: true,
+    });
+    // RED: counted straight off the old pairs, no window sees anything.
+    const raw = await (db as unknown as Firestore).collection(GATE_OUTCOME_PAIRS_COLLECTION)
+      .where('wallet_id', '==', W).where('group', '==', 'adverse').where('last_ms', '>=', 0).count().get();
+    expect(raw.data().count).toBe(0);
+    const c = await counts(db, NOW + 1000);
+    expect(c).toEqual({ favorable_gates: 1, adverse_gates: 1, favorable_windows: { 30: 1, 90: 1, 365: 1 }, adverse_windows: { 30: 1, 90: 1, 365: 1 } });
+    expect(db.store.get(`${GATE_OUTCOME_STATS_COLLECTION}/${W}`)).toMatchObject({ windows_v: GATE_OUTCOME_WINDOWS_VERSION });
+    expect(db.store.has(`${GATE_OUTCOME_PAIRS_COLLECTION}/${STALE}`)).toBe(false);
+  });
+});
+
+// =============================================================================
+// Paging and opening one outcome (the presenter's own).
+// =============================================================================
+
+describe('the presenter\'s outcome list pages and opens any outcome', () => {
+  const W = 'wallet_aw_1';
+  const rowFor = (i: number, recordedAtMs: number, walletId = W): StoredGateOutcome => {
+    const id = `${i.toString(16).padStart(64, '0')}__adverse`;
+    return {
+      outcome_id: id, presentation_id: id.slice(0, 64), group: 'adverse', outcome: 'exceeded_scope', gate_domain: GATE, kid: 'gate-1',
+      occurred_at: Math.floor(recordedAtMs / 1000) - 60, detail_sha256: null, presenter_wallet_id: walletId, presenter_kind: 'agent',
+      pe_id: `pe_${i}`, recorded_at_ms: recordedAtMs, contested: false, contest: null, record: {} as StoredGateOutcome['record'],
+    };
+  };
+  const seed = (db: ReturnType<typeof createFakeFirestore>, rows: StoredGateOutcome[]) => {
+    for (const r of rows) db.store.set(`${GATE_OUTCOMES_COLLECTION}/${r.outcome_id}`, r as unknown as Record<string, unknown>);
+  };
+  const walkAll = async (db: ReturnType<typeof createFakeFirestore>): Promise<string[]> => {
+    const seen: string[] = [];
+    let cursor: { sortValue: number; documentId: string } | null = null;
+    for (let guard = 0; guard < 20; guard++) {
+      const page = await listGateOutcomes(db as unknown as Firestore, W, cursor);
+      seen.push(...page.outcomes.map((o) => o.outcome_id));
+      if (!page.next_cursor) return seen;
+      // Round-trip the cursor as a client does.
+      cursor = decodeKeysetCursor(encodeKeysetCursor(page.next_cursor.sortValue, page.next_cursor.documentId));
+    }
+    throw new Error('did not finish');
+  };
+
+  it('page two of 51 outcomes holds the oldest one', async () => {
+    const db = createFakeFirestore();
+    seed(db, Array.from({ length: 51 }, (_, i) => rowFor(i + 1, NOW + i * 1000)));
+    const first = await listGateOutcomes(db as unknown as Firestore, W);
+    expect(first.outcomes).toHaveLength(50);
+    expect(first.next_cursor).not.toBeNull();
+    const second = await listGateOutcomes(db as unknown as Firestore, W, first.next_cursor);
+    expect(second.outcomes.map((o) => o.outcome_id)).toEqual([rowFor(1, NOW).outcome_id]);
+    expect(second.next_cursor).toBeNull();
+  });
+
+  it('120 outcomes sharing one recording moment page through exactly once; RED: the earlier query skipped some', async () => {
+    const db = createFakeFirestore();
+    // Stored in Firestore's own order for equal times (document id, descending, the direction of the
+    // last explicit order), which is what the earlier query saw.
+    const rows = Array.from({ length: 120 }, (_, i) => rowFor(i + 1, NOW)).reverse();
+    seed(db, rows);
+    const all = await walkAll(db);
+    expect(all).toHaveLength(120);
+    expect(new Set(all).size).toBe(120);
+    expect(all).toEqual(rows.map((r) => r.outcome_id));
+
+    // RED control: the earlier query (recorded_at_ms <= the cursor time, a 101-row read, then a filter).
+    const earlier = async (cursor: { sortValue: number; documentId: string } | null) => {
+      let q = (db as unknown as Firestore).collection(GATE_OUTCOMES_COLLECTION).where('presenter_wallet_id', '==', W).orderBy('recorded_at_ms', 'desc');
+      if (cursor) q = q.where('recorded_at_ms', '<=', cursor.sortValue);
+      const snap = await q.limit(51 + (cursor ? 50 : 0)).get();
+      let got = snap.docs.map((d) => d.data() as StoredGateOutcome);
+      if (cursor) got = got.filter((r) => r.recorded_at_ms < cursor.sortValue || (r.recorded_at_ms === cursor.sortValue && r.outcome_id < cursor.documentId));
+      got.sort((a, b) => (b.recorded_at_ms - a.recorded_at_ms) || (a.outcome_id < b.outcome_id ? 1 : -1));
+      const page = got.slice(0, 50);
+      const last = page[page.length - 1];
+      return { page, next: got.length > 50 && last ? { sortValue: last.recorded_at_ms, documentId: last.outcome_id } : null };
+    };
+    const old: string[] = [];
+    let c: { sortValue: number; documentId: string } | null = null;
+    for (let guard = 0; guard < 20; guard++) {
+      const r = await earlier(c);
+      old.push(...r.page.map((o) => o.outcome_id));
+      if (!r.next) break;
+      c = r.next;
+    }
+    expect(new Set(old).size).toBeLessThan(120);
+  });
+
+  it('opens one outcome: 200 for the presenter\'s own; 404 for an unknown id and for another presenter\'s, alike', async () => {
+    const db = createFakeFirestore();
+    const own = rowFor(1, NOW);
+    const theirs = rowFor(2, NOW, 'wallet_other');
+    seed(db, [own, theirs]);
+    db.store.set('wallets/wallet_h_1', { user_id: 'user-1', type: 'human', address: '0x' + '2'.repeat(40) });
+    const humanOwn = rowFor(3, NOW, 'wallet_h_1');
+    seed(db, [humanOwn]);
+    const deps = { db: db as unknown as Firestore, peBuffer: {} as never, recordPEAccrual: (async () => undefined) as never };
+    const agentAuth = (req: express.Request, _res: unknown, next: () => void) => { req.agentWallet = { id: W, agent_id: 'agent-ext', address: '0x' + '1'.repeat(40) } as never; next(); };
+    const walletAuth = (req: express.Request, _res: unknown, next: () => void) => { req.user = { id: 'user-1' } as never; next(); };
+    const app = express().use(express.json())
+      .use('/v1/agent/wallet', createAgentOutcomesRouter({ ...deps, authenticateAgent: agentAuth as never }))
+      .use('/v1/wallet', createWalletOutcomesRouter({ ...deps, authenticate: walletAuth as never }));
+
+    const ok = await request(app).get(`/v1/agent/wallet/${W}/outcomes/${own.outcome_id}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ outcome: toPresenterFacingOutcome(own) });
+    const foreign = await request(app).get(`/v1/agent/wallet/${W}/outcomes/${theirs.outcome_id}`);
+    const unknown = await request(app).get(`/v1/agent/wallet/${W}/outcomes/${'f'.repeat(64)}__adverse`);
+    const malformed = await request(app).get(`/v1/agent/wallet/${W}/outcomes/nope`);
+    for (const r of [foreign, unknown, malformed]) {
+      expect(r.status).toBe(404);
+      expect(r.body).toEqual({ error: 'outcome_not_found' });
+    }
+    // RED: the wallet id must be the caller's own.
+    expect((await request(app).get(`/v1/agent/wallet/wallet_other/outcomes/${theirs.outcome_id}`)).status).toBe(403);
+
+    const mine = await request(app).get(`/v1/wallet/outcomes/${humanOwn.outcome_id}`);
+    expect(mine.status).toBe(200);
+    expect(mine.body).toEqual({ outcome: toPresenterFacingOutcome(humanOwn) });
+    const notMine = await request(app).get(`/v1/wallet/outcomes/${own.outcome_id}`);
+    expect(notMine.status).toBe(404);
+    expect(notMine.body).toEqual({ error: 'outcome_not_found' });
+  });
+});
+
+describe('contest statements follow the shared gate-wire rule', () => {
+  const presenter = { kind: 'agent' as const, walletId: 'wallet_aw_1', actorId: 'agent-ext', address: null };
+  const emoji = '\u{1F600}';
+  it('2,000 emoji are accepted (4,000 UTF-16 units); RED: 2,001 emoji and 2,001 letters are refused', async () => {
+    expect(CONTEST_STATEMENT_MAX_CODE_POINTS).toBe(2000);
+    const fits = emoji.repeat(2000);
+    expect(fits.length).toBe(4000);
+    const filed = async () => { const w = world(); await acceptGateOutcome(w.deps, sign({ outcome: 'violated_policy' }), NOW); return w.deps; };
+    const id = `${BURN}__adverse`;
+    expect(await refusal(contestGateOutcome(await filed(), presenter, id, emoji.repeat(2001)))).toBe('statement_invalid');
+    expect(await refusal(contestGateOutcome(await filed(), presenter, id, 'a'.repeat(2001)))).toBe('statement_invalid');
+    expect(await refusal(contestGateOutcome(await filed(), presenter, id, fits))).toBe('accepted');
   });
 });

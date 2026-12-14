@@ -45,18 +45,26 @@
  * again or contested. A favorable outcome is not withdrawn this way.
  */
 import crypto from 'crypto';
-import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import { FieldPath, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { canonicalJson } from '../presentation/disclosure-request';
 import { generatePE, type PeGenerationDeps } from '../agent-bank/pe-utils';
 import { BURN_CONSUMPTIONS_COLLECTION, isBurnId } from '../commons/burn-consumption';
 import { COMMONS_PRESENTATIONS_COLLECTION, PRESENTATION_CLOCK_SKEW_SECONDS } from '../presentation/types';
 import type { RequesterJwk } from '../presentation/challenge';
+import { parseContestStatement } from '../presentation/gate-wire';
 import { stageStandingFeedEvent } from '../standing-feed/events';
 import {
+  applyGateOutcomeToPair,
   applyGateOutcomeToStats,
   coerceGateOutcomeStats,
-  gateKey,
+  gateOutcomePairDocId,
+  GATE_OUTCOMES_COLLECTION,
+  GATE_OUTCOME_PAIRS_COLLECTION,
   GATE_OUTCOME_STATS_COLLECTION,
+  outcomeMomentMs,
+  withdrawAdverseFromPair,
+  withdrawAdverseFromStats,
+  type GateOutcomePairDoc,
   type GateOutcomeStatsDoc,
 } from './outcome-stats';
 import { gateIsPresenterDomain, resolvePresenterDomains, type PresenterDomainSet, type PresenterRef } from './presenter-domains';
@@ -78,13 +86,8 @@ import { notifyOutcomeFiled, type OutcomeNotice } from './outcome-notify';
 export type { GateOutcomeGroup } from './outcome-stats';
 export * from './outcome-stats';
 
-export const GATE_OUTCOMES_COLLECTION = 'gate_outcomes_v1';
-/** Per (presenter, group, gate): created once, the first time that gate reports in that group. */
-export const GATE_OUTCOME_PAIRS_COLLECTION = 'gate_outcome_pairs_v1';
-
 /** An outcome must occur within this long after the presentation was issued. */
 export const GATE_OUTCOME_WINDOW_SECONDS = 30 * 24 * 60 * 60;
-export const GATE_OUTCOME_STATEMENT_MAX_CHARS = 2000;
 
 const OUTCOMES: readonly string[] = [...FAVORABLE_OUTCOMES, ...ADVERSE_OUTCOMES];
 const RECORD_KEYS = new Set(['v', 'kind', 'gate', 'kid', 'presentation_id', 'outcome', 'occurred_at', 'detail_sha256', 'sig']);
@@ -309,9 +312,10 @@ export async function acceptGateOutcome(deps: GateOutcomeDeps, body: unknown, no
   const outcomeId = gateOutcomeId(record.presentation_id, group);
   const outcomeRef = db.collection(GATE_OUTCOMES_COLLECTION).doc(outcomeId);
   const statsRef = db.collection(GATE_OUTCOME_STATS_COLLECTION).doc(row.wallet_id);
-  const pairRef = db.collection(GATE_OUTCOME_PAIRS_COLLECTION).doc(`${row.wallet_id}__${group}__${gateKey(record.gate)}`);
+  const pairRef = db.collection(GATE_OUTCOME_PAIRS_COLLECTION).doc(gateOutcomePairDocId(row.wallet_id, group, record.gate));
   let stats: GateOutcomeStatsDoc | null = null;
   let firstForPair = false;
+  let pairBefore: unknown = null;
   let epoch = actor.epoch;
   const metadata: Record<string, unknown> = {
     gate_domain: record.gate,
@@ -325,6 +329,7 @@ export async function acceptGateOutcome(deps: GateOutcomeDeps, body: unknown, no
     if (existing.exists) throw new GateOutcomeError(409, 'outcome_already_recorded');
     stats = coerceGateOutcomeStats(row.wallet_id, statsSnap.exists ? statsSnap.data() : null);
     firstForPair = !pairSnap.exists;
+    pairBefore = pairSnap.exists ? pairSnap.data() : null;
     // The feed handle names the presenter's CURRENT key epoch, read with the rest of the commit.
     const fresh = await resolvePresenterActor(db, row, txn);
     if (!fresh || fresh.actorId !== actor.actorId) throw new GateOutcomeError(409, 'presenter_unresolvable');
@@ -350,9 +355,13 @@ export async function acceptGateOutcome(deps: GateOutcomeDeps, body: unknown, no
       record: { ...record },
     };
     txn.create(outcomeRef, stored as unknown as FirebaseFirestore.DocumentData);
-    const next = applyGateOutcomeToStats(stats, { group, gate: record.gate, firstForPair, occurredMs: record.occurred_at * 1000, nowMs });
+    const next = applyGateOutcomeToStats(stats, { group, firstForPair, nowMs });
     txn.set(statsRef, next as unknown as FirebaseFirestore.DocumentData);
-    if (firstForPair) txn.create(pairRef, { wallet_id: row.wallet_id, group, gate_domain: record.gate, first_at_ms: nowMs });
+    const pair: GateOutcomePairDoc = applyGateOutcomeToPair(pairBefore, {
+      walletId: row.wallet_id, group, gate: record.gate, momentMs: outcomeMomentMs(record.occurred_at, nowMs), nowMs,
+    });
+    if (firstForPair) txn.create(pairRef, pair as unknown as FirebaseFirestore.DocumentData);
+    else txn.set(pairRef, pair as unknown as FirebaseFirestore.DocumentData);
     if (group === 'adverse') {
       stageStandingFeedEvent(txn, db, {
         kind: 'adverse_outcome',
@@ -397,13 +406,11 @@ export interface OutcomePresenter {
   readonly address: string | null;
 }
 
-/** Validate a contest statement: 1..2000 characters after trimming. */
-export function parseContestStatement(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const s = raw.trim();
-  if (s.length === 0 || [...s].length > GATE_OUTCOME_STATEMENT_MAX_CHARS) return null;
-  return s;
-}
+/**
+ * A contest statement is checked by the shared gate-wire rule every surface applies before sending
+ * one: 1 to CONTEST_STATEMENT_MAX_CODE_POINTS Unicode code points after trimming.
+ */
+export { parseContestStatement };
 
 export async function contestGateOutcome(
   deps: PeGenerationDeps,
@@ -481,7 +488,13 @@ export function toPresenterFacingOutcome(o: StoredGateOutcome): Record<string, u
 
 export const GATE_OUTCOMES_PAGE_SIZE = 50;
 
-/** The presenter's outcomes, newest first, one bounded page at a time. */
+/**
+ * The presenter's outcomes, newest first, one bounded page at a time. The order is total —
+ * `recorded_at_ms` descending, then the document id (the outcome id) descending — and each page
+ * continues strictly after the cursor pair, so no row is skipped or repeated however many outcomes
+ * share one recording moment. (The composite index's implicit `__name__` runs in the same
+ * direction, so this needs no further index.)
+ */
 export async function listGateOutcomes(
   db: Firestore,
   walletId: string,
@@ -489,18 +502,32 @@ export async function listGateOutcomes(
 ): Promise<{ outcomes: StoredGateOutcome[]; next_cursor: { sortValue: number; documentId: string } | null }> {
   let q = db.collection(GATE_OUTCOMES_COLLECTION)
     .where('presenter_wallet_id', '==', walletId)
-    .orderBy('recorded_at_ms', 'desc');
-  if (cursor) q = q.where('recorded_at_ms', '<=', cursor.sortValue);
-  const snap = await q.limit(GATE_OUTCOMES_PAGE_SIZE + 1 + (cursor ? GATE_OUTCOMES_PAGE_SIZE : 0)).get();
-  let rows = snap.docs.map((d) => d.data() as StoredGateOutcome);
-  if (cursor) {
-    rows = rows.filter((r) => r.recorded_at_ms < cursor.sortValue || (r.recorded_at_ms === cursor.sortValue && r.outcome_id < cursor.documentId));
-  }
-  rows.sort((a, b) => (b.recorded_at_ms - a.recorded_at_ms) || (a.outcome_id < b.outcome_id ? 1 : -1));
+    .orderBy('recorded_at_ms', 'desc')
+    .orderBy(FieldPath.documentId(), 'desc');
+  if (cursor) q = q.startAfter(cursor.sortValue, cursor.documentId);
+  const snap = await q.limit(GATE_OUTCOMES_PAGE_SIZE + 1).get();
+  const rows = snap.docs.map((d) => d.data() as StoredGateOutcome);
   const page = rows.slice(0, GATE_OUTCOMES_PAGE_SIZE);
-  const last = page[page.length - 1];
+  const last = snap.docs[page.length - 1];
   // A withdrawn outcome stays in the presenter's own list, marked withdrawn (it counts nowhere).
-  return { outcomes: page, next_cursor: rows.length > GATE_OUTCOMES_PAGE_SIZE && last ? { sortValue: last.recorded_at_ms, documentId: last.outcome_id } : null };
+  return {
+    outcomes: page,
+    next_cursor: rows.length > GATE_OUTCOMES_PAGE_SIZE && last
+      ? { sortValue: (last.data() as StoredGateOutcome).recorded_at_ms, documentId: last.id }
+      : null,
+  };
+}
+
+/**
+ * One of the presenter's own outcomes, or null — for an unknown id and for another presenter's
+ * outcome alike, so the answer never says which.
+ */
+export async function getGateOutcomeForPresenter(db: Firestore, walletId: string, outcomeId: unknown): Promise<StoredGateOutcome | null> {
+  if (!isGateOutcomeId(outcomeId)) return null;
+  const snap = await db.collection(GATE_OUTCOMES_COLLECTION).doc(outcomeId).get();
+  if (!snap.exists) return null;
+  const row = snap.data() as StoredGateOutcome;
+  return row.presenter_wallet_id === walletId ? row : null;
 }
 
 // =============================================================================
@@ -563,26 +590,6 @@ export interface WithdrawnGateOutcome {
   readonly pe_id: string;
 }
 
-/**
- * Pure: the gate's counters for this presenter once one of its adverse outcomes is withdrawn.
- * `remainingDays` are the UTC days of that gate's other, unwithdrawn adverse outcomes.
- */
-export function withdrawAdverseFromStats(
-  current: GateOutcomeStatsDoc,
-  gate: string,
-  remainingDays: readonly string[],
-  nowMs: number,
-): GateOutcomeStatsDoc {
-  const key = gateKey(gate);
-  const recent = { ...current.adverse_recent };
-  if (remainingDays.length === 0) {
-    delete recent[key];
-    return { ...current, adverse_gates: Math.max(0, current.adverse_gates - 1), adverse_recent: recent, updated_at_ms: nowMs };
-  }
-  if (recent[key] !== undefined) recent[key] = [...remainingDays].sort().pop() as string;
-  return { ...current, adverse_recent: recent, updated_at_ms: nowMs };
-}
-
 /** Verify and record a gate's withdrawal of its own adverse outcome. Throws {@link GateOutcomeError}. */
 export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, nowMs: number = Date.now()): Promise<WithdrawnGateOutcome> {
   const parsed = parseGateOutcomeWithdrawal(body);
@@ -626,20 +633,21 @@ export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, 
   const address = presRow && /^0x[0-9a-f]{40}$/.test(presRow.presenter_address) ? presRow.presenter_address : null;
 
   const statsRef = db.collection(GATE_OUTCOME_STATS_COLLECTION).doc(preRow.presenter_wallet_id);
-  const pairRef = db.collection(GATE_OUTCOME_PAIRS_COLLECTION).doc(`${preRow.presenter_wallet_id}__adverse__${gateKey(record.gate)}`);
+  const pairRef = db.collection(GATE_OUTCOME_PAIRS_COLLECTION).doc(gateOutcomePairDocId(preRow.presenter_wallet_id, 'adverse', record.gate));
   const othersQuery = db.collection(GATE_OUTCOMES_COLLECTION)
     .where('presenter_wallet_id', '==', preRow.presenter_wallet_id)
     .where('gate_domain', '==', record.gate)
     .where('group', '==', 'adverse');
   let nextStats: GateOutcomeStatsDoc | null = null;
-  let dropPair = false;
+  let nextPair: GateOutcomePairDoc | null = null;
   let epoch = actor.epoch;
   // A relay act waits in its intake row until it is priced; the commit that counts it in Standing
   // deletes that row in the same transaction.
   const pendingRef = privateRetentionCollection(db, METER_RELAY_ACTS_COLLECTION).doc(preRow.pe_id);
   const precondition = async (txn: Transaction): Promise<void> => {
-    const [snap, statsSnap, others, pendingSnap, actRow] = await Promise.all([
+    const [snap, statsSnap, others, pendingSnap, actRow, pairSnap] = await Promise.all([
       txn.get(outcomeRef), txn.get(statsRef), txn.get(othersQuery), txn.get(pendingRef), readActRowInTransaction(db, txn, preRow.pe_id),
+      txn.get(pairRef),
     ]);
     if (!snap.exists) throw new GateOutcomeError(404, 'outcome_not_found');
     const row = snap.data() as StoredGateOutcome;
@@ -651,12 +659,14 @@ export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, 
     // withdrawal is refused rather than cancel some other outcome's count.
     if (pendingSnap.exists) throw new GateOutcomeError(409, 'outcome_not_yet_counted');
     if (actRow === null) throw new GateOutcomeError(409, 'outcome_count_unknown');
-    const remainingDays = others.docs
+    const remainingMoments = others.docs
       .map((d) => d.data() as StoredGateOutcome)
       .filter((o) => o.outcome_id !== row.outcome_id && o.withdrawn !== true)
-      .map((o) => utcDayKey(Math.min(o.occurred_at * 1000, o.recorded_at_ms)));
-    nextStats = withdrawAdverseFromStats(coerceGateOutcomeStats(row.presenter_wallet_id, statsSnap.exists ? statsSnap.data() : null), record.gate, remainingDays, nowMs);
-    dropPair = remainingDays.length === 0;
+      .map((o) => outcomeMomentMs(o.occurred_at, o.recorded_at_ms));
+    nextStats = withdrawAdverseFromStats(coerceGateOutcomeStats(row.presenter_wallet_id, statsSnap.exists ? statsSnap.data() : null), remainingMoments, nowMs);
+    nextPair = withdrawAdverseFromPair(pairSnap.exists ? pairSnap.data() : null, {
+      walletId: row.presenter_wallet_id, gate: record.gate, remainingMoments, nowMs,
+    });
     const fresh = await resolvePresenterActor(db, presenterRow, txn);
     if (!fresh || fresh.actorId !== actor.actorId) throw new GateOutcomeError(409, 'presenter_unresolvable');
     epoch = fresh.epoch;
@@ -668,7 +678,9 @@ export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, 
       withdrawal: { withdrawn_at: record.withdrawn_at, recorded_at_ms: nowMs, pe_id: peId, record: { ...record } },
     });
     txn.set(statsRef, nextStats as unknown as FirebaseFirestore.DocumentData);
-    if (dropPair) txn.delete(pairRef);
+    // The gate's latest remaining report moves its window place back; with none left it leaves them.
+    if (nextPair === null) txn.delete(pairRef);
+    else txn.set(pairRef, nextPair as unknown as FirebaseFirestore.DocumentData);
     stageStandingFeedEvent(txn, db, {
       kind: 'outcome_withdrawn',
       presenterWalletId: preRow.presenter_wallet_id,

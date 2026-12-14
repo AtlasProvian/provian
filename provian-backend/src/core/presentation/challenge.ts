@@ -32,6 +32,7 @@ import crypto from 'crypto';
 import { canonicalReputationDirective, normalizePredicateRequests, type PredicateRequest } from './disclosure';
 import { challengeDisclosuresDigest, normalizeDisclosureRequests, type CanonicalDisclosureRequest } from './disclosure-request';
 import { PRESENTATION_CHALLENGE_MIN_LEN, PRESENTATION_CHALLENGE_MAX_LEN, PRESENTATION_AUDIENCE_MAX_LEN, PRESENTATION_CLOCK_SKEW_SECONDS, requesterString } from './types';
+import { challengeEnvelopeWithinLimit } from './gate-wire';
 
 export const CHALLENGE_SIGNING_TAG = 'provian-challenge-v1';
 export const CHALLENGE_ENVELOPE_VERSION = 1 as const;
@@ -173,7 +174,8 @@ export function isSignedChallenge(env: ChallengeEnvelope): boolean {
 
 /**
  * Parse an untrusted challenge envelope (object or JSON string). Structural only — no signature
- * check. Returns null when it is not a well-formed challenge (legacy or signed).
+ * check. Returns null when it is not a well-formed challenge (legacy or signed), or when its compact
+ * JSON is over the shared CHALLENGE_ENVELOPE_MAX_BYTES.
  */
 export function parseChallengeEnvelope(raw: unknown): ChallengeEnvelope | null {
   let obj: unknown = raw;
@@ -181,6 +183,8 @@ export function parseChallengeEnvelope(raw: unknown): ChallengeEnvelope | null {
     try { obj = JSON.parse(raw); } catch { return null; }
   }
   if (!isRecord(obj)) return null;
+  // The shared size limit: an envelope every surface accepts fits in a challenge link.
+  if (!challengeEnvelopeWithinLimit(obj)) return null;
   const audience = typeof obj.audience === 'string' ? obj.audience.trim() : '';
   const challenge = typeof obj.challenge === 'string' ? obj.challenge.trim() : '';
   if (audience.length === 0 || audience.length > PRESENTATION_AUDIENCE_MAX_LEN) return null;
