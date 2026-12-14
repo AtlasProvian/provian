@@ -66,7 +66,9 @@ import {
   type PeFactProof,
 } from './types';
 import { verifyPresenterPop } from './verify';
-import { RAIL_COMMONS_AUDIENCE, RAIL_HANDSHAKE_WINDOW_MS } from '../rail/handshake';
+import { RAIL_COMMONS_AUDIENCE } from '../rail/handshake';
+import { resolveRailHandshakeConfig } from '../rail/invalidation';
+import { talkingPassLiveForBurn } from '../commons/speech-window';
 import { recordFirstPartyBurn, burnIdFor, BURN_RECORD_MAX_WAIT_MS, type BurnRecordDeps } from './burn-record';
 import {
   parseChallengeEnvelope,
@@ -472,6 +474,8 @@ export function originalForRetry(
   burnId: string,
   payload: { readonly tier: string; readonly aud: string; readonly chal: string; readonly requester?: { readonly type: string; readonly id: string } },
   nowSeconds: number,
+  /** For the Commons talking pass: whether the pass this burn bought is live now (the speech gate's rule). */
+  commonsPassLive = false,
 ): Presentation | null {
   if (!consumption || !prior || !issued) return null;
   if (consumption.product !== 'presentation' || consumption.wallet_id !== walletId) return null;
@@ -486,7 +490,7 @@ export function originalForRetry(
   // admission). The talking pass: while the pass it opened is live, the relay being its only consumer.
   if (typeof prior.expires_at !== 'number') return null;
   if (payload.aud === RAIL_COMMONS_AUDIENCE) {
-    if (typeof prior.recorded_at !== 'number' || nowSeconds * 1000 >= prior.recorded_at + RAIL_HANDSHAKE_WINDOW_MS) return null;
+    if (!commonsPassLive) return null;
   } else if (nowSeconds >= prior.expires_at) {
     return null;
   }
@@ -542,6 +546,10 @@ async function consumeAndRecord(
         // A retry of the SAME request receives the presentation this burn already bought: the first
         // answer may never have reached the presenter. Nothing is written. Any other request with a
         // spent burn is refused, so one burn still buys exactly one presentation.
+        // The talking pass is answered while the pass this burn bought is live, by the speech gate's rule.
+        const passLive = payload.aud === RAIL_COMMONS_AUDIENCE
+          ? await talkingPassLiveForBurn(db, principal.walletId, burnId, nowMs)
+          : false;
         replay = originalForRetry(
           consumptionSnap.data(),
           priorSnap.exists ? priorSnap.data() : undefined,
@@ -550,6 +558,7 @@ async function consumeAndRecord(
           burnId,
           payload,
           Math.floor(nowMs / 1000),
+          passLive,
         );
         if (!replay) throw new BurnConsumptionError(409, BURN_ALREADY_CONSUMED);
         return;
@@ -591,7 +600,7 @@ async function consumeAndRecord(
         presentation_json: JSON.stringify(presentation),
         expires_at: payload.exp,
         expire_at: Timestamp.fromMillis(payload.aud === RAIL_COMMONS_AUDIENCE
-          ? nowMs + RAIL_HANDSHAKE_WINDOW_MS + PRESENTATION_CLOCK_SKEW_SECONDS * 1000
+          ? nowMs + resolveRailHandshakeConfig().windowMs + PRESENTATION_CLOCK_SKEW_SECONDS * 1000
           : (payload.exp + PRESENTATION_CLOCK_SKEW_SECONDS) * 1000),
       } as FirebaseFirestore.DocumentData);
     });

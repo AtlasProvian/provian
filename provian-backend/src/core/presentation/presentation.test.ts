@@ -355,8 +355,8 @@ describe('RED — replay / single-use', () => {
     const prior = { wallet_id: 'aw1', burn_id: BURN, tier: 'reputation', audience: 'r', challenge_sha256: sha, presentation_id: 'j1', expires_at: EXP, requester_type: 'domain', requester_id: 'gate.example' };
     const issued = { wallet_id: 'aw1', burn_id: BURN, presentation_json: JSON.stringify(original) };
     const payload = { tier: 'reputation', aud: 'r', chal, requester: { type: 'domain', id: 'gate.example' } };
-    const at = (o: Partial<{ c: Record<string, unknown> | undefined; p: Record<string, unknown> | undefined; i: Record<string, unknown> | undefined; q: typeof payload | { tier: string; aud: string; chal: string }; now: number; w: string }> = {}) =>
-      originalForRetry('c' in o ? o.c : consumption, 'p' in o ? o.p : prior, 'i' in o ? o.i : issued, o.w ?? 'aw1', BURN, o.q ?? payload, o.now ?? NOW);
+    const at = (o: Partial<{ c: Record<string, unknown> | undefined; p: Record<string, unknown> | undefined; i: Record<string, unknown> | undefined; q: typeof payload | { tier: string; aud: string; chal: string }; now: number; w: string; live: boolean }> = {}) =>
+      originalForRetry('c' in o ? o.c : consumption, 'p' in o ? o.p : prior, 'i' in o ? o.i : issued, o.w ?? 'aw1', BURN, o.q ?? payload, o.now ?? NOW, o.live ?? false);
     expect(at()).toEqual(original);
     expect(at({ c: { ...consumption, product: 'vouch' } })).toBeNull();
     expect(at({ c: { ...consumption, wallet_id: 'aw2' } })).toBeNull();
@@ -370,17 +370,19 @@ describe('RED — replay / single-use', () => {
     // The Commons talking pass: the relay is the only consumer, so a retry's fresh challenge still gets the original.
     const commons = { ...prior, audience: 'provian:commons', requester_type: undefined, requester_id: undefined, recorded_at: NOW * 1000 };
     const commonsPayload = { tier: 'reputation', aud: 'provian:commons', chal: 'chal-fresh-retry-000000' };
-    expect(at({ p: commons, q: commonsPayload })).toEqual(original);
-    // ...and after the presentation expired, while the seven-day pass it opened is live.
-    expect(at({ p: commons, q: commonsPayload, now: EXP + 3600 })).toEqual(original);
-    // RED: once the pass is over, the burn is spent.
-    expect(at({ p: commons, q: commonsPayload, now: NOW + 7 * 86400 })).toBeNull();
-    expect(at({ p: { ...commons, recorded_at: undefined }, q: commonsPayload })).toBeNull();
+    expect(at({ p: commons, q: commonsPayload, live: true })).toEqual(original);
+    // ...and after the presentation expired, while the pass it bought is live.
+    expect(at({ p: commons, q: commonsPayload, now: EXP + 3600, live: true })).toEqual(original);
+    // RED: once the pass is not live (lapsed, invalidated, under the floor), the burn is spent.
+    expect(at({ p: commons, q: commonsPayload })).toBeNull();
+    expect(at({ p: commons, q: commonsPayload, now: EXP + 3600 })).toBeNull();
+    // An outside audience never reads pass liveness: its own expiry decides.
+    expect(at({ now: EXP, live: true })).toBeNull();
     // RED: an outside audience with a fresh challenge gets nothing (the original is bound to the old one).
     expect(at({ q: { ...payload, chal: 'chal-fresh-retry-000000' } })).toBeNull();
     // RED: the talking pass still needs the same wallet, tier and audience.
-    expect(at({ p: commons, q: { ...commonsPayload, tier: 'pe_fact' } })).toBeNull();
-    expect(at({ p: commons, q: { ...commonsPayload, aud: 'r' } })).toBeNull();
+    expect(at({ p: commons, q: { ...commonsPayload, tier: 'pe_fact' }, live: true })).toBeNull();
+    expect(at({ p: commons, q: { ...commonsPayload, aud: 'r' }, live: true })).toBeNull();
     expect(at({ i: { ...issued, presentation_json: JSON.stringify({ ...original, payload: { ...original.payload, jti: 'j9' } }) } })).toBeNull();
     expect(at({ i: { ...issued, presentation_json: '{' } })).toBeNull();
     expect(at({ p: undefined })).toBeNull();
@@ -941,6 +943,13 @@ describe('the Commons talking pass takes a 15 PVT burn at presentation — human
     // The original is kept for the life of the pass (seven days), not just the presentation's minutes.
     const issued = coll(store, 'presentation_issued_v1').get(BURN) as Record<string, unknown>;
     expect((issued.expire_at as { toMillis(): number }).toMillis()).toBe((row.recorded_at as number) + 7 * 86400 * 1000 + 60 * 1000);
+    // RED: once the pass is invalidated (a key rotation, a slashed bond), the spent burn answers nothing.
+    coll(store, 'rail_handshake_invalidations').set('hw1', { invalidated_after_ms: Date.now() + 1000, reason_class: 'key_rotated' });
+    const dead = await attempt(COMMONS, 'jtalk4');
+    expect(dead.ok).toBe(false);
+    if (dead.ok) return;
+    expect(dead.status).toBe(409);
+    coll(store, 'rail_handshake_invalidations').delete('hw1');
     // RED: the same spent burn to an outside audience with a fresh challenge is refused.
     const outside = await attempt('gate.example', 'jtalk3');
     expect(outside.ok).toBe(false);

@@ -219,6 +219,25 @@ export async function inspectSpeechWindow(
 }
 
 /**
+ * True when the talking pass a given burn bought for this presenter is live right now, by the same
+ * rule {@link inspectSpeechWindow} applies: a live handshake (window and invalidation floor) backed
+ * by that burn, whose verified amount meets the current talking-pass floor.
+ */
+export async function talkingPassLiveForBurn(
+  db: Firestore,
+  presenterWalletId: string,
+  burnId: string,
+  nowMs: number,
+): Promise<boolean> {
+  if (!presenterWalletId || !burnId) return false;
+  const floorAtomic = await resolveTalkingPassFloorAtomic(db);
+  if (floorAtomic <= 0n) return false;
+  const live = await findLiveHandshakes(db, presenterWalletId, SPEECH_AUDIENCE, nowMs);
+  if (!live.some((hs) => hs.burnId === burnId)) return false;
+  return (await readBurnAmountAtomic(db, burnId)) >= floorAtomic;
+}
+
+/**
  * The freshest live speech window (a talking pass) for (committer → audience), or null. Derived
  * read-only from the committer's own presentations; a presentation counts only when its backing
  * burn's verified amount meets the talking-pass floor ({@link inspectSpeechWindow}).
