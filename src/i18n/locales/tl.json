@@ -3214,9 +3214,9 @@
       "burnUsedBody": "Nakagawa na ng presentasyon ang naka-save mong {{fee}} PVT burn. I-tap ulit para mag-burn ng bagong {{fee}} PVT.",
       "tryAgain": "Pakisubukan ulit.",
       "notCompletedTitle": "Hindi natapos ang presentasyon",
-      "notCompletedSaved": "{{base}}\n\nNaka-save sa teleponong ito ang iyong {{fee}} PVT burn. I-tap ulit at iyon ang gagamitin; walang nabu-burn nang dalawang beses.",
+      "notCompletedSaved": "{{base}}\n\nNaka-save sa teleponong ito ang iyong {{fee}} PVT burn. I-tap ulit at iyon ang gagamitin sa halip na bagong burn, hangga’t valid pa ito para sa presentasyon sa presyong ito. Hindi kailanman nagagamit nang dalawang beses ang isang burn.",
       "useSavedTitle": "Gamitin ang naka-save mong PVT burn?",
-      "useSavedBodyPresent": "Nag-burn ka na ng {{fee}} PVT at naka-save ito sa teleponong ito. Gagamitin ito para gawin ang presentasyong nakatali sa {{audience}}; walang dagdag na burn.",
+      "useSavedBodyPresent": "Nag-burn ka na ng {{fee}} PVT at naka-save ito sa teleponong ito. Habang valid pa ito para sa presentasyon sa presyong ito, gagamitin ito para gawin ang presentasyong nakatali sa {{audience}}; walang bagong burn.",
       "talkConfirmTitle": "Magsimulang makipag-usap sa halagang {{fee}} PVT?",
       "theCommons": "Commons",
       "summaryStandingOnly": "Reputasyon lang at ang mga sagot sa kanilang mga tanong ang ibinabahagi",
@@ -3294,11 +3294,15 @@
       "hideDetails": "Itago ang mga detalye",
       "sendingTo": "Ipinapadala kay {{name}}",
       "sendFailed": "Hindi maabot si {{name}}",
-      "sendFailedBody": "Handa na ang presentasyon mo at hindi pa ito nagamit. Ipadala ulit habang valid pa ito.",
+      "sendFailedBody": "Tapos na ang burn mo at nagawa na ang presentasyon mo. Maaaring nakapagpasya na si {{name}}. Patuloy na sinusubukan ng Provian na ihatid ito habang bukas ang app, at ipinapakita ang sagot dito at sa Home.",
       "sendAgain": "Ipadala ulit",
-      "gateAccepted": "Tinanggap ni {{name}}",
+      "gateAccepted": "Tinanggap ni {{name}} ang presentasyon mo",
       "gateDeclined": "Hindi tinanggap ni {{name}}",
       "gateReceived": "Natanggap ni {{name}} ang presentasyon mo",
+      "gateReceivedBody": "Ang pagkatanggap ay hindi pag-apruba: hindi sinabi ni {{name}} kung inaaprubahan nito ang presentasyon mo.",
+      "gateRepeat": "Nasagot na ni {{name}} ang presentasyong ito. Ito ang naunang sagot na iyon.",
+      "deliveryGoneTitle": "Walang naghihintay na ipadala",
+      "deliveryGone": "Hindi na naghihintay na maihatid ang presentasyong ito. Sumagot na ang gate, o lumipas na ang panahong tatanggapin pa ito ng isang gate.",
       "copyToken": "Kopyahin",
       "copied": "Nakopya na"
     },
@@ -3526,7 +3530,13 @@
     "outcomeAdverseTitle": "May site na nag-ulat ng problema",
     "outcomeAdverseSub": "Nagtala ang {{site}} ng di-kanais-nais na resulta sa record mo. I-tap para makita at tutulan ito.",
     "outcomeFavorableTitle": "May site na nag-ulat ng resulta",
-    "outcomeFavorableSub": "Nagtala ang {{site}} ng magandang resulta sa record mo."
+    "outcomeFavorableSub": "Nagtala ang {{site}} ng magandang resulta sa record mo.",
+    "returnPendingTitle": "Inihahatid ang presentasyon mo",
+    "returnPendingSub": "Tapos na ang burn mo. Maaaring nakapagpasya na ang {{site}}. Patuloy na sinusubukan ng Provian na ihatid ito.",
+    "returnAnsweredTitle": "Sumagot ang isang gate sa presentasyon mo",
+    "returnAllowSub": "Tinanggap ito ng {{site}}. I-tap para makita ang sagot.",
+    "returnBlockSub": "Tinanggihan ito ng {{site}}. I-tap para makita kung bakit.",
+    "returnReceivedSub": "Natanggap ito ng {{site}} at hindi nito sinabi kung inaaprubahan nito."
   },
   "presentationRequest": {
     "title": "Hiling na presentation",
@@ -5742,7 +5752,7 @@
   },
   "gateOutcomes": {
     "title": "Mga resulta",
-    "subtitle": "Ang itinala ng mga site matapos kang mag-present sa kanila. Maaari mong tutulan ang isang di-kanais-nais na resulta gamit ang sarili mong pahayag; makikita ito sa tabi ng resulta saanman ito lumabas.",
+    "subtitle": "Ang itinala ng mga site matapos kang mag-present sa kanila. Maaari mong tutulan nang isang beses ang anumang resulta, kanais-nais man o di-kanais-nais, gamit ang sarili mong pahayag; makikita ito sa tabi ng resulta saanman ito lumabas.",
     "empty": "Wala pang naitalang resulta.",
     "loadError": "Hindi ma-load ang mga resulta mo.",
     "favorable": "Kanais-nais",
@@ -5758,7 +5768,7 @@
     },
     "contest": "Tutulan",
     "contestTitle": "Tutulan ang resultang ito",
-    "contestHint": "Sabihin kung ano ang nangyari sa sarili mong salita, hanggang {{max}} na character. Makikita ang pahayag mo sa tabi ng resulta.",
+    "contestHint": "Sabihin kung ano ang nangyari sa sarili mong salita, hanggang {{max}} na character. Bawat titik, simbolo, o simpleng emoji ay bilang na isa. Makikita ang pahayag mo sa tabi ng resulta.",
     "contestPlaceholder": "Ang pahayag mo",
     "contestSubmit": "Ipadala ang pahayag",
     "contestBiometric": "Tutulan ang resultang ito",
@@ -5767,8 +5777,13 @@
     "contestFailed": "Hindi naitala",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "Binawi",
-    "withdrawnOn": "Binawi ng site ang resultang ito noong {{date}}. Hindi na ito binibilang kahit saan.",
-    "withdrawnNote": "Binawi ng site ang resultang ito. Hindi na ito binibilang kahit saan."
+    "withdrawnOn": "Binawi ng site ang resultang ito noong {{date}}. Mananatili ito sa listahang ito na may markang binawi, at hindi na ito bibilangin sa Reputasyon mo kapag naproseso na ang pagbawi.",
+    "withdrawnNote": "Binawi ng site ang resultang ito. Mananatili ito sa listahang ito na may markang binawi, at hindi na ito bibilangin sa Reputasyon mo kapag naproseso na ang pagbawi.",
+    "loadMore": "Mag-load pa",
+    "loadMoreError": "Hindi ma-load ang iba pang resulta.",
+    "focusNotFound": "Hindi mahanap ang resultang binuksan mo.",
+    "focusLoadError": "Hindi ma-load ang resultang binuksan mo. Hilahin pababa para subukan ulit.",
+    "newBadge": "Bago"
   },
   "vocab": {
     "field": {

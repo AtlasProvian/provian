@@ -3215,9 +3215,9 @@
       "burnUsedBody": "你保存的 {{fee}} PVT 销毁已经生成过一份出示。再次点按将重新销毁 {{fee}} PVT。",
       "tryAgain": "请重试。",
       "notCompletedTitle": "出示未完成",
-      "notCompletedSaved": "{{base}}\n\n你的 {{fee}} PVT 销毁已保存在这台手机上。再次点按即会使用它，不会重复销毁。",
+      "notCompletedSaved": "{{base}}\n\n你的 {{fee}} PVT 销毁已保存在这台手机上。只要它对这个价格的出示仍然有效，再次点按就会用它代替新的销毁。同一次销毁绝不会被使用两次。",
       "useSavedTitle": "使用已保存的 PVT 销毁？",
-      "useSavedBodyPresent": "你已经销毁了 {{fee}} PVT，并保存在这台手机上。这将用它生成绑定到 {{audience}} 的出示，无需额外销毁。",
+      "useSavedBodyPresent": "你已经销毁了 {{fee}} PVT，并保存在这台手机上。只要它对这个价格的出示仍然有效，这将用它生成绑定到 {{audience}} 的出示，无需新的销毁。",
       "talkConfirmTitle": "花费 {{fee}} PVT 开始发言？",
       "theCommons": "Commons",
       "summaryStandingOnly": "仅分享信誉以及对其问题的回答",
@@ -3295,11 +3295,15 @@
       "hideDetails": "隐藏详情",
       "sendingTo": "正在发送给 {{name}}",
       "sendFailed": "无法连接 {{name}}",
-      "sendFailedBody": "你的出示已准备好，尚未被使用。请在有效期内再次发送。",
+      "sendFailedBody": "你的销毁已完成，出示也已生成。{{name}} 可能已经做出决定。应用打开期间，Provian 会继续尝试送达，并在这里和首页显示答复。",
       "sendAgain": "再次发送",
-      "gateAccepted": "{{name}} 已接受",
+      "gateAccepted": "{{name}} 已接受你的出示",
       "gateDeclined": "{{name}} 未接受",
       "gateReceived": "{{name}} 已收到你的出示",
+      "gateReceivedBody": "收到不等于接受：{{name}} 没有说明是否接受你的出示。",
+      "gateRepeat": "{{name}} 此前已经答复过这次出示。这是之前的那个答复。",
+      "deliveryGoneTitle": "没有待发送的内容",
+      "deliveryGone": "这次出示已不再等待送达。闸门已经答复，或者已超过闸门仍会接收它的时限。",
       "copyToken": "复制",
       "copied": "已复制"
     },
@@ -3527,7 +3531,13 @@
     "outcomeAdverseTitle": "有网站报告了问题",
     "outcomeAdverseSub": "{{site}} 在你的记录上登记了一个不利结果。轻点查看并提出异议。",
     "outcomeFavorableTitle": "有网站报告了结果",
-    "outcomeFavorableSub": "{{site}} 在你的记录上登记了一个良好结果。"
+    "outcomeFavorableSub": "{{site}} 在你的记录上登记了一个良好结果。",
+    "returnPendingTitle": "正在送达你的出示",
+    "returnPendingSub": "你的销毁已完成。{{site}} 可能已经做出决定。Provian 会继续尝试送达。",
+    "returnAnsweredTitle": "一个闸门答复了你的出示",
+    "returnAllowSub": "{{site}} 已接受。轻点查看答复。",
+    "returnBlockSub": "{{site}} 已拒绝。轻点查看原因。",
+    "returnReceivedSub": "{{site}} 已收到，但没有说明是否接受。"
   },
   "presentationRequest": {
     "title": "出示请求",
@@ -5743,7 +5753,7 @@
   },
   "gateOutcomes": {
     "title": "结果",
-    "subtitle": "你向网站出示后，网站记录的结果。你可以用自己的陈述对不利结果提出异议；无论该结果显示在哪里，你的陈述都会显示在旁边。",
+    "subtitle": "你向网站出示后，网站记录的结果。无论结果有利还是不利，你都可以用自己的陈述对任一结果提出一次异议；无论该结果显示在哪里，你的陈述都会显示在旁边。",
     "empty": "尚无记录的结果。",
     "loadError": "无法加载你的结果。",
     "favorable": "有利",
@@ -5759,7 +5769,7 @@
     },
     "contest": "提出异议",
     "contestTitle": "对此结果提出异议",
-    "contestHint": "用你自己的话说明发生了什么，最多 {{max}} 个字符。你的陈述会显示在结果旁边。",
+    "contestHint": "用你自己的话说明发生了什么，最多 {{max}} 个字符。每个字、符号或简单表情符号都算一个。你的陈述会显示在结果旁边。",
     "contestPlaceholder": "你的陈述",
     "contestSubmit": "提交陈述",
     "contestBiometric": "对此结果提出异议",
@@ -5768,8 +5778,13 @@
     "contestFailed": "未记录",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "已撤回",
-    "withdrawnOn": "该网站已于 {{date}} 撤回此结果。它不再在任何地方计入。",
-    "withdrawnNote": "该网站已撤回此结果。它不再在任何地方计入。"
+    "withdrawnOn": "该网站已于 {{date}} 撤回此结果。它仍留在此列表中并标记为已撤回；撤回处理完成后，它不再计入你的信誉。",
+    "withdrawnNote": "该网站已撤回此结果。它仍留在此列表中并标记为已撤回；撤回处理完成后，它不再计入你的信誉。",
+    "loadMore": "加载更多",
+    "loadMoreError": "无法加载更多结果。",
+    "focusNotFound": "找不到你打开的结果。",
+    "focusLoadError": "无法加载你打开的结果。下拉即可重试。",
+    "newBadge": "新"
   },
   "vocab": {
     "field": {

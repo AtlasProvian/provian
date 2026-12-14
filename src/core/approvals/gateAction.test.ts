@@ -12,7 +12,7 @@ import {
     verifyGateActionOnDevice, type GateActionCheck,
 } from './gateAction';
 import { continuityApprovalMessage } from './continuityApproval';
-import { canContestOutcome, outcomeLabelKey } from './gateOutcomes';
+import { canContestOutcome, contestStatementLength, contestStatementSendable, outcomeLabelKey, CONTEST_INPUT_MAX_UNITS } from './gateOutcomes';
 import type { RequesterJwk } from '../presentation/challengeEnvelope';
 
 const TEST_SEED_HEX = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
@@ -151,10 +151,26 @@ describe('continuity approval message (relay output)', () => {
 });
 
 describe('gate outcomes display rules', () => {
-    it('only an adverse, uncontested outcome can be contested (RED: favorable / already contested)', () => {
-        expect(canContestOutcome({ group: 'adverse', contested: false })).toBe(true);
-        expect(canContestOutcome({ group: 'adverse', contested: true })).toBe(false);
-        expect(canContestOutcome({ group: 'favorable', contested: false })).toBe(false);
+    it('any outcome not yet contested or withdrawn can be contested, a favorable one too (RED: contested / withdrawn)', () => {
+        const row = (group: 'adverse' | 'favorable', extra: { contested?: boolean; withdrawn?: boolean } = {}) =>
+            ({ group, contested: extra.contested ?? false, ...(extra.withdrawn ? { withdrawn: true } : {}) });
+        expect(canContestOutcome(row('adverse'))).toBe(true);
+        expect(canContestOutcome(row('favorable'))).toBe(true);
+        expect(canContestOutcome(row('adverse', { contested: true }))).toBe(false);
+        expect(canContestOutcome(row('favorable', { contested: true }))).toBe(false);
+        expect(canContestOutcome(row('favorable', { withdrawn: true }))).toBe(false);
+    });
+
+    it('a statement is counted in code points, the relay\'s way: 2,000 emoji fit (RED: 2,001 letters do not)', () => {
+        const emoji = '😀'.repeat(2000);
+        expect(emoji.length).toBe(4000);
+        expect(contestStatementLength(emoji)).toBe(2000);
+        expect(contestStatementSendable(emoji)).toBe(true);
+        expect(CONTEST_INPUT_MAX_UNITS).toBeGreaterThanOrEqual(emoji.length);
+        expect(contestStatementLength('a'.repeat(2001))).toBe(2001);
+        expect(contestStatementSendable('a'.repeat(2001))).toBe(false);
+        expect(contestStatementSendable('  \n ')).toBe(false);
+        expect(contestStatementLength('  hi  ')).toBe(2);
     });
 
     it('known outcomes have labels; an unknown one shows as recorded', () => {

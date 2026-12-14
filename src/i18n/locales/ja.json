@@ -3215,9 +3215,9 @@
       "burnUsedBody": "保存されていた {{fee}} PVT のバーンは、すでに提示を作成していました。もう一度タップすると、新たに {{fee}} PVT をバーンします。",
       "tryAgain": "もう一度お試しください。",
       "notCompletedTitle": "提示を完了できませんでした",
-      "notCompletedSaved": "{{base}}\n\n{{fee}} PVT のバーンはこの端末に保存されています。もう一度タップするとそれが使われます。二重にバーンされることはありません。",
+      "notCompletedSaved": "{{base}}\n\n{{fee}} PVT のバーンはこの端末に保存されています。この価格の提示にまだ有効であれば、もう一度タップすると新しいバーンの代わりにそれが使われます。同じバーンが二度使われることはありません。",
       "useSavedTitle": "保存済みの PVT バーンを使いますか？",
-      "useSavedBodyPresent": "すでに {{fee}} PVT をバーンしており、この端末に保存されています。これを使って {{audience}} に結び付いた提示を作成します。追加のバーンはありません。",
+      "useSavedBodyPresent": "すでに {{fee}} PVT をバーンしており、この端末に保存されています。この価格の提示にまだ有効なあいだは、これを使って {{audience}} に結び付いた提示を作成します。新しいバーンはありません。",
       "talkConfirmTitle": "{{fee}} PVT で発言をはじめますか？",
       "theCommons": "Commons",
       "summaryStandingOnly": "共有するのは評判と、相手の質問への回答だけです",
@@ -3295,11 +3295,15 @@
       "hideDetails": "詳細を隠す",
       "sendingTo": "{{name}} に送信中",
       "sendFailed": "{{name}} に接続できませんでした",
-      "sendFailedBody": "提示は作成済みで、まだ使われていません。有効なうちにもう一度送信してください。",
+      "sendFailedBody": "バーンは完了し、提示も作成されています。{{name}} はすでに判断しているかもしれません。アプリが開いているあいだ Provian は届けようと試み続け、回答をここと「ホーム」に表示します。",
       "sendAgain": "もう一度送信",
-      "gateAccepted": "{{name}} が受け入れました",
+      "gateAccepted": "{{name}} があなたの提示を受け入れました",
       "gateDeclined": "{{name}} は受け入れませんでした",
       "gateReceived": "{{name}} があなたの提示を受け取りました",
+      "gateReceivedBody": "受け取ったことは受け入れたことではありません。{{name}} はあなたの提示を受け入れるかどうかを示していません。",
+      "gateRepeat": "{{name}} はこの提示にすでに回答していました。これはその以前の回答です。",
+      "deliveryGoneTitle": "送信待ちはありません",
+      "deliveryGone": "この提示はもう送信待ちではありません。ゲートが回答したか、ゲートがまだ受け取る期間を過ぎました。",
       "copyToken": "コピー",
       "copied": "コピーしました"
     },
@@ -3527,7 +3531,13 @@
     "outcomeAdverseTitle": "サイトが問題を報告しました",
     "outcomeAdverseSub": "{{site}} があなたの記録に不利な結果を記録しました。タップして確認し、異議を申し立てられます。",
     "outcomeFavorableTitle": "サイトが結果を報告しました",
-    "outcomeFavorableSub": "{{site}} があなたの記録に好ましい結果を記録しました。"
+    "outcomeFavorableSub": "{{site}} があなたの記録に好ましい結果を記録しました。",
+    "returnPendingTitle": "提示を届けています",
+    "returnPendingSub": "バーンは完了しています。{{site}} はすでに判断しているかもしれません。Provian は届けようと試み続けます。",
+    "returnAnsweredTitle": "ゲートがあなたの提示に回答しました",
+    "returnAllowSub": "{{site}} は受け入れました。タップして回答を確認できます。",
+    "returnBlockSub": "{{site}} は拒否しました。タップして理由を確認できます。",
+    "returnReceivedSub": "{{site}} は受け取りましたが、受け入れるかどうかは示していません。"
   },
   "presentationRequest": {
     "title": "提示リクエスト",
@@ -5743,7 +5753,7 @@
   },
   "gateOutcomes": {
     "title": "結果",
-    "subtitle": "あなたが提示した後にサイトが記録した内容です。不利な結果にはあなた自身の陳述で異議を申し立てられます。陳述は、その結果が表示されるすべての場所で結果の横に表示されます。",
+    "subtitle": "あなたが提示した後にサイトが記録した内容です。好ましい結果でも不利な結果でも、どの結果にも一度、あなた自身の陳述で異議を申し立てられます。陳述は、その結果が表示されるすべての場所で結果の横に表示されます。",
     "empty": "記録された結果はまだありません。",
     "loadError": "結果を読み込めませんでした。",
     "favorable": "好ましい",
@@ -5759,7 +5769,7 @@
     },
     "contest": "異議を申し立てる",
     "contestTitle": "この結果に異議を申し立てる",
-    "contestHint": "何があったかを自分の言葉で、最大 {{max}} 文字で書いてください。陳述は結果の横に表示されます。",
+    "contestHint": "何があったかを自分の言葉で、最大 {{max}} 文字で書いてください。文字、記号、単純な絵文字はそれぞれ1文字と数えます。陳述は結果の横に表示されます。",
     "contestPlaceholder": "あなたの陳述",
     "contestSubmit": "陳述を送信",
     "contestBiometric": "この結果に異議を申し立てる",
@@ -5768,8 +5778,13 @@
     "contestFailed": "記録されませんでした",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "取り下げ済み",
-    "withdrawnOn": "サイトは {{date}} にこの結果を取り下げました。今後どこにも反映されません。",
-    "withdrawnNote": "サイトはこの結果を取り下げました。今後どこにも反映されません。"
+    "withdrawnOn": "サイトは {{date}} にこの結果を取り下げました。この一覧には取り下げ済みとして残り、取り下げが処理されると、あなたの評判には反映されなくなります。",
+    "withdrawnNote": "サイトはこの結果を取り下げました。この一覧には取り下げ済みとして残り、取り下げが処理されると、あなたの評判には反映されなくなります。",
+    "loadMore": "さらに読み込む",
+    "loadMoreError": "これ以上の結果を読み込めませんでした。",
+    "focusNotFound": "開いた結果が見つかりませんでした。",
+    "focusLoadError": "開いた結果を読み込めませんでした。下に引いてもう一度お試しください。",
+    "newBadge": "新着"
   },
   "vocab": {
     "field": {

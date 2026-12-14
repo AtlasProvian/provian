@@ -3214,9 +3214,9 @@
       "burnUsedBody": "Lần đốt {{fee}} PVT đã lưu của bạn đã tạo ra một bản trình bày. Chạm lần nữa để đốt {{fee}} PVT mới.",
       "tryAgain": "Vui lòng thử lại.",
       "notCompletedTitle": "Chưa hoàn tất bản trình bày",
-      "notCompletedSaved": "{{base}}\n\nLần đốt {{fee}} PVT của bạn đã được lưu trên điện thoại này. Chạm lần nữa và nó sẽ được dùng; không có gì bị đốt hai lần.",
+      "notCompletedSaved": "{{base}}\n\nLần đốt {{fee}} PVT của bạn đã được lưu trên điện thoại này. Chạm lần nữa và nó sẽ được dùng thay cho một lần đốt mới, miễn là nó vẫn còn hiệu lực cho một bản trình bày ở mức giá này. Một lần đốt không bao giờ được dùng hai lần.",
       "useSavedTitle": "Dùng lần đốt PVT đã lưu?",
-      "useSavedBodyPresent": "Bạn đã đốt {{fee}} PVT và nó được lưu trên điện thoại này. Thao tác này dùng nó để tạo bản trình bày gắn với {{audience}} (không đốt thêm).",
+      "useSavedBodyPresent": "Bạn đã đốt {{fee}} PVT và nó được lưu trên điện thoại này. Khi nó vẫn còn hiệu lực cho một bản trình bày ở mức giá này, thao tác này dùng nó để tạo bản trình bày gắn với {{audience}} (không đốt mới).",
       "talkConfirmTitle": "Bắt đầu trò chuyện với {{fee}} PVT?",
       "theCommons": "Commons",
       "summaryStandingOnly": "Chỉ chia sẻ Uy tín và câu trả lời cho các câu hỏi của họ",
@@ -3294,11 +3294,15 @@
       "hideDetails": "Ẩn chi tiết",
       "sendingTo": "Đang gửi đến {{name}}",
       "sendFailed": "Không kết nối được với {{name}}",
-      "sendFailedBody": "Bản trình bày của bạn đã sẵn sàng và chưa bị dùng. Hãy gửi lại khi nó vẫn còn hiệu lực.",
+      "sendFailedBody": "Lần đốt của bạn đã xong và bản trình bày đã được tạo. {{name}} có thể đã quyết định. Provian tiếp tục thử gửi nó khi ứng dụng đang mở, và hiển thị câu trả lời ở đây và trên Trang chủ.",
       "sendAgain": "Gửi lại",
-      "gateAccepted": "{{name}} đã chấp nhận",
+      "gateAccepted": "{{name}} đã chấp nhận bản trình bày của bạn",
       "gateDeclined": "{{name}} không chấp nhận",
       "gateReceived": "{{name}} đã nhận bản trình bày của bạn",
+      "gateReceivedBody": "Đã nhận không có nghĩa là đã chấp nhận: {{name}} chưa cho biết có chấp nhận bản trình bày của bạn hay không.",
+      "gateRepeat": "{{name}} đã trả lời bản trình bày này trước đó. Đây là câu trả lời trước đó.",
+      "deliveryGoneTitle": "Không có gì đang chờ gửi",
+      "deliveryGone": "Bản trình bày này không còn chờ được gửi nữa. Cổng đã trả lời, hoặc đã quá thời hạn mà một cổng còn nhận nó.",
       "copyToken": "Sao chép",
       "copied": "Đã sao chép"
     },
@@ -3526,7 +3530,13 @@
     "outcomeAdverseTitle": "Một trang web đã báo cáo sự cố",
     "outcomeAdverseSub": "{{site}} đã ghi một kết quả bất lợi vào bản ghi của bạn. Chạm để xem và phản đối.",
     "outcomeFavorableTitle": "Một trang web đã báo cáo kết quả",
-    "outcomeFavorableSub": "{{site}} đã ghi một kết quả tốt vào bản ghi của bạn."
+    "outcomeFavorableSub": "{{site}} đã ghi một kết quả tốt vào bản ghi của bạn.",
+    "returnPendingTitle": "Đang gửi bản trình bày của bạn",
+    "returnPendingSub": "Lần đốt của bạn đã xong. {{site}} có thể đã quyết định. Provian tiếp tục thử gửi nó.",
+    "returnAnsweredTitle": "Một cổng đã trả lời bản trình bày của bạn",
+    "returnAllowSub": "{{site}} đã chấp nhận. Chạm để xem câu trả lời.",
+    "returnBlockSub": "{{site}} đã từ chối. Chạm để xem lý do.",
+    "returnReceivedSub": "{{site}} đã nhận và chưa cho biết có chấp nhận hay không."
   },
   "presentationRequest": {
     "title": "Yêu cầu trình bày",
@@ -5742,7 +5752,7 @@
   },
   "gateOutcomes": {
     "title": "Kết quả",
-    "subtitle": "Những gì các trang web ghi nhận sau khi bạn trình diện với họ. Bạn có thể phản đối một kết quả bất lợi bằng tuyên bố của chính mình; tuyên bố đó hiện bên cạnh kết quả ở mọi nơi kết quả xuất hiện.",
+    "subtitle": "Những gì các trang web ghi nhận sau khi bạn trình diện với họ. Bạn có thể phản đối bất kỳ kết quả nào, thuận lợi hay bất lợi, một lần, bằng tuyên bố của chính mình; tuyên bố đó hiện bên cạnh kết quả ở mọi nơi kết quả xuất hiện.",
     "empty": "Chưa có kết quả nào được ghi nhận.",
     "loadError": "Không tải được kết quả của bạn.",
     "favorable": "Thuận lợi",
@@ -5758,7 +5768,7 @@
     },
     "contest": "Phản đối",
     "contestTitle": "Phản đối kết quả này",
-    "contestHint": "Kể lại điều đã xảy ra bằng lời của bạn, tối đa {{max}} ký tự. Tuyên bố của bạn hiện bên cạnh kết quả.",
+    "contestHint": "Kể lại điều đã xảy ra bằng lời của bạn, tối đa {{max}} ký tự. Mỗi chữ cái, ký hiệu hoặc emoji đơn giản tính là một. Tuyên bố của bạn hiện bên cạnh kết quả.",
     "contestPlaceholder": "Tuyên bố của bạn",
     "contestSubmit": "Gửi tuyên bố",
     "contestBiometric": "Phản đối kết quả này",
@@ -5767,8 +5777,13 @@
     "contestFailed": "Chưa được ghi nhận",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "Đã rút lại",
-    "withdrawnOn": "Trang web đã rút lại kết quả này vào {{date}}. Kết quả không còn được tính ở bất cứ đâu.",
-    "withdrawnNote": "Trang web đã rút lại kết quả này. Kết quả không còn được tính ở bất cứ đâu."
+    "withdrawnOn": "Trang web đã rút lại kết quả này vào {{date}}. Kết quả vẫn ở trong danh sách này, được đánh dấu đã rút lại, và không còn được tính vào Uy tín của bạn khi việc rút lại được xử lý.",
+    "withdrawnNote": "Trang web đã rút lại kết quả này. Kết quả vẫn ở trong danh sách này, được đánh dấu đã rút lại, và không còn được tính vào Uy tín của bạn khi việc rút lại được xử lý.",
+    "loadMore": "Tải thêm",
+    "loadMoreError": "Không thể tải thêm kết quả.",
+    "focusNotFound": "Không tìm thấy kết quả bạn đã mở.",
+    "focusLoadError": "Không thể tải kết quả bạn đã mở. Kéo xuống để thử lại.",
+    "newBadge": "Mới"
   },
   "vocab": {
     "field": {

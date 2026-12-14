@@ -61,6 +61,7 @@ import { peekPendingLinkAccept, consumePendingLinkAccept, subscribePendingLinkAc
 import { stashProtectedNav, consumeProtectedNav } from './pendingProtectedNav';
 import { openBehindLock, type LockAwareNavigation } from './openBehindLock';
 import { kickMailboxReceiver, startPhoneMeter } from '../core/meter/phoneMeterRuntime';
+import { startReturnOutbox } from '../core/presentation/returnOutboxRuntime';
 import { legalAcceptanceCurrent } from '../core/legal/legalAcceptance';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deepLinkValidator, matchesPath, isPromiseImportLink, isWebAppLink, isChallengeLink, isPairingLink } from '../core/navigation/deepLinkValidator';
@@ -237,6 +238,9 @@ const AppNavigator = ({ navigationRef, onReady }: AppNavigatorProps) => {
         // the person's message key when it is missing (so PEs can be sealed to them).
         // Fire-and-forget: it must never block navigation readiness.
         void startPhoneMeter();
+        // A presentation still on its way back to the gate that asked for it is sent again from here
+        // (on start, on every return to the foreground, and on a timer while any is waiting).
+        void startReturnOutbox();
 
         (async () => {
             // Self-healing wallet registration. The wallet_created PE, the

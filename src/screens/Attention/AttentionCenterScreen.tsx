@@ -137,6 +137,22 @@ function AttentionContent({ embedded = false, recourseMonth, archiveFull }: Home
                     : t('attention.outcomeFavorableSub', { site: item.outcome.gate_domain }),
             };
         }
+        if (item.kind === 'gate_return' && item.gateReturn) {
+            const r = item.gateReturn;
+            const site = r.gateName;
+            if (r.kind === 'pending') {
+                return { icon: 'paper-plane-outline', tint: COLORS.warning, title: t('attention.returnPendingTitle'), subtitle: t('attention.returnPendingSub', { site }) };
+            }
+            // Only an accepted answer is green; received is neutral, a refusal red.
+            return {
+                icon: r.decision === 'allow' ? 'shield-checkmark-outline' : r.decision === 'block' ? 'close-circle-outline' : 'mail-open-outline',
+                tint: r.decision === 'allow' ? COLORS.success : r.decision === 'block' ? COLORS.error : COLORS.platinum,
+                title: t('attention.returnAnsweredTitle'),
+                subtitle: r.decision === 'allow' ? t('attention.returnAllowSub', { site })
+                    : r.decision === 'block' ? t('attention.returnBlockSub', { site })
+                    : t('attention.returnReceivedSub', { site }),
+            };
+        }
         if (item.kind === 'consent' && item.consent) {
             return {
                 icon: 'eye-outline', tint: COLORS.primary,
@@ -207,6 +223,10 @@ function AttentionContent({ embedded = false, recourseMonth, archiveFull }: Home
         }
         if (item.kind === 'outcome' && item.outcome) {
             navigation.navigate('GateOutcomes', { outcomeId: item.outcome.outcome_id });
+            return;
+        }
+        if (item.kind === 'gate_return' && item.gateReturn) {
+            navigation.navigate('HumanPresentment', { returnId: item.gateReturn.id });
             return;
         }
         if (item.kind === 'consent') {

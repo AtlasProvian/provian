@@ -21,6 +21,7 @@ import RelayAPIService, {
     type GateOutcome,
 } from '../../services/RelayAPIService';
 import { seenOutcomeIds, outcomeNeedsAttention } from '../approvals/gateOutcomeSeen';
+import { readReturnOutboxViews, type ReturnOutboxView } from '../presentation/returnOutbox';
 import {
     unreadThreads, getMyHumanJobs, getJobDispute, getHumanJobEscrowFunding, getPendingConsents,
     getMyChallenges, getPendingThreadPresentationRequests,
@@ -33,7 +34,7 @@ import { agentNameFor, loadAgentNameMap, type AgentNameMap } from '../agents/age
 export type AttentionKind =
     | 'approval' | 'continuity' | 'presentation' | 'recovery' | 'recovery_anchor' | 'thread' | 'job'
     | 'link_request' | 'promise' | 'consent'
-    | 'challenge' | 'thread_presentation' | 'outcome';
+    | 'challenge' | 'thread_presentation' | 'outcome' | 'gate_return';
 
 /**
  * (item 9): why a human promise waits on me — `answer` (an offer / counter I have not signed)
@@ -80,6 +81,11 @@ export interface AttentionItem {
     readonly threadPresentation?: ThreadPresentationRequest;
     /** a site filed this outcome about the person and they have not opened it yet. */
     readonly outcome?: GateOutcome;
+    /**
+     * a presentation on its way back to the gate that asked for it: still being sent (the gate may
+     * already have decided), or the gate's answer the person has not opened yet. Never the token.
+     */
+    readonly gateReturn?: ReturnOutboxView;
     /** Item 4: a request to publish a PE this person is a party to. */
     readonly consent?: PublicationConsent;
     /**
@@ -107,6 +113,7 @@ export interface AttentionCounts {
     readonly challenges: number;
     readonly threadPresentations: number;
     readonly outcomes: number;
+    readonly gateReturns: number;
 }
 
 export interface AttentionSnapshot {
@@ -123,7 +130,7 @@ export interface AttentionSnapshot {
 
 const ZERO_COUNTS: AttentionCounts = {
     approvals: 0, continuityApprovals: 0, presentations: 0, recovery: 0, threads: 0, jobs: 0, linkRequests: 0, promises: 0, consents: 0,
-    challenges: 0, threadPresentations: 0, outcomes: 0,
+    challenges: 0, threadPresentations: 0, outcomes: 0, gateReturns: 0,
 };
 const EMPTY: AttentionSnapshot = { items: [], count: 0, counts: ZERO_COUNTS, answered: false };
 
@@ -296,7 +303,7 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
             }
         };
         const strict = { throwOnError: true } as const;
-        const [approvals, continuity, presentations, recovery, threads, jobs, linkReqs, promises, consents, challenges, threadPresentations, outcomes, seenOutcomes, names] = await Promise.all([
+        const [approvals, continuity, presentations, recovery, threads, jobs, linkReqs, promises, consents, challenges, threadPresentations, outcomes, seenOutcomes, names, gateReturns] = await Promise.all([
             counted(() => RelayAPIService.getWalletApprovalRequests(undefined, strict), [] as HumanApprovalRequest[]),
             counted(() => RelayAPIService.getContinuityApprovals(undefined, strict), [] as ContinuityApprovalRequest[]),
             counted(() => RelayAPIService.getWalletPresentationRequests(undefined, strict), [] as HumanPresentationRequest[]),
@@ -312,6 +319,8 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
             safely(() => seenOutcomeIds(), new Set<string>()),
             // Agent names only label items; a failure there changes no count.
             safely(() => loadAgentNameMap(), new Map() as AgentNameMap),
+            // Saved on this device, read without the relay: always answers.
+            safely(() => readReturnOutboxViews(), [] as ReturnOutboxView[]),
         ]);
         // Item 11: whether this human's ONE recovery key is on the relay. Read only when an agent
         // lacks an escrow (the one case it decides); undefined = unreadable, never "not published".
@@ -389,6 +398,10 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
         for (const o of newOutcomes) {
             items.push({ kind: 'outcome', id: `outcome:${o.outcome_id}`, outcome: o, sortAt: o.occurred_at * 1000 });
         }
+        const returnItems = Array.isArray(gateReturns) ? gateReturns : [];
+        for (const r of returnItems) {
+            items.push({ kind: 'gate_return', id: `gate_return:${r.id}`, gateReturn: r, sortAt: r.kind === 'answered' ? r.answeredAt : r.createdAt });
+        }
         for (const c of liveConsents) {
             items.push({ kind: 'consent', id: `consent:${c.consent_id}`, consent: c, sortAt: c.requested_at });
         }
@@ -417,6 +430,7 @@ export async function loadAttention(): Promise<AttentionSnapshot> {
                 challenges: openChallenges.length,
                 threadPresentations: liveThreadPresentations.length,
                 outcomes: newOutcomes.length,
+                gateReturns: returnItems.length,
             },
         };
     } catch {

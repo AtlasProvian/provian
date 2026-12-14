@@ -3,52 +3,94 @@
  *
  * A site the person presented to can record how it went: favorable (completed, paid) or adverse
  * (violated policy, exceeded scope, harmful output, security incident). Each row shows the site's
- * domain, the outcome, its date and whether it is favorable or adverse. An adverse outcome the
- * person has not contested offers Contest: a statement in their own words (biometric), which then
- * shows beside the outcome everywhere the outcome shows. Nothing here hides or removes an outcome.
- * Opened from a push or an attention row, the screen leads with that one outcome. A withdrawn
- * outcome stays listed, marked withdrawn. Every outcome the list shows is marked seen.
+ * domain, the outcome, its date and whether it is favorable or adverse. Any outcome the person has
+ * not contested yet, favorable or adverse, offers Contest: a statement in their own words
+ * (biometric, up to 2,000 characters counted as the relay counts them), which then shows beside the
+ * outcome everywhere the outcome shows. Nothing here hides or removes an outcome.
+ *
+ * The list follows the relay's pages to the end (Load more, or scrolling to the bottom). Opened from
+ * a push or an attention row, the screen leads with that one outcome, fetched on its own when it is
+ * not on a loaded page. A withdrawn outcome stays listed, marked withdrawn.
+ *
+ * SEEN: an outcome is marked seen only when the person opens it — taps it here, or arrives on it
+ * from a push or an attention row. Loading the list marks nothing, so another new outcome keeps its
+ * reminder until it is opened too. A new one is labelled New.
  */
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Alert, TextInput } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import {
+    View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Alert, TextInput,
+    type NativeScrollEvent, type NativeSyntheticEvent,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute, type RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
-import RelayAPIService, { GATE_OUTCOME_CONTEST_MAX, type GateOutcome } from '../../services/RelayAPIService';
+import RelayAPIService, { type GateOutcome } from '../../services/RelayAPIService';
 import BackButton, { BACK_BUTTON_SIZE } from '../../components/BackButton';
 import { ActionTouchable } from '../../components/ScreenActions';
 import { errorDisplayCopy } from '../../i18n/displayCopy';
 import { withBiometricAction, assertBiometricAction } from '../../core/security/biometricAction';
-import { canContestOutcome, outcomeLabelKey } from '../../core/approvals/gateOutcomes';
-import { markOutcomesSeen } from '../../core/approvals/gateOutcomeSeen';
+import {
+    canContestOutcome, contestStatementLength, contestStatementSendable, outcomeLabelKey, CONTEST_INPUT_MAX_UNITS,
+} from '../../core/approvals/gateOutcomes';
+import { markOutcomeOpened, seenOutcomeIds } from '../../core/approvals/gateOutcomeSeen';
+import {
+    loadFirstOutcomePage, loadNextOutcomePage, orderWithFocus, resolveFocusedOutcome, type FocusedOutcome, type OutcomeListState,
+} from '../../core/approvals/gateOutcomesList';
+import { CONTEST_STATEMENT_MAX_CODE_POINTS } from '../../core/presentation/gateWire';
 import { requestAttentionRefresh } from '../../core/attention/attentionRefresh';
 import type { AppParamList } from '../../navigation/types';
+
+/** How close to the bottom (px) a scroll loads the next page. */
+const LOAD_MORE_THRESHOLD = 240;
+
+const fetchPage = (cursor: string | null) => RelayAPIService.getGateOutcomesPage(cursor);
+const fetchOne = (id: string) => RelayAPIService.getGateOutcome(id);
 
 export default function GateOutcomesScreen(): React.ReactElement {
     const { t } = useTranslation();
     const navigation = useNavigation();
     const route = useRoute<RouteProp<AppParamList, 'GateOutcomes'>>();
     const focusId = route.params?.outcomeId;
-    const [outcomes, setOutcomes] = useState<GateOutcome[]>([]);
+    const [list, setList] = useState<OutcomeListState>({ outcomes: [], nextCursor: null });
+    const [focused, setFocused] = useState<FocusedOutcome>({ status: 'none' });
+    const [seen, setSeen] = useState<ReadonlySet<string> | null>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [loadError, setLoadError] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [moreError, setMoreError] = useState(false);
     const [contesting, setContesting] = useState<string | null>(null);
     const [statement, setStatement] = useState('');
     const [busy, setBusy] = useState(false);
+    const listRef = useRef(list);
+    listRef.current = list;
+    const openedRef = useRef<Set<string>>(new Set());
+
+    /** The person opened this outcome: it alone stops needing their attention. */
+    const openOutcome = useCallback((id: string) => {
+        setSeen((s) => (s?.has(id) ? s : new Set([...(s ?? []), id])));
+        if (openedRef.current.has(id)) return;
+        openedRef.current.add(id);
+        void markOutcomeOpened(id).then(() => requestAttentionRefresh(true));
+    }, []);
 
     const load = useCallback(async () => {
         try {
-            const rows = await RelayAPIService.getGateOutcomes();
-            setOutcomes(rows);
+            const first = await loadFirstOutcomePage(fetchPage);
+            setList(first);
+            setMoreError(false);
             setLoadError(false);
-            void markOutcomesSeen(rows.map((o) => o.outcome_id)).then(() => requestAttentionRefresh(true));
+            setSeen(await seenOutcomeIds());
+            const f = await resolveFocusedOutcome(first.outcomes, focusId, fetchOne);
+            setFocused(f);
+            // Arriving on an outcome from a push or an attention row opens it.
+            if (focusId && (f.status === 'loaded' || f.status === 'fetched')) openOutcome(focusId);
         } catch {
             setLoadError(true);
         }
-    }, []);
+    }, [focusId, openOutcome]);
 
     useFocusEffect(useCallback(() => {
         (async () => { await load(); setLoading(false); })();
@@ -60,12 +102,31 @@ export default function GateOutcomesScreen(): React.ReactElement {
         setRefreshing(false);
     }, [load]);
 
-    // The outcome this screen was opened for leads the list.
-    const ordered = useMemo(() => {
-        if (!focusId) return outcomes;
-        const focused = outcomes.filter((o) => o.outcome_id === focusId);
-        return focused.length ? [...focused, ...outcomes.filter((o) => o.outcome_id !== focusId)] : outcomes;
-    }, [outcomes, focusId]);
+    const loadMore = useCallback(async () => {
+        if (loadingMore || listRef.current.nextCursor === null) return;
+        setLoadingMore(true);
+        try {
+            const next = await loadNextOutcomePage(listRef.current, fetchPage);
+            setList(next);
+            setMoreError(false);
+        } catch {
+            // The rows already loaded stay; the control offers the next page again.
+            setMoreError(true);
+        } finally {
+            setLoadingMore(false);
+        }
+    }, [loadingMore]);
+
+    const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+        if (!moreError && layoutMeasurement.height + contentOffset.y >= contentSize.height - LOAD_MORE_THRESHOLD) void loadMore();
+    }, [loadMore, moreError]);
+
+    // The outcome this screen was opened for leads the list, wherever it falls in the pages.
+    const ordered = useMemo(
+        () => orderWithFocus(list.outcomes, focusId, focused.status === 'fetched' ? focused.outcome : null),
+        [list.outcomes, focusId, focused],
+    );
 
     const outcomeLabel = useCallback((outcome: string) => {
         const key = outcomeLabelKey(outcome);
@@ -73,13 +134,12 @@ export default function GateOutcomesScreen(): React.ReactElement {
     }, [t]);
 
     const submit = useCallback(async (o: GateOutcome) => {
-        const text = statement.trim();
-        if (busy || text.length === 0 || text.length > GATE_OUTCOME_CONTEST_MAX) return;
+        if (busy || !contestStatementSendable(statement)) return;
         setBusy(true);
         try {
             await withBiometricAction(t('gateOutcomes.contestBiometric'), async (biometricAction) => {
                 assertBiometricAction(biometricAction);
-                await RelayAPIService.contestGateOutcome(o.outcome_id, text, biometricAction);
+                await RelayAPIService.contestGateOutcome(o.outcome_id, statement, biometricAction);
             }, undefined);
             setContesting(null);
             setStatement('');
@@ -92,6 +152,9 @@ export default function GateOutcomesScreen(): React.ReactElement {
         }
     }, [busy, load, statement, t]);
 
+    const used = contestStatementLength(statement);
+    const sendable = contestStatementSendable(statement);
+
     return (
         <SafeAreaView style={styles.safe} edges={['top']}>
             <View style={styles.header}>
@@ -102,6 +165,8 @@ export default function GateOutcomesScreen(): React.ReactElement {
             <ScrollView
                 contentContainerStyle={styles.body}
                 keyboardShouldPersistTaps="handled"
+                onScroll={onScroll}
+                scrollEventThrottle={250}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.platinum} />}
             >
                 <Text style={styles.lede}>{t('gateOutcomes.subtitle')}</Text>
@@ -114,27 +179,34 @@ export default function GateOutcomesScreen(): React.ReactElement {
                             <Text style={styles.retryText}>{t('common.tryAgain')}</Text>
                         </ActionTouchable>
                     </View>
-                ) : outcomes.length === 0 ? (
+                ) : ordered.length === 0 && focused.status !== 'error' && focused.status !== 'not_found' ? (
                     <View style={styles.center}>
                         <Ionicons name="document-text-outline" size={40} color={COLORS.textMuted} />
                         <Text style={styles.empty}>{t('gateOutcomes.empty')}</Text>
                     </View>
-                ) : ordered.map((o) => {
+                ) : (<>
+                    {focused.status === 'not_found' && <Text style={styles.focusNote}>{t('gateOutcomes.focusNotFound')}</Text>}
+                    {focused.status === 'error' && <Text style={styles.focusNote}>{t('gateOutcomes.focusLoadError')}</Text>}
+                    {ordered.map((o) => {
                     const adverse = o.group === 'adverse';
                     const withdrawn = o.withdrawn === true;
                     const open = contesting === o.outcome_id;
+                    const isNew = seen !== null && !withdrawn && !seen.has(o.outcome_id);
                     return (
                         <View key={o.outcome_id} style={[styles.card, adverse && !withdrawn && styles.adverseCard, withdrawn && styles.withdrawnCard, o.outcome_id === focusId && styles.focusCard]}>
-                            <View style={styles.row}>
-                                <Ionicons name={withdrawn ? 'remove-circle-outline' : adverse ? 'alert-circle' : 'checkmark-circle'} size={18}
-                                    color={withdrawn ? COLORS.textMuted : adverse ? COLORS.error : COLORS.success} />
-                                <Text style={styles.domain} numberOfLines={1}>{o.gate_domain}</Text>
-                                <Text style={[styles.group, { color: withdrawn ? COLORS.textMuted : adverse ? COLORS.error : COLORS.success }]}>
-                                    {withdrawn ? t('gateOutcomes.withdrawn') : adverse ? t('gateOutcomes.adverse') : t('gateOutcomes.favorable')}
-                                </Text>
-                            </View>
-                            <Text style={[styles.outcome, withdrawn && styles.withdrawnText]}>{outcomeLabel(o.outcome)}</Text>
-                            <Text style={styles.date}>{t('gateOutcomes.recordedOn', { date: new Date(o.occurred_at * 1000).toLocaleDateString() })}</Text>
+                            <ActionTouchable onPress={() => openOutcome(o.outcome_id)}>
+                                <View style={styles.row}>
+                                    <Ionicons name={withdrawn ? 'remove-circle-outline' : adverse ? 'alert-circle' : 'checkmark-circle'} size={18}
+                                        color={withdrawn ? COLORS.textMuted : adverse ? COLORS.error : COLORS.success} />
+                                    <Text style={styles.domain} numberOfLines={1}>{o.gate_domain}</Text>
+                                    {isNew && <Text style={styles.newBadge}>{t('gateOutcomes.newBadge')}</Text>}
+                                    <Text style={[styles.group, { color: withdrawn ? COLORS.textMuted : adverse ? COLORS.error : COLORS.success }]}>
+                                        {withdrawn ? t('gateOutcomes.withdrawn') : adverse ? t('gateOutcomes.adverse') : t('gateOutcomes.favorable')}
+                                    </Text>
+                                </View>
+                                <Text style={[styles.outcome, withdrawn && styles.withdrawnText]}>{outcomeLabel(o.outcome)}</Text>
+                                <Text style={styles.date}>{t('gateOutcomes.recordedOn', { date: new Date(o.occurred_at * 1000).toLocaleDateString() })}</Text>
+                            </ActionTouchable>
                             {withdrawn && (
                                 <Text style={styles.withdrawnNote}>
                                     {typeof o.withdrawn_at === 'number'
@@ -149,7 +221,7 @@ export default function GateOutcomesScreen(): React.ReactElement {
                                 </View>
                             )}
                             {canContestOutcome(o) && !open && (
-                                <ActionTouchable style={styles.contestBtn} onPress={() => { setContesting(o.outcome_id); setStatement(''); }}>
+                                <ActionTouchable style={styles.contestBtn} onPress={() => { openOutcome(o.outcome_id); setContesting(o.outcome_id); setStatement(''); }}>
                                     <Ionicons name="chatbox-ellipses-outline" size={16} color={COLORS.platinum} />
                                     <Text style={styles.contestBtnText}>{t('gateOutcomes.contest')}</Text>
                                 </ActionTouchable>
@@ -157,23 +229,25 @@ export default function GateOutcomesScreen(): React.ReactElement {
                             {canContestOutcome(o) && open && (
                                 <View style={styles.contestForm}>
                                     <Text style={styles.contestTitle}>{t('gateOutcomes.contestTitle')}</Text>
-                                    <Text style={styles.contestHint}>{t('gateOutcomes.contestHint', { max: GATE_OUTCOME_CONTEST_MAX })}</Text>
+                                    <Text style={styles.contestHint}>{t('gateOutcomes.contestHint', { max: CONTEST_STATEMENT_MAX_CODE_POINTS })}</Text>
                                     <TextInput
                                         style={styles.input}
                                         value={statement}
                                         onChangeText={setStatement}
                                         placeholder={t('gateOutcomes.contestPlaceholder')}
                                         placeholderTextColor={COLORS.textMuted}
-                                        maxLength={GATE_OUTCOME_CONTEST_MAX}
+                                        maxLength={CONTEST_INPUT_MAX_UNITS}
                                         multiline
                                         editable={!busy}
                                     />
-                                    <Text style={styles.counter}>{t('gateOutcomes.counter', { used: statement.length, max: GATE_OUTCOME_CONTEST_MAX })}</Text>
+                                    <Text style={[styles.counter, used > CONTEST_STATEMENT_MAX_CODE_POINTS && styles.counterOver]}>
+                                        {t('gateOutcomes.counter', { used, max: CONTEST_STATEMENT_MAX_CODE_POINTS })}
+                                    </Text>
                                     <View style={styles.formRow}>
                                         <ActionTouchable
-                                            style={[styles.submitBtn, (busy || statement.trim().length === 0) && styles.disabled]}
+                                            style={[styles.submitBtn, (busy || !sendable) && styles.disabled]}
                                             onPress={() => void submit(o)}
-                                            disabled={busy || statement.trim().length === 0}
+                                            disabled={busy || !sendable}
                                         >
                                             {busy ? <ActivityIndicator color={COLORS.black} /> : <Text style={styles.submitText}>{t('gateOutcomes.contestSubmit')}</Text>}
                                         </ActionTouchable>
@@ -185,7 +259,16 @@ export default function GateOutcomesScreen(): React.ReactElement {
                             )}
                         </View>
                     );
-                })}
+                    })}
+                    {list.nextCursor !== null && (
+                        <View style={styles.center}>
+                            {moreError && <Text style={styles.empty}>{t('gateOutcomes.loadMoreError')}</Text>}
+                            <ActionTouchable style={styles.retryBtn} onPress={() => { setMoreError(false); void loadMore(); }} disabled={loadingMore}>
+                                {loadingMore ? <ActivityIndicator color={COLORS.platinum} /> : <Text style={styles.retryText}>{t('gateOutcomes.loadMore')}</Text>}
+                            </ActionTouchable>
+                        </View>
+                    )}
+                </>)}
             </ScrollView>
         </SafeAreaView>
     );
@@ -240,4 +323,7 @@ const styles = StyleSheet.create({
     cancelBtn: { paddingHorizontal: SPACING.l, alignItems: 'center', justifyContent: 'center', borderRadius: BORDER_RADIUS.m, borderWidth: 1, borderColor: COLORS.border },
     cancelText: { color: COLORS.textSecondary, fontSize: 14, fontWeight: '600' },
     disabled: { opacity: 0.4 },
+    counterOver: { color: COLORS.error },
+    newBadge: { color: COLORS.platinum, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+    focusNote: { color: COLORS.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: SPACING.m },
 });

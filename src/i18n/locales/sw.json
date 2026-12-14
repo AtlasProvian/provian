@@ -3214,9 +3214,9 @@
       "burnUsedBody": "Uchomaji wako uliohifadhiwa wa PVT {{fee}} ulikuwa tayari umetoa wasilisho. Gusa tena ili kuchoma PVT {{fee}} mpya.",
       "tryAgain": "Tafadhali jaribu tena.",
       "notCompletedTitle": "Wasilisho halijakamilika",
-      "notCompletedSaved": "{{base}}\n\nUchomaji wako wa PVT {{fee}} umehifadhiwa kwenye simu hii. Gusa tena na utatumika; hakuna kinachochomwa mara mbili.",
+      "notCompletedSaved": "{{base}}\n\nUchomaji wako wa PVT {{fee}} umehifadhiwa kwenye simu hii. Gusa tena na utatumika badala ya uchomaji mpya, mradi bado ni halali kwa uwasilishaji wa bei hii. Uchomaji mmoja hautumiwi mara mbili.",
       "useSavedTitle": "Tumia uchomaji wako wa PVT uliohifadhiwa?",
-      "useSavedBodyPresent": "Tayari umechoma PVT {{fee}} na umehifadhiwa kwenye simu hii. Hii inautumia kutoa wasilisho lililofungwa kwa {{audience}}, bila uchomaji wa ziada.",
+      "useSavedBodyPresent": "Tayari umechoma PVT {{fee}} na umehifadhiwa kwenye simu hii. Ukiwa bado halali kwa uwasilishaji wa bei hii, hii inautumia kutoa uwasilishaji uliofungwa kwa {{audience}}, bila uchomaji mpya.",
       "talkConfirmTitle": "Anza kuzungumza kwa PVT {{fee}}?",
       "theCommons": "Commons",
       "summaryStandingOnly": "Unashiriki Sifa pekee na majibu ya maswali yao",
@@ -3294,11 +3294,15 @@
       "hideDetails": "Ficha maelezo",
       "sendingTo": "Inatuma kwa {{name}}",
       "sendFailed": "Imeshindwa kumfikia {{name}}",
-      "sendFailedBody": "Uwasilishaji wako uko tayari na haujatumika. Utume tena ukiwa bado halali.",
+      "sendFailedBody": "Uchomaji wako umekamilika na uwasilishaji wako umetengenezwa. Huenda {{name}} ameshaamua. Provian inaendelea kujaribu kuuwasilisha programu ikiwa wazi, na inaonyesha jibu hapa na kwenye Mwanzo.",
       "sendAgain": "Tuma tena",
-      "gateAccepted": "{{name}} amekubali",
+      "gateAccepted": "{{name}} amekubali uwasilishaji wako",
       "gateDeclined": "{{name}} hajakubali",
       "gateReceived": "{{name}} amepokea uwasilishaji wako",
+      "gateReceivedBody": "Kupokea si kukubali: {{name}} hakusema kama anakubali uwasilishaji wako.",
+      "gateRepeat": "{{name}} alikuwa ameshajibu uwasilishaji huu. Hili ndilo jibu hilo la awali.",
+      "deliveryGoneTitle": "Hakuna kinachosubiri kutumwa",
+      "deliveryGone": "Uwasilishaji huu hausubiri tena kuwasilishwa. Lango lilijibu, au muda ambao lango lingeupokea bado umepita.",
       "copyToken": "Nakili",
       "copied": "Imenakiliwa"
     },
@@ -3526,7 +3530,13 @@
     "outcomeAdverseTitle": "Tovuti imeripoti tatizo",
     "outcomeAdverseSub": "{{site}} imeweka matokeo mabaya kwenye rekodi yako. Gusa ili uyaone na kuyapinga.",
     "outcomeFavorableTitle": "Tovuti imeripoti matokeo",
-    "outcomeFavorableSub": "{{site}} imeweka matokeo mazuri kwenye rekodi yako."
+    "outcomeFavorableSub": "{{site}} imeweka matokeo mazuri kwenye rekodi yako.",
+    "returnPendingTitle": "Uwasilishaji wako unatumwa",
+    "returnPendingSub": "Uchomaji wako umekamilika. Huenda {{site}} imeshaamua. Provian inaendelea kujaribu kuuwasilisha.",
+    "returnAnsweredTitle": "Lango limejibu uwasilishaji wako",
+    "returnAllowSub": "{{site}} imeukubali. Gusa ili uone jibu.",
+    "returnBlockSub": "{{site}} imeukataa. Gusa ili uone sababu.",
+    "returnReceivedSub": "{{site}} imeupokea na haikusema kama inaukubali."
   },
   "presentationRequest": {
     "title": "Ombi la kuwasilisha",
@@ -5742,7 +5752,7 @@
   },
   "gateOutcomes": {
     "title": "Matokeo",
-    "subtitle": "Kile ambacho tovuti zilirekodi baada ya kuwasilisha kwao. Unaweza kupinga matokeo mabaya kwa taarifa yako mwenyewe; inaonekana kando ya matokeo popote yanapoonekana.",
+    "subtitle": "Kile ambacho tovuti zilirekodi baada ya kuwasilisha kwao. Unaweza kupinga matokeo yoyote, mazuri au mabaya, mara moja kwa taarifa yako mwenyewe; inaonekana kando ya matokeo popote yanapoonekana.",
     "empty": "Bado hakuna matokeo yaliyorekodiwa.",
     "loadError": "Imeshindwa kupakia matokeo yako.",
     "favorable": "Mazuri",
@@ -5758,7 +5768,7 @@
     },
     "contest": "Pinga",
     "contestTitle": "Pinga matokeo haya",
-    "contestHint": "Eleza kilichotokea kwa maneno yako mwenyewe, hadi herufi {{max}}. Taarifa yako inaonekana kando ya matokeo.",
+    "contestHint": "Eleza kilichotokea kwa maneno yako mwenyewe, hadi herufi {{max}}. Kila herufi, alama au emoji rahisi huhesabiwa kama moja. Taarifa yako inaonekana kando ya matokeo.",
     "contestPlaceholder": "Taarifa yako",
     "contestSubmit": "Tuma taarifa",
     "contestBiometric": "Pinga matokeo haya",
@@ -5767,8 +5777,13 @@
     "contestFailed": "Haijarekodiwa",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "Yameondolewa",
-    "withdrawnOn": "Tovuti iliondoa matokeo haya tarehe {{date}}. Hayahesabiwi tena popote.",
-    "withdrawnNote": "Tovuti iliondoa matokeo haya. Hayahesabiwi tena popote."
+    "withdrawnOn": "Tovuti iliondoa matokeo haya tarehe {{date}}. Yanabaki kwenye orodha hii yakiwa yamewekwa alama ya kuondolewa, na hayahesabiwi tena katika Sifa yako mara uondoaji unaposhughulikiwa.",
+    "withdrawnNote": "Tovuti iliondoa matokeo haya. Yanabaki kwenye orodha hii yakiwa yamewekwa alama ya kuondolewa, na hayahesabiwi tena katika Sifa yako mara uondoaji unaposhughulikiwa.",
+    "loadMore": "Pakia zaidi",
+    "loadMoreError": "Imeshindwa kupakia matokeo zaidi.",
+    "focusNotFound": "Matokeo uliyofungua hayakupatikana.",
+    "focusLoadError": "Imeshindwa kupakia matokeo uliyofungua. Vuta chini ili ujaribu tena.",
+    "newBadge": "Mpya"
   },
   "vocab": {
     "field": {

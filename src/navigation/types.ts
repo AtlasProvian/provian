@@ -108,6 +108,8 @@ export type AppParamList = {
         challengeEnvelope?: unknown;
         /** The request came from a scanned QR code or a provian.ai link (no raw requester / challenge boxes). */
         source?: 'scan' | 'link';
+        /** Open on a presentation already on its way back to its gate (the return outbox entry's id). */
+        returnId?: string;
         /** Where the produced token goes: answer a forum challenge, or present inside a thread. */
         deliverTo?: { kind: 'challenge'; challengeId: string } | { kind: 'thread'; threadId: string; requestId: string }
             /** the reputation presentation backs a vouch for `targetId` (the audience). */

@@ -3214,9 +3214,9 @@
       "burnUsedBody": "Your saved {{fee}} PVT burn had already produced a presentation. Tap again to burn a fresh {{fee}} PVT.",
       "tryAgain": "Please try again.",
       "notCompletedTitle": "Presentation not completed",
-      "notCompletedSaved": "{{base}}\n\nYour {{fee}} PVT burn is saved on this phone. Tap again and it will be used — nothing is burned twice.",
+      "notCompletedSaved": "{{base}}\n\nYour {{fee}} PVT burn is saved on this phone. Tap again and it is used instead of a new burn, as long as it is still valid for a presentation at this price. A burn is never used twice.",
       "useSavedTitle": "Use your saved PVT burn?",
-      "useSavedBodyPresent": "You already burned {{fee}} PVT and it is saved on this phone. This uses it to produce the presentation bound to {{audience}} — no additional burn.",
+      "useSavedBodyPresent": "You already burned {{fee}} PVT and it is saved on this phone. While it is still valid for a presentation at this price, this uses it to produce the presentation bound to {{audience}}, with no new burn.",
       "talkConfirmTitle": "Start talking for {{fee}} PVT?",
       "theCommons": "the Commons",
       "summaryStandingOnly": "Sharing only Standing and the answers to their questions",
@@ -3294,11 +3294,15 @@
       "hideDetails": "Hide details",
       "sendingTo": "Sending to {{name}}",
       "sendFailed": "Couldn't reach {{name}}",
-      "sendFailedBody": "Your presentation is ready and was not spent. Send it again while it is still valid.",
+      "sendFailedBody": "Your burn is done and your presentation was made. {{name}} may already have decided. Provian keeps trying to deliver it while the app is open, and shows the answer here and on Home.",
       "sendAgain": "Send again",
-      "gateAccepted": "{{name}} accepted",
+      "gateAccepted": "{{name}} accepted your presentation",
       "gateDeclined": "{{name}} did not accept",
       "gateReceived": "{{name}} received your presentation",
+      "gateReceivedBody": "Receiving it is not accepting it: {{name}} did not say whether it accepts your presentation.",
+      "gateRepeat": "{{name}} had already answered this presentation. This is that earlier answer.",
+      "deliveryGoneTitle": "Nothing waiting to send",
+      "deliveryGone": "This presentation is no longer waiting to be delivered. The gate answered, or it passed the time a gate would still take it.",
       "copyToken": "Copy",
       "copied": "Copied"
     },
@@ -3526,7 +3530,13 @@
     "outcomeAdverseTitle": "A site reported a problem",
     "outcomeAdverseSub": "{{site}} filed an adverse outcome on your record. Tap to see it and contest it.",
     "outcomeFavorableTitle": "A site reported an outcome",
-    "outcomeFavorableSub": "{{site}} filed a good outcome on your record."
+    "outcomeFavorableSub": "{{site}} filed a good outcome on your record.",
+    "returnPendingTitle": "Delivering your presentation",
+    "returnPendingSub": "Your burn is done. {{site}} may already have decided. Provian keeps trying to deliver it.",
+    "returnAnsweredTitle": "A gate answered your presentation",
+    "returnAllowSub": "{{site}} accepted it. Tap to see the answer.",
+    "returnBlockSub": "{{site}} refused it. Tap to see why.",
+    "returnReceivedSub": "{{site}} received it and did not say whether it accepts it."
   },
   "presentationRequest": {
     "title": "Presentation request",
@@ -5742,7 +5752,7 @@
   },
   "gateOutcomes": {
     "title": "Outcomes",
-    "subtitle": "What sites recorded after you presented to them. You can contest an adverse outcome with your own statement; it shows beside the outcome wherever the outcome appears.",
+    "subtitle": "What sites recorded after you presented to them. You can contest any outcome, favorable or adverse, once, with your own statement; it shows beside the outcome wherever the outcome appears.",
     "empty": "No outcomes recorded yet.",
     "loadError": "Couldn't load your outcomes.",
     "favorable": "Favorable",
@@ -5758,7 +5768,7 @@
     },
     "contest": "Contest",
     "contestTitle": "Contest this outcome",
-    "contestHint": "Say what happened, in your own words, in up to {{max}} characters. Your statement shows beside the outcome.",
+    "contestHint": "Say what happened, in your own words, in up to {{max}} characters. Each letter, symbol or simple emoji counts as one. Your statement shows beside the outcome.",
     "contestPlaceholder": "Your statement",
     "contestSubmit": "Submit statement",
     "contestBiometric": "Contest this outcome",
@@ -5767,8 +5777,13 @@
     "contestFailed": "Not recorded",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "Withdrawn",
-    "withdrawnOn": "The site withdrew this outcome on {{date}}. It no longer counts anywhere.",
-    "withdrawnNote": "The site withdrew this outcome. It no longer counts anywhere."
+    "withdrawnOn": "The site withdrew this outcome on {{date}}. It stays on this list, marked withdrawn, and no longer counts in your Standing once the withdrawal is processed.",
+    "withdrawnNote": "The site withdrew this outcome. It stays on this list, marked withdrawn, and no longer counts in your Standing once the withdrawal is processed.",
+    "loadMore": "Load more",
+    "loadMoreError": "Couldn't load more outcomes.",
+    "focusNotFound": "The outcome you opened could not be found.",
+    "focusLoadError": "Couldn't load the outcome you opened. Pull down to try again.",
+    "newBadge": "New"
   },
   "vocab": {
     "field": {

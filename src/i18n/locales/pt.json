@@ -3214,9 +3214,9 @@
       "burnUsedBody": "Sua queima salva de {{fee}} PVT já tinha produzido uma apresentação. Toque de novo para queimar {{fee}} PVT novos.",
       "tryAgain": "Tente novamente.",
       "notCompletedTitle": "Apresentação não concluída",
-      "notCompletedSaved": "{{base}}\n\nSua queima de {{fee}} PVT está salva neste telefone. Toque de novo e ela será usada; nada é queimado duas vezes.",
+      "notCompletedSaved": "{{base}}\n\nSua queima de {{fee}} PVT está salva neste telefone. Toque de novo e ela será usada no lugar de uma nova queima, desde que ainda seja válida para uma apresentação a este preço. Uma queima nunca é usada duas vezes.",
       "useSavedTitle": "Usar sua queima de PVT salva?",
-      "useSavedBodyPresent": "Você já queimou {{fee}} PVT e isso está salvo neste telefone. Essa queima será usada para produzir a apresentação vinculada a {{audience}}, sem queima adicional.",
+      "useSavedBodyPresent": "Você já queimou {{fee}} PVT e isso está salvo neste telefone. Enquanto ainda for válida para uma apresentação a este preço, essa queima será usada para produzir a apresentação vinculada a {{audience}}, sem nova queima.",
       "talkConfirmTitle": "Começar a falar por {{fee}} PVT?",
       "theCommons": "o Commons",
       "summaryStandingOnly": "Compartilhando só a Reputação e as respostas às perguntas deles",
@@ -3294,11 +3294,15 @@
       "hideDetails": "Ocultar detalhes",
       "sendingTo": "Enviando para {{name}}",
       "sendFailed": "Não foi possível falar com {{name}}",
-      "sendFailedBody": "Sua apresentação está pronta e não foi usada. Envie de novo enquanto ela ainda for válida.",
+      "sendFailedBody": "Sua queima já foi feita e sua apresentação foi criada. {{name}} pode já ter decidido. A Provian continua tentando entregá-la enquanto o app está aberto e mostra a resposta aqui e em Início.",
       "sendAgain": "Enviar de novo",
-      "gateAccepted": "{{name}} aceitou",
+      "gateAccepted": "{{name}} aceitou sua apresentação",
       "gateDeclined": "{{name}} não aceitou",
       "gateReceived": "{{name}} recebeu sua apresentação",
+      "gateReceivedBody": "Receber não é aceitar: {{name}} não disse se aceita sua apresentação.",
+      "gateRepeat": "{{name}} já tinha respondido a esta apresentação. Esta é aquela resposta anterior.",
+      "deliveryGoneTitle": "Nada aguardando envio",
+      "deliveryGone": "Esta apresentação não está mais aguardando entrega. O portão respondeu, ou já passou o prazo em que um portão ainda a receberia.",
       "copyToken": "Copiar",
       "copied": "Copiado"
     },
@@ -3526,7 +3530,13 @@
     "outcomeAdverseTitle": "Um site relatou um problema",
     "outcomeAdverseSub": "{{site}} informou um resultado adverso no seu registro. Toque para ver e contestar.",
     "outcomeFavorableTitle": "Um site relatou um resultado",
-    "outcomeFavorableSub": "{{site}} informou um bom resultado no seu registro."
+    "outcomeFavorableSub": "{{site}} informou um bom resultado no seu registro.",
+    "returnPendingTitle": "Entregando sua apresentação",
+    "returnPendingSub": "Sua queima já foi feita. {{site}} pode já ter decidido. A Provian continua tentando entregá-la.",
+    "returnAnsweredTitle": "Um portão respondeu à sua apresentação",
+    "returnAllowSub": "{{site}} a aceitou. Toque para ver a resposta.",
+    "returnBlockSub": "{{site}} a recusou. Toque para ver o motivo.",
+    "returnReceivedSub": "{{site}} a recebeu e não disse se a aceita."
   },
   "presentationRequest": {
     "title": "Pedido de apresentação",
@@ -5742,7 +5752,7 @@
   },
   "gateOutcomes": {
     "title": "Resultados",
-    "subtitle": "O que os sites registraram depois que você se apresentou a eles. Você pode contestar um resultado adverso com sua própria declaração; ela aparece ao lado do resultado onde quer que ele apareça.",
+    "subtitle": "O que os sites registraram depois que você se apresentou a eles. Você pode contestar qualquer resultado, favorável ou adverso, uma vez, com sua própria declaração; ela aparece ao lado do resultado onde quer que ele apareça.",
     "empty": "Nenhum resultado registrado ainda.",
     "loadError": "Não foi possível carregar seus resultados.",
     "favorable": "Favorável",
@@ -5758,7 +5768,7 @@
     },
     "contest": "Contestar",
     "contestTitle": "Contestar este resultado",
-    "contestHint": "Conte o que aconteceu, com suas palavras, em até {{max}} caracteres. Sua declaração aparece ao lado do resultado.",
+    "contestHint": "Conte o que aconteceu, com suas palavras, em até {{max}} caracteres. Cada letra, símbolo ou emoji simples conta como um. Sua declaração aparece ao lado do resultado.",
     "contestPlaceholder": "Sua declaração",
     "contestSubmit": "Enviar declaração",
     "contestBiometric": "Contestar este resultado",
@@ -5767,8 +5777,13 @@
     "contestFailed": "Não registrado",
     "counter": "{{used}} / {{max}}",
     "withdrawn": "Retirado",
-    "withdrawnOn": "O site retirou este resultado em {{date}}. Ele não conta mais em lugar nenhum.",
-    "withdrawnNote": "O site retirou este resultado. Ele não conta mais em lugar nenhum."
+    "withdrawnOn": "O site retirou este resultado em {{date}}. Ele continua nesta lista, marcado como retirado, e deixa de contar na sua Reputação quando a retirada for processada.",
+    "withdrawnNote": "O site retirou este resultado. Ele continua nesta lista, marcado como retirado, e deixa de contar na sua Reputação quando a retirada for processada.",
+    "loadMore": "Carregar mais",
+    "loadMoreError": "Não foi possível carregar mais resultados.",
+    "focusNotFound": "O resultado que você abriu não foi encontrado.",
+    "focusLoadError": "Não foi possível carregar o resultado que você abriu. Puxe para baixo para tentar de novo.",
+    "newBadge": "Novo"
   },
   "vocab": {
     "field": {

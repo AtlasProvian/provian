@@ -1,5 +1,6 @@
 import type { MarkerHealthBody } from '../core/capture/markerHealth';
-import { readGateAnswer, type DeliveryOutcome } from '../core/presentation/challengeLink';
+import { readRelayDelivery, type DeliveryOutcome } from '../core/presentation/challengeLink';
+import { parseContestStatement, RETURN_DELIVERY_DEADLINE_MS } from '../core/presentation/gateWire';
 import { asSlowStep } from '../core/ui/slowStep';
 import { collectCursorRows } from '../core/commons/collectCursorRows';
 import type { HomeBalanceVerification } from '../core/protocol/homeBalanceVerification';
@@ -644,14 +645,17 @@ export interface GateOutcome {
     presentation_id: string;
     contested: boolean;
     contest_statement?: string;
-    /** The site withdrew this outcome; it counts nowhere and shows as withdrawn. */
+    /** The site withdrew this outcome; it stays listed, marked withdrawn, and no longer counts in Standing once the withdrawal is processed. */
     withdrawn?: boolean;
     /** unix seconds, when the site withdrew it */
     withdrawn_at?: number;
 }
 
-/** The longest contest statement the relay accepts. */
-export const GATE_OUTCOME_CONTEST_MAX = 2000;
+/** One page of a person's gate outcomes and the cursor of the next (older) page, or null at the end. */
+export interface GateOutcomePage {
+    outcomes: GateOutcome[];
+    nextCursor: string | null;
+}
 
 /** Parse one continuity-approval row; null when malformed. */
 export function parseContinuityApprovalRow(r: unknown): ContinuityApprovalRequest | null {
@@ -3320,20 +3324,22 @@ class RelayAPIService {
     /**
      * The web app's delivery of a presentation token to the return address of a challenge signed by
      * a domain requester (the page cannot reach that domain itself). The relay sends only this
-     * wallet's own presentation answering exactly that challenge. Never throws.
+     * wallet's own presentation answering exactly that challenge, and reads the gate's answer by the
+     * shared gate wire (decision, reasons, repeat). The relay's own handling is bounded by
+     * RETURN_DELIVERY_DEADLINE_MS from the moment the request arrives; this request waits that long
+     * plus a margin for the trip both ways. Never throws.
      */
     async deliverPresentation(token: string, challengeEnvelope: unknown): Promise<DeliveryOutcome> {
         try {
             const response = await this.makeAuthenticatedRequest('/v1/wallet/present/deliver', {
                 method: 'POST',
                 body: JSON.stringify({ token, challenge_envelope: challengeEnvelope }),
-                timeoutMs: 20_000,
+                timeoutMs: RETURN_DELIVERY_DEADLINE_MS + 5_000,
             });
-            const body = (await response.json().catch(() => ({}))) as { delivered?: unknown; answer?: unknown; error?: unknown };
-            if (response.ok && body.delivered === true) return { delivered: true, ...readGateAnswer(body.answer) };
-            return { delivered: false, error: typeof body.error === 'string' ? body.error : `http_${response.status}` };
-        } catch (e) {
-            return { delivered: false, error: e instanceof Error ? e.message : 'unreachable' };
+            const body: unknown = await response.json().catch(() => ({}));
+            return readRelayDelivery(response.ok, response.status, body);
+        } catch {
+            return { delivered: false, error: 'return_unreachable' };
         }
     }
 
@@ -3996,21 +4002,55 @@ class RelayAPIService {
         throw new Error(body.reason || body.error || `HTTP ${response.status}`);
     }
 
-    /** Gate outcomes recorded on this person's presentations. GET /v1/wallet/outcomes. Throws on failure. */
+    /**
+     * The newest page of gate outcomes recorded on this person's presentations (the attention rows
+     * read this one). GET /v1/wallet/outcomes. Throws on failure. The full list pages with
+     * {@link getGateOutcomesPage}.
+     */
     async getGateOutcomes(biometricAction?: BiometricAction): Promise<GateOutcome[]> {
-        const { endpoint, options } = this.noCacheGet('/v1/wallet/outcomes');
-        const response = await this.makeAuthenticatedRequest(endpoint, options, undefined, biometricAction);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const body = (await response.json().catch(() => ({}))) as { outcomes?: unknown };
-        const rows = Array.isArray(body.outcomes) ? body.outcomes : [];
-        return rows.map(parseGateOutcomeRow).filter((r): r is GateOutcome => r !== null)
-            .sort((a, b) => b.occurred_at - a.occurred_at);
+        return (await this.getGateOutcomesPage(null, biometricAction)).outcomes;
     }
 
-    /** Contest an adverse gate outcome with a statement. POST /v1/wallet/outcomes/:id/contest. Throws on refusal. */
+    /**
+     * One page of gate outcomes, newest first as the relay pages them, and the cursor of the next
+     * (older) page or null at the end. GET /v1/wallet/outcomes?cursor=<c>. Throws on failure.
+     */
+    async getGateOutcomesPage(cursor: string | null, biometricAction?: BiometricAction): Promise<GateOutcomePage> {
+        const path = cursor ? `/v1/wallet/outcomes?cursor=${encodeURIComponent(cursor)}` : '/v1/wallet/outcomes';
+        const { endpoint, options } = this.noCacheGet(path);
+        const response = await this.makeAuthenticatedRequest(endpoint, options, undefined, biometricAction);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const body = (await response.json().catch(() => ({}))) as { outcomes?: unknown; next_cursor?: unknown };
+        const rows = Array.isArray(body.outcomes) ? body.outcomes : [];
+        return {
+            outcomes: rows.map(parseGateOutcomeRow).filter((r): r is GateOutcome => r !== null),
+            nextCursor: typeof body.next_cursor === 'string' && body.next_cursor.length > 0 ? body.next_cursor : null,
+        };
+    }
+
+    /**
+     * One gate outcome by id, wherever it falls in the list (a notification can name an outcome on
+     * any page). GET /v1/wallet/outcomes/:id. null when the relay has no such outcome for this
+     * person (404); throws on any other failure.
+     */
+    async getGateOutcome(outcomeId: string, biometricAction?: BiometricAction): Promise<GateOutcome | null> {
+        const { endpoint, options } = this.noCacheGet(`/v1/wallet/outcomes/${encodeURIComponent(outcomeId)}`);
+        const response = await this.makeAuthenticatedRequest(endpoint, options, undefined, biometricAction);
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const body = (await response.json().catch(() => ({}))) as { outcome?: unknown };
+        const row = parseGateOutcomeRow(body.outcome);
+        if (row === null) throw new Error('outcome_malformed');
+        return row;
+    }
+
+    /**
+     * Contest a gate outcome, favorable or adverse, with a statement (1 to 2,000 characters as people
+     * count them, the gate wire's rule). POST /v1/wallet/outcomes/:id/contest. Throws on refusal.
+     */
     async contestGateOutcome(outcomeId: string, statement: string, biometricAction?: BiometricAction): Promise<void> {
-        const text = statement.trim();
-        if (text.length === 0 || text.length > GATE_OUTCOME_CONTEST_MAX) throw new Error('contest_statement_invalid');
+        const text = parseContestStatement(statement);
+        if (text === null) throw new Error('contest_statement_invalid');
         const response = await this.makeAuthenticatedRequest(
             `/v1/wallet/outcomes/${encodeURIComponent(outcomeId)}/contest`,
             { method: 'POST', body: JSON.stringify({ statement: text }) }, undefined, biometricAction,
