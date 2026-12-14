@@ -3180,6 +3180,13 @@
     "presenter": {
       "answerYes": "có",
       "answerNo": "không",
+      "answerWhenPresenting": "sẽ biết khi bạn trình diện",
+      "answerUnavailable": "chưa tải được",
+      "vocabFailed": "Không tải được hồ sơ của bạn nên chưa thể hiển thị câu trả lời.",
+      "vocabRetry": "Thử lại",
+      "deviceHardwareFailedTitle": "Điện thoại này không ký được",
+      "deviceHardwareFailed": "Điện thoại này ký mọi lần trình diện bằng phần cứng bảo mật của nó và vừa rồi không làm được. Không có gì bị đốt. Hãy thử lại.",
+      "deviceHardwareFailedShort": "Điện thoại này không ký được lần trình diện bằng phần cứng bảo mật của nó.",
       "lede": "Bên kia hỏi; bạn chứng minh. Một lần đốt {{fee}} PVT tạo ra bản trình bày có chữ ký gắn với họ, với đúng thử thách họ đã phát hành và với thời điểm này. Nó hết hạn trong vài phút, và họ tự xác minh, kể cả khi không có tài khoản Provian.",
       "requesterUnverified": "Bên yêu cầu: {{identity}} (chưa xác minh, thử thách không có chữ ký)",
       "requesterVerifiedDomainHint": "Được ký bằng khóa công bố tại {{domain}}.",
@@ -3287,9 +3294,25 @@
       "deviceNotBound": "Không gắn với thiết bị nào. Bên yêu cầu thấy nó chỉ được ký bằng khóa ví của bạn.",
       "whoAsks": "{{name}} đang yêu cầu",
       "theyAsk": "Họ yêu cầu gì",
-      "shareLine": "Họ thấy câu trả lời và uy tín của bạn. Mọi thứ khác vẫn được giữ riêng tư.",
-      "shareLineRecords_one": "Họ thấy câu trả lời, uy tín của bạn và bản ghi bạn đã bật. Mọi thứ khác vẫn được giữ riêng tư.",
-      "shareLineRecords_other": "Họ thấy câu trả lời, uy tín của bạn và {{count}} bản ghi bạn đã bật. Mọi thứ khác vẫn được giữ riêng tư.",
+      "contents": {
+        "line": "Họ thấy {{items}}. Phần còn lại trong hồ sơ của bạn vẫn được giữ riêng tư.",
+        "separator": "; ",
+        "answers_one": "câu trả lời của bạn cho câu hỏi của họ",
+        "answers_other": "câu trả lời của bạn cho {{count}} câu hỏi của họ",
+        "standing": "uy tín của bạn",
+        "figures": "các con số bổ sung bạn đã bật: {{labels}}",
+        "records": "câu trả lời của bạn cho từng yêu cầu xem hồ sơ của họ",
+        "recordsDisclosed_one": "bản ghi bạn đã bật",
+        "recordsDisclosed_other": "{{count}} bản ghi bạn đã bật",
+        "identity": "địa chỉ ví và ID ví Provian của bạn",
+        "proof": "chữ ký của ví bạn và mã tham chiếu lần đốt",
+        "device": "điện thoại này có ký hay không và, nếu có, các thông tin về điện thoại (một mã tham chiếu đến nó, nó đã chứng kiến công việc của bạn bao lâu, phần của nó trong công việc đó, và liệu khóa của nó có được chứng minh là không rời khỏi phần cứng)",
+        "deviceBound": "các thông tin về điện thoại này (một mã tham chiếu đến nó, nó đã chứng kiến công việc của bạn bao lâu, phần của nó trong công việc đó, và liệu khóa của nó có được chứng minh là không rời khỏi phần cứng)",
+        "deviceUnbound": "rằng không có thiết bị nào ký",
+        "session": "những gì một bên quan sát báo cáo về phiên làm việc phía sau",
+        "standingHandle": "một mã định danh cố định cho phép họ theo dõi thay đổi về uy tín của bạn",
+        "requestKey": "khóa ký các yêu cầu sau này của bạn gửi tới họ"
+      },
       "details": "Chi tiết",
       "hideDetails": "Ẩn chi tiết",
       "sendingTo": "Đang gửi đến {{name}}",
@@ -3475,7 +3498,9 @@
       "reqPeNotHeld": "Một bản ghi cụ thể mà điện thoại này không có",
       "witnessKey": "khóa {{key}}",
       "witnessChainNamed": "blockchain {{chain}}",
-      "witnessDeviceNamed": "một thiết bị đã đăng ký ({{id}})"
+      "witnessDeviceNamed": "một thiết bị đã đăng ký ({{id}})",
+      "witnessKeyOf": "một khóa do {{name}} nắm giữ",
+      "witnessDeviceOf": "một thiết bị đã đăng ký của {{name}}"
     }
   },
   "attention": {
@@ -5738,7 +5763,7 @@
     "reviewTitle": "Phê duyệt thay đổi này?",
     "reviewBody": "Bạn ký bằng ví của mình. Chỉ phê duyệt thay đổi thiết bị hoặc khóa mà bạn nhận ra cho {{agent}}.",
     "phonesTitle": "Điện thoại của bạn",
-    "phonesBody": "Những điện thoại ký cho các lần trình diện của chính bạn. Hãy gỡ chiếc bạn không còn giữ: nó sẽ không bao giờ ký thay bạn được nữa, và các cổng sẽ kết thúc mọi phiên gắn với nó.",
+    "phonesBody": "Những điện thoại ký cho các lần trình diện của chính bạn. Hãy gỡ chiếc bạn không còn giữ: nó sẽ không bao giờ ký thay bạn được nữa. Mỗi cổng sẽ kết thúc mọi phiên gắn với nó khi cổng nhận được cập nhật từ nguồn tin uy tín của Provian.",
     "phoneThis": "Điện thoại này",
     "phoneOther": "Điện thoại khác",
     "phoneSince": "Ký từ {{time}}",
@@ -5833,7 +5858,12 @@
       "attestedIssuers": "Nhà sản xuất phần cứng bảo mật",
       "presentationsProduced": "Bản trình bày đã tạo",
       "presentationsRecent": "Bản trình bày trong 30 ngày qua",
-      "isAgent": "Loại"
+      "isAgent": "Loại",
+      "deviceBound": "Trình diện từ thiết bị đã liên kết",
+      "deviceContinuity": "Số ngày thiết bị trình diện đã chứng kiến công việc của họ",
+      "deviceShare": "Phần của thiết bị trình diện trong công việc đã được chứng kiến của họ",
+      "deviceKey": "Mức bảo vệ khóa của thiết bị trình diện",
+      "sessionContent": "Nội dung phiên làm việc"
     },
     "flag": {
       "bondActiveYes": "Có khoản bảo đảm đang hoạt động",
@@ -5843,7 +5873,9 @@
       "humanBeneficiaryYes": "Đã liên kết với một người",
       "humanBeneficiaryNo": "Chưa liên kết với người nào",
       "isAgentYes": "Là tác nhân AI",
-      "isAgentNo": "Là con người"
+      "isAgentNo": "Là con người",
+      "deviceBoundYes": "Trình diện từ thiết bị liên kết với họ",
+      "deviceBoundNo": "Không trình diện từ thiết bị liên kết với họ"
     },
     "adverse": {
       "bondExpired": "Khoản bảo đảm hết hạn chưa thanh toán",
@@ -5875,6 +5907,16 @@
       "shareMeasurement": "Tỷ lệ công việc của họ trên bản dựng đã chứng minh {{name}}",
       "shareIssuer": "Tỷ lệ công việc của họ được {{name}} chứng minh"
     },
+    "keyProtection": {
+      "none": "không có",
+      "asserted": "thiết bị tự khai, chưa chứng minh",
+      "attested": "được phần cứng chứng minh"
+    },
+    "sessionContent": {
+      "unknown": "không báo cáo",
+      "tainted": "có nội dung không ai chứng kiến",
+      "clean": "đều được chứng kiến"
+    },
     "window": "{{label}} ({{days}} ngày qua)",
     "days_one": "{{count}} ngày",
     "days_other": "{{count}} ngày",
@@ -5892,7 +5934,8 @@
       "gteTime": "{{label}}: vào hoặc sau {{value}}",
       "gtTime": "{{label}}: sau {{value}}",
       "lteTime": "{{label}}: vào hoặc trước {{value}}",
-      "ltTime": "{{label}}: trước {{value}}"
+      "ltTime": "{{label}}: trước {{value}}",
+      "is": "{{label}}: {{value}}"
     }
   },
   "scan": {

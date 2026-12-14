@@ -3180,6 +3180,13 @@
     "presenter": {
       "answerYes": "yes",
       "answerNo": "no",
+      "answerWhenPresenting": "known when you present",
+      "answerUnavailable": "not loaded",
+      "vocabFailed": "Your record couldn't be loaded, so your answers can't be shown yet.",
+      "vocabRetry": "Try again",
+      "deviceHardwareFailedTitle": "This phone couldn't sign",
+      "deviceHardwareFailed": "This phone signs every presentation with its secure hardware, and it couldn't do that just now. Nothing was burned. Try again.",
+      "deviceHardwareFailedShort": "This phone couldn't sign the presentation with its secure hardware.",
       "lede": "A counterparty asks; you prove. A {{fee}} PVT burn produces a signed presentation bound to them, to the exact challenge they issued and to this moment. It expires within minutes, and they verify it themselves — even without a Provian account.",
       "requesterUnverified": "Requester: {{identity}} — Unverified (unsigned challenge)",
       "requesterVerifiedDomainHint": "Signed with the key published at {{domain}}.",
@@ -3287,9 +3294,25 @@
       "deviceNotBound": "Not bound to a device. The requester sees it was signed by your wallet key alone.",
       "whoAsks": "{{name}} is asking",
       "theyAsk": "What they ask",
-      "shareLine": "They see your answers and your standing. Everything else stays private.",
-      "shareLineRecords_one": "They see your answers, your standing and the record you turned on. Everything else stays private.",
-      "shareLineRecords_other": "They see your answers, your standing and the {{count}} records you turned on. Everything else stays private.",
+      "contents": {
+        "line": "They see {{items}}. The rest of your record stays private.",
+        "separator": "; ",
+        "answers_one": "your answer to their question",
+        "answers_other": "your answers to their {{count}} questions",
+        "standing": "your standing",
+        "figures": "the extra numbers you switched on: {{labels}}",
+        "records": "your answer to each of their requests to see records",
+        "recordsDisclosed_one": "the record you turned on",
+        "recordsDisclosed_other": "the {{count}} records you turned on",
+        "identity": "your wallet address and Provian wallet ID",
+        "proof": "your wallet’s signature and the burn reference",
+        "device": "whether this phone signed it and, if it did, facts about the phone (a reference to it, how long it has witnessed your work, its share of that work and whether its key is proven to stay in its hardware)",
+        "deviceBound": "facts about this phone (a reference to it, how long it has witnessed your work, its share of that work and whether its key is proven to stay in its hardware)",
+        "deviceUnbound": "that no device signed it",
+        "session": "what an observer reported about the work session behind it",
+        "standingHandle": "a fixed handle that lets them follow changes to your standing",
+        "requestKey": "the key that signs your later requests to them"
+      },
       "details": "Details",
       "hideDetails": "Hide details",
       "sendingTo": "Sending to {{name}}",
@@ -3475,7 +3498,9 @@
       "reqPeNotHeld": "One specific record this phone does not hold",
       "witnessKey": "key {{key}}",
       "witnessChainNamed": "the {{chain}} blockchain",
-      "witnessDeviceNamed": "a registered device ({{id}})"
+      "witnessDeviceNamed": "a registered device ({{id}})",
+      "witnessKeyOf": "a key held by {{name}}",
+      "witnessDeviceOf": "a registered device of {{name}}"
     }
   },
   "attention": {
@@ -5738,7 +5763,7 @@
     "reviewTitle": "Approve this change?",
     "reviewBody": "You sign this with your wallet. Only approve a device or key change you recognize for {{agent}}.",
     "phonesTitle": "Your phones",
-    "phonesBody": "Phones that sign for your own presentations. Remove one you no longer have: it can never sign for you again, and gates end any session bound to it.",
+    "phonesBody": "Phones that sign for your own presentations. Remove one you no longer have: it can never sign for you again. A gate ends any session bound to it once the gate receives the update from Provian’s standing feed.",
     "phoneThis": "This phone",
     "phoneOther": "Another phone",
     "phoneSince": "Signing since {{time}}",
@@ -5833,7 +5858,12 @@
       "attestedIssuers": "Secure hardware makers",
       "presentationsProduced": "Presentations made",
       "presentationsRecent": "Presentations in the last 30 days",
-      "isAgent": "Kind"
+      "isAgent": "Kind",
+      "deviceBound": "Presented from a bound device",
+      "deviceContinuity": "Days the presenting device has witnessed their work",
+      "deviceShare": "The presenting device’s share of their witnessed work",
+      "deviceKey": "Presenting device’s key protection",
+      "sessionContent": "Work session content"
     },
     "flag": {
       "bondActiveYes": "Has an active bond",
@@ -5843,7 +5873,9 @@
       "humanBeneficiaryYes": "Linked to a person",
       "humanBeneficiaryNo": "Not linked to a person",
       "isAgentYes": "Is an AI agent",
-      "isAgentNo": "Is a person"
+      "isAgentNo": "Is a person",
+      "deviceBoundYes": "Presented from a device bound to them",
+      "deviceBoundNo": "Not presented from a device bound to them"
     },
     "adverse": {
       "bondExpired": "Bonds that expired unpaid",
@@ -5875,6 +5907,16 @@
       "shareMeasurement": "Share of their work on proven build {{name}}",
       "shareIssuer": "Share of their work proven by {{name}}"
     },
+    "keyProtection": {
+      "none": "none",
+      "asserted": "stated by the device, not proven",
+      "attested": "proven by its hardware"
+    },
+    "sessionContent": {
+      "unknown": "not reported",
+      "tainted": "included content nothing witnessed",
+      "clean": "all witnessed"
+    },
     "window": "{{label}} (last {{days}} days)",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
@@ -5892,7 +5934,8 @@
       "gteTime": "{{label}}: on or after {{value}}",
       "gtTime": "{{label}}: after {{value}}",
       "lteTime": "{{label}}: on or before {{value}}",
-      "ltTime": "{{label}}: before {{value}}"
+      "ltTime": "{{label}}: before {{value}}",
+      "is": "{{label}}: {{value}}"
     }
   },
   "scan": {

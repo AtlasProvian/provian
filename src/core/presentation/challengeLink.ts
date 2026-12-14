@@ -24,6 +24,7 @@ import {
     type ChallengeEnvelope,
 } from './challengeEnvelope';
 import {
+    CHALLENGE_LINK_MAX_LEN,
     readReturnAnswer,
     utf8ByteLength,
     RETURN_ANSWER_MAX_BYTES,
@@ -33,10 +34,12 @@ import {
     type ReturnAnswerDecision,
 } from './gateWire';
 
+/** The longest challenge link the phone reads (the shared limit every surface uses). */
+export { CHALLENGE_LINK_MAX_LEN };
+
 export const CHALLENGE_LINK_PREFIX = 'https://provian.ai/present#c=';
 /** The web app's own form of the same link. */
 export const WEB_APP_CHALLENGE_LINK_PREFIX = 'https://app.provian.ai/present#c=';
-export const CHALLENGE_LINK_MAX_LEN = 4096;
 
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 

@@ -3,6 +3,7 @@
 // sends to a server, so app.provian.ai's server and logs never see the promise ciphertext, its key
 // or the invite. The app checks the same shapes again before it acts on them.
 import type { CarriedInvite } from './inviteCarry'
+import { CHALLENGE_ENVELOPE_MAX_BYTES, CHALLENGE_LINK_MAX_LEN } from './gateWire'
 
 export const WEB_APP_URL = 'https://app.provian.ai'
 
@@ -47,8 +48,11 @@ export function canOpenNativeApp(device: 'iphone' | 'ipad' | 'android' | 'comput
   return device === 'android'
 }
 
-/** The longest encoded gate request the app reads from a link. */
-export const CHALLENGE_LINK_MAX = 8192
+/**
+ * The longest encoded gate request this page passes on: what keeps the web-app link it makes within
+ * the shared link limit every reader opens (the limits live in the shared gate wire).
+ */
+export const CHALLENGE_LINK_MAX = CHALLENGE_LINK_MAX_LEN - `${WEB_APP_URL}/present#c=`.length
 const PAIRING_CODE = /^[0-9a-f]{12}$/
 
 /**
@@ -58,7 +62,8 @@ const PAIRING_CODE = /^[0-9a-f]{12}$/
  */
 export function webAppPresentUrl(hash: string): string | null {
   const c = single(hash, 'c')
-  if (c === null || !BASE64URL.test(c) || c.length > CHALLENGE_LINK_MAX) return null
+  // Within the link limit, and decoding to no more than the largest envelope any surface accepts.
+  if (c === null || !BASE64URL.test(c) || c.length > CHALLENGE_LINK_MAX || Math.floor((c.length * 3) / 4) > CHALLENGE_ENVELOPE_MAX_BYTES) return null
   return `${WEB_APP_URL}/present#c=${c}`
 }
 

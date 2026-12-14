@@ -3180,6 +3180,13 @@
     "presenter": {
       "answerYes": "oo",
       "answerNo": "hindi",
+      "answerWhenPresenting": "malalaman kapag nag-present ka",
+      "answerUnavailable": "hindi na-load",
+      "vocabFailed": "Hindi ma-load ang record mo, kaya hindi pa maipapakita ang mga sagot mo.",
+      "vocabRetry": "Subukan ulit",
+      "deviceHardwareFailedTitle": "Hindi nakapirma ang teleponong ito",
+      "deviceHardwareFailed": "Pinipirmahan ng teleponong ito ang bawat presentasyon gamit ang secure hardware nito, at hindi nito iyon nagawa ngayon. Walang na-burn. Subukan ulit.",
+      "deviceHardwareFailedShort": "Hindi napirmahan ng teleponong ito ang presentasyon gamit ang secure hardware nito.",
       "lede": "Nagtatanong ang kabilang panig; ikaw ang nagpapatunay. Ang burn na {{fee}} PVT ay gumagawa ng pinirmahang presentasyon na nakatali sa kanila, sa eksaktong challenge na inilabas nila at sa sandaling ito. Mag-e-expire ito sa loob ng ilang minuto, at sila mismo ang nagve-verify nito, kahit walang Provian account.",
       "requesterUnverified": "Humihiling: {{identity}} (Hindi na-verify: challenge na walang pirma)",
       "requesterVerifiedDomainHint": "Pinirmahan gamit ang key na naka-publish sa {{domain}}.",
@@ -3287,9 +3294,25 @@
       "deviceNotBound": "Hindi nakatali sa isang device. Makikita ng requester na pinirmahan ito ng key ng wallet mo lamang.",
       "whoAsks": "Nagtatanong si {{name}}",
       "theyAsk": "Ang tinatanong nila",
-      "shareLine": "Nakikita nila ang mga sagot mo at ang reputasyon mo. Mananatiling pribado ang lahat ng iba pa.",
-      "shareLineRecords_one": "Nakikita nila ang mga sagot mo, ang reputasyon mo at ang record na in-on mo. Mananatiling pribado ang lahat ng iba pa.",
-      "shareLineRecords_other": "Nakikita nila ang mga sagot mo, ang reputasyon mo at ang {{count}} record na in-on mo. Mananatiling pribado ang lahat ng iba pa.",
+      "contents": {
+        "line": "Nakikita nila ang {{items}}. Mananatiling pribado ang iba pang bahagi ng record mo.",
+        "separator": "; ",
+        "answers_one": "sagot mo sa tanong nila",
+        "answers_other": "mga sagot mo sa {{count}} tanong nila",
+        "standing": "reputasyon mo",
+        "figures": "mga dagdag na numerong in-on mo: {{labels}}",
+        "records": "sagot mo sa bawat kahilingan nilang makita ang mga record",
+        "recordsDisclosed_one": "record na in-on mo",
+        "recordsDisclosed_other": "{{count}} record na in-on mo",
+        "identity": "address ng wallet mo at Provian wallet ID mo",
+        "proof": "pirma ng wallet mo at reference ng burn",
+        "device": "kung pinirmahan ito ng teleponong ito at, kung oo, mga katotohanan tungkol sa telepono (isang reference dito, gaano katagal na nitong sinasaksihan ang trabaho mo, ang bahagi nito sa trabahong iyon, at kung napatunayang hindi umaalis ang key nito sa hardware nito)",
+        "deviceBound": "mga katotohanan tungkol sa teleponong ito (isang reference dito, gaano katagal na nitong sinasaksihan ang trabaho mo, ang bahagi nito sa trabahong iyon, at kung napatunayang hindi umaalis ang key nito sa hardware nito)",
+        "deviceUnbound": "na walang device na pumirma rito",
+        "session": "ang iniulat ng isang observer tungkol sa work session sa likod nito",
+        "standingHandle": "isang permanenteng handle na nagpapahintulot sa kanilang subaybayan ang mga pagbabago sa reputasyon mo",
+        "requestKey": "ang key na pumipirma sa mga susunod mong kahilingan sa kanila"
+      },
       "details": "Mga detalye",
       "hideDetails": "Itago ang mga detalye",
       "sendingTo": "Ipinapadala kay {{name}}",
@@ -3475,7 +3498,9 @@
       "reqPeNotHeld": "Isang partikular na record na wala sa phone na ito",
       "witnessKey": "key {{key}}",
       "witnessChainNamed": "ang {{chain}} blockchain",
-      "witnessDeviceNamed": "isang nakarehistrong device ({{id}})"
+      "witnessDeviceNamed": "isang nakarehistrong device ({{id}})",
+      "witnessKeyOf": "isang key na hawak ni {{name}}",
+      "witnessDeviceOf": "isang nakarehistrong device ni {{name}}"
     }
   },
   "attention": {
@@ -5738,7 +5763,7 @@
     "reviewTitle": "Aprubahan ang pagbabagong ito?",
     "reviewBody": "Pipirmahan mo ito gamit ang wallet mo. Aprubahan lang ang pagbabago ng device o key na nakikilala mo para sa {{agent}}.",
     "phonesTitle": "Ang iyong mga telepono",
-    "phonesBody": "Mga teleponong pumipirma sa sarili mong mga presentasyon. Alisin ang hindi mo na hawak: hindi na ito muling makakapirma para sa iyo, at tatapusin ng mga gate ang anumang session na nakatali rito.",
+    "phonesBody": "Mga teleponong pumipirma sa sarili mong mga presentasyon. Alisin ang hindi mo na hawak: hindi na ito muling makakapirma para sa iyo. Tatapusin ng isang gate ang anumang session na nakatali rito kapag natanggap na ng gate ang update mula sa standing feed ng Provian.",
     "phoneThis": "Ang teleponong ito",
     "phoneOther": "Ibang telepono",
     "phoneSince": "Pumipirma mula noong {{time}}",
@@ -5833,7 +5858,12 @@
       "attestedIssuers": "Mga gumagawa ng secure hardware",
       "presentationsProduced": "Mga presentasyong ginawa",
       "presentationsRecent": "Mga presentasyon sa huling 30 araw",
-      "isAgent": "Uri"
+      "isAgent": "Uri",
+      "deviceBound": "Ipinresent mula sa nakataling device",
+      "deviceContinuity": "Mga araw na sinasaksihan ng nagpe-present na device ang trabaho nila",
+      "deviceShare": "Bahagi ng nagpe-present na device sa nasaksihang trabaho nila",
+      "deviceKey": "Proteksyon ng key ng nagpe-present na device",
+      "sessionContent": "Nilalaman ng work session"
     },
     "flag": {
       "bondActiveYes": "May aktibong bond",
@@ -5843,7 +5873,9 @@
       "humanBeneficiaryYes": "Naka-link sa isang tao",
       "humanBeneficiaryNo": "Hindi naka-link sa isang tao",
       "isAgentYes": "Isang AI agent",
-      "isAgentNo": "Isang tao"
+      "isAgentNo": "Isang tao",
+      "deviceBoundYes": "Ipinresent mula sa device na nakatali sa kanila",
+      "deviceBoundNo": "Hindi ipinresent mula sa device na nakatali sa kanila"
     },
     "adverse": {
       "bondExpired": "Mga bond na nag-expire nang hindi nabayaran",
@@ -5875,6 +5907,16 @@
       "shareMeasurement": "Bahagi ng trabaho nila sa pinatunayang build na {{name}}",
       "shareIssuer": "Bahagi ng trabaho nila na pinatunayan ng {{name}}"
     },
+    "keyProtection": {
+      "none": "wala",
+      "asserted": "sinabi ng device, hindi napatunayan",
+      "attested": "napatunayan ng hardware nito"
+    },
+    "sessionContent": {
+      "unknown": "hindi iniulat",
+      "tainted": "may kasamang nilalamang walang sumaksi",
+      "clean": "lahat ay nasaksihan"
+    },
     "window": "{{label}} (huling {{days}} araw)",
     "days_one": "{{count}} araw",
     "days_other": "{{count}} araw",
@@ -5892,7 +5934,8 @@
       "gteTime": "{{label}}: sa o pagkatapos ng {{value}}",
       "gtTime": "{{label}}: pagkatapos ng {{value}}",
       "lteTime": "{{label}}: sa o bago ang {{value}}",
-      "ltTime": "{{label}}: bago ang {{value}}"
+      "ltTime": "{{label}}: bago ang {{value}}",
+      "is": "{{label}}: {{value}}"
     }
   },
   "scan": {

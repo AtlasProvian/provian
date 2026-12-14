@@ -67,7 +67,7 @@ import { passButton, passConfirmBody, passLede, passOpened, presenterPassKind } 
 import { obtainBroadcastBurn, rememberRecordedBurn, markBurnConsumed, forgetProducedBurn, findPendingBurn, isBurnConsumedError, isUnusableBurnError, unusableBurnMessage, isRevertedBurnError, isRevokedBurnError, BurnStillFinalizingError, type BurnStage } from '../../core/presentation/pendingBurns';
 import { getActionTypeDisplay } from '../../utils/actionTypeDisplay';
 import {
-    buildHumanPresentationRequest, validateRequesterBinding, evaluatePredicateLocally, burnIdForTx,
+    buildHumanPresentationRequest, validateRequesterBinding, burnIdForTx,
     type Eip191Signer, type PredicateRequest, type PresentationTier,
 } from '../../core/presentation/humanPresentation';
 import {
@@ -77,15 +77,18 @@ import {
 import { presenterTierOptions } from '../../core/presentation/presenterTiers';
 import { presenterBurnDecision, type PresenterRefusal } from '../../core/presentation/presenterChallengeGate';
 import {
-    createDeviceStatementSession, deviceRefusalReason, DeviceBindingRequiredError, presentationDeviceSummary,
+    createDeviceStatementSession, deviceRefusalReason, DeviceBindingRequiredError, DeviceStatementUnavailableError, presentationDeviceSummary,
     withDeviceStatementRecovery, type PresentationDeviceSummary,
 } from '../../core/presentation/deviceStatement';
-import { phoneDeviceStatementProducer } from '../../core/presentation/deviceStatementRuntime';
+import { phoneDeviceStatementProducer, phoneHasDeviceHardware } from '../../core/presentation/deviceStatementRuntime';
+import { presentationContents } from '../../core/presentation/presentationContents';
+import { presentationSummary, previewAnswer, previewAnswerText, type VocabularyState } from '../../core/presentation/presentationPreview';
 import type { AppParamList } from '../../navigation/types';
 import { noteTalkingPassUsed } from '../../core/commons/talkingPassBus';
 import { initialPresentmentChallenge, initialPresentmentEnvelope } from '../../core/presentation/presentmentChallenge';
 import type { CanonicalDisclosureRequest } from '../../core/presentation/disclosureRequest';
-import { describeDisclosureRequest, describeDisclosureExtras } from '../../core/presentation/disclosureDisplay';
+import { describeDisclosureRequest, describeDisclosureExtras, witnessIdsToResolve, type WitnessNames } from '../../core/presentation/disclosureDisplay';
+import { fetchWitnessNames } from '../../core/presentation/witnessNames';
 import type { DisclosureAnswerInput } from '../../core/presentation/humanPresentation';
 import type { DisclosureCandidate } from '../../core/meter/presentablePes';
 import { describePredicateSentence, describeField, formatFieldValue } from '../../core/presentation/predicateLabels';
@@ -210,6 +213,17 @@ export default function HumanPresentmentScreen(): React.ReactElement {
         setDiscElected((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; });
     }, []);
     const electedRecordCount = useMemo(() => [...discElected].reduce((n, i) => n + (discCandidates.get(i)?.length ?? 0), 0), [discElected, discCandidates]);
+    // Witnesses and signers the requests name, by their owner's public profile name where there is one.
+    // Resolved before the requests are shown (null while resolving); the short key shows only without a name.
+    const [witnessNames, setWitnessNames] = useState<WitnessNames | null>(null);
+    useEffect(() => {
+        const ids = witnessIdsToResolve(disclosureRequests);
+        if (ids.length === 0) { setWitnessNames({}); return; }
+        setWitnessNames(null);
+        let cancelled = false;
+        void fetchWitnessNames(ids, (method, path, body) => RelayAPIService.commonsRequest(method, path, body)).then((n) => { if (!cancelled) setWitnessNames(n); });
+        return () => { cancelled = true; };
+    }, [disclosureRequests]);
     const deliverTo = route.params?.deliverTo;
     // a Commons act this presentation backs — a vouch (reputation, to the vouchee), a hire
     // handshake (to the applicant) or taking a standing offer (a hire handshake to the offer's
@@ -228,8 +242,17 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     // no tier choice is offered for either.
     const tierOptions = presenterTierOptions(commonsAct?.kind ?? null);
     useEffect(() => { if (commonsAct !== null) setTier('reputation'); }, [commonsAct]);
-    // The LIVE vocabulary — null until loaded; {} on a fresh actor.
+    // The LIVE vocabulary — null until loaded (and when it could not be read); {} on a fresh actor.
     const [facts, setFacts] = useState<Record<string, number> | null>(null);
+    // Whether the vocabulary is still loading, failed (every answer is unavailable, with a retry) or loaded.
+    const [vocabStatus, setVocabStatus] = useState<VocabularyState['status']>('loading');
+    // Whether this phone has the hardware to bind every presentation (null until known).
+    const [deviceHardware, setDeviceHardware] = useState<boolean | null>(null);
+    useEffect(() => {
+        let cancelled = false;
+        void phoneHasDeviceHardware().then((h) => { if (!cancelled) setDeviceHardware(h); });
+        return () => { cancelled = true; };
+    }, []);
     const [standingPrefix, setStandingPrefix] = useState('standing.');
     // Selective disclosure, WITHHOLD BY DEFAULT: the non-standing fields the presenter chose to
     // SHARE as raw numbers. Empty = Standing + the answers to the requester's questions, nothing else.
@@ -328,9 +351,11 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     useEffect(() => { void loadBalance(); }, [loadBalance]);
 
     // The disclosable set IS the live vocabulary — read it from the relay, never a local guess.
+    // A failed read stays failed: missing facts are never read as zeros.
     const loadVocabulary = useCallback(async () => {
+        setVocabStatus('loading');
         const v = await RelayAPIService.getVocabulary();
-        if (v) { setFacts(v.facts); setStandingPrefix(v.standingPrefix); } else { setFacts({}); }
+        if (v) { setFacts(v.facts); setStandingPrefix(v.standingPrefix); setVocabStatus('loaded'); } else { setFacts(null); setVocabStatus('failed'); }
     }, []);
     useEffect(() => { void loadVocabulary(); }, [loadVocabulary]);
 
@@ -467,6 +492,8 @@ export default function HumanPresentmentScreen(): React.ReactElement {
             }
             return;
         }
+        // A phone with the hardware binds every presentation, or refuses before the burn.
+        const hardware = Platform.OS === 'web' ? false : await phoneHasDeviceHardware();
         setBusy(true);
         const operation: { broadcast: { txHash: string; amountAtomic: string; burnId?: string } | null } = { broadcast: null };
         // A signed challenge can require a device-bound presentation; that is checked before any burn.
@@ -536,7 +563,8 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 // This phone's device statement over the exact binding (device-bound presentation). A
                 // statement the relay cannot vouch for steps down rather than blocking an ordinary
                 // presentation; when the requester requires device binding it never steps down to none.
-                const device = createDeviceStatementSession(phoneDeviceStatementProducer(biometricAction), deviceRequired);
+                // A phone with the hardware never presents unbound: it refuses before the burn instead.
+                const device = createDeviceStatementSession(phoneDeviceStatementProducer(biometricAction), deviceRequired, { hardware });
                 await withDeviceStatementRecovery(device, async () => {
                     const proofRequest = await buildHumanPresentationRequest({
                         tier,burnId:'0'.repeat(64),audience:audience.trim(),challenge:challenge.trim(),
@@ -675,6 +703,14 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 Alert.alert(t('trustLayer.presenter.refusedTitle'), t('trustLayer.presenter.deviceBindingRequired'));
                 return;
             }
+            // This phone has the hardware and could not sign with it: refused before the burn, with a retry.
+            if (!operation.broadcast && (e instanceof DeviceStatementUnavailableError || (hardware && deviceRefusalReason(e) !== null))) {
+                Alert.alert(t('trustLayer.presenter.deviceHardwareFailedTitle'), t('trustLayer.presenter.deviceHardwareFailed'), [
+                    { text: t('common.cancel'), style: 'cancel' },
+                    { text: t('trustLayer.presenter.vocabRetry'), onPress: () => void doPresent() },
+                ]);
+                return;
+            }
             // The relay recorded the burn before refusing: keep its id so the next tap presents it.
             if (operation.broadcast && e instanceof PresentationRefusedError && e.burnId) {
                 await rememberRecordedBurn(address, operation.broadcast.txHash, e.burnId).catch(() => undefined);
@@ -713,7 +749,9 @@ export default function HumanPresentmentScreen(): React.ReactElement {
             }
             const stillSaved = await findPendingBurn(address, feeAtomic).then((b) => b !== null).catch(() => false);
             setSavedBurn(stillSaved);
-            const base = e instanceof BurnStillFinalizingError ? (passKind ? t('pass.stillFinalizing') : e.message) : e instanceof Error ? e.message : t('trustLayer.presenter.tryAgain');
+            const base = e instanceof BurnStillFinalizingError ? (passKind ? t('pass.stillFinalizing') : e.message)
+                : e instanceof DeviceStatementUnavailableError ? t('trustLayer.presenter.deviceHardwareFailedShort')
+                : e instanceof Error ? e.message : t('trustLayer.presenter.tryAgain');
             Alert.alert(
                 notCompletedTitle,
                 errorDisplayCopy(stillSaved && !(e instanceof BurnStillFinalizingError)
@@ -803,14 +841,28 @@ export default function HumanPresentmentScreen(): React.ReactElement {
             : t('trustLayer.presenter.summaryExtra', { count: extra });
     }, [shared, isStanding, answeredFields, t]);
 
-    // Preview the yes/no this presenter is about to co-sign, computed LOCALLY
-    // against its own live vocabulary. The relay recomputes and co-signs the
-    // authoritative answer; this only shows the presenter what it will be BEFORE the
-    // burn. Empty until the vocabulary loads (facts === null → no preview yet).
-    const predicatePreview = useMemo(
-        () => (facts !== null ? predicates.map((p) => ({ p, result: evaluatePredicateLocally(p, facts) })) : []),
-        [facts, predicates],
-    );
+    // The person's record as the preview reads it: a missing fact is never a zero.
+    const vocab: VocabularyState = vocabStatus === 'loaded' && facts !== null ? { status: 'loaded', facts } : vocabStatus === 'failed' ? { status: 'failed' } : { status: 'loading' };
+
+    // Everything this presentation will carry, from the same choices the request is built from; the
+    // one-line summary is written from it (and the relay's issued payload is checked against it).
+    const deviceRequiredHere = gate.allowed && challengeRequiresDeviceBinding(gate.signedEnvelope);
+    const contentsSummary = useMemo(() => presentationSummary(t, presentationContents({
+        predicateFields: predicates.map((p) => p.field),
+        shared: [...shared].filter((f) => !isStanding(f) && !answeredFields.has(f)),
+        disclosures: disclosureRequests.map((_, i) => (discElected.has(i)
+            ? { election: 'disclosed' as const, records: discCandidates.get(i)?.length ?? 0 }
+            : { election: 'declined' as const, records: 0 })),
+        // The web app never binds a device. A phone with the hardware, or a request that requires
+        // binding, always carries a statement (or refuses before the burn); otherwise it may or may not.
+        deviceStatement: Platform.OS === 'web' ? false : deviceHardware === true || deviceRequiredHere ? true : null,
+        // A phone's statement carries no observer session report.
+        sessionReport: false,
+        // The relay attaches the standing handle whenever it is configured; the summary names it.
+        standingHandle: true,
+        // This screen binds no request-signing key.
+        requestKey: false,
+    })), [t, predicates, shared, isStanding, answeredFields, disclosureRequests, discElected, discCandidates, deviceHardware, deviceRequiredHere]);
 
     // The presentation on its way back to its gate, as one card (`returnDisplay.ts`).
     const returnCard = returnId === null ? null
@@ -1050,18 +1102,25 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                             <View style={styles.predCard} testID="predicate-sentences">
                                 <Text style={styles.howTitle}>{t('trustLayer.presenter.theyAsk')}</Text>
                                 {predicates.map((p, i) => {
-                                    const answer = facts === null ? null : evaluatePredicateLocally(p, facts);
+                                    // Missing is not known yet, never a definite yes / no.
+                                    const answer = previewAnswer(p, vocab);
+                                    const color = answer === 'yes' ? COLORS.success : answer === 'no' ? COLORS.error : COLORS.textMuted;
                                     return (
-                                        <View key={`${p.field}-${i}`} style={styles.previewRow}>
-                                            <Ionicons name={answer === null ? 'ellipse-outline' : answer ? 'checkmark-circle' : 'close-circle'} size={16}
-                                                color={answer === null ? COLORS.textMuted : answer ? COLORS.success : COLORS.error} />
+                                        <View key={`${p.field}-${i}`} style={styles.previewRow} testID={`predicate-answer-${answer}`}>
+                                            <Ionicons name={answer === 'yes' ? 'checkmark-circle' : answer === 'no' ? 'close-circle' : answer === 'when_presenting' ? 'time-outline' : answer === 'unavailable' ? 'alert-circle-outline' : 'ellipse-outline'} size={16} color={color} />
                                             <Text style={styles.predSentence}>{describePredicateSentence(t, p)}</Text>
-                                            <Text style={[styles.previewVerdict, { color: answer === null ? COLORS.textMuted : answer ? COLORS.success : COLORS.error }]}>
-                                                {answer === null ? '…' : answer ? t('trustLayer.presenter.answerYes') : t('trustLayer.presenter.answerNo')}
-                                            </Text>
+                                            <Text style={[styles.previewVerdict, { color }]}>{previewAnswerText(t, answer)}</Text>
                                         </View>
                                     );
                                 })}
+                                {vocab.status === 'failed' && (
+                                    <View style={styles.previewBlock}>
+                                        <Text style={styles.previewHint}>{t('trustLayer.presenter.vocabFailed')}</Text>
+                                        <ActionTouchable onPress={() => { void loadVocabulary(); }} accessibilityRole="button" testID="vocabulary-retry">
+                                            <Text style={styles.scanLink}>{t('trustLayer.presenter.vocabRetry')}</Text>
+                                        </ActionTouchable>
+                                    </View>
+                                )}
                             </View>
                         )}
 
@@ -1071,14 +1130,14 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                             <View style={styles.predCard} testID="disclosure-requests">
                                 <Text style={styles.howTitle}>{t('trustLayer.presenter.discTitle')}</Text>
                                 {showDetails && <Text style={styles.disclosureHint}>{t('trustLayer.presenter.discHint')}</Text>}
-                                {disclosureRequests.map((req, i) => {
+                                {witnessNames === null ? <ActivityIndicator color={COLORS.platinum} /> : disclosureRequests.map((req, i) => {
                                     const on = discElected.has(i);
                                     const cands = discCandidates.get(i);
                                     return (
                                         <View key={`disc-${i}`} style={styles.previewBlock}>
                                             <ActionTouchable style={styles.discRow} onPress={() => toggleDisclosure(i)} accessibilityRole="switch" accessibilityState={{ checked: on }}>
                                                 <View style={styles.discLeft}>
-                                                    <Text style={styles.predSentence}>{describeDisclosureRequest(t, req, req.kind === 'pe' ? cands : undefined, (a) => getActionTypeDisplay(a).label)}</Text>
+                                                    <Text style={styles.predSentence}>{describeDisclosureRequest(t, req, req.kind === 'pe' ? cands : undefined, (a) => getActionTypeDisplay(a).label, witnessNames)}</Text>
                                                     {describeDisclosureExtras(t, req).map((line, j) => <Text key={j} style={styles.discField}>{line}</Text>)}
                                                     {showDetails && <Text style={styles.discField}>{t('trustLayer.disclosure.floorLine')}</Text>}
                                                 </View>
@@ -1110,14 +1169,11 @@ export default function HumanPresentmentScreen(): React.ReactElement {
 
                         {/* Presenting consumes a single-use on-chain burn of the tier floor. A pass says its
                             price and what it covers in its own words above; this note is for a gate's presentation. */}
-                        {/* One line: what is shared, and that everything else stays private. The field-by-field list is behind Details. */}
+                        {/* One line naming everything the presentation carries (from presentationContents), then that
+                            the rest of the record stays private. The field-by-field list is behind Details. */}
                         {tier === 'reputation' && (
                             <View style={styles.shareLineRow}>
-                                <Text style={styles.shareLine}>
-                                    {electedRecordCount > 0
-                                        ? t('trustLayer.presenter.shareLineRecords', { count: electedRecordCount })
-                                        : t('trustLayer.presenter.shareLine')}
-                                </Text>
+                                <Text style={styles.shareLine} testID="present-contents-summary">{contentsSummary}</Text>
                                 <ActionTouchable onPress={() => setShowDetails((v) => !v)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" testID="present-details">
                                     <Text style={styles.scanLink}>{showDetails ? t('trustLayer.presenter.hideDetails') : t('trustLayer.presenter.details')}</Text>
                                 </ActionTouchable>
@@ -1135,7 +1191,11 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                 <Text style={styles.disclosureHint}>{t('trustLayer.presenter.disclosureHint', { summary: disclosureSummary })}</Text>
                                 {/* Standing is always present and never withheld — so the DEFAULT
                                     (collapsed) view shows exactly the Standing values that ride along; Review opens the rest. */}
-                                {showDisclosure ? null : facts === null ? (
+                                {vocab.status === 'failed' ? (
+                                    <ActionTouchable onPress={() => { void loadVocabulary(); }} accessibilityRole="button">
+                                        <Text style={styles.disclosureHint}>{t('trustLayer.presenter.vocabFailed')} <Text style={styles.scanLink}>{t('trustLayer.presenter.vocabRetry')}</Text></Text>
+                                    </ActionTouchable>
+                                ) : showDisclosure ? null : facts === null ? (
                                     <ActivityIndicator color={COLORS.platinum} style={{ marginTop: SPACING.m }} />
                                 ) : groups.filter((g) => g.group === standingPrefix.replace(/\.$/, '')).map((g) => (
                                     <View key={g.group} style={styles.group} testID="disclosure-standing-default">
@@ -1154,7 +1214,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                                         ))}
                                     </View>
                                 ))}
-                                {!showDisclosure ? null : facts === null ? (
+                                {!showDisclosure || vocab.status === 'failed' ? null : facts === null ? (
                                     <ActivityIndicator color={COLORS.platinum} style={{ marginTop: SPACING.m }} />
                                 ) : groups.length === 0 ? (
                                     <Text style={styles.disclosureHint}>{t('trustLayer.presenter.noFacts')}</Text>

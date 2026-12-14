@@ -12,8 +12,8 @@
 import type { TFunction } from 'i18next';
 import type { PredicateRequest } from './humanPresentation';
 
-/** How a field's number reads. */
-export type FieldUnit = 'count' | 'days' | 'bps' | 'usd' | 'flag' | 'time' | 'level';
+/** How a field's number reads. `keyProtection` and `sessionContent` are the issuance-time levels. */
+export type FieldUnit = 'count' | 'days' | 'bps' | 'usd' | 'flag' | 'time' | 'level' | 'keyProtection' | 'sessionContent';
 
 interface FieldSpec { readonly key: string; readonly unit: FieldUnit }
 
@@ -66,6 +66,25 @@ export const FIXED_FIELDS: Readonly<Record<string, FieldSpec>> = {
     'presentations.produced': { key: 'presentationsProduced', unit: 'count' },
     'presentations.produced_recent': { key: 'presentationsRecent', unit: 'count' },
     'actor.is_agent': { key: 'isAgent', unit: 'flag' },
+};
+
+/**
+ * The facts the relay adds when the person presents, from the device statement and the session
+ * report (the list is `ISSUANCE_TIME_FIELDS` in `presentationContents.ts`). Not in the served
+ * schema's field list, but a requester can ask about each of them, so each has its words.
+ */
+export const ISSUANCE_TIME_FIELD_SPECS: Readonly<Record<string, FieldSpec>> = {
+    'device.bound': { key: 'deviceBound', unit: 'flag' },
+    'device.continuity_days': { key: 'deviceContinuity', unit: 'days' },
+    'device.witnessed_share_bps': { key: 'deviceShare', unit: 'bps' },
+    'device.non_exportability': { key: 'deviceKey', unit: 'keyProtection' },
+    'session.content': { key: 'sessionContent', unit: 'sessionContent' },
+};
+
+/** The words of each issuance-time level (0, 1, 2), under `vocab.keyProtection` / `vocab.sessionContent`. */
+const LEVEL_WORDS: Readonly<Partial<Record<FieldUnit, readonly string[]>>> = {
+    keyProtection: ['none', 'asserted', 'attested'],
+    sessionContent: ['unknown', 'tainted', 'clean'],
 };
 
 /** The adverse record types counted under `standing.<type>` that have their own words. */
@@ -143,7 +162,7 @@ export function describeField(t: TFunction, field: string): FieldDescription {
     let days: string | null = null;
     const m = WINDOW_RE.exec(field);
     if (m && WINDOWED.has(m[1] as string)) { base = m[1] as string; days = m[2] as string; }
-    const fixed = FIXED_FIELDS[base];
+    const fixed = FIXED_FIELDS[base] ?? (days === null ? ISSUANCE_TIME_FIELD_SPECS[field] : undefined);
     if (fixed) {
         const label = withWindow(t, t(`vocab.field.${fixed.key}`), days);
         return fixed.unit === 'flag'
@@ -195,6 +214,11 @@ export function formatFieldValue(t: TFunction, unit: FieldUnit, value: number, l
         case 'time': return new Date(value).toLocaleDateString(locale);
         case 'level': return t('vocab.level', { n: value });
         case 'flag': return value === 1 ? t('vocab.yes') : value === 0 ? t('vocab.no') : String(value);
+        case 'keyProtection':
+        case 'sessionContent': {
+            const word = Number.isInteger(value) ? LEVEL_WORDS[unit]?.[value] : undefined;
+            return word !== undefined ? t(`vocab.${unit}.${word}`) : value.toLocaleString(locale);
+        }
         default: return value.toLocaleString(locale);
     }
 }
@@ -213,6 +237,14 @@ export function describePredicateSentence(t: TFunction, p: PredicateRequest, loc
     if (f.unit === 'flag' && set === null && typeof p.threshold === 'number') {
         if ((p.op === 'gte' && p.threshold === 1) || (p.op === 'gt' && p.threshold === 0)) return f.yes as string;
         if ((p.op === 'lte' && p.threshold === 0) || (p.op === 'lt' && p.threshold === 1)) return f.no as string;
+    }
+    // A level (key protection, session content) asked as one value reads as that value.
+    if (f.unit === 'keyProtection' || f.unit === 'sessionContent') {
+        if (set !== null) {
+            const values = set.map((v) => formatFieldValue(t, f.unit, v, locale));
+            return values.length === 1 ? t('vocab.op.is', { label: f.label, value: values[0] }) : t('vocab.op.in', { label: f.label, values: values.join(', ') });
+        }
+        return t(`vocab.op.${p.op}`, { label: f.label, value: formatFieldValue(t, f.unit, p.threshold ?? 0, locale) });
     }
     // "At most 0" (or "under 1") of a count is "none".
     if (set === null && f.unit === 'count' && ((p.op === 'lte' && p.threshold === 0) || (p.op === 'lt' && p.threshold === 1))) {

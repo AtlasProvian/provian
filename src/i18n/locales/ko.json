@@ -3181,6 +3181,13 @@
     "presenter": {
       "answerYes": "예",
       "answerNo": "아니요",
+      "answerWhenPresenting": "제출할 때 확정",
+      "answerUnavailable": "불러오지 못함",
+      "vocabFailed": "기록을 불러오지 못해 아직 답변을 보여 드릴 수 없습니다.",
+      "vocabRetry": "다시 시도",
+      "deviceHardwareFailedTitle": "이 휴대폰이 서명하지 못했습니다",
+      "deviceHardwareFailed": "이 휴대폰은 모든 프레젠테이션에 보안 하드웨어로 서명하는데, 방금은 그렇게 하지 못했습니다. 아무것도 소각되지 않았습니다. 다시 시도하세요.",
+      "deviceHardwareFailedShort": "이 휴대폰이 보안 하드웨어로 프레젠테이션에 서명하지 못했습니다.",
       "lede": "상대가 묻고, 당신이 증명합니다. {{fee}} PVT 소각으로 상대, 상대가 발행한 정확한 챌린지, 그리고 이 순간에 묶인 서명된 제시가 만들어집니다. 몇 분 안에 만료되며, 상대는 Provian 계정 없이도 직접 검증합니다.",
       "requesterUnverified": "요청자: {{identity}} (미검증, 서명되지 않은 챌린지)",
       "requesterVerifiedDomainHint": "{{domain}}에 게시된 키로 서명되었습니다.",
@@ -3288,9 +3295,25 @@
       "deviceNotBound": "기기에 묶여 있지 않습니다. 요청자는 지갑 키만으로 서명되었음을 봅니다.",
       "whoAsks": "{{name}}이(가) 요청합니다",
       "theyAsk": "요청 내용",
-      "shareLine": "상대방은 내 답변과 평판만 봅니다. 그 외는 모두 비공개로 유지됩니다.",
-      "shareLineRecords_one": "상대방은 내 답변, 평판, 내가 켠 기록만 봅니다. 그 외는 모두 비공개로 유지됩니다.",
-      "shareLineRecords_other": "상대방은 내 답변, 평판, 내가 켠 기록 {{count}}건만 봅니다. 그 외는 모두 비공개로 유지됩니다.",
+      "contents": {
+        "line": "상대방은 {{items}}을(를) 봅니다. 나머지 기록은 비공개로 유지됩니다.",
+        "separator": "; ",
+        "answers_one": "상대방 질문에 대한 내 답변",
+        "answers_other": "상대방의 질문 {{count}}개에 대한 내 답변",
+        "standing": "내 평판",
+        "figures": "내가 켠 추가 수치: {{labels}}",
+        "records": "기록 열람 요청 각각에 대한 내 답변",
+        "recordsDisclosed_one": "내가 켠 기록",
+        "recordsDisclosed_other": "내가 켠 기록 {{count}}개",
+        "identity": "내 지갑 주소와 Provian 지갑 ID",
+        "proof": "내 지갑의 서명과 소각 참조",
+        "device": "이 휴대폰이 서명했는지 여부와, 서명했다면 휴대폰에 관한 사실(휴대폰 참조, 내 작업을 증명해 온 기간, 그 작업에서 차지하는 비율, 키가 하드웨어 밖으로 나가지 않는다는 것이 증명되었는지)",
+        "deviceBound": "이 휴대폰에 관한 사실(휴대폰 참조, 내 작업을 증명해 온 기간, 그 작업에서 차지하는 비율, 키가 하드웨어 밖으로 나가지 않는다는 것이 증명되었는지)",
+        "deviceUnbound": "어떤 기기도 서명하지 않았다는 사실",
+        "session": "그 뒤의 작업 세션에 대해 관찰자가 보고한 내용",
+        "standingHandle": "내 평판의 변화를 따라갈 수 있는 고정 핸들",
+        "requestKey": "이후 상대방에게 보내는 내 요청에 서명하는 키"
+      },
       "details": "자세히",
       "hideDetails": "자세히 숨기기",
       "sendingTo": "{{name}}에 보내는 중",
@@ -3476,7 +3499,9 @@
       "reqPeNotHeld": "이 휴대폰에 없는 특정 기록 1건",
       "witnessKey": "키 {{key}}",
       "witnessChainNamed": "{{chain}} 블록체인",
-      "witnessDeviceNamed": "등록된 기기 ({{id}})"
+      "witnessDeviceNamed": "등록된 기기 ({{id}})",
+      "witnessKeyOf": "{{name}}의 키",
+      "witnessDeviceOf": "{{name}}의 등록된 기기"
     }
   },
   "attention": {
@@ -5739,7 +5764,7 @@
     "reviewTitle": "이 변경을 승인할까요?",
     "reviewBody": "지갑으로 서명합니다. {{agent}}에 대해 알아보는 기기나 키 변경만 승인하세요.",
     "phonesTitle": "내 휴대폰",
-    "phonesBody": "내 프레젠테이션에 서명하는 휴대폰입니다. 더 이상 갖고 있지 않은 휴대폰은 제거하세요. 그 휴대폰은 다시는 나를 대신해 서명할 수 없고, 게이트는 그 휴대폰에 묶인 세션을 모두 종료합니다.",
+    "phonesBody": "내 프레젠테이션에 서명하는 휴대폰입니다. 더 이상 갖고 있지 않은 휴대폰은 제거하세요. 그 휴대폰은 다시는 나를 대신해 서명할 수 없습니다. 각 게이트는 Provian 평판 피드에서 업데이트를 받으면 그 휴대폰에 묶인 세션을 종료합니다.",
     "phoneThis": "이 휴대폰",
     "phoneOther": "다른 휴대폰",
     "phoneSince": "{{time}}부터 서명 중",
@@ -5834,7 +5859,12 @@
       "attestedIssuers": "보안 하드웨어 제조사",
       "presentationsProduced": "만든 제시",
       "presentationsRecent": "최근 30일 제시",
-      "isAgent": "종류"
+      "isAgent": "종류",
+      "deviceBound": "연결된 기기에서 제출",
+      "deviceContinuity": "제출한 기기가 그 사람의 작업을 증명해 온 일수",
+      "deviceShare": "그 사람의 증명된 작업 중 제출한 기기의 비율",
+      "deviceKey": "제출한 기기의 키 보호",
+      "sessionContent": "작업 세션 내용"
     },
     "flag": {
       "bondActiveYes": "활성 보증금 있음",
@@ -5844,7 +5874,9 @@
       "humanBeneficiaryYes": "사람과 연결됨",
       "humanBeneficiaryNo": "사람과 연결되지 않음",
       "isAgentYes": "AI 에이전트",
-      "isAgentNo": "사람"
+      "isAgentNo": "사람",
+      "deviceBoundYes": "그 사람에게 연결된 기기에서 제출",
+      "deviceBoundNo": "그 사람에게 연결된 기기에서 제출되지 않음"
     },
     "adverse": {
       "bondExpired": "미지급 상태로 만료된 보증금",
@@ -5876,6 +5908,16 @@
       "shareMeasurement": "증명된 빌드 {{name}}에서 한 작업의 비율",
       "shareIssuer": "{{name}}이(가) 증명한 작업의 비율"
     },
+    "keyProtection": {
+      "none": "없음",
+      "asserted": "기기가 밝혔으나 증명되지 않음",
+      "attested": "하드웨어로 증명됨"
+    },
+    "sessionContent": {
+      "unknown": "보고되지 않음",
+      "tainted": "아무도 증명하지 않은 내용 포함",
+      "clean": "모두 증명됨"
+    },
     "window": "{{label}} (최근 {{days}}일)",
     "days_one": "{{count}}일",
     "days_other": "{{count}}일",
@@ -5893,7 +5935,8 @@
       "gteTime": "{{label}}: {{value}} 또는 그 이후",
       "gtTime": "{{label}}: {{value}} 이후",
       "lteTime": "{{label}}: {{value}} 또는 그 이전",
-      "ltTime": "{{label}}: {{value}} 이전"
+      "ltTime": "{{label}}: {{value}} 이전",
+      "is": "{{label}}: {{value}}"
     }
   },
   "scan": {

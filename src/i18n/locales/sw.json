@@ -3180,6 +3180,13 @@
     "presenter": {
       "answerYes": "ndio",
       "answerNo": "hapana",
+      "answerWhenPresenting": "itajulikana utakapowasilisha",
+      "answerUnavailable": "haijapakiwa",
+      "vocabFailed": "Rekodi yako haikuweza kupakiwa, kwa hivyo majibu yako hayawezi kuonyeshwa bado.",
+      "vocabRetry": "Jaribu tena",
+      "deviceHardwareFailedTitle": "Simu hii haikuweza kusaini",
+      "deviceHardwareFailed": "Simu hii husaini kila uwasilishaji kwa maunzi yake salama, na haikuweza kufanya hivyo sasa hivi. Hakuna kilichochomwa. Jaribu tena.",
+      "deviceHardwareFailedShort": "Simu hii haikuweza kusaini uwasilishaji kwa maunzi yake salama.",
       "lede": "Upande mwingine unauliza; wewe unathibitisha. Uchomaji wa {{fee}} PVT hutoa wasilisho lililotiwa saini lililofungwa kwao, kwa changamoto halisi waliyotoa na kwa wakati huu. Huisha muda ndani ya dakika chache, na wao hulithibitisha wenyewe, hata bila akaunti ya Provian.",
       "requesterUnverified": "Mwombaji: {{identity}} (Hajathibitishwa, changamoto isiyotiwa saini)",
       "requesterVerifiedDomainHint": "Imetiwa saini kwa ufunguo uliochapishwa kwenye {{domain}}.",
@@ -3287,9 +3294,25 @@
       "deviceNotBound": "Haijafungwa kwa kifaa. Mwombaji anaona kuwa imesainiwa kwa ufunguo wa pochi yako pekee.",
       "whoAsks": "{{name}} anauliza",
       "theyAsk": "Wanachouliza",
-      "shareLine": "Wanaona majibu yako na sifa yako. Kila kitu kingine kinabaki faragha.",
-      "shareLineRecords_one": "Wanaona majibu yako, sifa yako na rekodi uliyowasha. Kila kitu kingine kinabaki faragha.",
-      "shareLineRecords_other": "Wanaona majibu yako, sifa yako na rekodi {{count}} ulizowasha. Kila kitu kingine kinabaki faragha.",
+      "contents": {
+        "line": "Wanaona {{items}}. Sehemu nyingine ya rekodi yako inabaki faragha.",
+        "separator": "; ",
+        "answers_one": "jibu lako kwa swali lao",
+        "answers_other": "majibu yako kwa maswali yao {{count}}",
+        "standing": "sifa yako",
+        "figures": "nambari za ziada ulizowasha: {{labels}}",
+        "records": "jibu lako kwa kila ombi lao la kuona rekodi",
+        "recordsDisclosed_one": "rekodi uliyowasha",
+        "recordsDisclosed_other": "rekodi {{count}} ulizowasha",
+        "identity": "anwani ya pochi yako na kitambulisho cha pochi yako ya Provian",
+        "proof": "saini ya pochi yako na marejeleo ya uchomaji",
+        "device": "kama simu hii iliusaini na, ikiwa iliusaini, ukweli kuhusu simu hiyo (marejeleo yake, muda ambao imeshuhudia kazi yako, sehemu yake ya kazi hiyo, na kama imethibitishwa kwamba ufunguo wake hautoki kwenye maunzi yake)",
+        "deviceBound": "ukweli kuhusu simu hii (marejeleo yake, muda ambao imeshuhudia kazi yako, sehemu yake ya kazi hiyo, na kama imethibitishwa kwamba ufunguo wake hautoki kwenye maunzi yake)",
+        "deviceUnbound": "kwamba hakuna kifaa kilichousaini",
+        "session": "kile mwangalizi aliripoti kuhusu kipindi cha kazi kilicho nyuma yake",
+        "standingHandle": "kitambulisho cha kudumu kinachowawezesha kufuatilia mabadiliko ya sifa yako",
+        "requestKey": "ufunguo unaosaini maombi yako ya baadaye kwao"
+      },
       "details": "Maelezo",
       "hideDetails": "Ficha maelezo",
       "sendingTo": "Inatuma kwa {{name}}",
@@ -3475,7 +3498,9 @@
       "reqPeNotHeld": "Rekodi moja mahususi ambayo simu hii haina",
       "witnessKey": "ufunguo {{key}}",
       "witnessChainNamed": "blockchain ya {{chain}}",
-      "witnessDeviceNamed": "kifaa kilichosajiliwa ({{id}})"
+      "witnessDeviceNamed": "kifaa kilichosajiliwa ({{id}})",
+      "witnessKeyOf": "ufunguo wa {{name}}",
+      "witnessDeviceOf": "kifaa kilichosajiliwa cha {{name}}"
     }
   },
   "attention": {
@@ -5738,7 +5763,7 @@
     "reviewTitle": "Uidhinishe mabadiliko haya?",
     "reviewBody": "Unasaini hili kwa pochi yako. Idhinisha tu mabadiliko ya kifaa au ufunguo unayoyatambua kwa {{agent}}.",
     "phonesTitle": "Simu zako",
-    "phonesBody": "Simu zinazosaini mawasilisho yako mwenyewe. Ondoa simu ambayo huna tena: haitaweza kukusainia tena kamwe, na malango yanamaliza kipindi chochote kilichofungwa nayo.",
+    "phonesBody": "Simu zinazosaini mawasilisho yako mwenyewe. Ondoa simu ambayo huna tena: haitaweza kukusainia tena kamwe. Lango humaliza kipindi chochote kilichofungwa nayo mara linapopokea taarifa mpya kutoka kwa mlisho wa sifa wa Provian.",
     "phoneThis": "Simu hii",
     "phoneOther": "Simu nyingine",
     "phoneSince": "Inasaini tangu {{time}}",
@@ -5833,7 +5858,12 @@
       "attestedIssuers": "Watengenezaji wa maunzi salama",
       "presentationsProduced": "Mawasilisho yaliyofanywa",
       "presentationsRecent": "Mawasilisho katika siku 30 zilizopita",
-      "isAgent": "Aina"
+      "isAgent": "Aina",
+      "deviceBound": "Imewasilishwa kutoka kifaa kilichofungwa",
+      "deviceContinuity": "Siku ambazo kifaa kinachowasilisha kimeshuhudia kazi yao",
+      "deviceShare": "Sehemu ya kifaa kinachowasilisha katika kazi yao iliyoshuhudiwa",
+      "deviceKey": "Ulinzi wa ufunguo wa kifaa kinachowasilisha",
+      "sessionContent": "Maudhui ya kipindi cha kazi"
     },
     "flag": {
       "bondActiveYes": "Ana dhamana inayoendelea",
@@ -5843,7 +5873,9 @@
       "humanBeneficiaryYes": "Ameunganishwa na mtu",
       "humanBeneficiaryNo": "Hajaunganishwa na mtu",
       "isAgentYes": "Ni wakala wa AI",
-      "isAgentNo": "Ni mtu"
+      "isAgentNo": "Ni mtu",
+      "deviceBoundYes": "Imewasilishwa kutoka kifaa kilichofungwa kwao",
+      "deviceBoundNo": "Haikuwasilishwa kutoka kifaa kilichofungwa kwao"
     },
     "adverse": {
       "bondExpired": "Dhamana zilizoisha bila kulipwa",
@@ -5875,6 +5907,16 @@
       "shareMeasurement": "Sehemu ya kazi yao kwenye toleo lililothibitishwa {{name}}",
       "shareIssuer": "Sehemu ya kazi yao iliyothibitishwa na {{name}}"
     },
+    "keyProtection": {
+      "none": "hakuna",
+      "asserted": "imetajwa na kifaa, haijathibitishwa",
+      "attested": "imethibitishwa na maunzi yake"
+    },
+    "sessionContent": {
+      "unknown": "haijaripotiwa",
+      "tainted": "ilijumuisha maudhui ambayo hakuna aliyeshuhudia",
+      "clean": "yote yameshuhudiwa"
+    },
     "window": "{{label}} (siku {{days}} zilizopita)",
     "days_one": "siku {{count}}",
     "days_other": "siku {{count}}",
@@ -5892,7 +5934,8 @@
       "gteTime": "{{label}}: {{value}} au baadaye",
       "gtTime": "{{label}}: baada ya {{value}}",
       "lteTime": "{{label}}: {{value}} au kabla",
-      "ltTime": "{{label}}: kabla ya {{value}}"
+      "ltTime": "{{label}}: kabla ya {{value}}",
+      "is": "{{label}}: {{value}}"
     }
   },
   "scan": {

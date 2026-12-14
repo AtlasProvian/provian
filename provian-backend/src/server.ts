@@ -162,6 +162,7 @@ import { createApprovalReceiptRouter } from './core/pe/gate-approval-receipt';
 import { createGateOutcomesRouter } from './routes/gate-outcomes';
 import { createAgentOutcomesRouter } from './routes/outcomes-agent';
 import { createWalletOutcomesRouter } from './routes/outcomes-wallet';
+import { createWalletWitnessNamesRouter } from './routes/wallet-witness-names';
 import { createDeviceOutputKeyRouter, createWalletOutputKeyHandler } from './routes/output-signing-keys';
 import { createSetupRouter } from './routes/setup';
 import { createComputerPairingRouter } from './routes/computer-pairing';
@@ -3819,6 +3820,8 @@ app.use('/v1/wallet', createPersonExternalAddressRouter({ agentBankDeps, authent
 // The person's routes carry wallet auth per route, above the `/v1/wallet` catch-all.
 app.use('/v1/gates', createGateOutcomesRouter({ ...agentBankDeps, cache }));
 app.use('/v1/wallet', createWalletOutcomesRouter({ ...agentBankDeps, authenticate }));
+// A record's witness or signer by its owner's public profile name (wallet auth on the route).
+app.use('/v1/wallet', createWalletWitnessNamesRouter({ db: agentBankDeps.db, authenticate }));
 app.use('/v1/agent/wallet', createAgentOutcomesRouter({ ...agentBankDeps, authenticateAgent: authenticateAgent as unknown as express.RequestHandler }));
 app.use('/v1/recourse', createRecourseRouter(agentBankDeps, authenticateDeviceOwner));
 /**

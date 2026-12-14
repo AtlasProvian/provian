@@ -17,6 +17,7 @@
  * identically on device and under the Node test runner, so the tests are
  * faithful to runtime.
  */
+import { CHALLENGE_LINK_MAX_LEN } from '../presentation/gateWire';
 
 export interface ParsedDeepLink {
     scheme: string;
@@ -271,7 +272,10 @@ function parseFragmentLink(host: string, forms: Record<string, Record<string, Re
         return null;
     }
     const shapes = forms[path];
-    const maxLen = path === PROMISE_IMPORT_PATH || path === CHALLENGE_LINK_PATH ? PROMISE_IMPORT_PARAM_MAX : DEFAULT_PARAM_MAX;
+    // A challenge link carries the whole request: the whole link (`https://<host>/present#c=` and the
+    // request) takes the shared link limit every surface reads.
+    const maxLen = path === CHALLENGE_LINK_PATH ? CHALLENGE_LINK_MAX_LEN - `https://${host}${path}#c=`.length
+        : path === PROMISE_IMPORT_PATH ? PROMISE_IMPORT_PARAM_MAX : DEFAULT_PARAM_MAX;
     if (rawFragment.length > maxLen * 2) return null;
     const values = new Map<string, string>();
     for (const pair of rawFragment.split('&')) {

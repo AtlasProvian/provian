@@ -31,6 +31,7 @@ import {
     type PredicateRequest,
 } from './humanPresentation';
 import { challengeDisclosuresDigest, normalizeDisclosureRequests, type CanonicalDisclosureRequest } from './disclosureRequest';
+import { challengeEnvelopeWithinLimit } from './gateWire';
 
 export { requesterString };
 
@@ -186,6 +187,9 @@ export function parseChallengeEnvelope(raw: unknown): ChallengeEnvelope | null {
         try { obj = JSON.parse(raw.trim()); } catch { return null; }
     }
     if (!isRecord(obj)) return null;
+    // Every surface refuses an envelope over the shared limit, so any envelope accepted anywhere
+    // fits a link every reader opens.
+    if (!challengeEnvelopeWithinLimit(obj)) return null;
     const audience = typeof obj.audience === 'string' ? obj.audience.trim() : '';
     const challenge = typeof obj.challenge === 'string' ? obj.challenge.trim() : '';
     if (audience.length === 0 || audience.length > PRESENTATION_AUDIENCE_MAX_LEN) return null;

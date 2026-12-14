@@ -11,6 +11,7 @@
  * key material and is read only by the restore screen.
  */
 import { parseChallengeInput } from '../presentation/challengeLink';
+import { CHALLENGE_LINK_MAX_LEN } from '../presentation/gateWire';
 import type { ChallengeEnvelope } from '../presentation/challengeEnvelope';
 import { parseAddressQr, type ScannedAddress } from '../wallet/addressQr';
 import { deepLinkValidator, isPromiseImportLink } from '../navigation/deepLinkValidator';
@@ -44,7 +45,8 @@ export function isWalletConnectUri(data: string): boolean {
 }
 
 export function routeScannedCode(data: string, isPromiseCode: (data: string) => boolean): ScanRoute | null {
-    if (typeof data !== 'string' || data.length === 0 || data.length > 8192) return null;
+    // The longest code read is the longest challenge link (every other kind is far shorter).
+    if (typeof data !== 'string' || data.length === 0 || data.length > CHALLENGE_LINK_MAX_LEN) return null;
     const t = data.trim();
     const code = pairingCodeFromQr(t);
     if (code !== null) return { kind: 'pairing', code };
