@@ -104,6 +104,13 @@ const PAIRS = [
     ships: ['ships in the hosted bundle + @provian/agent-sdk', 'ships on the site deploy'],
     why: 'Every surface must read a gate\'s answer, a challenge link and a contest\nstatement the same way.',
   },
+  {
+    // What a reputation presentation carries: the phone's privacy summary is written from this list
+    // and the relay's issued payload is checked against it.
+    files: ['provian-backend/src/core/presentation/presentation-contents.ts', 'src/core/presentation/presentationContents.ts'],
+    ships: ['ships on Cloud Run deploy (relay)', 'ships in the phone and web app'],
+    why: 'The summary a person agrees to must name everything the relay signs\ninto the presentation.',
+  },
 ];
 
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
