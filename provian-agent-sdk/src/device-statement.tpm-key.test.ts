@@ -20,6 +20,7 @@ import {
 } from './device-statement';
 import { linuxTpmAccessProblem, newTpmKeyAlias, recoverP256PublicKey, TPM_KEY_ALIAS_RE, tpmtEcdsaToRaw, windowsKeyProbeDigests, type TpmKeyBackend } from './tpm-key';
 import { installSeSign } from './se-sign-install';
+import { ProvianError } from './errors';
 
 async function relayVerifiesP256(publicRawHex: string, signatureB64url: string, message: string): Promise<boolean> {
   const sig = Buffer.from(signatureB64url, 'base64url');
@@ -232,11 +233,25 @@ describe('ensureDeviceStatementKey — the strongest key the machine has, automa
   });
 
   it('RED: when every path fails the result says why, and nothing is claimed', async () => {
-    const { opts } = seams({ quote: new Error('no certified attestation key'), key: new Error('tpm2-tools is not installed') });
+    const { opts } = seams({ quote: new ProvianError('no certified attestation key', 'TPM_UNAVAILABLE'), key: new ProvianError('tpm2-tools is not installed', 'TPM_UNAVAILABLE') });
     const r = await ensureDeviceStatementKey({ credentialsPath: file, platform: 'linux', env, ...opts });
-    expect(r).toEqual({ status: 'unavailable', reason: 'tpm2_quote: no certified attestation key; tpm_p256: tpm2-tools is not installed' });
+    expect(r).toEqual({ status: 'unavailable', reason: 'tpm2_quote: no certified attestation key; tpm_p256: tpm2-tools is not installed', hardware: false });
     const mac = await ensureDeviceStatementKey({ credentialsPath: file, platform: 'darwin', env, seSignBinary: null });
-    expect(mac).toEqual({ status: 'unavailable', reason: 'provian-se-sign is not installed' });
+    expect(mac).toEqual({ status: 'unavailable', reason: 'provian-se-sign is not installed', hardware: false });
+  });
+
+  it('hardware that made a key the relay did not take is reported as hardware (presentations from it are refused, never unbound)', async () => {
+    // The TPM made the key; the relay refused or could not be reached.
+    const refused = seams({ key: { registered: false, reason: 'http_503' } });
+    expect(await ensureDeviceStatementKey({ credentialsPath: file, platform: 'win32', env, ...refused.opts }))
+      .toEqual({ status: 'unavailable', reason: 'tpm_p256: http_503', hardware: true });
+    const offline = seams({ se: new Error('fetch failed') });
+    expect(await ensureDeviceStatementKey({ credentialsPath: file, platform: 'darwin', env, seSignBinary: '/bin/se', ...offline.opts }))
+      .toMatchObject({ status: 'unavailable', hardware: true });
+    // RED control: the hardware itself missing (the provider's own code) is no hardware.
+    const missing = seams({ key: new ProvianError('the TPM did not create a key: no TPM', 'TPM_UNAVAILABLE') });
+    expect(await ensureDeviceStatementKey({ credentialsPath: file, platform: 'win32', env, ...missing.opts }))
+      .toMatchObject({ status: 'unavailable', hardware: false });
   });
 });
 

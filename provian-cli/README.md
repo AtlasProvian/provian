@@ -218,8 +218,13 @@ provian check-challenge --challenge-json @challenge.json                 # print
 provian respond --challenge-json @challenge.json --rpc-url <Base RPC>    # verify → confirm → burn the tier floor → present (the relay issues once the burn is mined, ~one Base block)
 provian burn --amount 15 --rpc-url <Base RPC>                            #   or step by step: burn → burn_id (answered once the burn is mined)
 provian present --burn-id <id> --challenge-json @challenge.json [--tier pe_fact|reputation]
-# --challenge-json also takes a https://provian.ai/present#c=… link. A challenge with a return address gets the token
-# sent there after the burn (--no-deliver to skip); the output carries "delivery" with the gate's answer.
+# --challenge-json also takes a https://provian.ai/present#c=… link, up to 22,000 characters: the link of any challenge
+# a Provian surface accepts (a challenge is at most 16 KiB of JSON; a larger one is refused everywhere, and issuing one
+# fails). A challenge with a return address gets the token sent there after the burn (--no-deliver to skip; with
+# --request-key only with --deliver, since the signed retry to the resource is that presentation's delivery), within
+# one 15-second deadline. The output carries "delivery" with the gate's answer (decision allow, block or received;
+# reasons; repeat for a 409) and a one-line "delivery_summary": a 204, or a 2xx naming no decision, is "received",
+# which is not an acceptance; any 403 is a refusal, its plain-text first line shown as the reason.
 
 # Requester — trustless, no credentials, accepts each presentation once
 provian verify --token <token> --challenge-json @challenge.json [--expected-presenter <0x…|wallet id>]
@@ -238,7 +243,7 @@ provian verify --delivered-json <the {"token": …} body posted to your return U
 
 ### Device-bound and request-bound presentations
 
-On a machine whose registered device for this wallet has a hardware key (a Mac Secure Enclave key, or a statement key registered once with `provian hardware-key --secure-enclave` or `--tpm` and recorded as `PROVIAN_HARDWARE_KEY` in `~/.provian/credentials`), `respond` and `present` attach a device statement signed over the exact presentation binding, carrying the observer's session verdict (`clean` / `tainted` / `unknown`) for `PROVIAN_SESSION_ID`. A bearer device attaches none. A challenge that requires device binding (`require=device_binding`; `check-challenge` prints `requires_device_binding`) is refused `device_binding_unavailable` before any burn when there is none. `PROVIAN_DEVICE_STATEMENT=none` turns statements off.
+Device binding is automatic on a machine with the hardware: a Mac with the Secure Enclave (`secure_enclave_p256`), or a usable TPM on Windows or Linux (`tpm_p256`, or `tpm2_quote` for a certified cloud vTPM; Linux needs tpm2-tools and a user in the `tss` group). When this wallet's registered device has no hardware key yet, `respond` and `present` make and register one first (the same key `provian hardware-key` makes, recorded as `PROVIAN_HARDWARE_KEY` in `~/.provian/credentials`); every presentation from that machine then carries a device statement signed over the exact presentation binding, with the observer's session verdict (`clean` / `tainted` / `unknown`) for `PROVIAN_SESSION_ID`. Having a key is not enough on its own: when the statement cannot be produced there (the key cannot be registered, or the hardware does not sign), the presentation is refused `device_binding_unavailable` before any burn, never sent unbound. A machine without the hardware presents unbound, and there a challenge that requires device binding (`require=device_binding`; `check-challenge` prints `requires_device_binding`) is refused `device_binding_unavailable` before any burn. `PROVIAN_DEVICE_STATEMENT=none` turns statements off.
 
 ```bash
 provian respond --challenge-json @challenge.json --rpc-url <Base RPC> --request-key   # bind this wallet's Ed25519 request key (rkey= binding line)
@@ -253,8 +258,9 @@ provian verify --token <token> --challenge-json @challenge.json \
 ```bash
 provian request-approval --gate-action @action.json        # a gate-signed action, carried verbatim to its approvers
 provian approval-receipt --request <request_id> --action-sha256 sha256:<hex>   # the signed receipt to hand the gate
-provian outcomes                                           # outcomes gates recorded about your presentations
-provian contest-outcome --outcome <outcome_id> --statement "..."
+provian outcomes [--cursor <next_cursor> | --all]          # outcomes gates recorded about your presentations, newest first:
+                                                           # one page of 50 and its next_cursor; --cursor reads the next, --all every page
+provian contest-outcome --outcome <outcome_id> --statement "..."   # 1 to 2,000 characters (Unicode code points), refused before sending if longer
 ```
 
 ## Wallet and inbox

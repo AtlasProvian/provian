@@ -156,7 +156,7 @@ describe('gate-written approvals and outcomes', () => {
       '/v1/agent/wallet/wallet_aw_me/outcomes/go_1/contest': { status: 201, body: { ok: true } },
     });
     expect(await cmdApprovalReceipt({ request: 'apr_1', 'action-sha256': 'sha256:' + 'e'.repeat(64) })).toEqual({ found: true, receipt: 'a.b.c' });
-    expect(await cmdOutcomes({})).toEqual({ outcomes: [{ outcome_id: 'go_1' }] });
+    expect(await cmdOutcomes({})).toEqual({ outcomes: [{ outcome_id: 'go_1' }], next_cursor: null });
     expect(await cmdContestOutcome({ outcome: 'go_1', statement: 'in scope' })).toEqual({ ok: true });
     expect(calls.map((c) => c.method)).toEqual(['GET', 'GET', 'POST']);
   });

@@ -50,6 +50,14 @@ export interface CompletedAgentWalletRegistration extends PendingAgentWalletRegi
 }
 
 /** Per-call context handed to every tool handler. */
+/** What a local device hardware-key check found (see `ToolContext.ensureDeviceStatementKey`). */
+export interface LocalDeviceKeyState {
+  readonly status: 'present' | 'registered' | 'not_agent' | 'no_device' | 'unavailable';
+  readonly reason?: string;
+  /** On `unavailable`: true when the machine has usable hardware whose key could not be registered. */
+  readonly hardware?: boolean;
+}
+
 export interface ToolContext {
   /** Tests only: the Base network the Recourse transfer picker reads (default: the two built-in RPCs). */
   recourseChainNetwork?: () => RecourseChainNetwork;
@@ -151,11 +159,20 @@ export interface ToolContext {
    */
   /**
    * Local mode only: sign a device statement for one presentation binding with this machine's
-   * registered hardware device key (the agent's own device; Mac Secure Enclave). Returns null when
-   * this wallet has no hardware device here; throws when one exists and does not sign. Absent on the
-   * hosted endpoint, which holds no device.
+   * registered hardware device key (the agent's own device: a Mac Secure Enclave key, or a TPM key
+   * on Windows or Linux). Returns null when this wallet has no hardware device here; throws when one
+   * exists and does not sign. Absent on the hosted endpoint, which holds no device: hosted callers
+   * supply the statement themselves.
    */
   produceDeviceStatement?: (walletId: string, binding: string) => Record<string, unknown> | null;
+  /**
+   * Local mode only: give this wallet's device on this machine a hardware statement key when it has
+   * none (Secure Enclave on a Mac, the TPM on Windows and Linux), the same provisioning the agent SDK
+   * does. `hardware: true` on an unavailable result means the machine has the hardware but the key
+   * could not be registered: presentations are then refused, never sent unbound. Absent on the
+   * hosted endpoint.
+   */
+  ensureDeviceStatementKey?: (walletId: string) => Promise<LocalDeviceKeyState>;
   /**
    * Local mode only: read a file the caller named on this machine (a domain requester's key PEM for
    * present_challenge). Absent on the hosted endpoint, which never reads the relay's own disk for a caller.

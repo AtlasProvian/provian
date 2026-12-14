@@ -53,6 +53,7 @@ import {
 } from './challenge';
 import type { PresentationRequester } from './presentation';
 import { challengeReturnUrl, deliverPresentation, parseChallengeInput, type PresentationDelivery } from './challenge-link';
+import { CONTEST_STATEMENT_MAX_CODE_POINTS, parseContestStatement } from './gate-wire';
 
 /**
  * a presenter's hook, called with the verdict of an ACCEPTABLE challenge (`verified` or
@@ -1724,6 +1725,21 @@ async function retryWhileVerifierCatchesUp<T>(fn: () => Promise<T>, opts: { atte
   throw last;
 }
 
+/** Whether this agent's presentations carry a device statement (see `deviceBindingState`). */
+export type DeviceBindingState =
+  | { readonly status: 'hardware'; readonly source: DeviceStatementSource }
+  | { readonly status: 'unavailable'; readonly reason: string }
+  | { readonly status: 'none' };
+
+/** One page of the outcomes gates recorded about an agent, newest first. */
+export interface GateOutcomePage {
+  readonly outcomes: Array<Record<string, unknown>>;
+  /** The cursor for the next (older) page, or null on the last page. */
+  readonly next_cursor: string | null;
+}
+
+const OUTCOME_ID_RE = /^[A-Za-z0-9_:.-]{1,200}$/;
+
 export class CommonsInstitutions {
   private resolvedStatementSource: DeviceStatementSource | null | undefined;
 
@@ -1736,25 +1752,76 @@ export class CommonsInstitutions {
     return this.resolvedStatementSource;
   }
 
-  private ensuredStatementKey: Promise<DeviceStatementSource | null> | undefined;
+  private ensuredBinding: Promise<DeviceBindingState> | undefined;
 
   /**
-   * The statement source, first giving this device a hardware key if it has none. A machine with
-   * the hardware binds its presentations even when the key could not be made at registration; the
-   * attempt is made once per instance.
+   * Whether this agent's presentations carry a device statement, first giving this device a hardware
+   * key when it has none (the same provisioning agent registration and the observer do; a settled
+   * answer is kept for the instance, a failed one is tried again on the next presentation):
+   *   - `hardware`: the device's hardware key signs every presentation's statement;
+   *   - `unavailable`: the device HAS the hardware (a recorded key, or a Secure Enclave / TPM that
+   *     made a key) but no statement can be produced here — every presentation is refused before
+   *     any burn ({@link DeviceBindingUnavailableError}), never sent unbound;
+   *   - `none`: no usable hardware, no registered agent device here, statements turned off
+   *     (`PROVIAN_DEVICE_STATEMENT=none`) or `deviceStatementSource: null` — presentations go out
+   *     unbound unless the challenge requires binding.
    */
-  async ensureDeviceStatementSource(): Promise<DeviceStatementSource | null> {
-    const source = this.deviceStatementSource();
-    if (source || this.config.deviceStatementSource !== undefined) return source;
-    this.ensuredStatementKey ??= (async () => {
+  async deviceBindingState(): Promise<DeviceBindingState> {
+    if (this.config.deviceStatementSource !== undefined) {
+      const given = this.config.deviceStatementSource;
+      return given ? { status: 'hardware', source: given } : { status: 'none' };
+    }
+    const existing = this.deviceStatementSource();
+    if (existing) return { status: 'hardware', source: existing };
+    this.ensuredBinding ??= (async (): Promise<DeviceBindingState> => {
       const ensure = this.config.ensureDeviceStatementKey ?? ((walletId: string) => ensureDeviceStatementKey({ walletId }));
       let result: EnsureDeviceStatementKeyResult;
-      try { result = await ensure(this.config.walletId); } catch { return null; }
-      if (result.status !== 'registered' && result.status !== 'present') return null;
-      this.resolvedStatementSource = undefined;
-      return this.deviceStatementSource();
+      try {
+        result = await ensure(this.config.walletId);
+      } catch (err) {
+        // The default never throws; an unknown failure is never read as "no hardware".
+        return { status: 'unavailable', reason: `the device's hardware key could not be checked (${(err as Error).message})` };
+      }
+      if (result.status === 'registered' || result.status === 'present') {
+        this.resolvedStatementSource = undefined;
+        const source = this.deviceStatementSource();
+        return source
+          ? { status: 'hardware', source }
+          : { status: 'unavailable', reason: 'its recorded hardware key cannot sign on this machine (the signer or TPM is not reachable)' };
+      }
+      if (result.status === 'unavailable' && result.hardware === true) {
+        return { status: 'unavailable', reason: `its hardware key could not be registered (${result.reason})` };
+      }
+      return { status: 'none' };
     })();
-    return this.ensuredStatementKey;
+    const state = await this.ensuredBinding;
+    // A device with the hardware whose key could not be made usable tries again on its next
+    // presentation (each refused until then); a settled answer is kept for this instance.
+    if (state.status === 'unavailable') this.ensuredBinding = undefined;
+    return state;
+  }
+
+  /**
+   * The statement source, first giving this device a hardware key if it has none (see
+   * {@link deviceBindingState}); null when there is none.
+   */
+  async ensureDeviceStatementSource(): Promise<DeviceStatementSource | null> {
+    const state = await this.deviceBindingState();
+    return state.status === 'hardware' ? state.source : null;
+  }
+
+  /**
+   * The source a presentation must use, or null for an unbound one. Throws
+   * {@link DeviceBindingUnavailableError} when a statement is owed and cannot be produced.
+   */
+  private async bindingSourceFor(required: boolean, stage: 'before_burn' | 'before_present'): Promise<DeviceStatementSource | null> {
+    const state = await this.deviceBindingState();
+    if (state.status === 'unavailable') throw new DeviceBindingUnavailableError(state.reason, { requiredByRequester: required, stage });
+    if (state.status === 'none') {
+      if (required) throw new DeviceBindingUnavailableError(undefined, { stage });
+      return null;
+    }
+    return state.source;
   }
 
   constructor(private readonly config: CommonsInstitutionsConfig) {
@@ -3605,17 +3672,18 @@ export class CommonsInstitutions {
     }
     const { requesterVerdict: _v, fetchRequesterKeys: _f, requestKey, ...buildParams } = params;
     void _v; void _f;
-    // A signed challenge that requires device binding: refuse before anything is sent when this agent
-    // has no hardware statement source (the relay would refuse it, with the burn unconsumed).
+    // The device statement is produced before anything is sent: a device with the hardware never
+    // presents unbound, and a challenge that requires binding is refused when there is no hardware
+    // (the relay would refuse it, with the burn unconsumed).
     const required = env !== undefined && isSignedChallenge(env) && env.require?.device_binding === true;
-    const source = await this.ensureDeviceStatementSource();
-    if (required && !source) throw new DeviceBindingUnavailableError();
+    const source = await this.bindingSourceFor(required, 'before_present');
     const { body, binding } = buildAgentPresentationRequest({
       ...buildParams,
       ...(requestKey ? { requestKey: { publicJwk: requestKey.publicJwk, thumbprint: requestKey.thumbprint } } : {}),
     });
     const statement = await deviceStatementFor(source, binding, {
       required,
+      stage: 'before_present',
       ...(this.config.sessionId !== undefined ? { sessionId: this.config.sessionId } : {}),
       ...(params.nowSeconds !== undefined ? { nowSeconds: params.nowSeconds } : {}),
     });
@@ -3773,8 +3841,10 @@ export class CommonsInstitutions {
     // before anything burns (the relay verifies it exactly as it will at present time).
     const env=build.challengeEnvelope;
     const required=env!==undefined&&isSignedChallenge(env)&&env.require?.device_binding===true;
-    const statement=await deviceStatementFor(await this.ensureDeviceStatementSource(),binding,{
+    // A device with the hardware proves here that it signs, before the burn: a failure refuses now.
+    const statement=await deviceStatementFor(await this.bindingSourceFor(required,'before_burn'),binding,{
       required,
+      stage:'before_burn',
       ...(this.config.sessionId!==undefined?{sessionId:this.config.sessionId}:{}),
       ...(nowSeconds!==undefined?{nowSeconds}:{}),
     });
@@ -3812,8 +3882,11 @@ export class CommonsInstitutions {
       /** Bind this request-signing key (the presentation then rides in signed HTTP requests). */
       requestKey?: RequestKey;
       /**
-       * Send the token to the challenge's return address after presenting (default true). Only a
-       * signed domain challenge names one; the result's `delivery` carries the gate's answer.
+       * Send the token to the challenge's return address after presenting. Only a signed domain
+       * challenge names one; the result's `delivery` carries the gate's answer. Default: true, except
+       * for a presentation bound to a `requestKey`: that one rides in the signed retry to the resource
+       * (signedFetch), which is its delivery, and sending it to the return address first would spend
+       * it there. Pass `deliver: true` to send it to the return address anyway.
        */
       deliver?: boolean;
     },
@@ -3835,11 +3908,9 @@ export class CommonsInstitutions {
     }
     if (!opts.privateKeyHex) throw new ProvianValidationError('privateKeyHex is required to burn and sign the presentation');
     if (!opts.rpcUrl) throw new ProvianValidationError('rpcUrl is required to broadcast the burn');
-    // A signed challenge requiring device binding is refused BEFORE any burn when this agent has no
-    // hardware device statement source.
-    if (isSignedChallenge(parsed) && parsed.require?.device_binding === true && !(await this.ensureDeviceStatementSource())) {
-      throw new DeviceBindingUnavailableError();
-    }
+    // Device binding is settled BEFORE any burn: a challenge requiring it with no hardware here, or a
+    // device whose hardware cannot produce its statement, is refused now with nothing burned.
+    await this.bindingSourceFor(isSignedChallenge(parsed) && parsed.require?.device_binding === true, 'before_burn');
 
     const predicates: PredicateRequest[] = [...(parsed.predicates ?? [])];
     const asked: CanonicalDisclosureRequest[] = [...(parsed.disclosures ?? [])];
@@ -3923,8 +3994,10 @@ export class CommonsInstitutions {
       ...(opts.requestKey ? { requestKey: opts.requestKey } : {}),
     });
 
-    // The token goes back to the gate on its own when its verified challenge names a return address.
-    const delivery = opts.deliver !== false && requesterVerdict.status === 'verified' && challengeReturnUrl(parsed) !== null
+    // The token goes back to the gate on its own when its verified challenge names a return address,
+    // unless it is bound to a request key: then the signed retry to the resource is its delivery.
+    const deliver = opts.deliver ?? opts.requestKey === undefined;
+    const delivery = deliver && requesterVerdict.status === 'verified' && challengeReturnUrl(parsed) !== null
       ? await deliverPresentation(parsed, pres.token, { fetchFn: this.config.fetch })
       : undefined;
     return {
@@ -4046,24 +4119,77 @@ export class CommonsInstitutions {
    * The outcomes gates recorded about this agent's presentations (`GET
    * /v1/agent/wallet/:id/outcomes`): each gate's signed record of what followed (favorable:
    * completed, paid; adverse: violated_policy, exceeded_scope, harmful_output, security_incident),
-   * with any contest beside it.
+   * with any contest beside it, newest first.
+   *
+   * The relay answers one page at a time (the newest 50, then older pages by cursor). With no
+   * argument this returns the FIRST page's outcomes as an array. Pass `{ cursor }` (null or absent
+   * for the first page) to get `{ outcomes, next_cursor }` and follow `next_cursor` to older pages;
+   * {@link allOutcomes} walks every page.
    */
-  async listOutcomes(): Promise<Array<Record<string, unknown>>> {
-    const res = await requestJSON(this.config, `/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/outcomes`, { method: 'GET' });
+  listOutcomes(): Promise<Array<Record<string, unknown>>>;
+  listOutcomes(opts: { cursor?: string | null }): Promise<GateOutcomePage>;
+  async listOutcomes(opts?: { cursor?: string | null }): Promise<Array<Record<string, unknown>> | GateOutcomePage> {
+    const page = await this.readOutcomePage(opts?.cursor ?? null);
+    return opts === undefined ? page.outcomes : page;
+  }
+
+  /** Every outcome gates recorded about this agent, newest first, across every page. */
+  async *allOutcomes(): AsyncGenerator<Record<string, unknown>, void, undefined> {
+    const seen = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const page: GateOutcomePage = await this.readOutcomePage(cursor);
+      for (const row of page.outcomes) yield row;
+      cursor = page.next_cursor;
+      if (cursor !== null) {
+        if (seen.has(cursor)) throw new ProvianNetworkError('the relay\'s outcome cursor did not advance');
+        seen.add(cursor);
+      }
+    } while (cursor !== null);
+  }
+
+  /**
+   * One outcome by id (`GET /v1/agent/wallet/:id/outcomes/:outcome_id`), on whatever page it falls,
+   * or null when the relay has no such outcome for this agent (404 `outcome_not_found`).
+   */
+  async getOutcome(outcomeId: string): Promise<Record<string, unknown> | null> {
+    if (!OUTCOME_ID_RE.test(outcomeId)) throw new ProvianValidationError('outcomeId is not an outcome id');
+    let res: Record<string, unknown>;
+    try {
+      res = await requestJSON(this.config, `/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/outcomes/${encodeURIComponent(outcomeId)}`, { method: 'GET' });
+    } catch (err) {
+      if (err instanceof ProvianNetworkError && err.httpStatus === 404
+        && (err.relayCode === 'outcome_not_found' || err.details?.error === 'outcome_not_found')) return null;
+      throw err;
+    }
+    const row = res.outcome;
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) throw new ProvianNetworkError('the relay answered with no outcome');
+    return row as Record<string, unknown>;
+  }
+
+  private async readOutcomePage(cursor: string | null): Promise<GateOutcomePage> {
+    const qs = cursor !== null ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    const res = await requestJSON(this.config, `/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/outcomes${qs}`, { method: 'GET' });
     const rows = (res as { outcomes?: unknown }).outcomes;
-    return Array.isArray(rows) ? rows.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null) : [];
+    const next = (res as { next_cursor?: unknown }).next_cursor;
+    return {
+      outcomes: Array.isArray(rows) ? rows.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null && !Array.isArray(r)) : [],
+      next_cursor: typeof next === 'string' && next.length > 0 ? next : null,
+    };
   }
 
   /**
    * Contest an outcome a gate recorded (`POST /v1/agent/wallet/:id/outcomes/:outcome_id/contest`).
    * The statement is recorded beside the outcome wherever the outcome shows; it changes nothing the
-   * gate signed.
+   * gate signed. It is 1 to 2,000 Unicode characters (code points) after trimming, the relay's rule;
+   * a longer one is refused here, before anything is sent.
    */
   async contestOutcome(outcomeId: string, statement: string): Promise<Record<string, unknown>> {
-    if (!/^[A-Za-z0-9_:.-]{1,200}$/.test(outcomeId)) throw new ProvianValidationError('outcomeId is not an outcome id');
-    const text = typeof statement === 'string' ? statement.trim() : '';
-    if (text.length === 0) throw new ProvianValidationError('a contest needs a statement');
-    if (text.length > 4000) throw new ProvianValidationError('a contest statement is at most 4000 characters');
+    if (!OUTCOME_ID_RE.test(outcomeId)) throw new ProvianValidationError('outcomeId is not an outcome id');
+    const raw = typeof statement === 'string' ? statement.trim() : '';
+    if (raw.length === 0) throw new ProvianValidationError('a contest needs a statement');
+    const text = parseContestStatement(raw);
+    if (text === null) throw new ProvianValidationError(`a contest statement is at most ${CONTEST_STATEMENT_MAX_CODE_POINTS} characters`);
     const res = await requestJSON(
       this.config,
       `/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/outcomes/${encodeURIComponent(outcomeId)}/contest`,

@@ -981,10 +981,16 @@ const challenge = issuePresentationChallenge({
   returnUrl: 'https://gate.example.com/present/decide', // optional: on your own domain; the presenter posts its token here
 });
 // Show challengeLink(challenge) as a QR code (a phone camera opens Provian straight to it), or hand
-// JSON.stringify(challenge) to the presenter over any channel; keep `challenge`. With a returnUrl,
-// the presenter's app, SDK (respondToChallenge), CLI and MCP POST {"token": "…"} there on their own:
-// read that body with readDeliveredPresentation(body) and verify it below. Answer a repeat of the
-// same token with 409 and your first decision.
+// JSON.stringify(challenge) to the presenter over any channel; keep `challenge`. A challenge is at
+// most CHALLENGE_ENVELOPE_MAX_BYTES (16 KiB) of JSON: every surface refuses a larger one (issuing
+// one throws), so every challenge any surface accepts has a link of at most CHALLENGE_LINK_MAX_LEN
+// (22,000) characters that every reader opens. With a returnUrl, the presenter's app, SDK
+// (respondToChallenge), CLI and MCP POST {"token": "…"} there on their own (a presentation bound to
+// a request key is the exception: its signed retry to your resource is its delivery): read that
+// body with readDeliveredPresentation(body) and verify it below. Answer with JSON
+// {"decision": "allow"|"block", "reasons": [...]}: a 204, or a 2xx naming no decision, reads as
+// "received" (never acceptance), and any 403 reads as a refusal, its plain-text first line as the
+// reason. Answer a repeat of the same token with 409 and your first decision.
 
 // When the token comes back: verify against the challenge you issued, accept it once.
 const r = await verifyPresentationToken(token, {
@@ -1035,7 +1041,15 @@ const { token, requesterVerdict, burnId } = await institutions.respondToChalleng
   privateKeyHex, rpcUrl,
   onRequester: (v) => v.status === 'verified',   // optional: decline unverified requesters
 });
-// hand `token` back to the requester
+// hand `token` back to the requester — or, when the signed challenge names a return address, it
+// has already gone there: `delivery` carries the gate's answer, read the same way on every surface:
+// { delivered: true, status, decision: 'allow' | 'block' | 'received', reasons, repeat, answer }, where
+// 'received' (a 204, or a 2xx naming no decision) is never acceptance, any 403 is 'block' (a
+// plain-text body's first line becomes the reason) and repeat marks a 409 (the gate's earlier
+// answer); or { delivered: false, error } ('answer_too_large', 'redirect_refused',
+// 'deadline_exceeded', 'http_<status>', …), and the token is yours to send again with
+// deliverPresentation(envelope, token). One 15-second deadline (RETURN_DELIVERY_DEADLINE_MS) covers
+// the lookup, the POST and reading the answer. `deliver: false` keeps the token local.
 
 // Or step by step: check → broadcast → present (the relay records the burn inside the present
 // call once it is mined; burnId is derived from the tx). For a burn you recorded yourself, pass
@@ -1101,7 +1115,7 @@ provian verify --token <token> --challenge-json @challenge.json          # reque
 ### Device-bound and request-bound presentations
 
 **Device statement.** When the agent runs on a registered device of its own wallet
-whose key is hardware, every presentation carries a `device_statement`: the device
+on a machine with the hardware, every presentation carries a `device_statement`: the device
 signs `provian-device-statement-v1\n<canonicalJson({v, device_id, scheme, binding_sha256, iat, session?})>`,
 where `binding_sha256` is sha256 hex of the exact presentation binding the
 presenter signed. Sources, resolved from `~/.provian/credentials`
@@ -1120,16 +1134,27 @@ An agent device gets its statement key automatically (`ensureDeviceStatementKey(
 (provian-se-sign ships in the package and is put at `~/.provian/bin`), on Linux the certified
 attestation key of a cloud vTPM else a TPM-resident key, on Windows a TPM-resident key. Agent
 registration makes it, the observer daemon makes it at start if it is missing, and
-`CommonsInstitutions` makes it before a presentation if it is still missing. On Linux the TPM needs
-tpm2-tools and a user in the `tss` group; when a key cannot be made the result says why.
+`CommonsInstitutions` (so the CLI too) makes it before a presentation if it is still missing, as
+does the local MCP server. On Linux the TPM needs tpm2-tools and a user in the `tss` group; when a
+key cannot be made the result says why, and `hardware: true` on an `unavailable` result means the
+machine has the hardware but the key could not be registered.
+
+**Binding is automatic with the hardware, and never silently dropped.**
+`deviceBindingState()` reports `hardware` (the key signs every presentation's statement),
+`unavailable` (the machine has the hardware — a recorded key, or a Secure Enclave or TPM that made
+a key — but no statement can be produced here) or `none` (no usable hardware, no registered agent
+device here, or statements turned off). On a machine with the hardware, `respondToChallenge`
+proves the statement before the burn (it rides the preflight) and every presentation carries one;
+when it cannot be produced — the key cannot be registered, or the hardware does not sign —
+`respondToChallenge` / `present` throw `DeviceBindingUnavailableError`
+(`code: 'device_binding_unavailable'`) **before any burn**, never presenting unbound. A failed
+registration is tried again on the next presentation. A machine without the hardware presents
+unbound, except that a signed challenge carrying `require: { device_binding: true }` (signed as a
+`require=device_binding` line) is refused there before any burn too.
 
 `PROVIAN_DEVICE_STATEMENT=none` turns statements off. Pass
 `deviceStatementSource` in `CommonsInstitutionsConfig` to supply your own (or
-`null` to disable). A signed challenge may carry `require: { device_binding: true }`
-(signed as a `require=device_binding` line); `respondToChallenge` / `present` throw
-`DeviceBindingUnavailableError` (`code: 'device_binding_unavailable'`) **before any
-burn** when there is no source, and when the hardware does not sign. Without the
-requirement, a failed signature presents unbound.
+`null` to disable).
 
 **Session content.** The observer keeps a per-session ledger
 (`~/.provian/session-content/<sha256(session id)>.json`) of what each harness
@@ -1157,7 +1182,11 @@ when there is a body, `provian-presentation` when sent; 60-second window, random
 nonce). On `401` with `WWW-Authenticate: Provian challenge="…"` / `Provian-Challenge`
 it verifies the challenge (refusing an invalid, expired or misaddressed one before
 anything is burned), calls `present(envelope, { requestKey, verdict })` for a token,
-and retries once with `Provian-Presentation` and `Provian-Request-Key`. On a `402`
+and retries once with `Provian-Presentation` and `Provian-Request-Key`. That signed
+retry is the presentation's delivery: `respondToChallenge` called with a `requestKey`
+does not also send the token to the challenge's return address (which would spend it
+there first and leave the retry refused as already used), unless you pass
+`deliver: true`. On a `402`
 whose x402 body carries `extensions["provian-presentation"].challenge`, it signs the
 x402 payment first (ceiling `pay.maxAmountAtomic`), then presents, and sends both in
 the same retry; a `402` it cannot pay is returned without presenting. Requests leave
@@ -1167,6 +1196,8 @@ through the SDK egress guard.
 const requestKey = loadOrCreateRequestKey(walletId);
 const fetchSigned = createSignedFetch({
   requestKey,
+  // Bound to the request key, so the token is not sent to the challenge's return address:
+  // the signed retry below carries it to the resource, once.
   present: async (env, { requestKey }) =>
     institutions.respondToChallenge(env, { privateKeyHex, rpcUrl, requestKey }),
   pay: { wallet: { privateKeyHex, address }, maxAmountAtomic: 1_000_000n },
@@ -1189,8 +1220,13 @@ requirement.
 (`kind: 'provian-gate-action'`) verbatim to its approvers; each approver's app shows
 the gate's own `text` and `fields`. `getApprovalReceipt(requestId, actionSha256)`
 reads the Provian-signed receipt (`GET /v1/approvals/:request_id/receipt`) to hand
-the gate. `listOutcomes()` reads the outcomes gates recorded about this agent's
-presentations; `contestOutcome(outcomeId, statement)` records a contest shown beside
+the gate. The outcomes gates recorded about this agent's presentations are paged, newest
+first (the relay sends 50 at a time): `listOutcomes()` returns the first page as an array,
+`listOutcomes({ cursor })` returns `{ outcomes, next_cursor }` (pass `next_cursor` back for the
+next, older page; null on the last), `allOutcomes()` walks every page, and
+`getOutcome(outcomeId)` reads one outcome wherever it falls (null when there is none).
+`contestOutcome(outcomeId, statement)` takes 1 to 2,000 characters (Unicode code points, after
+trimming; the relay's rule, `parseContestStatement`) and records a contest shown beside
 the outcome.
 
 ---

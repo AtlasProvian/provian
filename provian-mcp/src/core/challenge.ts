@@ -40,6 +40,7 @@ import {
   type PredicateRequest,
 } from './presentation';
 import { challengeDisclosuresDigest, normalizeDisclosureRequests, type CanonicalDisclosureRequest } from './disclosure-request';
+import { challengeEnvelopeWithinLimit } from './gate-wire';
 
 export const CHALLENGE_SIGNING_TAG = 'provian-challenge-v1';
 export const CHALLENGE_ENVELOPE_VERSION = 1 as const;
@@ -220,6 +221,8 @@ export function parseChallengeEnvelope(raw: unknown): ChallengeEnvelope | null {
     env.return = obj.return;
   }
   if (obj.sig !== undefined) env.sig = obj.sig;
+  // Every envelope accepted anywhere fits in a link every reader opens (CHALLENGE_ENVELOPE_MAX_BYTES).
+  if (!challengeEnvelopeWithinLimit(env)) return null;
   return env as unknown as ChallengeEnvelope;
 }
 

@@ -37,7 +37,8 @@ export interface DeviceStatementSession {
 /** The signer seam: given the sha256 hex digest, return `provian-se-sign`'s stdout. */
 export type SeSignRunner = (binary: string, args: string[]) => string;
 
-function readEnvFile(file: string): Record<string, string> | null {
+/** The credentials file's KEY=value lines, or null when it is missing, a link, or readable by others. */
+export function readEnvFile(file: string): Record<string, string> | null {
   try {
     const st = fs.lstatSync(file);
     if (!st.isFile() || st.isSymbolicLink()) return null;
@@ -55,7 +56,8 @@ function readEnvFile(file: string): Record<string, string> | null {
   }
 }
 
-function findSeSign(env: NodeJS.ProcessEnv, home: string): string | null {
+/** `provian-se-sign` on PATH or in ~/.provian/bin (where the installer and the agent SDK put it), or null. */
+export function findSeSign(env: NodeJS.ProcessEnv, home: string): string | null {
   // PATH, then where the Provian installer and the agent SDK put it.
   for (const dir of [...(env.PATH ?? '').split(path.delimiter), path.join(home, '.provian', 'bin')]) {
     if (!dir) continue;

@@ -23,6 +23,15 @@ import { guardedFetcher } from './guarded-fetch';
 import { createPrivateKey, sign as cryptoSign, randomBytes } from 'crypto';
 import type { HostResolver } from './egress-guard';
 import {
+  CHALLENGE_ENVELOPE_MAX_BYTES,
+  CHALLENGE_LINK_MAX_LEN,
+  RETURN_ANSWER_MAX_BYTES,
+  challengeEnvelopeWithinLimit,
+  RETURN_DELIVERY_DEADLINE_MS,
+  readReturnAnswer,
+  type ReturnAnswerDecision,
+} from './gate-wire';
+import {
   parseChallengeEnvelope,
   isSignedChallenge,
   isChallengeReturnUrl,
@@ -38,15 +47,27 @@ import { normalizeDisclosureRequests } from './disclosure-request';
 
 /** The link every Provian surface produces for a challenge. */
 export const CHALLENGE_LINK_PREFIX = 'https://provian.ai/present#c=';
-/** Links above this length are refused (a QR code holds about 2,900 bytes). */
-export const CHALLENGE_LINK_MAX_LEN = 4096;
-/** Bounds on the delivery POST and the gate's answer. */
-export const PRESENTATION_DELIVERY_TIMEOUT_MS = 10_000;
-export const PRESENTATION_DELIVERY_RESPONSE_MAX_BYTES = 64 * 1024;
+/**
+ * The longest link any surface reads or writes: the link of the largest envelope a parser accepts
+ * (CHALLENGE_ENVELOPE_MAX_BYTES of JSON), so every challenge accepted anywhere opens everywhere.
+ */
+export { CHALLENGE_LINK_MAX_LEN };
+/** The one end-to-end deadline for a delivery (lookups, POST and reading the answer). */
+export const PRESENTATION_DELIVERY_TIMEOUT_MS = RETURN_DELIVERY_DEADLINE_MS;
+/** The largest answer a gate may send back; a longer one is stopped while it streams. */
+export const PRESENTATION_DELIVERY_RESPONSE_MAX_BYTES = RETURN_ANSWER_MAX_BYTES;
 
-/** The link for a challenge envelope (`https://provian.ai/present#c=…`). */
+/**
+ * The link for a challenge envelope (`https://provian.ai/present#c=…`). Throws for an envelope over
+ * CHALLENGE_ENVELOPE_MAX_BYTES (no reader would open its link); every envelope a parser accepts fits
+ * in CHALLENGE_LINK_MAX_LEN.
+ */
 export function challengeLink(envelope: ChallengeEnvelope): string {
-  return CHALLENGE_LINK_PREFIX + Buffer.from(JSON.stringify(envelope), 'utf8').toString('base64url');
+  const link = CHALLENGE_LINK_PREFIX + Buffer.from(JSON.stringify(envelope), 'utf8').toString('base64url');
+  if (!challengeEnvelopeWithinLimit(envelope) || link.length > CHALLENGE_LINK_MAX_LEN) {
+    throw new Error(`the challenge is larger than ${CHALLENGE_ENVELOPE_MAX_BYTES} bytes, so its link would be longer than any reader opens`);
+  }
+  return link;
 }
 
 /**
@@ -91,9 +112,24 @@ export function readDeliveredPresentation(body: unknown): string | null {
   return typeof token === 'string' && token.length > 0 && token.length <= 256 * 1024 ? token : null;
 }
 
-/** What the gate answered when the token was sent to its return address. */
+/**
+ * What the gate answered when the token was sent to its return address (read with the shared
+ * {@link readReturnAnswer}). `decision` is `allow` or `block` when the gate named one, and `received`
+ * when it took the token and said nothing about it (a 204, or a 2xx with no decision): received is
+ * never acceptance. A 403 is a refusal whatever its body; `reasons` carries the gate's words (a
+ * plain-text 403's first line). `repeat` is true for a 409, the gate's earlier answer to this token.
+ * `answer` is the JSON body, or null when the body was empty or not JSON.
+ */
 export type PresentationDelivery =
-  | { readonly delivered: true; readonly url: string; readonly status: number; readonly answer: unknown }
+  | {
+    readonly delivered: true;
+    readonly url: string;
+    readonly status: number;
+    readonly answer: unknown;
+    readonly decision: ReturnAnswerDecision;
+    readonly reasons: readonly string[];
+    readonly repeat: boolean;
+  }
   | { readonly delivered: false; readonly url: string; readonly error: string; readonly status?: number };
 
 /**
@@ -129,8 +165,10 @@ async function readCapped(res: Response, max: number, controller: AbortControlle
 /**
  * POST the presentation token to the challenge's return address through the SDK egress guard
  * (https only, public addresses only, no redirects). Never throws: a failure is reported in the
- * result, and the token stays the caller's to send again. `delivered` means the gate answered
- * (any 2xx, a 403 refusal with a body, or a 409 "already decided" with a body); its JSON answer is in `answer`.
+ * result, and the token stays the caller's to send again. One end-to-end deadline
+ * (RETURN_DELIVERY_DEADLINE_MS, or `timeoutMs`) covers the lookup, the POST and reading the answer.
+ * `delivered` means the gate answered: any 2xx, any 403 (a refusal, whatever its body) or a 409
+ * (its earlier answer); `decision` says what it answered.
  */
 export async function deliverPresentation(
   envelope: ChallengeEnvelope,
@@ -141,27 +179,32 @@ export async function deliverPresentation(
   if (url === null) return { delivered: false, url: envelope.return ?? '', error: 'no_return_address' };
   const f = guardedFetcher(opts.fetchFn, opts.resolveHost);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? PRESENTATION_DELIVERY_TIMEOUT_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<'deadline'>((resolve) => {
+    timer = setTimeout(() => { controller.abort(); resolve('deadline'); }, opts.timeoutMs ?? RETURN_DELIVERY_DEADLINE_MS);
+  });
+  const attempt = (async (): Promise<PresentationDelivery> => {
+    try {
+      const res = await f(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ token }),
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      const text = await readCapped(res, RETURN_ANSWER_MAX_BYTES, controller);
+      const read = readReturnAnswer(res.status, text);
+      if (!read.delivered) return { delivered: false, url, status: read.status, error: read.error };
+      return { delivered: true, url, status: read.status, answer: read.body, decision: read.decision, reasons: read.reasons, repeat: read.repeat };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      // The egress guard stops a 3xx before it is read: the shared wire calls that redirect_refused.
+      return { delivered: false, url, error: message === 'egress redirect refused' ? 'redirect_refused' : message };
+    }
+  })();
   try {
-    const res = await f(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ token }),
-      redirect: 'manual',
-      signal: controller.signal,
-    });
-    const text = await readCapped(res, PRESENTATION_DELIVERY_RESPONSE_MAX_BYTES, controller);
-    if (text === null) {
-      return { delivered: false, url, status: res.status, error: 'answer_too_large' };
-    }
-    let answer: unknown = null;
-    try { answer = text.length > 0 ? JSON.parse(text) : null; } catch { answer = null; }
-    if ((res.status >= 200 && res.status < 300) || ((res.status === 403 || res.status === 409) && answer !== null)) {
-      return { delivered: true, url, status: res.status, answer };
-    }
-    return { delivered: false, url, status: res.status, error: `http_${res.status}` };
-  } catch (err) {
-    return { delivered: false, url, error: err instanceof Error ? err.message : String(err) };
+    const first = await Promise.race([attempt, deadline]);
+    return first === 'deadline' ? { delivered: false, url, error: 'deadline_exceeded' } : first;
   } finally {
     clearTimeout(timer);
   }
@@ -206,5 +249,9 @@ export function signDomainChallengeLocal(params: {
   const env = { v: CHALLENGE_ENVELOPE_VERSION, ...fields, sig } as ChallengeEnvelope;
   const structural = checkSignedStructure(env);
   if (structural) throw new Error(`signed challenge is not well-formed (${structural})`);
+  // A challenge no reader would accept is never handed out.
+  if (!challengeEnvelopeWithinLimit(env)) {
+    throw new Error(`the challenge is larger than ${CHALLENGE_ENVELOPE_MAX_BYTES} bytes, the most any Provian surface reads (ask fewer or shorter questions)`);
+  }
   return env;
 }

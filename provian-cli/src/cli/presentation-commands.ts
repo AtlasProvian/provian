@@ -65,6 +65,7 @@ import {
   type CanonicalDisclosureRequest,
   type DisclosureAnswerInput,
   type PeStore,
+  type PresentationDelivery,
   loadOrCreateRequestKey,
 } from '@provian/agent-sdk';
 import { loadCommonsInstitutionsConfig, missingCredentialsError } from './commons-institutions-commands';
@@ -376,6 +377,30 @@ export function parseChallengeArg(value: string): ChallengeEnvelope {
 // The requester line (A.3) — printed on every presenter path before any burn
 // ---------------------------------------------------------------------------
 
+/**
+ * One line for what the gate answered at its return address. A decision-less answer (a 204, or a
+ * 2xx naming no decision) is "received", never acceptance.
+ */
+export function deliverySummary(d: PresentationDelivery): string {
+  if (!d.delivered) return `Not delivered to ${d.url} (${d.error}); the token is yours to send again.`;
+  const again = d.repeat ? ' (its earlier answer to this token)' : '';
+  const why = d.reasons.length > 0 ? `: ${d.reasons.join('; ')}` : '';
+  if (d.decision === 'allow') return `Delivered to ${d.url}: allowed${again}${why}`;
+  if (d.decision === 'block') return `Delivered to ${d.url}: refused${again}${why}`;
+  return `Delivered to ${d.url}: received${again}. The gate has the token and named no decision (this is not an acceptance)${why}`;
+}
+
+/**
+ * Whether the token goes to the challenge's return address after presenting. A request-bound
+ * presentation (--request-key) rides in a signed retry to the resource, which is its delivery, so it
+ * is sent to the return address only with --deliver; --no-deliver keeps any token local.
+ */
+function shouldDeliver(flags: Flags): boolean {
+  if (flags['no-deliver'] === true) return false;
+  if (flags.deliver === true) return true;
+  return flags['request-key'] !== true;
+}
+
 export function requesterLine(v: ChallengeVerdict): string {
   switch (v.status) {
     case 'verified':
@@ -608,7 +633,7 @@ export async function cmdRespond(flags: Flags, lists: Lists = {}, depsIn?: Parti
         ...(peFacts.length > 0 ? { peFacts } : {}),
         ...(disclosures ? { disclosures } : {}),
         ...(deps.fetchRequesterKeys ? { fetchRequesterKeys: deps.fetchRequesterKeys } : {}),
-        ...(flags['no-deliver'] === true ? { deliver: false } : {}),
+        deliver: shouldDeliver(flags),
         // Called with an ACCEPTABLE verdict (verified / unverified) BEFORE the burn.
         onRequester: async (verdict) => {
           line = requesterLine(verdict);
@@ -623,6 +648,7 @@ export async function cmdRespond(flags: Flags, lists: Lists = {}, depsIn?: Parti
           return ok;
         },
       });
+      if (out.delivery) deps.log(deliverySummary(out.delivery));
       return {
         status: 'ok',
         requester: line || requesterLine(out.requesterVerdict),
@@ -633,7 +659,7 @@ export async function cmdRespond(flags: Flags, lists: Lists = {}, depsIn?: Parti
         burn_id: out.burnId,
         burn_tx: out.txHash,
         burn_amount_atomic: out.burnAmountAtomic,
-        ...(out.delivery ? { delivery: out.delivery } : {}),
+        ...(out.delivery ? { delivery: out.delivery, delivery_summary: deliverySummary(out.delivery) } : {}),
         ...(flags['request-key'] === true ? { request_key_thumbprint: deps.requestKey(cfg.walletId).thumbprint } : {}),
         ...(disclosures ? { disclosures: disclosures.map((d) => ({ request: d.request, election: d.election, records: (d.records ?? []).length })) } : {}),
       };
@@ -716,12 +742,14 @@ export async function cmdPresent(flags: Flags, lists: Lists = {}, depsIn?: Parti
       ...(env && isSignedChallenge(env) ? { challengeEnvelope: env, requesterVerdict: verdict } : {}),
       ...(flags['request-key'] === true ? { requestKey: deps.requestKey(cfg.walletId) } : {}),
     });
-    // The token goes back to the gate on its own when its verified challenge names a return address.
-    const delivery = env && verdict.status === 'verified' && flags['no-deliver'] !== true && challengeReturnUrl(env) !== null
+    // The token goes back to the gate on its own when its verified challenge names a return address
+    // (a request-bound one only with --deliver: its signed retry is its delivery).
+    const delivery = env && verdict.status === 'verified' && shouldDeliver(flags) && challengeReturnUrl(env) !== null
       ? await deliverPresentation(env, out.token, deps.fetchFn ? { fetchFn: deps.fetchFn } : {})
       : undefined;
+    if (delivery) deps.log(deliverySummary(delivery));
     return { status: 'ok', requester: line, verdict: verdict.status, tier: out.tier, token: out.token, presentation_id: burnId,
-      ...(delivery ? { delivery } : {}),
+      ...(delivery ? { delivery, delivery_summary: deliverySummary(delivery) } : {}),
       ...(flags['request-key'] === true ? { request_key_thumbprint: deps.requestKey(cfg.walletId).thumbprint } : {}), ...(disclosures ? { disclosures: disclosures.map((d) => ({ request: d.request, election: d.election, records: (d.records ?? []).length })) } : {}) };
   } catch (err) {
     return fail(err);
@@ -933,7 +961,13 @@ PRESENTER (every path verifies the challenge BEFORE any burn)
       verify → print the requester → confirm (skip with --yes) → burn the tier
       floor → present. Prints the token, presentation_id, and the burn tx. When
       the verified challenge names a return address the token is sent there and
-      "delivery" shows the gate's answer (--no-deliver to keep it local). Tier
+      "delivery" shows the gate's answer: allow, block (any 403, its reasons
+      shown), or received (the gate took the token and named no decision, which
+      is not an acceptance); a 409 is the gate's earlier answer (repeat). One
+      15-second deadline covers the whole delivery. --no-deliver keeps the token
+      local. With --request-key the token is NOT sent there (it rides in your
+      signed retry to the resource, which is its delivery); --deliver sends it
+      anyway. Tier
       defaults to reputation when the challenge names predicates, else pe_fact
       (which needs --pe). Refusals exit non-zero and never burn.
       --pe names a PE in THIS machine's store (\`provian pes\`): the relay keeps no
@@ -944,18 +978,26 @@ PRESENTER (every path verifies the challenge BEFORE any burn)
                   [--tier pe_fact|reputation] [--pe <pe_id>]... [--request-key]
       Present against a burn you already made (provian burn). Verifies the
       challenge first, and sends the token to a return address the challenge
-      names (--no-deliver to skip). Legacy: --audience + --challenge instead of
-      --challenge-json (shown UNVERIFIED). --challenge-json also takes the link.
+      names, as respond does (--no-deliver to skip; with --request-key only
+      with --deliver). Legacy: --audience + --challenge instead of
+      --challenge-json (shown UNVERIFIED). --challenge-json also takes the link
+      (links up to 22,000 characters: any challenge a Provian surface accepts).
 
   respond / present sign with the sovereign key from PROVIAN_AGENT_PRIVATE_KEY or
   --from-stdin (never argv) and need agent credentials.
 
-  DEVICE BINDING: on a machine whose registered device for this wallet has a
-  hardware key (Mac Secure Enclave, or a registered TPM attestation key) the
-  presentation carries a device statement signed over its exact binding, with
-  the observer's session verdict for PROVIAN_SESSION_ID. A challenge that
-  requires device binding is refused (device_binding_unavailable) before any
-  burn when there is none. PROVIAN_DEVICE_STATEMENT=none turns statements off.
+  DEVICE BINDING is automatic on a machine with the hardware: a Mac with the
+  Secure Enclave (scheme secure_enclave_p256), or a usable TPM on Windows or
+  Linux (tpm_p256, or tpm2_quote for a certified cloud vTPM). When this
+  wallet's registered device has no hardware key yet, one is made and
+  registered before the presentation; every presentation from such a machine
+  then carries a device statement signed over its exact binding, with the
+  observer's session verdict for PROVIAN_SESSION_ID. If the statement cannot be
+  produced there (the key cannot be registered, or the hardware does not sign)
+  the presentation is refused (device_binding_unavailable) before any burn,
+  never sent unbound. A machine without the hardware presents unbound, and a
+  challenge that requires device binding is refused there before any burn.
+  PROVIAN_DEVICE_STATEMENT=none turns statements off.
   --request-key binds this wallet's Ed25519 request-signing key (kept in
   ~/.provian/request-keys/) so the token can ride in signed HTTP requests.
 
