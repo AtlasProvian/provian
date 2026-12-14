@@ -353,6 +353,8 @@ describe('a gate withdrawing its own adverse outcome', () => {
       ['withdrawal_adverse_only', async () => refusal(withdrawGateOutcome(await filed('completed'), signWithdrawal({ outcome_id: `${BURN}__favorable` }), at))],
       ['withdrawal_outside_window', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ withdrawn_at: NOW_S - 600 }), at))],
       ['withdrawal_outside_window', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ withdrawn_at: NOW_S + 3600 }), at))],
+      // Thirty-one days after the outcome was recorded, it can no longer be withdrawn.
+      ['withdrawal_outside_window', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ withdrawn_at: NOW_S + 31 * 86400 }), NOW + 31 * 86400_000))],
       ['outcome_bad_signature', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({}, otherKeys.privateKey), at))],
       ['outcome_bad_signature', async () => refusal(withdrawGateOutcome(await filed(), { ...signWithdrawal({}), withdrawn_at: NOW_S + 101 }, at))],
       ['outcome_wrong_key', async () => refusal(withdrawGateOutcome(await filed(), signWithdrawal({ kid: 'gate-2' }), at))],

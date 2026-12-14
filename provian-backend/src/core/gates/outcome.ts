@@ -30,7 +30,9 @@
  * once, with a statement that shows beside it everywhere the outcome shows (`gate_outcome_contested`,
  * record only).
  *
- * The gate that filed an adverse outcome may withdraw it, once, with a record signed by its domain key:
+ * The gate that filed an adverse outcome may withdraw it, once, within 31 days of recording it (the
+ * life of the outcome's act record, which proves the count it cancels), with a record signed by its
+ * domain key:
  *
  *   { v: 1, kind: 'provian-gate-outcome-withdrawal', gate, kid, outcome_id, withdrawn_at, sig }
  *
@@ -62,6 +64,7 @@ import { utcDayKey } from '../pvt/actor-stats';
 import { METER_RELAY_ACTS_COLLECTION } from '../meter/meter-relay-authored';
 import { privateRetentionCollection } from '../provenance/private-retention';
 import { readActRowInTransaction } from '../meter/act-row-store';
+import { METER_KEY_LIFETIME_MS } from '../meter/meter-constants';
 
 export const GATE_OUTCOME_KIND = 'provian-gate-outcome';
 export const GATE_OUTCOME_SIGNING_TAG = 'provian-gate-outcome-v1';
@@ -504,6 +507,9 @@ export interface GateOutcomeWithdrawalRecord {
   readonly sig: string;
 }
 
+/** A withdrawal comes while the outcome's act record (its proof of being counted) is kept. */
+export const GATE_OUTCOME_WITHDRAWAL_WINDOW_MS = METER_KEY_LIFETIME_MS;
+
 const WITHDRAWAL_KEYS = new Set(['v', 'kind', 'gate', 'kid', 'outcome_id', 'withdrawn_at', 'sig']);
 
 /** The exact bytes the gate signed for a withdrawal. */
@@ -583,7 +589,8 @@ export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, 
   if (preRow.gate_domain !== record.gate) throw new GateOutcomeError(403, 'gate_not_filer');
   if (preRow.group !== 'adverse') throw new GateOutcomeError(409, 'withdrawal_adverse_only');
   if (preRow.withdrawn === true) throw new GateOutcomeError(409, 'outcome_already_withdrawn');
-  if (record.withdrawn_at < preRow.occurred_at || record.withdrawn_at > nowSeconds + PRESENTATION_CLOCK_SKEW_SECONDS) {
+  if (record.withdrawn_at < preRow.occurred_at || record.withdrawn_at > nowSeconds + PRESENTATION_CLOCK_SKEW_SECONDS
+    || nowMs >= preRow.recorded_at_ms + GATE_OUTCOME_WITHDRAWAL_WINDOW_MS) {
     throw new GateOutcomeError(400, 'withdrawal_outside_window');
   }
 
