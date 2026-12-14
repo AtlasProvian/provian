@@ -310,6 +310,9 @@ export function createDeviceHardwareKeyRouter(deps: { db: Firestore }): Router {
         if (d.hardware_key !== undefined) return 'hardware_key_already_registered';
         txn.update(ref, {
           hardware_key: { scheme: 'tpm2_quote', ak_spki_sha256: verdict.fields!.signer_key_sha256, registered_at_ms: Date.now() },
+          // A top-level copy, so a record witnessed by this key can name the device's owner
+          // (`POST /v1/wallet/witness-names`): only top-level fields are lookup-indexed.
+          hardware_key_spki_sha256: verdict.fields!.signer_key_sha256,
           hardware_key_chain: b.ak_cert_chain,
         });
         return 'ok';
