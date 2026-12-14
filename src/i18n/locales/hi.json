@@ -146,7 +146,8 @@
     "filingRecords_other": "आपके एजेंटों के {{count}} रिकॉर्ड सहेजे जा रहे हैं…",
     "filingRecordsNoCount": "आपके एजेंटों के रिकॉर्ड सहेजे जा रहे हैं…",
     "pvtTokenName": "Provian वैल्यू टोकन",
-    "pvtUpdating": "अपडेट हो रहा है…"
+    "pvtUpdating": "अपडेट हो रहा है…",
+    "activity": "गतिविधि"
   },
   "lockdown": {
     "title": "आपातकालीन लॉकडाउन",
@@ -769,7 +770,18 @@
     "approveSendBiometric": "{{amount}} {{symbol}} को भेजने की स्वीकृति दें",
     "enableBiometricToSend": "भेजने के लिए डिवाइस सेटिंग्स में Face ID/फिंगरप्रिंट सक्षम करें।",
     "noTokenAddress": "श्रृंखला {{chainId}} पर {{symbol}} के लिए कोई टोकन पता नहीं मिला",
-    "balanceAfter": "इसके बाद {{amount}} {{symbol}} शेष है"
+    "balanceAfter": "इसके बाद {{amount}} {{symbol}} शेष है",
+    "scanTitle": "पता स्कैन करें",
+    "scanHint": "अपना कैमरा किसी वॉलेट पते के QR कोड की ओर करें।",
+    "cameraDeniedTitle": "कैमरा एक्सेस चाहिए",
+    "cameraDenied": "पता स्कैन करने के लिए सेटिंग्स में कैमरा एक्सेस की अनुमति दें।",
+    "invalidAddressQr": "इस QR कोड में कोई वॉलेट पता नहीं है।",
+    "max": "Max",
+    "maxLabel": "अपना पूरा {{symbol}} भेजें",
+    "maxFeeTooHighTitle": "शुल्क के लिए पर्याप्त नहीं",
+    "maxFeeTooHigh": "आपका {{symbol}} बैलेंस नेटवर्क शुल्क को कवर नहीं करता।",
+    "maxNoBalance": "आपके पास भेजने के लिए कोई {{symbol}} नहीं है।",
+    "maxFeeUnavailable": "नेटवर्क शुल्क का अनुमान नहीं लगाया जा सका। इसके बजाय राशि दर्ज करें।"
   },
   "profile": {
     "editProfile": "प्रोफाइल संपादित करें",
@@ -5399,7 +5411,10 @@
     "commonsPriceIfNeeded": "अगर इस व्यक्ति के साथ आपकी पहले से बातचीत या काम है, तो यह मुफ़्त है। नहीं तो {{pvt}} PVT से 7 दिन तक उन्हें संदेश भेज सकते हैं, और ये PVT नष्ट होते हैं, किसी को नहीं जाते।",
     "priceChanged": "रकम बदल गई है। इसे बंद करके नई रकम देखें।",
     "priceUnavailable": "Provian से मौजूदा कीमत नहीं पढ़ी जा सकी। कुछ भी नहीं लिया गया। थोड़ी देर बाद फिर कोशिश करें।",
-    "presentPriceChanged": "कीमत अब {{fee}} PVT है। कुछ भी नहीं लिया गया। नई रकम देखें और फिर से टैप करें।"
+    "presentPriceChanged": "कीमत अब {{fee}} PVT है। कुछ भी नहीं लिया गया। नई रकम देखें और फिर से टैप करें।",
+    "assetRecentTransactions": "हाल के लेनदेन",
+    "seeFullHistory": "पूरा इतिहास देखें",
+    "assetHistoryTitle": "{{symbol}} इतिहास"
   },
   "webApp": {
     "unlock": {

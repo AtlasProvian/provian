@@ -146,7 +146,8 @@
     "filingRecords_other": "Đang lưu {{count}} bản ghi từ các tác tử của bạn…",
     "filingRecordsNoCount": "Đang lưu bản ghi từ các tác tử của bạn…",
     "pvtTokenName": "Mã thông báo giá trị Provian",
-    "pvtUpdating": "Đang cập nhật…"
+    "pvtUpdating": "Đang cập nhật…",
+    "activity": "Hoạt động"
   },
   "lockdown": {
     "title": "Khóa khẩn cấp",
@@ -769,7 +770,18 @@
     "approveSendBiometric": "Phê duyệt gửi {{amount}} {{symbol}}",
     "enableBiometricToSend": "Bật Face ID / dấu vân tay trong cài đặt thiết bị để gửi.",
     "noTokenAddress": "Không tìm thấy địa chỉ mã thông báo cho {{symbol}} trên chuỗi {{chainId}}",
-    "balanceAfter": "Sau này: {{amount}} {{symbol}} còn lại"
+    "balanceAfter": "Sau này: {{amount}} {{symbol}} còn lại",
+    "scanTitle": "Quét địa chỉ",
+    "scanHint": "Hướng camera vào mã QR của địa chỉ ví.",
+    "cameraDeniedTitle": "Cần quyền truy cập camera",
+    "cameraDenied": "Cho phép truy cập camera trong Cài đặt để quét địa chỉ.",
+    "invalidAddressQr": "Mã QR này không chứa địa chỉ ví.",
+    "max": "Tối đa",
+    "maxLabel": "Gửi toàn bộ {{symbol}} của bạn",
+    "maxFeeTooHighTitle": "Không đủ trả phí",
+    "maxFeeTooHigh": "Số dư {{symbol}} của bạn không đủ trả phí mạng.",
+    "maxNoBalance": "Bạn không có {{symbol}} để gửi.",
+    "maxFeeUnavailable": "Không thể ước tính phí mạng. Hãy nhập số tiền."
   },
   "profile": {
     "editProfile": "Chỉnh sửa hồ sơ",
@@ -5399,7 +5411,10 @@
     "commonsPriceIfNeeded": "Miễn phí nếu bạn đã có cuộc trò chuyện hoặc công việc với người này. Nếu chưa, {{pvt}} PVT bao gồm 7 ngày nhắn tin với họ, và số PVT này sẽ bị hủy, không trả cho ai.",
     "priceChanged": "Số tiền đã thay đổi. Hãy đóng cửa sổ này và kiểm tra số tiền mới.",
     "priceUnavailable": "Không đọc được giá hiện tại từ Provian. Chưa có khoản nào bị trừ. Hãy thử lại sau giây lát.",
-    "presentPriceChanged": "Giá hiện là {{fee}} PVT. Chưa có khoản nào bị trừ. Hãy kiểm tra số tiền mới và chạm lại."
+    "presentPriceChanged": "Giá hiện là {{fee}} PVT. Chưa có khoản nào bị trừ. Hãy kiểm tra số tiền mới và chạm lại.",
+    "assetRecentTransactions": "Giao dịch gần đây",
+    "seeFullHistory": "Xem toàn bộ lịch sử",
+    "assetHistoryTitle": "Lịch sử {{symbol}}"
   },
   "webApp": {
     "unlock": {

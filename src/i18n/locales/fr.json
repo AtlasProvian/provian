@@ -146,7 +146,8 @@
     "filingRecords_other": "Classement de {{count}} enregistrements de vos agents…",
     "filingRecordsNoCount": "Classement des enregistrements de vos agents…",
     "pvtTokenName": "Jeton de valeur Provian",
-    "pvtUpdating": "Actualisation…"
+    "pvtUpdating": "Actualisation…",
+    "activity": "Activité"
   },
   "lockdown": {
     "title": "Verrouillage d'urgence",
@@ -769,7 +770,18 @@
     "approveSendBiometric": "Approuver l'envoi de {{amount}} {{symbol}}",
     "enableBiometricToSend": "Activez Face ID / empreinte digitale dans les paramètres de l'appareil à envoyer.",
     "noTokenAddress": "Aucune adresse de jeton trouvée pour {{symbol}} sur la chaîne {{chainId}}",
-    "balanceAfter": "Après cela : {{amount}} {{symbol}} restant"
+    "balanceAfter": "Après cela : {{amount}} {{symbol}} restant",
+    "scanTitle": "Scanner une adresse",
+    "scanHint": "Dirigez votre appareil photo vers le QR code d'une adresse de portefeuille.",
+    "cameraDeniedTitle": "Accès à l'appareil photo requis",
+    "cameraDenied": "Autorisez l'accès à l'appareil photo dans Réglages pour scanner une adresse.",
+    "invalidAddressQr": "Ce QR code ne contient pas d'adresse de portefeuille.",
+    "max": "Max",
+    "maxLabel": "Envoyer tout votre {{symbol}}",
+    "maxFeeTooHighTitle": "Solde insuffisant pour les frais",
+    "maxFeeTooHigh": "Votre solde {{symbol}} ne couvre pas les frais de réseau.",
+    "maxNoBalance": "Vous n'avez pas de {{symbol}} à envoyer.",
+    "maxFeeUnavailable": "Les frais de réseau n'ont pas pu être estimés. Saisissez un montant."
   },
   "profile": {
     "editProfile": "Modifier le profil",
@@ -5399,7 +5411,10 @@
     "commonsPriceIfNeeded": "Gratuit si vous avez déjà une conversation ou une mission avec cette personne. Sinon, {{pvt}} PVT couvrent 7 jours de messages avec elle, et les PVT sont détruits et personne ne les reçoit.",
     "priceChanged": "Le montant a changé. Fermez cette fenêtre et vérifiez le nouveau montant.",
     "priceUnavailable": "Impossible de lire le prix actuel auprès de Provian. Rien n'a été prélevé. Réessayez dans un instant.",
-    "presentPriceChanged": "Le prix est maintenant de {{fee}} PVT. Rien n'a été prélevé. Vérifiez le nouveau montant et touchez à nouveau."
+    "presentPriceChanged": "Le prix est maintenant de {{fee}} PVT. Rien n'a été prélevé. Vérifiez le nouveau montant et touchez à nouveau.",
+    "assetRecentTransactions": "Transactions récentes",
+    "seeFullHistory": "Voir tout l'historique",
+    "assetHistoryTitle": "Historique {{symbol}}"
   },
   "webApp": {
     "unlock": {

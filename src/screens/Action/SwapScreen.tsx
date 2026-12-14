@@ -15,7 +15,7 @@ import { quoteSwap, swapRouteKind } from '../../core/swap/swapQuoteRouter';
 import { beginSubmission, requoteApplies } from '../../core/swap/swapSubmission';
 import { solanaCostRows, lamportsToSol, type SolanaCostSummary } from '../../core/swap/solanaCosts';
 import { swapDestinationAssets } from '../../core/chains/solana/tokens';
-import { formatSolAtLeast, formatSolHeld } from './sendAssetSelection';
+import { formatSolAtLeast, formatSolHeld, initialSwapPair } from './sendAssetSelection';
 import { BiometricAuthError, BiometricNotAvailableError } from '../../core/security/requireBiometric';
 import SeedManager from '../../core/wallet/SeedManager';
 import PriceService from '../../core/prices/PriceService';
@@ -85,14 +85,17 @@ const SOL_COST_LABEL_KEY: Record<ReturnType<typeof solanaCostRows>[number]['kind
     other: 'swap.solOtherAccounts',
 };
 
-const SwapScreen = ({ navigation }: any) => {
+const SwapScreen = ({ navigation, route }: any) => {
     const { t } = useTranslation();
     const { assets, address, solanaAddress } = useWalletStore(); // [Fix 9G] Get address from store
     const { colors: themeColors } = useTheme();
 
     const backgroundGradient = GRADIENTS.backgroundDiagonal;
-    const [fromAsset, setFromAsset] = useState(assets[0] ?? null);
-    const [toAsset, setToAsset] = useState(assets[3] ?? assets[1] ?? null);
+    // An asset's own Swap starts from that asset; the "to" side is the usual default unless that is
+    // the same asset, then the next one.
+    const [initialPair] = useState(() => initialSwapPair(assets, route?.params?.assetSymbol, route?.params?.assetChain));
+    const [fromAsset, setFromAsset] = useState(initialPair.from);
+    const [toAsset, setToAsset] = useState(initialPair.to);
     const [amount, setAmount] = useState('');
     const [loading, setLoading] = useState(false);
     const [quoteLoading, setQuoteLoading] = useState(false);

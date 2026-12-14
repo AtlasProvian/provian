@@ -146,7 +146,8 @@
     "filingRecords_other": "Menyimpan {{count}} catatan dari agen Anda…",
     "filingRecordsNoCount": "Menyimpan catatan dari agen Anda…",
     "pvtTokenName": "Token Nilai Provian",
-    "pvtUpdating": "Memperbarui…"
+    "pvtUpdating": "Memperbarui…",
+    "activity": "Aktivitas"
   },
   "lockdown": {
     "title": "Penguncian Darurat",
@@ -769,7 +770,18 @@
     "approveSendBiometric": "Setujui pengiriman {{amount}} {{symbol}}",
     "enableBiometricToSend": "Aktifkan Face ID / sidik jari di pengaturan perangkat untuk mengirim.",
     "noTokenAddress": "Tidak ditemukan alamat token untuk {{symbol}} pada rantai {{chainId}}",
-    "balanceAfter": "Setelah ini: {{amount}} {{symbol}} tersisa"
+    "balanceAfter": "Setelah ini: {{amount}} {{symbol}} tersisa",
+    "scanTitle": "Pindai alamat",
+    "scanHint": "Arahkan kamera ke kode QR alamat dompet.",
+    "cameraDeniedTitle": "Akses kamera diperlukan",
+    "cameraDenied": "Izinkan akses kamera di Pengaturan untuk memindai alamat.",
+    "invalidAddressQr": "Kode QR ini tidak berisi alamat dompet.",
+    "max": "Maks",
+    "maxLabel": "Kirim semua {{symbol}} Anda",
+    "maxFeeTooHighTitle": "Tidak cukup untuk biaya",
+    "maxFeeTooHigh": "Saldo {{symbol}} Anda tidak cukup untuk biaya jaringan.",
+    "maxNoBalance": "Anda tidak punya {{symbol}} untuk dikirim.",
+    "maxFeeUnavailable": "Biaya jaringan tidak dapat diperkirakan. Masukkan jumlah secara manual."
   },
   "profile": {
     "editProfile": "Edit Profil",
@@ -5399,7 +5411,10 @@
     "commonsPriceIfNeeded": "Gratis jika Anda sudah punya percakapan atau pekerjaan dengan orang ini. Jika belum, {{pvt}} PVT mencakup 7 hari saling kirim pesan, dan PVT itu dimusnahkan, tidak diberikan kepada siapa pun.",
     "priceChanged": "Jumlahnya berubah. Tutup jendela ini dan periksa jumlah baru.",
     "priceUnavailable": "Tidak dapat membaca harga saat ini dari Provian. Tidak ada yang ditagih. Coba lagi sebentar lagi.",
-    "presentPriceChanged": "Harganya sekarang {{fee}} PVT. Tidak ada yang ditagih. Periksa jumlah baru lalu ketuk lagi."
+    "presentPriceChanged": "Harganya sekarang {{fee}} PVT. Tidak ada yang ditagih. Periksa jumlah baru lalu ketuk lagi.",
+    "assetRecentTransactions": "Transaksi terbaru",
+    "seeFullHistory": "Lihat seluruh riwayat",
+    "assetHistoryTitle": "Riwayat {{symbol}}"
   },
   "webApp": {
     "unlock": {

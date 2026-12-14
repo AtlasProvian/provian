@@ -146,7 +146,8 @@
     "filingRecords_other": "Archivando {{count}} registros de tus agentes…",
     "filingRecordsNoCount": "Archivando registros de tus agentes…",
     "pvtTokenName": "Token de valor Provian",
-    "pvtUpdating": "Actualizando…"
+    "pvtUpdating": "Actualizando…",
+    "activity": "Actividad"
   },
   "lockdown": {
     "title": "Bloqueo de emergencia",
@@ -769,7 +770,18 @@
     "approveSendBiometric": "Aprobar envío de {{amount}} {{symbol}}",
     "enableBiometricToSend": "Habilite Face ID / huella digital en la configuración del dispositivo para enviar.",
     "noTokenAddress": "No se encontró ninguna dirección de token para {{symbol}} en la cadena {{chainId}}",
-    "balanceAfter": "Después de esto: {{amount}} {{symbol}} restante"
+    "balanceAfter": "Después de esto: {{amount}} {{symbol}} restante",
+    "scanTitle": "Escanear una dirección",
+    "scanHint": "Apunta la cámara al código QR de una dirección de billetera.",
+    "cameraDeniedTitle": "Se necesita acceso a la cámara",
+    "cameraDenied": "Permite el acceso a la cámara en Ajustes para escanear una dirección.",
+    "invalidAddressQr": "Este código QR no contiene una dirección de billetera.",
+    "max": "Máx.",
+    "maxLabel": "Enviar todo tu {{symbol}}",
+    "maxFeeTooHighTitle": "No alcanza para la comisión",
+    "maxFeeTooHigh": "Tu saldo de {{symbol}} no cubre la comisión de red.",
+    "maxNoBalance": "No tienes {{symbol}} para enviar.",
+    "maxFeeUnavailable": "No se pudo estimar la comisión de red. Ingresa un monto."
   },
   "profile": {
     "editProfile": "Editar perfil",
@@ -5399,7 +5411,10 @@
     "commonsPriceIfNeeded": "Gratis si ya tienes una conversación o un trabajo con esta persona. Si no, {{pvt}} PVT cubren 7 días de mensajes con ella, y los PVT se destruyen y no se entregan a nadie.",
     "priceChanged": "El importe cambió. Cierra esta ventana y consulta el nuevo importe.",
     "priceUnavailable": "No se pudo leer el precio actual de Provian. No se cobró nada. Inténtalo de nuevo en un momento.",
-    "presentPriceChanged": "El precio ahora es {{fee}} PVT. No se cobró nada. Revisa el nuevo importe y vuelve a tocar."
+    "presentPriceChanged": "El precio ahora es {{fee}} PVT. No se cobró nada. Revisa el nuevo importe y vuelve a tocar.",
+    "assetRecentTransactions": "Transacciones recientes",
+    "seeFullHistory": "Ver todo el historial",
+    "assetHistoryTitle": "Historial de {{symbol}}"
   },
   "webApp": {
     "unlock": {

@@ -6,6 +6,7 @@ import { View, Text, StyleSheet, TextInput, ActivityIndicator, Alert, ScrollView
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import * as Clipboard from 'expo-clipboard';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { COLORS, SPACING, SHADOWS, BORDER_RADIUS, GRADIENTS } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -47,6 +48,7 @@ import { readHumanAccountSelection } from '../../core/recourse/human-account';
 import solanaTransactionService, {
     InsufficientSolForFeesError,
     isSolanaWalletAddress,
+    SOLANA_BASE_FEE_LAMPORTS,
 } from '../../core/chains/solana/SolanaTransactionService';
 import TransactionHistoryService, { ChainType as HistoryChainType } from '../../core/history/TransactionHistoryService';
 import {
@@ -56,10 +58,13 @@ import {
     getSendableAssets,
     isSolanaTokenSend,
     offersEvmNetworkPicker,
-    resolveInitialSendAsset, defaultSendChainId } from './sendAssetSelection';
+    initialSendAsset, defaultSendChainId } from './sendAssetSelection';
 import BackButton, { BACK_BUTTON_SIZE } from '../../components/BackButton';
 import { assetUsdValue, formatUsd, hasKnownPrice } from '../../utils/fiatDisplay';
 import { canonicalizeAmount, sendDecimalsOf } from '../../core/wallet/amountInput';
+import { parseAddressQr } from '../../core/wallet/addressQr';
+import { decimalToAtomic, maxSendAmount, paysOwnNetworkFee, usdFeeToAtomic } from '../../core/wallet/maxSendAmount';
+import solanaRpc from '../../core/chains/solana/SolanaRpc';
 
 // REASON_CODE_LABEL_KEYS / formatReasonCode were only used to render the
 // deleted agent-authorization reason codes; the surviving reason-code renderer
@@ -85,7 +90,11 @@ const SendScreen = ({ navigation, route }: any) => {
     const sendableAssets = useMemo(() => getSendableAssets(assets), [assets]);
 
     const [selectedAsset, setSelectedAsset] = useState<Asset | null>(() =>
-        resolveInitialSendAsset(assets));
+        initialSendAsset(assets, {
+            assetSymbol: route?.params?.assetSymbol,
+            assetChain: route?.params?.assetChain,
+            prefillChain: route?.params?.prefillChain,
+        }));
     const [recipient, setRecipient] = useState('');
     // ONE address for every protection and for the send itself: the typed text without any
     // whitespace, so the self-send, policy, scam-list, lookalike and history checks judge exactly
@@ -124,6 +133,16 @@ const SendScreen = ({ navigation, route }: any) => {
 
     // Chain selection for multi-chain tokens
     const [selectedChainId, setSelectedChainId] = useState<number | null>(null);
+    // A network a caller (route.params.prefillChainId) or a scanned QR (`@chainId`) asked for: taken
+    // by the network auto-select below when the asset is offered there, then forgotten.
+    const requestedChainIdRef = React.useRef<number | null>(
+        typeof route?.params?.prefillChainId === 'number' ? route.params.prefillChainId : null);
+
+    // QR scanning into the recipient field.
+    const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+    const [showScanner, setShowScanner] = useState(false);
+    const scanLockRef = React.useRef(false);
+    const [maxLoading, setMaxLoading] = useState(false);
 
     // Address validation state
     const [addressError, setAddressError] = useState<string | null>(null);
@@ -195,9 +214,22 @@ const SendScreen = ({ navigation, route }: any) => {
     useEffect(() => {
         if (isMultiChain && availableChains.length > 0 && selectedAsset) {
             // The row the person tapped decides the starting network; the picker
-            // still offers the others.
-            setSelectedChainId(defaultSendChainId(selectedAsset.chain, availableChains));
+            // still offers the others. A network asked for by the caller or a scanned QR wins
+            // when the asset is offered there.
+            const requested = requestedChainIdRef.current;
+            requestedChainIdRef.current = null;
+            setSelectedChainId(requested !== null && availableChains.some(c => c.chainId === requested)
+                ? requested
+                : defaultSendChainId(selectedAsset.chain, availableChains));
         } else {
+            // No network picker for this asset: a requested network means the same asset's own row
+            // on that network, when the wallet holds it there.
+            const requested = requestedChainIdRef.current;
+            requestedChainIdRef.current = null;
+            const there = requested !== null && selectedAsset && selectedAsset.chain !== 'Solana' && selectedAsset.chainId !== requested
+                ? sendableAssets.find(a => a.symbol === selectedAsset.symbol && a.chainId === requested)
+                : undefined;
+            if (there) setSelectedAsset(there);
             setSelectedChainId(null);
         }
     }, [selectedAsset?.symbol, selectedAsset?.chain, isMultiChain, availableChains]);
@@ -247,6 +279,107 @@ const SendScreen = ({ navigation, route }: any) => {
         } catch (error) {
             console.error('[SendScreen] Failed to read clipboard:', error);
             Alert.alert(t('common.errorTitle'), t('send.failedClipboard'));
+        }
+    };
+
+    // Scan button: the camera fills the recipient from an address QR or a payment URI.
+    const openScanner = async () => {
+        if (!cameraPermission?.granted) {
+            const result = await requestCameraPermission();
+            if (!result.granted) {
+                Alert.alert(t('send.cameraDeniedTitle'), t('send.cameraDenied'));
+                return;
+            }
+        }
+        scanLockRef.current = false;
+        setShowScanner(true);
+    };
+
+    const handleAddressScanned = ({ data }: { data: string }) => {
+        // The camera reports the same code many times a second: act on the first only.
+        if (scanLockRef.current) return;
+        scanLockRef.current = true;
+        setShowScanner(false);
+        const scanned = parseAddressQr(data);
+        if (!scanned) {
+            Alert.alert(t('send.invalidAddress'), t('send.invalidAddressQr'));
+            return;
+        }
+        setRecipient(scanned.address);
+        setSelectedContactName('');
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        if (scanned.chain !== 'evm' || scanned.chainId === undefined || !selectedAsset || selectedAsset.chain === 'Solana') return;
+        const chainId = scanned.chainId;
+        if (isMultiChain && availableChains.some(c => c.chainId === chainId)) {
+            setSelectedChainId(chainId);
+            return;
+        }
+        // The same asset on the named network, when the wallet holds it there.
+        const sameAssetThere = sendableAssets.find(a => a.symbol === selectedAsset.symbol && a.chainId === chainId);
+        if (sameAssetThere && sameAssetThere !== selectedAsset) {
+            requestedChainIdRef.current = chainId;
+            setSelectedAsset(sameAssetThere);
+        }
+    };
+
+    /**
+     * The network fee a native send pays out of its own balance, in atomic units: SOL's fixed
+     * base fee, or for ETH the larger of the node's fee estimate and the USD network-fee figure
+     * the Continue balance check reserves (so a Max amount always passes that check).
+     */
+    const nativeFeeAtomic = async (asset: Asset, decimals: number): Promise<bigint | null> => {
+        if (asset.chain === 'Solana') return BigInt(SOLANA_BASE_FEE_LAMPORTS);
+        const row = balanceRowForSend(asset, assets, currentChainId);
+        const reserved = usdFeeToAtomic(currentFeeEstimate, row.price || asset.price || 0, decimals);
+        let estimated: bigint | null = null;
+        try {
+            const quoted = await withTimeout(TransactionService.estimateFee(currentChainId), PREFLIGHT_TIMEOUT_MS);
+            estimated = decimalToAtomic(quoted.replace(/^~/, '').replace(/\s*[A-Za-z]+$/, ''), decimals, 'ceil');
+        } catch (feeErr) {
+            console.warn('[Send] Max fee estimate failed:', feeErr);
+        }
+        if (estimated === null) return reserved;
+        if (reserved === null) return estimated;
+        return estimated > reserved ? estimated : reserved;
+    };
+
+    // Max button: the whole balance of a token; a native coin's balance less its network fee.
+    const handleMax = async () => {
+        if (!selectedAsset || maxLoading) return;
+        const asset = selectedAsset;
+        const decimals = sendDecimalsOf(asset);
+        const ownFee = paysOwnNetworkFee(asset);
+        setMaxLoading(true);
+        try {
+            let balance: string | bigint = balanceRowForSend(asset, assets, currentChainId).balance?.toString() ?? '0';
+            let feeAtomic: bigint | undefined;
+            if (ownFee) {
+                // SOL: the live lamport balance, so the send empties the account exactly (the
+                // shown balance is rounded down, and a remainder below rent would be refused).
+                if (asset.chain === 'Solana') {
+                    balance = BigInt(await withTimeout(solanaRpc.getBalanceLamports(solanaAddress || ''), PREFLIGHT_TIMEOUT_MS));
+                }
+                const fee = await nativeFeeAtomic(asset, decimals);
+                if (fee === null) {
+                    Alert.alert(t('common.errorTitle'), t('send.maxFeeUnavailable'));
+                    return;
+                }
+                feeAtomic = fee;
+            }
+            const max = maxSendAmount({ balance, decimals, paysOwnFee: ownFee, feeAtomic });
+            if (max.ok) {
+                setAmount(max.amount);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            } else if (max.reason === 'fee_exceeds_balance') {
+                Alert.alert(t('send.maxFeeTooHighTitle'), t('send.maxFeeTooHigh', { symbol: asset.symbol }));
+            } else {
+                Alert.alert(t('send.insufficientBalance'), t('send.maxNoBalance', { symbol: asset.symbol }));
+            }
+        } catch (maxErr) {
+            console.warn('[Send] Max failed:', maxErr);
+            Alert.alert(t('common.errorTitle'), t('send.maxFeeUnavailable'));
+        } finally {
+            setMaxLoading(false);
         }
     };
 
@@ -1123,6 +1256,14 @@ const SendScreen = ({ navigation, route }: any) => {
                                         <Ionicons name="clipboard-outline" size={18} color={COLORS.primary} />
                                         <Text style={styles.pasteButtonText}>{t('send.paste')}</Text>
                                     </ActionTouchable>
+                                    <ActionTouchable
+                                        style={styles.pasteButton}
+                                        onPress={() => { void openScanner(); }}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={t('send.scanTitle')}
+                                    >
+                                        <Ionicons name="qr-code-outline" size={18} color={COLORS.primary} />
+                                    </ActionTouchable>
                                 </View>
                             )}
 
@@ -1217,14 +1358,27 @@ const SendScreen = ({ navigation, route }: any) => {
 
                         <View style={styles.inputGroup}>
                             <Text style={styles.label}>{t('send.amountWithSymbol', { symbol: selectedAsset.symbol })}</Text>
-                            <TextInput
-                                style={styles.input}
-                                placeholder="0.00"
-                                placeholderTextColor={COLORS.textSecondary}
-                                keyboardType="numeric"
-                                value={amount}
-                                onChangeText={setAmount}
-                            />
+                            <View style={styles.addressInputRow}>
+                                <TextInput
+                                    style={[styles.input, styles.addressInput]}
+                                    placeholder="0.00"
+                                    placeholderTextColor={COLORS.textSecondary}
+                                    keyboardType="numeric"
+                                    value={amount}
+                                    onChangeText={setAmount}
+                                />
+                                <ActionTouchable
+                                    style={[styles.pasteButton, maxLoading && styles.buttonDisabled]}
+                                    onPress={() => { void handleMax(); }}
+                                    disabled={maxLoading}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t('send.maxLabel', { symbol: selectedAsset.symbol })}
+                                >
+                                    {maxLoading
+                                        ? <ActivityIndicator size="small" color={COLORS.primary} />
+                                        : <Text style={styles.pasteButtonText}>{t('send.max')}</Text>}
+                                </ActionTouchable>
+                            </View>
                             {amount && parseFloat(amount) > 0 && (
                                 <Text style={styles.usdValue}>
                                     ≈ {formatUsd(getAmountUsdOrNull())} USD
@@ -1488,6 +1642,32 @@ const SendScreen = ({ navigation, route }: any) => {
                 )}
             </ScrollView>
             </KeyboardAvoidingView>
+            <Modal visible={showScanner} animationType="slide" onRequestClose={() => setShowScanner(false)}>
+                <View style={styles.scannerContainer}>
+                    {showScanner && <CameraView
+                        style={StyleSheet.absoluteFill}
+                        facing="back"
+                        onBarcodeScanned={handleAddressScanned}
+                        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                    />}
+                    <SafeAreaView style={styles.scannerOverlay}>
+                        <View style={styles.scannerHeader}>
+                            <ActionTouchable
+                                style={styles.scannerClose}
+                                onPress={() => setShowScanner(false)}
+                                accessibilityRole="button"
+                                accessibilityLabel={t('common.close')}
+                            >
+                                <Ionicons name="close" size={26} color={COLORS.text} />
+                            </ActionTouchable>
+                            <Text style={styles.scannerTitle}>{t('send.scanTitle')}</Text>
+                            <View style={styles.scannerHeaderSpacer} />
+                        </View>
+                        <View style={styles.scannerFrame} />
+                        <Text style={styles.scannerHint}>{t('send.scanHint')}</Text>
+                    </SafeAreaView>
+                </View>
+            </Modal>
         </SafeAreaView>
         </CoercionWatch>
     );
@@ -2302,6 +2482,54 @@ const styles = StyleSheet.create({
         color: '#4A8EE8',
         fontSize: 14,
         fontWeight: '600',
+    },
+    // Address QR scanner
+    scannerContainer: {
+        flex: 1,
+        backgroundColor: COLORS.background,
+    },
+    scannerOverlay: {
+        flex: 1,
+        alignItems: 'center',
+    },
+    scannerHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        width: '100%',
+        paddingHorizontal: SPACING.l,
+        paddingTop: SPACING.m,
+    },
+    scannerHeaderSpacer: {
+        width: 40,
+    },
+    scannerClose: {
+        width: 40,
+        height: 40,
+        borderRadius: BORDER_RADIUS.round,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    scannerTitle: {
+        color: COLORS.text,
+        fontSize: 17,
+        fontWeight: '600',
+    },
+    scannerFrame: {
+        width: 240,
+        height: 240,
+        marginTop: '30%',
+        borderRadius: BORDER_RADIUS.l,
+        borderWidth: 3,
+        borderColor: COLORS.text,
+    },
+    scannerHint: {
+        color: COLORS.text,
+        fontSize: 14,
+        textAlign: 'center',
+        marginTop: SPACING.l,
+        paddingHorizontal: SPACING.xl,
     },
 });
 

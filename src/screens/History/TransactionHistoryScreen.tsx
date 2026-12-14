@@ -40,8 +40,10 @@ const FILTER_LABEL_KEYS: Partial<Record<ChainFilter | TypeFilter, string>> = {
     Approve: 'dashboard.transactionApprove',
 };
 
-const TransactionHistoryScreen = ({ navigation }: any) => {
+const TransactionHistoryScreen = ({ navigation, route }: any) => {
     const { t } = useTranslation();
+    const symbolParam: unknown = route?.params?.symbol;
+    const symbolFilter = typeof symbolParam === 'string' && symbolParam.trim() !== '' ? symbolParam.trim() : undefined;
     const { address, solanaAddress } = useWalletStore();
     const { colors: themeColors } = useTheme();
 
@@ -105,6 +107,7 @@ const TransactionHistoryScreen = ({ navigation }: any) => {
                 page: pageNum,
                 limit: 20,
                 filterVerified: !showUnverified,
+                symbol: symbolFilter,
             });
 
             if (pageNum === 1) {
@@ -122,11 +125,11 @@ const TransactionHistoryScreen = ({ navigation }: any) => {
             setRefreshing(false);
             setLoadingMore(false);
         }
-    }, [address, solanaAddress, chainFilter, typeFilter, showUnverified]);
+    }, [address, solanaAddress, chainFilter, typeFilter, showUnverified, symbolFilter]);
 
     useEffect(() => {
         loadTransactions(1);
-    }, [chainFilter, typeFilter, showUnverified]);
+    }, [chainFilter, typeFilter, showUnverified, symbolFilter]);
 
     const handleRefresh = () => {
         loadTransactions(1, true);
@@ -289,7 +292,7 @@ const TransactionHistoryScreen = ({ navigation }: any) => {
             {/* Header */}
             <View style={styles.header}>
                 <BackButton onPress={() => navigation.goBack()} color={themeColors.textPrimary} />
-                <Text style={[styles.headerTitle, { color: themeColors.textPrimary }]}>{t('transactionHistory.title')}</Text>
+                <Text style={[styles.headerTitle, { color: themeColors.textPrimary }]}>{symbolFilter ? t('overhaul.assetHistoryTitle', { symbol: symbolFilter }) : t('transactionHistory.title')}</Text>
                 <ActionTouchable style={styles.headerAction} onPress={() => setShowUnverified(v => !v)}>
                     <Ionicons
                         name={showUnverified ? 'eye' : 'eye-off'}

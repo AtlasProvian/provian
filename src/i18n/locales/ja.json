@@ -147,7 +147,8 @@
     "filingRecords_other": "エージェントの記録を{{count}}件保存しています…",
     "filingRecordsNoCount": "エージェントの記録を保存しています…",
     "pvtTokenName": "Provianバリュー・トークン",
-    "pvtUpdating": "更新中…"
+    "pvtUpdating": "更新中…",
+    "activity": "アクティビティ"
   },
   "lockdown": {
     "title": "緊急ロックダウン",
@@ -770,7 +771,18 @@
     "approveSendBiometric": "{{amount}} {{symbol}} の送信を承認する",
     "enableBiometricToSend": "デバイス設定で Face ID / フィンガープリントを送信できるようにします。",
     "noTokenAddress": "チェーン {{chainId}} 上で {{symbol}} のトークン アドレスが見つかりません",
-    "balanceAfter": "この後: {{amount}} {{symbol}} 残り"
+    "balanceAfter": "この後: {{amount}} {{symbol}} 残り",
+    "scanTitle": "アドレスをスキャン",
+    "scanHint": "ウォレットアドレスのQRコードにカメラを向けてください。",
+    "cameraDeniedTitle": "カメラへのアクセスが必要です",
+    "cameraDenied": "アドレスをスキャンするには、設定でカメラへのアクセスを許可してください。",
+    "invalidAddressQr": "このQRコードにはウォレットアドレスが含まれていません。",
+    "max": "最大",
+    "maxLabel": "{{symbol}}をすべて送る",
+    "maxFeeTooHighTitle": "手数料に足りません",
+    "maxFeeTooHigh": "{{symbol}}の残高ではネットワーク手数料をまかなえません。",
+    "maxNoBalance": "送れる{{symbol}}がありません。",
+    "maxFeeUnavailable": "ネットワーク手数料を見積もれませんでした。金額を入力してください。"
   },
   "profile": {
     "editProfile": "プロフィールを編集",
@@ -5400,7 +5412,10 @@
     "commonsPriceIfNeeded": "この相手とすでに会話や仕事がある場合は無料です。ない場合は、{{pvt}} PVT で相手との7日間のメッセージが含まれます。PVT は消滅し、誰にも支払われません。",
     "priceChanged": "金額が変わりました。閉じて新しい金額を確認してください。",
     "priceUnavailable": "Provian から現在の金額を読み取れませんでした。何も請求されていません。少し待ってからもう一度お試しください。",
-    "presentPriceChanged": "価格は {{fee}} PVT になりました。何も請求されていません。新しい金額を確認して、もう一度タップしてください。"
+    "presentPriceChanged": "価格は {{fee}} PVT になりました。何も請求されていません。新しい金額を確認して、もう一度タップしてください。",
+    "assetRecentTransactions": "最近の取引",
+    "seeFullHistory": "すべての履歴を見る",
+    "assetHistoryTitle": "{{symbol}}の履歴"
   },
   "webApp": {
     "unlock": {

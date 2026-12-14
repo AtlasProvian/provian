@@ -146,7 +146,8 @@
     "filingRecords_other": "Inahifadhi rekodi {{count}} kutoka kwa mawakala wako…",
     "filingRecordsNoCount": "Inahifadhi rekodi kutoka kwa mawakala wako…",
     "pvtTokenName": "Tokeni ya Thamani Provian",
-    "pvtUpdating": "Inasasisha…"
+    "pvtUpdating": "Inasasisha…",
+    "activity": "Shughuli"
   },
   "lockdown": {
     "title": "Kufunga Dharura",
@@ -769,7 +770,18 @@
     "approveSendBiometric": "Idhinisha utumaji wa {{amount}} {{symbol}}",
     "enableBiometricToSend": "Washa Face ID / alama ya kidole katika mipangilio ya kifaa ili utume.",
     "noTokenAddress": "Hakuna anwani ya tokeni iliyopatikana ya {{symbol}} kwenye mnyororo {{chainId}}",
-    "balanceAfter": "Baada ya haya: {{amount}} {{symbol}} iliyosalia"
+    "balanceAfter": "Baada ya haya: {{amount}} {{symbol}} iliyosalia",
+    "scanTitle": "Changanua anwani",
+    "scanHint": "Elekeza kamera yako kwenye msimbo wa QR wa anwani ya pochi.",
+    "cameraDeniedTitle": "Ruhusa ya kamera inahitajika",
+    "cameraDenied": "Ruhusu kamera kwenye Mipangilio ili kuchanganua anwani.",
+    "invalidAddressQr": "Msimbo huu wa QR hauna anwani ya pochi.",
+    "max": "Max",
+    "maxLabel": "Tuma {{symbol}} yako yote",
+    "maxFeeTooHighTitle": "Haitoshi kwa ada",
+    "maxFeeTooHigh": "Salio lako la {{symbol}} halitoshi kulipa ada ya mtandao.",
+    "maxNoBalance": "Huna {{symbol}} ya kutuma.",
+    "maxFeeUnavailable": "Ada ya mtandao haikuweza kukadiriwa. Weka kiasi badala yake."
   },
   "profile": {
     "editProfile": "Hariri Wasifu",
@@ -5399,7 +5411,10 @@
     "commonsPriceIfNeeded": "Bure kama tayari una mazungumzo au kazi na mtu huyu. Kama sivyo, PVT {{pvt}} zinajumuisha siku 7 za kutuma ujumbe kwake, na PVT hizo zinaharibiwa, hazilipwi kwa mtu yeyote.",
     "priceChanged": "Kiasi kimebadilika. Funga dirisha hili na ukague kiasi kipya.",
     "priceUnavailable": "Imeshindikana kusoma bei ya sasa kutoka Provian. Hakuna kilichotozwa. Jaribu tena baada ya muda mfupi.",
-    "presentPriceChanged": "Bei sasa ni {{fee}} PVT. Hakuna kilichotozwa. Kagua kiasi kipya kisha gusa tena."
+    "presentPriceChanged": "Bei sasa ni {{fee}} PVT. Hakuna kilichotozwa. Kagua kiasi kipya kisha gusa tena.",
+    "assetRecentTransactions": "Miamala ya hivi karibuni",
+    "seeFullHistory": "Tazama historia yote",
+    "assetHistoryTitle": "Historia ya {{symbol}}"
   },
   "webApp": {
     "unlock": {

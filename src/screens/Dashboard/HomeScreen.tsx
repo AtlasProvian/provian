@@ -222,6 +222,8 @@ export default function HomeScreen() {
                     })}
                     <DestinationRow label={t('overhaul.allAssetsAndHistory')} stockIcon="wallet-outline"
                         onPress={() => stack.navigate('Dashboard')} />
+                    <DestinationRow label={t('dashboard.activity')} stockIcon="time-outline"
+                        onPress={() => stack.navigate('TransactionHistory')} />
                 </View>
 
                 {proofs.length > 0 && <View style={styles.section}>

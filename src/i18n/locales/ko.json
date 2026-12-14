@@ -147,7 +147,8 @@
     "filingRecords_other": "에이전트의 기록 {{count}}건을 보관하는 중…",
     "filingRecordsNoCount": "에이전트의 기록을 보관하는 중…",
     "pvtTokenName": "Provian 가치 토큰",
-    "pvtUpdating": "업데이트 중…"
+    "pvtUpdating": "업데이트 중…",
+    "activity": "활동"
   },
   "lockdown": {
     "title": "긴급 잠금",
@@ -770,7 +771,18 @@
     "approveSendBiometric": "{{amount}} {{symbol}} 보내기 승인",
     "enableBiometricToSend": "전송하려면 장치 설정에서 Face ID / 지문을 활성화하세요.",
     "noTokenAddress": "{{chainId}} 체인의 {{symbol}}에 대한 토큰 주소를 찾을 수 없습니다.",
-    "balanceAfter": "이후: {{amount}} {{symbol}} 남음"
+    "balanceAfter": "이후: {{amount}} {{symbol}} 남음",
+    "scanTitle": "주소 스캔",
+    "scanHint": "지갑 주소 QR 코드에 카메라를 맞추세요.",
+    "cameraDeniedTitle": "카메라 접근 권한 필요",
+    "cameraDenied": "주소를 스캔하려면 설정에서 카메라 접근을 허용하세요.",
+    "invalidAddressQr": "이 QR 코드에는 지갑 주소가 없습니다.",
+    "max": "최대",
+    "maxLabel": "{{symbol}} 전부 보내기",
+    "maxFeeTooHighTitle": "수수료가 부족합니다",
+    "maxFeeTooHigh": "{{symbol}} 잔액으로 네트워크 수수료를 낼 수 없습니다.",
+    "maxNoBalance": "보낼 {{symbol}}이(가) 없습니다.",
+    "maxFeeUnavailable": "네트워크 수수료를 추정할 수 없습니다. 금액을 직접 입력하세요."
   },
   "profile": {
     "editProfile": "프로필 수정",
@@ -5400,7 +5412,10 @@
     "commonsPriceIfNeeded": "이 사람과 이미 대화나 작업이 있다면 무료입니다. 없다면 {{pvt}} PVT로 상대와의 7일간의 메시지가 포함되며, PVT는 소멸되고 누구에게도 지급되지 않습니다.",
     "priceChanged": "금액이 바뀌었습니다. 이 창을 닫고 새 금액을 확인하세요.",
     "priceUnavailable": "Provian에서 현재 금액을 읽지 못했습니다. 아무것도 청구되지 않았습니다. 잠시 후 다시 시도하세요.",
-    "presentPriceChanged": "가격이 이제 {{fee}} PVT입니다. 아무것도 청구되지 않았습니다. 새 금액을 확인하고 다시 탭하세요."
+    "presentPriceChanged": "가격이 이제 {{fee}} PVT입니다. 아무것도 청구되지 않았습니다. 새 금액을 확인하고 다시 탭하세요.",
+    "assetRecentTransactions": "최근 거래",
+    "seeFullHistory": "전체 내역 보기",
+    "assetHistoryTitle": "{{symbol}} 내역"
   },
   "webApp": {
     "unlock": {

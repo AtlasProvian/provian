@@ -146,7 +146,8 @@
     "filingRecords_other": "Filing {{count}} records from your agents…",
     "filingRecordsNoCount": "Filing records from your agents…",
     "pvtTokenName": "Provian Value Token",
-    "pvtUpdating": "Updating…"
+    "pvtUpdating": "Updating…",
+    "activity": "Activity"
   },
   "lockdown": {
     "title": "Emergency Lockdown",
@@ -769,7 +770,18 @@
     "approveSendBiometric": "Approve send of {{amount}} {{symbol}}",
     "enableBiometricToSend": "Enable Face ID / fingerprint in device settings to send.",
     "noTokenAddress": "No token address found for {{symbol}} on chain {{chainId}}",
-    "balanceAfter": "After this: {{amount}} {{symbol}} remaining"
+    "balanceAfter": "After this: {{amount}} {{symbol}} remaining",
+    "scanTitle": "Scan an address",
+    "scanHint": "Point your camera at a wallet address QR code.",
+    "cameraDeniedTitle": "Camera access needed",
+    "cameraDenied": "Allow camera access in Settings to scan an address.",
+    "invalidAddressQr": "This QR code does not contain a wallet address.",
+    "max": "Max",
+    "maxLabel": "Send all your {{symbol}}",
+    "maxFeeTooHighTitle": "Not enough for the fee",
+    "maxFeeTooHigh": "Your {{symbol}} balance does not cover the network fee.",
+    "maxNoBalance": "You have no {{symbol}} to send.",
+    "maxFeeUnavailable": "The network fee could not be estimated. Enter an amount instead."
   },
   "profile": {
     "editProfile": "Edit Profile",
@@ -5399,7 +5411,10 @@
     "commonsPriceIfNeeded": "Free if you already have a conversation or job with this person. If not, {{pvt}} PVT covers 7 days of messaging with them, and the PVT is destroyed, not paid to anyone.",
     "priceChanged": "The amount changed. Close this sheet and check the new amount.",
     "priceUnavailable": "Couldn't read the current price from Provian. Nothing was charged. Try again in a moment.",
-    "presentPriceChanged": "The price is now {{fee}} PVT. Nothing was charged. Check the new amount and tap again."
+    "presentPriceChanged": "The price is now {{fee}} PVT. Nothing was charged. Check the new amount and tap again.",
+    "assetRecentTransactions": "Recent transactions",
+    "seeFullHistory": "See full history",
+    "assetHistoryTitle": "{{symbol}} history"
   },
   "webApp": {
     "unlock": {

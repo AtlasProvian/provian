@@ -146,7 +146,8 @@
     "filingRecords_other": "Itinatabi ang {{count}} talaan mula sa iyong mga agent…",
     "filingRecordsNoCount": "Itinatabi ang mga talaan mula sa iyong mga agent…",
     "pvtTokenName": "Token ng Halaga Provian",
-    "pvtUpdating": "Ina-update…"
+    "pvtUpdating": "Ina-update…",
+    "activity": "Aktibidad"
   },
   "lockdown": {
     "title": "Pang-emergency na Lockdown",
@@ -769,7 +770,18 @@
     "approveSendBiometric": "Aprubahan ang pagpapadala ng {{amount}} {{symbol}}",
     "enableBiometricToSend": "I-enable ang Face ID / fingerprint sa mga setting ng device para ipadala.",
     "noTokenAddress": "Walang nakitang token address para sa {{symbol}} sa chain {{chainId}}",
-    "balanceAfter": "Pagkatapos nito: {{amount}} {{symbol}} ang natitira"
+    "balanceAfter": "Pagkatapos nito: {{amount}} {{symbol}} ang natitira",
+    "scanTitle": "I-scan ang address",
+    "scanHint": "Itutok ang camera sa QR code ng wallet address.",
+    "cameraDeniedTitle": "Kailangan ng access sa camera",
+    "cameraDenied": "Payagan ang access sa camera sa Settings para makapag-scan ng address.",
+    "invalidAddressQr": "Walang wallet address sa QR code na ito.",
+    "max": "Max",
+    "maxLabel": "Ipadala ang lahat ng iyong {{symbol}}",
+    "maxFeeTooHighTitle": "Kulang para sa bayad",
+    "maxFeeTooHigh": "Hindi sapat ang iyong {{symbol}} balance para sa network fee.",
+    "maxNoBalance": "Wala kang {{symbol}} na maipapadala.",
+    "maxFeeUnavailable": "Hindi matantya ang network fee. Maglagay na lang ng halaga."
   },
   "profile": {
     "editProfile": "I-edit ang Profile",
@@ -5399,7 +5411,10 @@
     "commonsPriceIfNeeded": "Libre kung may usapan o trabaho ka na sa taong ito. Kung wala, sakop ng {{pvt}} PVT ang 7 araw ng pagmemensahe sa kanila, at sinisira ang PVT at hindi ibinabayad kaninuman.",
     "priceChanged": "Nagbago ang halaga. Isara ito at tingnan ang bagong halaga.",
     "priceUnavailable": "Hindi mabasa ang kasalukuyang presyo mula sa Provian. Walang siningil. Subukang muli mamaya.",
-    "presentPriceChanged": "Ang presyo ay {{fee}} PVT na ngayon. Walang siningil. Tingnan ang bagong halaga at i-tap muli."
+    "presentPriceChanged": "Ang presyo ay {{fee}} PVT na ngayon. Walang siningil. Tingnan ang bagong halaga at i-tap muli.",
+    "assetRecentTransactions": "Mga kamakailang transaksyon",
+    "seeFullHistory": "Tingnan ang buong history",
+    "assetHistoryTitle": "History ng {{symbol}}"
   },
   "webApp": {
     "unlock": {

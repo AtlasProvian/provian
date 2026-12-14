@@ -43,11 +43,13 @@ const CHAIN_CONFIG: Record<ChainKey, {
     },
 };
 
-const ReceiveScreen = ({ navigation }: any) => {
+const ReceiveScreen = ({ navigation, route }: any) => {
     const { t } = useTranslation();
     const { colors: themeColors } = useTheme();
     const [copied, setCopied] = useState(false);
-    const [selectedChain, setSelectedChain] = useState<ChainKey>('evm');
+    // An asset's own Receive opens on that asset's address family.
+    const [selectedChain, setSelectedChain] = useState<ChainKey>(() =>
+        route?.params?.assetChain === 'Solana' ? 'solana' : 'evm');
     const [walletState, setWalletState] = useState<StoredWalletState | null>(null);
 
     const [addressError, setAddressError] = useState<string | null>(null);

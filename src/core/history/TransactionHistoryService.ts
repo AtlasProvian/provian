@@ -26,6 +26,7 @@ import {
 import { isPvtMigrationReceipt, isPvtMintTransfer } from './pvtMintClassifier';
 import { mergeTransactionLists } from './mergeTransactionLists';
 import { solanaOutgoingRecipients } from './solanaOutgoingRecipients';
+import { matchesAssetSymbol } from './assetSymbolFilter';
 import { recordSolanaRecipients } from '../protection/solanaRecipientHistory';
 // EVM (Base/Arb/Op) history via Alchemy; Solana history via Solana RPC
 // (fetchSolanaTransactions). Bitcoin/Tron not supported.
@@ -300,9 +301,11 @@ class TransactionHistoryService {
             page?: number;
             limit?: number;
             filterVerified?: boolean;
+            /** Only rows of this asset (a swap counts for both of its sides). */
+            symbol?: string;
         } = {}
     ): Promise<PaginatedResult<Transaction>> {
-        const { chains, types, page = 1, limit = 20, filterVerified = true } = options;
+        const { chains, types, page = 1, limit = 20, filterVerified = true, symbol } = options;
 
         // [Fix 1C] Normalize input: support both old single-address (for backwards compat) and new map format
         const addressMap: Partial<Record<ChainType, string>> = typeof addresses === 'string'
@@ -339,6 +342,9 @@ class TransactionHistoryService {
         }
         if (filterVerified) {
             filtered = filtered.filter(isVerifiedTokenTx);
+        }
+        if (symbol !== undefined) {
+            filtered = filtered.filter(tx => matchesAssetSymbol(tx, symbol));
         }
 
         // Sort by timestamp descending

@@ -77,3 +77,46 @@ export function defaultSendChainId(assetChain: string, availableChains: readonly
     const home = getChainIdFromAssetChain(assetChain);
     return availableChains.some((c) => c.chainId === home) ? (home as number) : availableChains[0].chainId;
 }
+
+/**
+ * The asset a Send opens on. A named asset (the asset screen's Send) is that symbol on the named
+ * chain, else that symbol on any chain; a symbol that is not sendable is a hard miss, never a
+ * different asset. With no named asset, a 'solana' chain prefill (a Solana contact or caller)
+ * opens on a Solana asset when the wallet has one; otherwise the default.
+ */
+export function initialSendAsset(
+    assets: readonly Asset[],
+    request: { readonly assetSymbol?: string; readonly assetChain?: string; readonly prefillChain?: string },
+): Asset | null {
+    const sendable = getSendableAssets(assets);
+    if (request.assetSymbol) {
+        return sendable.find((asset) => asset.symbol === request.assetSymbol && asset.chain === request.assetChain)
+            ?? resolveInitialSendAsset(assets, request.assetSymbol);
+    }
+    if (request.prefillChain?.toLowerCase() === 'solana') {
+        const solana = sendable.find((asset) => asset.chain === 'Solana');
+        if (solana) return solana;
+    }
+    return resolveInitialSendAsset(assets);
+}
+
+/**
+ * The pair a Swap opens on. With no named asset it is the screen's usual default (the first asset,
+ * swapped into the fourth or second). A named asset is the "from" side; the "to" side keeps the
+ * default unless that is the same asset, then the first other asset.
+ */
+export function initialSwapPair(
+    assets: readonly Asset[],
+    symbol?: string,
+    chain?: string,
+): { from: Asset | null; to: Asset | null } {
+    const defaultTo = assets[3] ?? assets[1] ?? null;
+    const named = symbol
+        ? assets.find((asset) => asset.symbol === symbol && asset.chain === chain)
+            ?? assets.find((asset) => asset.symbol === symbol)
+        : undefined;
+    if (!named) return { from: assets[0] ?? null, to: defaultTo };
+    const same = (asset: Asset | null) => asset !== null && asset.symbol === named.symbol && asset.chain === named.chain;
+    const to = same(defaultTo) ? (assets.find((asset) => !same(asset)) ?? null) : defaultTo;
+    return { from: named, to };
+}

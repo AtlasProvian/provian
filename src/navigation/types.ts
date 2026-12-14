@@ -81,11 +81,19 @@ export type AppParamList = {
     // Send with an agent-initiated flag.
     Send: {
         prefillAddress?: string;
+        /** 'solana' starts the send on a Solana asset (a contact's chain also arrives here as 'evm'). */
         prefillChain?: string;
+        /** An EVM chain id the send starts on, when the asset is offered there. */
+        prefillChainId?: number;
         prefillName?: string;
+        /** The asset the send starts on (the asset screen's Send). */
+        assetSymbol?: string;
+        assetChain?: string;
     } | undefined;
-    Receive: undefined;
-    Swap: undefined;
+    /** `assetChain` 'Solana' opens the Solana address; any other chain the EVM one. */
+    Receive: { assetSymbol?: string; assetChain?: string } | undefined;
+    /** The asset the swap starts from (the asset screen's Swap). */
+    Swap: { assetSymbol?: string; assetChain?: string } | undefined;
     BuyCrypto: undefined;
     // F-A5-1 — human burn-to-present front door
     HumanPresentment: {
@@ -141,7 +149,8 @@ export type AppParamList = {
     ExitStrategyInfo: undefined;
 
     // Transaction History
-    TransactionHistory: undefined;
+    /** `symbol`: only that asset's transactions. */
+    TransactionHistory: { symbol?: string } | undefined;
     TransactionDetail: { transaction: Transaction };
 
     // Promise Tool
