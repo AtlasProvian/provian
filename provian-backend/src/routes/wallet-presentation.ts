@@ -62,7 +62,7 @@ export interface WalletPresentationDeps {
   /** The SSRF-guarded requester key fetch (test seam; production uses fetchRequesterKeysGuarded). */
   readonly fetchRequesterKeys?: (domain: string) => Promise<ReadonlyArray<{ kty: string; crv?: string; x?: string; kid: string }>>;
   /** Test seams for the return-address delivery (DNS and the pinned POST). */
-  readonly returnDelivery?: Pick<ReturnDeliveryDeps, 'resolveHostname' | 'post' | 'nowSeconds'>;
+  readonly returnDelivery?: Pick<ReturnDeliveryDeps, 'resolveHostname' | 'post' | 'nowSeconds' | 'nowMs'>;
 }
 
 export function createWalletPresentationRouter(deps: WalletPresentationDeps): Router {
@@ -499,8 +499,10 @@ export function createWalletPresentationRouter(deps: WalletPresentationDeps): Ro
   // The web app's way to send a presentation token to the return address of a challenge signed by
   // a domain requester (the phone app sends it itself; the page's Content-Security-Policy cannot
   // reach the requester's domain). Only this wallet's own presentation answering exactly that
-  // challenge is sent, under the relay's outbound guards; the gate's answer comes back.
+  // challenge is sent, under the relay's outbound guards; the gate's answer comes back, read by the
+  // shared gate-wire reader. The delivery deadline counts from this request's arrival.
   router.post('/present/deliver', async (req: Request, res: Response): Promise<void> => {
+    const arrivedAtMs = (deps.returnDelivery?.nowMs ?? Date.now)();
     res.setHeader('Cache-Control', 'no-store');
     try {
       const userId = req.user?.id;
@@ -511,11 +513,11 @@ export function createWalletPresentationRouter(deps: WalletPresentationDeps): Ro
         db: deps.db,
         fetchRequesterKeys: async (domain) => [...await (deps.fetchRequesterKeys ?? fetchRequesterKeysGuarded)(domain)] as RequesterJwk[],
         ...(deps.returnDelivery ?? {}),
-      }, principal.principal.walletId, req.body);
+      }, principal.principal.walletId, req.body, arrivedAtMs);
       if (!r.ok) { res.status(r.httpStatus).json({ error: r.error }); return; }
       res.json(r.delivered
-        ? { delivered: true, status: r.status, answer: r.answer }
-        : { delivered: false, error: r.error, ...(r.status !== undefined ? { status: r.status } : {}) });
+        ? { ok: true, delivered: true, status: r.status, answer: r.answer, decision: r.decision, reasons: r.reasons, repeat: r.repeat }
+        : { ok: true, delivered: false, error: r.error, ...(r.status !== undefined ? { status: r.status } : {}) });
     } catch (error) {
       console.error('[WalletPresentation] deliver error:', error instanceof Error ? error.message : 'unknown');
       res.status(503).json({ error: 'presentation_delivery_unavailable' });
