@@ -81,7 +81,7 @@
       "required": true,
       "job": "provian-standing-feed-publish",
       "schedule": "*/5 * * * *",
-      "note": "Standing feed publisher: sequences staged standing events into the next signed, hash-chained segment and rewrites the signed head in the public bucket (STANDING_FEED_BUCKET, served from https://storage.googleapis.com/provian-ai-standing-feed/). Gates poll the bucket, never the relay. Zero mint effect."
+      "note": "Standing feed publisher: sequences staged standing events into the next signed, hash-chained segment and rewrites the signed head in the Cloudflare R2 bucket (STANDING_FEED_SINK=r2 with the STANDING_FEED_R2_* settings), served as static files from its custom domain through the Cloudflare edge cache. Gates poll those files, never the relay. Zero mint effect."
     },
     {
       "path": "/v1/internal/scheduler/agent-bank-events",
