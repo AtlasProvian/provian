@@ -22,8 +22,6 @@ jest.mock('../agent-bank/pe-utils', () => ({
       params.atomicEntityWrite?.(txn, peId, { prevHash: 'p', newHash: 'n', timestamp: 0 });
     });
     sealed.push({ actionType: params.actionType, metadata: params.metadata, witnessClass: params.witnessClass, walletId: params.walletId, agentId: params.agentId });
-    // As pricing does once the act is counted in Standing.
-    await deps.db.collection('actor_stats_applied').doc(peId).set({ actor_id: params.agentId, by: 'bump', at_ms: 0 });
     return { peId, peHash: 'n', prevHash: 'p' };
   },
 }));
@@ -360,7 +358,8 @@ describe('a gate withdrawing its own adverse outcome', () => {
       // The outcome's own count has not reached Standing yet (its pricing is pending a retry).
       ['outcome_not_yet_counted', async () => {
         const deps = await filed();
-        (deps.db as unknown as { store: Map<string, unknown> }).store.delete('actor_stats_applied/pe_test_1');
+        // The act still waits in its relay intake row, as it does until the meter commit counts it.
+        (deps.db as unknown as { store: Map<string, unknown> }).store.set('meter_relay_acts_v1/pe_test_1', { pe_id: 'pe_test_1' });
         return refusal(withdrawGateOutcome(deps, signWithdrawal({}), at));
       }],
     ];
