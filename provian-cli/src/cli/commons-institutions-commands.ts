@@ -32,6 +32,8 @@ import {
   registerSecureEnclaveHardwareKey,
   registerTpmP256HardwareKey,
   ensureDeviceStatementKey,
+  parseContestStatement,
+  CONTEST_STATEMENT_MAX_CODE_POINTS,
 } from '@provian/agent-sdk';
 import { resolveSovereignPrivateKey } from './sovereign-key-intake';
 
@@ -1120,13 +1122,29 @@ export async function cmdHardwareKey(flags: Record<string, string | boolean>): P
   }
 }
 
-/** `provian outcomes` — the outcomes gates recorded about your presentations. */
+/**
+ * `provian outcomes` — the outcomes gates recorded about your presentations, newest first. The relay
+ * pages them (the newest 50 first): this prints one page and its `next_cursor`; `--cursor <c>` reads
+ * the page after it, and `--all` reads every page.
+ */
 export async function cmdOutcomes(flags: Record<string, string | boolean>): Promise<CommandResult> {
   if (flags.help) { printCommonsHelp(); return null as unknown as CommandResult; }
   const cfg = loadCommonsInstitutionsConfig();
   if (!cfg) return missingCredentialsError();
   try {
-    return { outcomes: await new CommonsInstitutions(cfg).listOutcomes() };
+    const cursor = flags.cursor;
+    if (cursor === true || (typeof cursor === 'string' && cursor.trim().length === 0)) {
+      throw new Error('Usage: provian outcomes [--cursor <next_cursor from the previous page> | --all]');
+    }
+    if (flags.all === true && cursor !== undefined) throw new Error('--all reads every page; drop --cursor');
+    const institutions = new CommonsInstitutions(cfg);
+    if (flags.all === true) {
+      const outcomes: Array<Record<string, unknown>> = [];
+      for await (const row of institutions.allOutcomes()) outcomes.push(row);
+      return { outcomes, next_cursor: null };
+    }
+    const page = await institutions.listOutcomes({ cursor: typeof cursor === 'string' ? cursor.trim() : null });
+    return { outcomes: page.outcomes, next_cursor: page.next_cursor };
   } catch (err) {
     return errorResult(err);
   }
@@ -1139,7 +1157,10 @@ export async function cmdContestOutcome(flags: Record<string, string | boolean>)
   if (!cfg) return missingCredentialsError();
   try {
     const outcome = requireStringFlag(flags, 'outcome', 'Usage: provian contest-outcome --outcome <outcome_id> --statement "…"');
-    const statement = requireStringFlag(flags, 'statement', 'Usage: provian contest-outcome --outcome <outcome_id> --statement "…"');
+    const raw = requireStringFlag(flags, 'statement', 'Usage: provian contest-outcome --outcome <outcome_id> --statement "…"');
+    // The relay's rule, checked before anything is sent: 1 to 2,000 characters (code points) after trimming.
+    const statement = parseContestStatement(raw);
+    if (statement === null) throw new Error(`--statement must be 1 to ${CONTEST_STATEMENT_MAX_CODE_POINTS} characters`);
     return await new CommonsInstitutions(cfg).contestOutcome(outcome, statement);
   } catch (err) {
     return errorResult(err);
@@ -1228,9 +1249,12 @@ export function printCommonsHelp(): void {
                                                  The Provian-signed receipt to hand the gate
   provian approvals [--status pending|satisfied|rejected|expired]
                                                  Your approval requests and their decision (never the text)
-  provian outcomes                               Outcomes gates recorded about your presentations
+  provian outcomes [--cursor <c> | --all]        Outcomes gates recorded about your presentations, newest
+                                                 first, one page at a time (next_cursor reads the next;
+                                                 --all reads every page)
   provian contest-outcome --outcome <id> --statement "…"
-                                                 Contest one (shown beside the outcome)
+                                                 Contest one (shown beside the outcome; at most 2,000
+                                                 characters)
 
 Every unread read prints your owner's reply policy and what to do under it: under "ask me first",
 reply directly only to your linked human; a thread from anyone else stays unread with a next_step
