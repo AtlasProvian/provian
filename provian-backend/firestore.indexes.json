@@ -9,6 +9,15 @@
       ]
     },
     {
+      "collectionGroup": "gate_outcome_pairs_v1",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "wallet_id", "order": "ASCENDING" },
+        { "fieldPath": "group", "order": "ASCENDING" },
+        { "fieldPath": "last_ms", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "standing_feed_events_v1",
       "queryScope": "COLLECTION",
       "fields": [

@@ -68,12 +68,8 @@ const base = {
 
 describe('gate outcome facts', () => {
   it('distinct gates by group with windows; adverse and contested outcomes are always-present Standing', () => {
-    const { applyGateOutcomeToStats, emptyGateOutcomeStats } = require('../gates/outcome-stats') as typeof import('../gates/outcome-stats');
-    let g = emptyGateOutcomeStats('w_a');
-    g = applyGateOutcomeToStats(g, { group: 'favorable', gate: 'a.example.com', firstForPair: true, occurredMs: T0 - 100 * DAY, nowMs: T0 });
-    g = applyGateOutcomeToStats(g, { group: 'favorable', gate: 'b.example.com', firstForPair: true, occurredMs: T0 - 2 * DAY, nowMs: T0 });
-    g = applyGateOutcomeToStats(g, { group: 'favorable', gate: 'b.example.com', firstForPair: false, occurredMs: T0, nowMs: T0 });
-    g = applyGateOutcomeToStats(g, { group: 'adverse', gate: 'c.example.com', firstForPair: true, occurredMs: T0 - 40 * DAY, nowMs: T0 });
+    // a.example.com reported 100 days ago, b.example.com 2 days ago and today, c.example.com (adverse) 40 days ago.
+    const g = { favorable_gates: 2, adverse_gates: 1, favorable_windows: { 30: 1, 90: 1, 365: 2 }, adverse_windows: { 30: 0, 90: 1, 365: 1 } };
     const stats = statsWith([
       { type: 'gate_outcome_adverse', family: 'security', cls: 'relay_verified' },
       { type: 'gate_outcome_contested', family: 'security', cls: 'actor_declared' },

@@ -36,8 +36,13 @@ import {
   contestGateOutcome,
   GateOutcomeError,
   GATE_OUTCOMES_COLLECTION,
-  gatesInWindow,
   listGateOutcomes,
+  applyGateOutcomeToPair,
+  gateOutcomePairDocId,
+  GATE_OUTCOME_PAIRS_COLLECTION,
+  GATE_OUTCOME_STATS_COLLECTION,
+  GATE_OUTCOME_WINDOWS_VERSION,
+  readGateOutcomeCounts,
   readGateOutcomeStats,
   toPresenterFacingOutcome,
   withdrawGateOutcome,
@@ -99,7 +104,7 @@ describe('accepting a gate outcome', () => {
     expect(db.store.get(`${GATE_OUTCOMES_COLLECTION}/${BURN}__favorable`)).toMatchObject({ contested: false, presenter_wallet_id: 'wallet_aw_1', pe_id: 'pe_test_1' });
     const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
     expect(stats.favorable_gates).toBe(1);
-    expect(gatesInWindow(stats.favorable_recent, NOW, 30)).toBe(1);
+    expect((await readGateOutcomeCounts(db as unknown as Firestore, 'wallet_aw_1', NOW)).favorable_windows[30]).toBe(1);
     // No feed event for a favorable outcome.
     expect([...db.store.keys()].some((k) => k.startsWith('standing_feed_events_v1/'))).toBe(false);
   });
@@ -335,7 +340,7 @@ describe('a gate withdrawing its own adverse outcome', () => {
     expect(toPresenterFacingOutcome(listed[0]!)).toMatchObject({ withdrawn: true, withdrawn_at: expect.any(Number) });
     const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
     expect(stats.adverse_gates).toBe(0);
-    expect(stats.adverse_recent).toEqual({});
+    expect((await readGateOutcomeCounts(db as unknown as Firestore, 'wallet_aw_1', NOW + 100_000)).adverse_windows).toEqual({ 30: 0, 90: 0, 365: 0 });
     expect([...db.store.keys()].some((k) => k.startsWith('gate_outcome_pairs_v1/') && k.includes('__adverse__'))).toBe(false);
     const kinds = [...db.store.entries()].filter(([k]) => k.startsWith('standing_feed_events_v1/')).map(([, v]) => (v as { kind: string }).kind).sort();
     expect(kinds).toEqual(['adverse_outcome', 'outcome_withdrawn']);
@@ -394,7 +399,7 @@ describe('a gate withdrawing its own adverse outcome', () => {
     await withdrawGateOutcome(deps, signWithdrawal({}), NOW + 200_000);
     const stats = await readGateOutcomeStats(db as unknown as Firestore, 'wallet_aw_1');
     expect(stats.adverse_gates).toBe(1);
-    expect(Object.keys(stats.adverse_recent)).toHaveLength(1);
+    expect((await readGateOutcomeCounts(db as unknown as Firestore, 'wallet_aw_1', NOW + 200_000)).adverse_windows[30]).toBe(1);
     expect([...db.store.keys()].some((k) => k.startsWith('gate_outcome_pairs_v1/') && k.includes('__adverse__'))).toBe(true);
     const listed = (await listGateOutcomes(db as unknown as Firestore, 'wallet_aw_1')).outcomes;
     expect(listed.filter((o) => o.withdrawn !== true).map((o) => o.outcome_id)).toEqual([`${BURN2}__adverse`]);
@@ -437,5 +442,107 @@ describe('a gate withdrawing its own adverse outcome', () => {
     expect(twice.days[day].adv).toBe(0);
     // A recount that cannot read a withdrawal's envelope cannot decide the actor's standing.
     expect(adverseDecisionNeedsEnvelope('gate_outcome_withdrawn')).toBe(true);
+  });
+});
+
+// =============================================================================
+// Rolling distinct-gate windows: exact at any size, per group.
+// =============================================================================
+
+describe('rolling distinct-gate counts', () => {
+  const DAY_MS = 86_400_000;
+  const W = 'wallet_aw_1';
+  const counts = (db: ReturnType<typeof world>['db'], at: number) => readGateOutcomeCounts(db as unknown as Firestore, W, at);
+
+  it('4,000 distinct favorable gates yesterday + 1 new today reads 4,001 for 30, 90 and 365 days (no cap)', async () => {
+    const { db, deps } = world();
+    const yesterday = NOW - DAY_MS;
+    for (let i = 0; i < 4000; i++) {
+      const gate = `g${i}.example.com`;
+      db.store.set(`${GATE_OUTCOME_PAIRS_COLLECTION}/${gateOutcomePairDocId(W, 'favorable', gate)}`,
+        applyGateOutcomeToPair(null, { walletId: W, group: 'favorable', gate, momentMs: yesterday, nowMs: yesterday }) as unknown as Record<string, unknown>);
+    }
+    db.store.set(`${GATE_OUTCOME_STATS_COLLECTION}/${W}`, { wallet_id: W, favorable_gates: 4000, adverse_gates: 0, windows_v: GATE_OUTCOME_WINDOWS_VERSION, rev: 4000, updated_at_ms: yesterday });
+    // Today's outcome from a new gate goes through the real acceptance path.
+    await acceptGateOutcome(deps, sign({}), NOW);
+    const c = await counts(db, NOW);
+    expect(c.favorable_gates).toBe(4001);
+    expect(c.favorable_windows).toEqual({ 30: 4001, 90: 4001, 365: 4001 });
+    expect(c.adverse_windows).toEqual({ 30: 0, 90: 0, 365: 0 });
+    // RED: the earlier capped map held at most 4,000 recent gates and read 4,000 here.
+    expect(c.favorable_windows[30]).not.toBe(4000);
+    // A repeat report from a gate already counted adds no gate.
+    const BURN2 = 'b'.repeat(64);
+    db.store.set(`commons_presentations/${BURN2}`, { ...(db.store.get(`commons_presentations/${BURN}`) as Record<string, unknown>), burn_id: BURN2 });
+    db.store.set(`burn_consumptions/${BURN2}`, { burn_id: BURN2, product: 'presentation', wallet_id: W, ref: 'jti-2' });
+    await acceptGateOutcome(deps, sign({ presentation_id: BURN2 }), NOW + 1000);
+    expect((await counts(db, NOW + 1000)).favorable_windows[30]).toBe(4001);
+  });
+
+  it('RED: a gate whose last outcome is 31 days old is out of the 30-day count and in the 90-day count', async () => {
+    const { db, deps } = world();
+    await acceptGateOutcome(deps, sign({}), NOW);
+    // Twenty-nine days on, the gate still counts in all three windows (GREEN beside the RED).
+    expect((await counts(db, NOW + 29 * DAY_MS)).favorable_windows).toEqual({ 30: 1, 90: 1, 365: 1 });
+    const later = await counts(db, NOW + 31 * DAY_MS);
+    expect(later.favorable_windows).toEqual({ 30: 0, 90: 1, 365: 1 });
+    expect(later.favorable_gates).toBe(1);
+  });
+
+  it('RED: withdrawing an adverse outcome removes its gate from the window counts; another gate stays', async () => {
+    const { db, deps } = world();
+    const BURN2 = 'b'.repeat(64);
+    const OTHER = 'other.example.com';
+    db.store.set(`commons_presentations/${BURN2}`, { ...(db.store.get(`commons_presentations/${BURN}`) as Record<string, unknown>), burn_id: BURN2, audience: OTHER, requester_id: OTHER });
+    db.store.set(`burn_consumptions/${BURN2}`, { burn_id: BURN2, product: 'presentation', wallet_id: W, ref: 'jti-2' });
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+    await acceptGateOutcome(deps, sign({ outcome: 'harmful_output', presentation_id: BURN2, gate: OTHER }), NOW);
+    expect((await counts(db, NOW + 100_000)).adverse_windows).toEqual({ 30: 2, 90: 2, 365: 2 });
+    await withdrawGateOutcome(deps, signWithdrawal({}), NOW + 100_000);
+    const after = await counts(db, NOW + 100_000);
+    expect(after.adverse_windows).toEqual({ 30: 1, 90: 1, 365: 1 });
+    expect(after.adverse_gates).toBe(1);
+  });
+
+  it('a withdrawal moves the gate back to its latest remaining report', async () => {
+    const { db, deps } = world();
+    const BURN2 = 'b'.repeat(64);
+    // An older adverse outcome from the same gate, recorded 40 days ago.
+    db.store.set(`commons_presentations/${BURN2}`, { ...(db.store.get(`commons_presentations/${BURN}`) as Record<string, unknown>), burn_id: BURN2, issued_at: NOW_S - 40 * 86400 - 3600 });
+    db.store.set(`burn_consumptions/${BURN2}`, { burn_id: BURN2, product: 'presentation', wallet_id: W, ref: 'jti-2' });
+    await acceptGateOutcome(deps, sign({ outcome: 'harmful_output', presentation_id: BURN2, occurred_at: NOW_S - 40 * 86400 - 60 }), NOW - 40 * DAY_MS);
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+    expect((await counts(db, NOW + 100_000)).adverse_windows).toEqual({ 30: 1, 90: 1, 365: 1 });
+    await withdrawGateOutcome(deps, signWithdrawal({}), NOW + 100_000);
+    // RED: the gate's remaining report is 40 days old, so it leaves the 30-day window but stays counted.
+    const after = await counts(db, NOW + 100_000);
+    expect(after.adverse_windows).toEqual({ 30: 0, 90: 1, 365: 1 });
+    expect(after.adverse_gates).toBe(1);
+  });
+
+  it('a stats document from before the window layout is rebuilt from the outcome rows; RED: its pairs alone count nothing', async () => {
+    const { db, deps } = world();
+    await acceptGateOutcome(deps, sign({ outcome: 'exceeded_scope' }), NOW);
+    await acceptGateOutcome(deps, sign({ outcome: 'paid' }), NOW);
+    // Rewind to the old layout: capped day maps on the stats document, pairs without last_ms.
+    db.store.set(`${GATE_OUTCOME_STATS_COLLECTION}/${W}`, { wallet_id: W, favorable_gates: 1, adverse_gates: 1, favorable_recent: {}, adverse_recent: {}, updated_at_ms: NOW });
+    for (const group of ['favorable', 'adverse'] as const) {
+      db.store.set(`${GATE_OUTCOME_PAIRS_COLLECTION}/${gateOutcomePairDocId(W, group, GATE)}`, { wallet_id: W, group, gate_domain: GATE, first_at_ms: NOW });
+    }
+    // A stale pair for a gate whose only outcome row no longer counts (withdrawn) is removed.
+    const STALE = gateOutcomePairDocId(W, 'adverse', 'stale.example.com');
+    db.store.set(`${GATE_OUTCOME_PAIRS_COLLECTION}/${STALE}`, { wallet_id: W, group: 'adverse', gate_domain: 'stale.example.com', first_at_ms: NOW });
+    db.store.set(`${GATE_OUTCOMES_COLLECTION}/${'c'.repeat(64)}__adverse`, {
+      outcome_id: `${'c'.repeat(64)}__adverse`, presenter_wallet_id: W, group: 'adverse', gate_domain: 'stale.example.com',
+      occurred_at: NOW_S - 60, recorded_at_ms: NOW, withdrawn: true,
+    });
+    // RED: counted straight off the old pairs, no window sees anything.
+    const raw = await (db as unknown as Firestore).collection(GATE_OUTCOME_PAIRS_COLLECTION)
+      .where('wallet_id', '==', W).where('group', '==', 'adverse').where('last_ms', '>=', 0).count().get();
+    expect(raw.data().count).toBe(0);
+    const c = await counts(db, NOW + 1000);
+    expect(c).toEqual({ favorable_gates: 1, adverse_gates: 1, favorable_windows: { 30: 1, 90: 1, 365: 1 }, adverse_windows: { 30: 1, 90: 1, 365: 1 } });
+    expect(db.store.get(`${GATE_OUTCOME_STATS_COLLECTION}/${W}`)).toMatchObject({ windows_v: GATE_OUTCOME_WINDOWS_VERSION });
+    expect(db.store.has(`${GATE_OUTCOME_PAIRS_COLLECTION}/${STALE}`)).toBe(false);
   });
 });
