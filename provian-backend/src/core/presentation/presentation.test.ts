@@ -367,6 +367,15 @@ describe('RED — replay / single-use', () => {
     expect(at({ q: { ...payload, requester: { type: 'domain', id: 'other.example' } } })).toBeNull();
     expect(at({ q: { tier: 'reputation', aud: 'r', chal } })).toBeNull(); // a v1 retry of a v2 presentation
     expect(at({ now: EXP })).toBeNull();
+    // The Commons talking pass: the relay is the only consumer, so a retry's fresh challenge still gets the original.
+    const commons = { ...prior, audience: 'provian:commons', requester_type: undefined, requester_id: undefined };
+    const commonsPayload = { tier: 'reputation', aud: 'provian:commons', chal: 'chal-fresh-retry-000000' };
+    expect(at({ p: commons, q: commonsPayload })).toEqual(original);
+    // RED: an outside audience with a fresh challenge gets nothing (the original is bound to the old one).
+    expect(at({ q: { ...payload, chal: 'chal-fresh-retry-000000' } })).toBeNull();
+    // RED: the talking pass still needs the same wallet, tier and audience.
+    expect(at({ p: commons, q: { ...commonsPayload, tier: 'pe_fact' } })).toBeNull();
+    expect(at({ p: commons, q: { ...commonsPayload, aud: 'r' } })).toBeNull();
     expect(at({ i: { ...issued, presentation_json: JSON.stringify({ ...original, payload: { ...original.payload, jti: 'j9' } }) } })).toBeNull();
     expect(at({ i: { ...issued, presentation_json: '{' } })).toBeNull();
     expect(at({ p: undefined })).toBeNull();
@@ -898,6 +907,37 @@ describe('the Commons talking pass takes a 15 PVT burn at presentation — human
     const w = await assertSpeechWindow(makeDb(store), { walletId: 'user1', isAgent: false }, COMMONS, Date.now());
     expect(w.burnId).toBe(BURN);
     expect(w.burnAmountAtomic).toBe(15n * 10n ** 18n);
+  });
+
+  it('a talking-pass retry with the phone\'s fresh challenge receives the original; an outside audience does not', async () => {
+    const human = makeHumanSigner();
+    seedBurn(store, BURN, 'hw1', { amount_atomic: FLOOR_15 });
+    coll(store, 'wallets').set('hw1', { user_id: 'user1', type: 'human', address: human.address });
+    seedStats(store, 'user1', { pe_count: 3 });
+    const principal: PresenterPrincipal = { kind: 'human', walletId: 'hw1', address: human.address, peOwnerUserId: 'user1', standing: {} };
+    // The shipped phone's speech window makes a new challenge on every attempt.
+    const attempt = async (aud: string, jti: string) => {
+      const { iat, exp } = realWindow();
+      const chal = crypto.randomBytes(32).toString('hex');
+      const pop: PresenterPop = { scheme: 'eip191_secp256k1', signature: await human.sign(repBinding(human.address, aud, chal, jti, iat, exp)) };
+      return producePresentationFromRequest({ db: makeDb(store), env: ed.env }, principal,
+        { tier: 'reputation', burn_id: BURN, audience: aud, challenge: chal, iat, exp, jti, pop, disclosure: {} });
+    };
+    const first = await attempt(COMMONS, 'jtalk1');
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const row = { ...(coll(store, 'commons_presentations').get(BURN) as Record<string, unknown>) };
+    const retry = await attempt(COMMONS, 'jtalk2');
+    expect(retry.ok).toBe(true);
+    if (!retry.ok) return;
+    expect(JSON.stringify(retry.presentation)).toBe(JSON.stringify(first.presentation));
+    expect(coll(store, 'commons_presentations').get(BURN)).toEqual(row);
+    expect(coll(store, 'burn_consumptions').size).toBe(1);
+    // RED: the same spent burn to an outside audience with a fresh challenge is refused.
+    const outside = await attempt('gate.example', 'jtalk3');
+    expect(outside.ok).toBe(false);
+    if (outside.ok) return;
+    expect(outside.status).toBe(409);
   });
 
   it('RED: a 5 PVT talking pass is refused at presentation with the talking-pass reason, and the burn is not consumed', async () => {

@@ -458,7 +458,8 @@ async function resolveSignedChallenge(
 
 /**
  * The presentation a spent burn already bought, when this request is a retry of the request it
- * answered: the same wallet, tier, audience, challenge and verified requester, with that original
+ * answered: the same wallet, tier, audience, challenge (any challenge for the Commons talking pass)
+ * and verified requester, with that original
  * presentation still unexpired. The retry receives the ORIGINAL presentation byte for byte (same
  * jti, iat, exp and signatures), so a gate's single-use check sees one presentation however often
  * it is fetched, and the presentation record is never rewritten. Anything else answers null.
@@ -475,8 +476,10 @@ export function originalForRetry(
   if (!consumption || !prior || !issued) return null;
   if (consumption.product !== 'presentation' || consumption.wallet_id !== walletId) return null;
   if (prior.wallet_id !== walletId || prior.burn_id !== burnId || prior.tier !== payload.tier || prior.audience !== payload.aud) return null;
+  // The challenge must match, except for the Commons talking pass: the relay is that presentation's
+  // only consumer and the pass is keyed on the burn, so the phone's fresh nonce on a retry buys nothing.
   const chal = crypto.createHash('sha256').update(payload.chal).digest('hex');
-  if (typeof prior.challenge_sha256 !== 'string' || prior.challenge_sha256 !== chal) return null;
+  if (payload.aud !== RAIL_COMMONS_AUDIENCE && (typeof prior.challenge_sha256 !== 'string' || prior.challenge_sha256 !== chal)) return null;
   if ((prior.requester_type ?? null) !== (payload.requester?.type ?? null) || (prior.requester_id ?? null) !== (payload.requester?.id ?? null)) return null;
   if (issued.wallet_id !== walletId || issued.burn_id !== burnId || typeof issued.presentation_json !== 'string') return null;
   if (typeof prior.expires_at !== 'number' || nowSeconds >= prior.expires_at) return null;
