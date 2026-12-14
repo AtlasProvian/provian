@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import { challengeSigningString, parseChallengeEnvelope, verifyChallengeEnvelope, isChallengeReturnUrl, type ChallengeEnvelope, type RequesterJwk } from './challenge';
+import { CHALLENGE_ENVELOPE_MAX_BYTES, utf8ByteLength } from './gate-wire';
 
 // The RFC 8032 test key of seed 00..1f (the SDK's pinned SEED_KEY), published as kid k1.
 const DOMAIN_KEYS: RequesterJwk[] = [{ kty: 'OKP', crv: 'Ed25519', x: 'A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg', kid: 'k1' }];
@@ -54,5 +55,29 @@ describe('isChallengeReturnUrl', () => {
     expect(isChallengeReturnUrl('https://gate.example.com/gates/a/decide?s=1', 'gate.example.com')).toBe(true);
     expect(isChallengeReturnUrl('https://gate.example.com', 'gate.example.com')).toBe(false);
     expect(isChallengeReturnUrl(7, 'gate.example.com')).toBe(false);
+  });
+});
+
+describe('the shared challenge size limit', () => {
+  // An envelope padded through a field the parser carries as-is, to an exact UTF-8 size.
+  const sized = (bytes: number, pad = 'x'): Record<string, unknown> => {
+    const base = { audience: 'gate.example.com', challenge: 'a'.repeat(64), presenter: '' };
+    const room = bytes - utf8ByteLength(JSON.stringify(base));
+    const unit = utf8ByteLength(pad);
+    const env = { ...base, presenter: pad.repeat(Math.floor(room / unit)) + 'x'.repeat(room % unit) };
+    expect(utf8ByteLength(JSON.stringify(env))).toBe(bytes);
+    return env;
+  };
+  it('an envelope of exactly CHALLENGE_ENVELOPE_MAX_BYTES parses; RED: one byte more is refused, as object or JSON', () => {
+    expect(parseChallengeEnvelope(sized(CHALLENGE_ENVELOPE_MAX_BYTES))).not.toBeNull();
+    expect(parseChallengeEnvelope(JSON.stringify(sized(CHALLENGE_ENVELOPE_MAX_BYTES)))).not.toBeNull();
+    expect(parseChallengeEnvelope(sized(CHALLENGE_ENVELOPE_MAX_BYTES + 1))).toBeNull();
+    expect(parseChallengeEnvelope(JSON.stringify(sized(CHALLENGE_ENVELOPE_MAX_BYTES + 1)))).toBeNull();
+  });
+  it('RED: the limit counts UTF-8 bytes, not UTF-16 units (multi-byte padding over the limit is refused)', () => {
+    const over = sized(CHALLENGE_ENVELOPE_MAX_BYTES + 2, '\u00e9');
+    expect(JSON.stringify(over).length).toBeLessThan(CHALLENGE_ENVELOPE_MAX_BYTES);
+    expect(parseChallengeEnvelope(over)).toBeNull();
+    expect(parseChallengeEnvelope(sized(CHALLENGE_ENVELOPE_MAX_BYTES, '\u00e9'))).not.toBeNull();
   });
 });
