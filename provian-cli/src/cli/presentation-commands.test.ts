@@ -551,7 +551,7 @@ describe('provian verify', () => {
     expect(seen[1].seenStore).toBeUndefined();
   });
 
-  it('pe_fact requires the on-chain check by default (an unreachable RPC refuses; --no-onchain is the explicit opt-out)', async () => {
+  it('pe_fact requires the on-chain check by default (an unreachable RPC asks to retry; --no-onchain is the explicit opt-out)', async () => {
     const token = peFactToken('gate-1', 'f'.repeat(64));
     const r = await cmdVerifyPresentation(
       { token, audience: 'gate-1', challenge: 'f'.repeat(64), 'rpc-url': 'http://127.0.0.1:1', 'seen-store': join(tmp(), 's.json') },
@@ -559,7 +559,7 @@ describe('provian verify', () => {
       quietDeps({ fetchFn: jwksFetch }),
     );
     expect(r).toMatchObject({ status: 'error', valid: false });
-    expect(String(r.reason)).toMatch(/^pe_fact_/);
+    expect(r).toMatchObject({ reason: 'onchain_check_unavailable', retryable: true });
   });
 });
 

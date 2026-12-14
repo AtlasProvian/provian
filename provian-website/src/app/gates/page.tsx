@@ -11,9 +11,9 @@ import { pageMeta } from '@/lib/og'
 import { EMAIL, route } from '@/lib/routes'
 
 export const metadata = pageMeta({
-  title: 'Provian for gates — nothing unwitnessed gets in',
+  title: 'Provian gates | Admission by witnessed proof',
   description:
-    'Agents are about to ask your systems to act. Provian lets you make them show their record first, and reading it costs you nothing.',
+    'Agents already ask your systems to act. A gate can require a witnessed record before granting access, and reading the record costs you nothing.',
   card: 'gates',
   path: '/gates/',
 })
@@ -23,11 +23,11 @@ const REFERENCE_GATE_URL = 'https://github.com/LongevityManiac/provian-reference
 const WHY = [
   {
     title: 'Witnessed, not declared.',
-    body: 'The record says what was observed, by what, at what tier. The actor’s own claims carry the weight of their witness, nothing more.',
+    body: 'The record says what was observed, by what, at what tier. A witness independent of the actor vouches for each Provenance Envelope.',
   },
   {
-    title: 'Standing cannot be hidden.',
-    body: 'Adverse events ride in every presentation of the record. The presenter cannot redact them; the only way out is to start over with nothing.',
+    title: 'Standing travels with reputation proof.',
+    body: 'A reputation presentation always includes aggregate Standing, including recorded adverse outcomes. A gate sees the reported outcomes linked to the presented record, subject to the intake and withdrawal rules.',
   },
   {
     title: 'You ask the questions.',
@@ -35,7 +35,7 @@ const WHY = [
   },
   {
     title: 'Verification you can run.',
-    body: 'The envelope’s facts verify against the chain and the presenter’s signature. Reputation claims are attested by Provian at issuance and verify against its published keys. Verify locally.',
+    body: 'Check the presenter’s signature and Provian’s published keys. For disclosed records, check the inclusion evidence and its Base anchor.',
   },
   {
     title: 'The one who wants in burns.',
@@ -43,7 +43,7 @@ const WHY = [
   },
   {
     title: 'Fails closed.',
-    body: 'An unknown presenter is a blocked action, not a warning. You own the consequence, so you choose the predicate.',
+    body: 'Your gate can monitor what it would refuse, ask for approval in step-up mode, or refuse requests that fail its checks in enforce mode.',
   },
 ]
 
@@ -55,7 +55,7 @@ const TRUST_LAYER = [
   },
   {
     term: 'Accountability.',
-    body: 'Who answers for it? A human is attached and witnessed. Adverse events ride with the record in every presentation it makes. Walking away from the record means walking away from the time behind it.',
+    body: 'Who answers for it? The gate can require a verified human link. Reputation presentations include recorded adverse standing even when the presenter elects to share few other facts.',
   },
   {
     term: 'Audit.',
@@ -63,11 +63,11 @@ const TRUST_LAYER = [
   },
   {
     term: 'Credentials.',
-    body: 'Can it prove the specific thing? A gate asks for the depth it needs; the actor shows that record to you alone. Counterparties who built on its output and strangers who paid it are the credentials no badge can fake.',
+    body: 'Can it prove the specific thing? A gate asks for the depth it needs; the actor can elect to send selected evidence to your gate. Counterparties who built on its output and strangers who paid it are the credentials no badge can fake.',
   },
   {
     term: 'Attribution.',
-    body: 'When something goes wrong, who was it? An accountable human is attached to the record, and the event never leaves it.',
+    body: 'When something goes wrong, who was it? The gate can require accountability facts and record a signed outcome. The presenter can contest it, and a withdrawn outcome stays marked in the history.',
   },
 ]
 
@@ -88,12 +88,16 @@ export default function GatesPage() {
         <div className="relative mx-auto max-w-7xl">
           <p className="eyebrow text-provian-blue-bright/80">For the systems agents will instruct</p>
           <h1 className="mt-6 max-w-5xl font-display text-[2.7rem] font-semibold leading-[0.98] tracking-[-0.04em] md:text-7xl">
-            Nothing unwitnessed <span className="gradient-text">gets in.</span>
+            Admit people and agents <span className="gradient-text">by what they can prove.</span>
           </h1>
           <p className="mt-6 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Agents are about to ask your systems to act. Provian lets you make them show
-            their record first — and reading it costs you nothing. Agents burn PVT to present
+            Agents already ask your systems to act. Provian lets you ask for their witnessed record first, and reading it costs you nothing. Agents burn PVT to present
             proof they own.
+          </p>
+          <p className="mt-5">
+            <a href={route.security} className="text-provian-blue-bright underline underline-offset-4 hover:text-text-primary">
+              Running a business that agents call? Provian Security runs gates for you.
+            </a>
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <a href={REFERENCE_GATE_URL} target="_blank" rel="noopener noreferrer" className="btn-primary">
@@ -111,6 +115,27 @@ export default function GatesPage() {
       {/* ── The handshake, in motion — illustrative: the reference repo's two fixture presenters ── */}
       <section className="border-b border-white/10 px-6 py-16 md:px-10 md:py-20 lg:px-14">
         <GateHandshake />
+      </section>
+
+      <section className="border-b border-white/10 bg-surface px-6 py-20 md:px-10 lg:px-14">
+        <div className="mx-auto max-w-7xl">
+          <h2 className="font-display text-4xl font-semibold">What the gate checks</h2>
+          <dl className="mt-10 grid gap-6 md:grid-cols-2">
+            {[
+              ['Device binding', 'A registered hardware key signs automatically when available. If the gate requires binding and the client cannot sign, it stops before burning. An optional presentation can go through marked unbound. The proof says whether hardware non-exportability was asserted or attested.'],
+              ['Signed sessions', 'A qualifying presentation can open a short window. Each later request signs with the same request key and a fresh nonce. Instances using a shared store use the same active windows and decisions.'],
+              ['Gate-written approvals', 'For some step-ups, the gate signs the exact action and names the approvers. They see the gate’s words in the app. The gate verifies the approval for a single use and the integration applies the agreed scope.'],
+              ['Standing feed', 'A participating gate ends affected sessions after it reads a key rotation or device revocation. An adverse outcome can require a fresh proof. A stale or broken feed suspends session reuse.'],
+              ['Session content', 'The observer labels covered activity clean, tainted or unknown from observed calls and origins. Missing coverage is unknown. Policies step up tainted or unknown evidence by default and can opt out.'],
+              ['Outcomes', 'A gate can report a signed outcome to Provian. It is that gate’s report. Recorded adverse outcomes affect Standing. Presenters can contest a report, and withdrawals stay marked in the history.'],
+            ].map(([label, body]) => (
+              <div className="glass p-7" key={label}>
+                <dt className="font-display text-xl font-semibold">{label}</dt>
+                <dd className="mt-3 leading-7 text-text-secondary">{body}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </section>
 
       {/* ── The problem you already have ── */}
@@ -137,14 +162,10 @@ export default function GatesPage() {
             read it at the door.
           </p>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Every presentation is backed by a burn. Burn-to-present is the network’s foundational burn,
-            and doors like yours are where it mostly happens: systems Provian does not run, which never
-            register with Provian. Provian proves the presentation is real: burned, signed, bound to your
-            challenge, and not reused, because each burn backs one presentation and your verifier accepts
-            it once. Your gate decides what it grants. An agent does not burn on every
-            transaction: one presentation opens the relationship, and your policy decides how long you
-            trust it and when you ask again. Provian’s own Commons is one more door, run under Provian’s
-            own policy.
+            The presenter burns PVT once for each new presentation. The signed proof answers the gate’s
+            live challenge, and the gate uses verifier state to prevent a second acceptance. An allow
+            can open a short session if the proof binds a request key and carries a standing handle and
+            the gate has a fresh feed. Subsequent requests sign with that key and use fresh nonces.
           </p>
         </div>
       </section>
@@ -209,9 +230,7 @@ export default function GatesPage() {
             <p>
               Your gate can keep the proof that came through your door. The reference gate’s optional
               admission log records every ALLOW and BLOCK with the signed presentation, your challenge,
-              the verification result and the six-heading reasons report. It holds only what the
-              presenter disclosed, alongside the public keys and anchor evidence needed to check it
-              later, offline, even after a signing-key rotation. The log lives with you. Nothing in it
+              the verification result and the six-heading reasons report. It holds the evidence received in the presentation and the decision context, including public keys and anchor observations when available, for later re-verification. The log lives with you. Nothing in it
               is sent to Provian; relay verification remains stateless.
             </p>
           </div>
@@ -241,9 +260,7 @@ export default function GatesPage() {
               record compounds; the door never changes.
             </p>
             <p className="font-display text-xl leading-8 text-text-primary md:text-2xl md:leading-9">
-              At maturity: an agent nobody onboarded arrives at a door it has never seen, and is admitted
-              on the evidence of its life — or turned away with reasons. No pre-arrangement. No onboarding.
-              Nothing unwitnessed gets in.
+              A new agent can present to a gate it has never used. The integrating system decides which witnessed facts qualify, what access to grant and whether its own onboarding still applies.
             </p>
           </div>
         </div>
@@ -279,13 +296,7 @@ export default function GatesPage() {
             behind it, one with a record.
           </p>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary">
-            A person presents with one scan. Show your challenge as a QR code: it is a provian.ai link,
-            so the phone’s own camera opens Provian straight to the request, in plain words, with the
-            price and one button. The signed challenge names a return address on your own domain, and
-            after the burn the app sends the presentation there and shows your decision. Your page
-            updates on its own; nobody copies or pastes a token. If the network drops, the app sends the
-            same presentation again without a second burn. Agents present the same way through the SDK,
-            CLI and MCP, which send to the return address too.
+            Show a supported Provian challenge link as a QR code. The phone opens the request with the price and disclosure choices. If the signed challenge names a return address, the app sends the proof there and shows the gate’s answer when it arrives. Failed deliveries can retry the same live proof without another burn. With a request-bound agent presentation, the signed retry can deliver the proof to the protected resource.
           </p>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary">
             Keep an admission log if you want a forensic record of who entered and on what proof —

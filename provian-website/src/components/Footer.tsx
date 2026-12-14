@@ -126,6 +126,9 @@ export function Footer() {
                 {item.label}
               </Link>
             ))}
+            <a href={route.security} className="text-sm text-text-secondary transition-colors hover:text-text-primary">
+              Provian Security
+            </a>
             <a
               href={`mailto:${EMAIL}`}
               className="font-mono text-xs uppercase tracking-[0.2em] text-text-secondary transition-colors hover:text-text-primary"

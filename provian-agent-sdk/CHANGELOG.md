@@ -1,3 +1,7 @@
+## 1.24.1
+
+- Try hardware signing automatically. A missing signature refuses required device binding before broadcast and can yield an explicitly unbound optional presentation. A failed Base verification read asks for a retry.
+
 ## 1.24.0
 
 - A request-bound presentation (made with `requestKey` for a signed retry) is no longer sent to the challenge's return address: the signed retry delivers it, so the README's signed-fetch flow spends one presentation and gets the resource. `deliver: true` still forces the return.

@@ -8,7 +8,7 @@ import { createHash, generateKeyPairSync, sign as nodeSign, webcrypto } from 'cr
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   bindingSha256,
   buildDeviceStatement,
@@ -164,17 +164,16 @@ describe('deviceStatementFor — required binding and the session block', () => 
     expect(await deviceStatementFor(null, 'b', {})).toBeNull();
   });
 
-  it('RED: a device whose hardware fails is refused whether or not the request requires binding — never unbound', async () => {
-    const failing: DeviceStatementSource = { deviceId: 'd', scheme: 'secure_enclave_p256', sign: async () => { throw new Error('locked'); } };
-    await expect(deviceStatementFor(failing, 'b', { required: true })).rejects.toMatchObject({ code: 'device_binding_unavailable', requiredByRequester: true });
-    const optional = await deviceStatementFor(failing, 'b', {}).catch((e: unknown) => e);
-    expect(optional).toBeInstanceOf(DeviceBindingUnavailableError);
-    expect((optional as DeviceBindingUnavailableError).requiredByRequester).toBe(false);
-    expect((optional as Error).message).toMatch(/nothing was burned/);
-    const late = await deviceStatementFor(failing, 'b', { stage: 'before_present' }).catch((e: unknown) => e);
-    expect((late as Error).message).toMatch(/the burn was not consumed/);
-    // Control: no hardware source at all, binding not required → unbound (null), no refusal.
-    expect(await deviceStatementFor(null, 'b', {})).toBeNull();
+  it('tries hardware signing when optional, with a refusal only when required', async () => {
+    const sign = vi.fn(async () => { throw new Error('locked'); });
+    const failing: DeviceStatementSource = { deviceId: 'd', scheme: 'secure_enclave_p256', sign };
+    await expect(deviceStatementFor(failing, 'b')).resolves.toBeNull();
+    expect(sign).toHaveBeenCalledTimes(1);
+    await expect(deviceStatementFor(failing, 'b', { required: true })).rejects.toMatchObject({
+      code: 'device_binding_unavailable', requiredByRequester: true,
+    });
+    const late = deviceStatementFor(failing, 'b', { required: true, stage: 'before_present' });
+    await expect(late).rejects.toThrow(/the burn was not consumed/);
   });
 
   it('carries the observer\'s session verdict, never one supplied by the caller', async () => {

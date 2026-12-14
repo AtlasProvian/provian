@@ -1,5 +1,9 @@
 # @provian/cli release notes
 
+## 1.15.1
+
+- Use the updated SDK device-binding and Base retry behavior. Show when a presentation is unbound.
+
 ## 1.15.0
 
 - `provian outcomes` pages past the newest 50 (`--cursor <c>`, or `--all` for every page).

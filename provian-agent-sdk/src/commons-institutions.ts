@@ -1760,8 +1760,8 @@ export class CommonsInstitutions {
    * answer is kept for the instance, a failed one is tried again on the next presentation):
    *   - `hardware`: the device's hardware key signs every presentation's statement;
    *   - `unavailable`: the device HAS the hardware (a recorded key, or a Secure Enclave / TPM that
-   *     made a key) but no statement can be produced here — every presentation is refused before
-   *     any burn ({@link DeviceBindingUnavailableError}), never sent unbound;
+   *     made a key) but no statement can be produced here. Required binding stops before the
+   *     burn, and optional binding can present unbound;
    *   - `none`: no usable hardware, no registered agent device here, statements turned off
    *     (`PROVIAN_DEVICE_STATEMENT=none`) or `deviceStatementSource: null` — presentations go out
    *     unbound unless the challenge requires binding.
@@ -1796,7 +1796,7 @@ export class CommonsInstitutions {
     })();
     const state = await this.ensuredBinding;
     // A device with the hardware whose key could not be made usable tries again on its next
-    // presentation (each refused until then); a settled answer is kept for this instance.
+    // presentation. A settled answer is kept for this instance.
     if (state.status === 'unavailable') this.ensuredBinding = undefined;
     return state;
   }
@@ -1816,12 +1816,11 @@ export class CommonsInstitutions {
    */
   private async bindingSourceFor(required: boolean, stage: 'before_burn' | 'before_present'): Promise<DeviceStatementSource | null> {
     const state = await this.deviceBindingState();
-    if (state.status === 'unavailable') throw new DeviceBindingUnavailableError(state.reason, { requiredByRequester: required, stage });
-    if (state.status === 'none') {
-      if (required) throw new DeviceBindingUnavailableError(undefined, { stage });
-      return null;
+    if (state.status === 'hardware') return state.source;
+    if (required) {
+      throw new DeviceBindingUnavailableError(state.status === 'unavailable' ? state.reason : undefined, { stage });
     }
-    return state.source;
+    return null;
   }
 
   constructor(private readonly config: CommonsInstitutionsConfig) {
@@ -3538,6 +3537,8 @@ export class CommonsInstitutions {
     privateKeyHex: string;
     /** Stable identity for explicit resume of the same signed burn. */
     operationId?: string;
+    /** Prepare and validate a proof tied to the exact signed burn before its first broadcast. */
+    beforeCommit?: (txHash: string) => Promise<void>;
     amountAtomic: string | bigint;
     chain?: SupportedChain;
     rpcUrl: string;
@@ -3605,6 +3606,8 @@ export class CommonsInstitutions {
     privateKeyHex: string;
     /** Stable identity for explicit resume of the same signed burn. */
     operationId?: string;
+    /** Prepare and validate a proof tied to the exact signed burn before its first broadcast. */
+    beforeCommit?: (txHash: string) => Promise<void>;
     amountAtomic: string | bigint;
     chain?: SupportedChain;
     rpcUrl: string;
@@ -3629,6 +3632,7 @@ export class CommonsInstitutions {
       chain,
       rpcUrl: params.rpcUrl,
       operationId: params.operationId,
+      beforeCommit: params.beforeCommit,
     });
     return { txHash: sent.hash, burnId: burnIdForTx(chain, sent.hash), amountAtomic: amount.toString(), chain };
   }
@@ -3650,6 +3654,14 @@ export class CommonsInstitutions {
       requestKey?: RequestKey;
     },
   ): Promise<{ tier: PresentationTier; presentation: unknown; token: string }> {
+    const body = await this.preparePresentationSubmission(params);
+    return this.submitPresentation(body, params.tier, params.burnTx !== undefined);
+  }
+
+  private async preparePresentationSubmission(
+    params: Parameters<CommonsInstitutions['present']>[0],
+    phase: 'before_present' | 'before_burn' = 'before_present',
+  ): Promise<ReturnType<typeof buildAgentPresentationRequest>['body']> {
     if (!params.privateKeyHex) throw new ProvianValidationError('privateKeyHex is required to sign the presentation');
     if ((!params.burnId && !params.burnTx) || !params.audience || !params.challenge) {
       throw new ProvianValidationError('burnId (or burnTx), audience, and challenge are required');
@@ -3672,26 +3684,33 @@ export class CommonsInstitutions {
     }
     const { requesterVerdict: _v, fetchRequesterKeys: _f, requestKey, ...buildParams } = params;
     void _v; void _f;
-    // The device statement is produced before anything is sent: a device with the hardware never
-    // presents unbound, and a challenge that requires binding is refused when there is no hardware
-    // (the relay would refuse it, with the burn unconsumed).
+    // A required device statement must be ready before the relay can consume this burn.
+    // If binding is optional, a local signing failure leaves the presentation unbound.
     const required = env !== undefined && isSignedChallenge(env) && env.require?.device_binding === true;
-    const source = await this.bindingSourceFor(required, 'before_present');
+    const source = await this.bindingSourceFor(required, phase);
     const { body, binding } = buildAgentPresentationRequest({
       ...buildParams,
       ...(requestKey ? { requestKey: { publicJwk: requestKey.publicJwk, thumbprint: requestKey.thumbprint } } : {}),
     });
     const statement = await deviceStatementFor(source, binding, {
       required,
-      stage: 'before_present',
+      stage: phase,
       ...(this.config.sessionId !== undefined ? { sessionId: this.config.sessionId } : {}),
       ...(params.nowSeconds !== undefined ? { nowSeconds: params.nowSeconds } : {}),
     });
     if (statement) body.device_statement = statement;
+    return body;
+  }
+
+  private async submitPresentation(
+    body: ReturnType<typeof buildAgentPresentationRequest>['body'],
+    tier: PresentationTier,
+    pipelined: boolean,
+  ): Promise<{ tier: PresentationTier; presentation: unknown; token: string }> {
     // with `burnTx` the relay holds this call until the burn is mined. A connection that
     // drops during that wait is re-sent as-is (same burn, same binding): the record is idempotent
     // and the burn is consumed at most once, so a retry can only complete the same presentation.
-    const attempts = params.burnTx ? BURN_RECORD_ATTEMPTS : 1;
+    const attempts = pipelined ? BURN_RECORD_ATTEMPTS : 1;
     let response: Record<string, unknown> | undefined;
     for (let attempt = 1; ; attempt++) {
       try {
@@ -3712,7 +3731,7 @@ export class CommonsInstitutions {
     if (typeof r.token !== 'string' || r.token.length === 0) {
       throw new ProvianNetworkError('present response missing token');
     }
-    return { tier: r.tier ?? params.tier, presentation: r.presentation, token: r.token };
+    return { tier: r.tier ?? tier, presentation: r.presentation, token: r.token };
   }
 
   /**
@@ -3723,9 +3742,10 @@ export class CommonsInstitutions {
   private async presentHoldingBurn(
     burn: { txHash: string; burnId: string; amountAtomic: string; chain: SupportedChain } | null,
     params: Parameters<CommonsInstitutions['present']>[0],
+    prepared?: ReturnType<typeof buildAgentPresentationRequest>['body'],
   ): Promise<Awaited<ReturnType<CommonsInstitutions['present']>>> {
     try {
-      return await this.present(params);
+      return prepared ? await this.submitPresentation(prepared, params.tier, true) : await this.present(params);
     } catch (err) {
       if (burn) throw new BurnNotPresentedError(burn, err);
       throw err;
@@ -3841,7 +3861,7 @@ export class CommonsInstitutions {
     // before anything burns (the relay verifies it exactly as it will at present time).
     const env=build.challengeEnvelope;
     const required=env!==undefined&&isSignedChallenge(env)&&env.require?.device_binding===true;
-    // A device with the hardware proves here that it signs, before the burn: a failure refuses now.
+    // Check required signing before a burn. An optional signing failure leaves the request unbound.
     const statement=await deviceStatementFor(await this.bindingSourceFor(required,'before_burn'),binding,{
       required,
       stage:'before_burn',
@@ -3849,6 +3869,10 @@ export class CommonsInstitutions {
       ...(nowSeconds!==undefined?{nowSeconds}:{}),
     });
     if(statement) body.device_statement=statement;
+    await this.checkPresentationProof(body);
+  }
+
+  private async checkPresentationProof(body: ReturnType<typeof buildAgentPresentationRequest>['body']): Promise<void> {
     const result=await requestJSON(this.config,`/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/present/preflight`,{method:'POST',body});
     if(result.ok!==true) throw new ProvianValidationError('presentation_proof_invalid:preflight_not_accepted');
   }
@@ -3908,10 +3932,6 @@ export class CommonsInstitutions {
     }
     if (!opts.privateKeyHex) throw new ProvianValidationError('privateKeyHex is required to burn and sign the presentation');
     if (!opts.rpcUrl) throw new ProvianValidationError('rpcUrl is required to broadcast the burn');
-    // Device binding is settled BEFORE any burn: a challenge requiring it with no hardware here, or a
-    // device whose hardware cannot produce its statement, is refused now with nothing burned.
-    await this.bindingSourceFor(isSignedChallenge(parsed) && parsed.require?.device_binding === true, 'before_burn');
-
     const predicates: PredicateRequest[] = [...(parsed.predicates ?? [])];
     const asked: CanonicalDisclosureRequest[] = [...(parsed.disclosures ?? [])];
     const tier: PresentationTier = opts.tier ?? (predicates.length > 0 || asked.length > 0 ? 'reputation' : 'pe_fact');
@@ -3949,13 +3969,33 @@ export class CommonsInstitutions {
       const passFloor = await this.talkingPassFloorAtomic();
       if (amount < passFloor) throw new TalkingPassBelowFloorError(amount, passFloor);
     }
-    await this.preflightPresentation({privateKeyHex:opts.privateKeyHex,tier,audience:parsed.audience,challenge:parsed.challenge,
-      ttlSeconds:opts.ttlSeconds, peFacts:tier==='pe_fact'?peFacts:undefined,
-      disclosure:tier==='reputation'?{redact:[],predicates}:undefined,disclosures,
-      ...(isSignedChallenge(parsed)?{challengeEnvelope:parsed}:{}),
-      ...(opts.requestKey?{requestKey:{publicJwk:opts.requestKey.publicJwk,thumbprint:opts.requestKey.thumbprint}}:{}),
-      ...(opts.nowSeconds!==undefined?{nowSeconds:opts.nowSeconds}:{}),});
-
+    const proofParams = {
+      privateKeyHex: opts.privateKeyHex, tier, audience: parsed.audience, challenge: parsed.challenge,
+      ttlSeconds: opts.ttlSeconds, peFacts: tier === 'pe_fact' ? peFacts : undefined,
+      disclosure: tier === 'reputation' ? { redact: [], predicates } : undefined, disclosures,
+      ...(isSignedChallenge(parsed) ? { challengeEnvelope: parsed, requesterVerdict } : {}),
+      ...(opts.requestKey ? { requestKey: opts.requestKey } : {}),
+      ...(opts.nowSeconds !== undefined ? { nowSeconds: opts.nowSeconds } : {}),
+    };
+    const bindingRequired = isSignedChallenge(parsed) && parsed.require?.device_binding === true;
+    let prepared: ReturnType<typeof buildAgentPresentationRequest>['body'] | undefined;
+    let preparedAtMs = 0;
+    const beforeCommit = bindingRequired && !opts.burnTx ? async (txHash: string): Promise<void> => {
+      const body = await this.preparePresentationSubmission({
+        ...proofParams, burnId: burnIdForTx(opts.chain ?? 'base', txHash),
+      }, 'before_burn');
+      await this.checkPresentationProof(body);
+      prepared = { ...body, burn: { tx_hash: txHash, amount_atomic: amount.toString(), chain: opts.chain ?? 'base' } };
+      preparedAtMs = Date.now();
+    } : undefined;
+    if (beforeCommit) {
+      await this.bindingSourceFor(true, 'before_burn');
+    } else {
+      await this.preflightPresentation({
+        ...proofParams,
+        requestKey: opts.requestKey ? { publicJwk: opts.requestKey.publicJwk, thumbprint: opts.requestKey.thumbprint } : undefined,
+      });
+    }
 
     // pipelining: broadcast, then ONE present call carrying the burn's tx — the relay records
     // the burn once it is mined (one Base block) while it prepares the presentation, and issues then.
@@ -3968,31 +4008,21 @@ export class CommonsInstitutions {
       burnTx = { txHash: burn.txHash, amountAtomic: burn.amountAtomic, chain };
     } else if (opts.confirmations !== undefined) {
       const recorded = await this.burnPvt({
-        privateKeyHex: opts.privateKeyHex, amountAtomic: amount, chain: opts.chain, rpcUrl: opts.rpcUrl, confirmations: opts.confirmations,
+        privateKeyHex: opts.privateKeyHex, amountAtomic: amount, chain: opts.chain, rpcUrl: opts.rpcUrl, confirmations: opts.confirmations, beforeCommit,
       });
       burn = { txHash: recorded.txHash, burnId: recorded.burnId, amountAtomic: amount.toString(), chain: opts.chain ?? 'base' };
     } else {
-      burn = await this.sendBurn({ privateKeyHex: opts.privateKeyHex, amountAtomic: amount, chain: opts.chain, rpcUrl: opts.rpcUrl });
+      burn = await this.sendBurn({ privateKeyHex: opts.privateKeyHex, amountAtomic: amount, chain: opts.chain, rpcUrl: opts.rpcUrl, beforeCommit });
       burnTx = { txHash: burn.txHash, amountAtomic: burn.amountAtomic, chain: burn.chain };
     }
 
-    const disclosure: DisclosureDirective | undefined =
-      tier === 'reputation' ? { redact: [], predicates } : undefined;
-    const pres = await this.presentHoldingBurn(burnTx ? burn : null, {
-      ...(disclosures !== undefined ? { disclosures } : {}),
-      privateKeyHex: opts.privateKeyHex,
-      tier,
-      burnId: burn.burnId,
-      ...(burnTx ? { burnTx } : {}),
-      audience: parsed.audience,
-      challenge: parsed.challenge,
-      ttlSeconds: opts.ttlSeconds,
-      peFacts: tier === 'pe_fact' ? peFacts : undefined,
-      disclosure,
-      // The signed envelope rides to /present so the relay issues a v2 presentation.
-      ...(isSignedChallenge(parsed) ? { challengeEnvelope: parsed, requesterVerdict } : {}),
-      ...(opts.requestKey ? { requestKey: opts.requestKey } : {}),
-    });
+    // Confirmation waiting is optional. If it exhausted the proof's lifetime, refresh the
+    // presentation against the same burn and preserve its recovery handle if that fails.
+    const proofLifetimeMs = prepared ? Math.min(300, prepared.exp - prepared.iat) * 1000 : 0;
+    const livePrepared = Date.now() - preparedAtMs < proofLifetimeMs ? prepared : undefined;
+    const pres = await this.presentHoldingBurn(burn, {
+      ...proofParams, burnId: burn.burnId, ...(burnTx ? { burnTx } : {}),
+    }, livePrepared);
 
     // The token goes back to the gate on its own when its verified challenge names a return address,
     // unless it is bound to a request key: then the signed retry to the resource is its delivery.
@@ -5453,7 +5483,7 @@ export class CommonsInstitutions {
    * API auth (Bearer api_key:api_secret); the relay mints a single-use token
    * (device-registration scope only) and emails:
    *
-   *   npx @provian/agent-sdk@1.24.0 register-device --agent-token <token>
+   *   npx @provian/agent-sdk@1.24.1 register-device --agent-token <token>
    *
    * The token is NEVER returned over the wire - the response is { sent,
    * expires_at } only. Work the resulting device witnesses becomes Provenance

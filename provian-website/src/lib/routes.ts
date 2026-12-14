@@ -49,9 +49,7 @@ export const route = {
   films: '/films',
   // One page per share line.
   lines: '/lines',
-  // Secondary "use case" surface. Path stays /enterprise so the existing relay
-  // pilot endpoint keeps working; it lives in the footer.
-  enterprise: `${BASE}/enterprise`,
+  security: 'https://security.provian.ai',
   // Public functional pages live at the domain root, not under BASE.
   download: '/download',
   daemon: '/daemon',
@@ -95,6 +93,7 @@ export const MORE_NAV: NavItem[] = [
   { label: 'Library', href: route.library },
   { label: 'Developers', href: route.developers },
   { label: 'Gates', href: route.gates },
+  { label: 'Provian Security', href: route.security },
   { label: 'FAQ', href: route.faq },
   { label: 'About', href: route.about },
 ]
@@ -158,7 +157,7 @@ export const FOOTER_NAV: { heading: string; items: NavItem[] }[] = [
       { label: 'About', href: route.about },
       { label: 'Founding team', href: `${route.about}#founding-team` },
       { label: 'Contact', href: `mailto:${EMAIL}` },
-      { label: 'For organizations', href: route.enterprise },
+      { label: 'Provian Security', href: route.security },
       { label: 'Collaborate', href: `${route.about}#get-involved` },
       { label: 'Support', href: route.support },
     ],

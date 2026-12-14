@@ -287,7 +287,7 @@ async function resolveGateFacts(
   let sessionContent: PresentationGateFacts['session_content'] = 'unknown';
   if (input.deviceStatement) {
     const verdict = await verifyDeviceStatement(
-      { db: deps.db, nowSeconds, ...(deps.deviceHardware ? { hardware: deps.deviceHardware } : {}) },
+      { db: deps.db, nowSeconds, proofPreflight: input.proofPreflight, ...(deps.deviceHardware ? { hardware: deps.deviceHardware } : {}) },
       { kind: principal.kind, walletId: principal.walletId, peOwnerUserId: principal.peOwnerUserId },
       input.deviceStatement,
       binding,
@@ -313,7 +313,7 @@ async function resolveGateFacts(
     };
     // Session content comes only from the observer's signed statement — never from the presenter body.
     sessionContent = verdict.verified.session?.content ?? 'unknown';
-  } else if (!input.proofPreflight && input.challengeEnvelope?.require?.device_binding === true && isSignedChallenge(input.challengeEnvelope)) {
+  } else if (input.challengeEnvelope?.require?.device_binding === true && isSignedChallenge(input.challengeEnvelope)) {
     return fail(400, 'the requester requires a device-bound presentation; present a device statement (the burn was not consumed)', 'device_binding_required');
   }
   let standingHandle: string | undefined;

@@ -1,3 +1,7 @@
+## 1.11.1
+
+- Prepare required device-bound proofs before broadcasting a signed burn and continue unbound when the request permits it.
+
 ## 1.11.0
 
 - `present` provisions this machine's hardware device key when it has none, makes the device statement before anything is signed or burned, and stops before the burn when a machine with the hardware cannot make one. A request-bound presentation (`request_key_jwk`) is not sent to the return address unless `deliver: true`.

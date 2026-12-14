@@ -9,7 +9,7 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
 import {
     bindingSha256, createDeviceStatementProducer, createDeviceStatementSession, deviceRefusalReason,
     deviceStatementDigestHex, deviceStatementMessage, presentationDeviceSummary, rawP256SignatureToBase64Url,
-    withDeviceStatementRecovery, DeviceBindingRequiredError, DeviceStatementUnavailableError, type DeviceStatementDeps,
+    withDeviceStatementRecovery, DeviceBindingRequiredError, type DeviceStatementDeps,
 } from './deviceStatement';
 import { base64UrlToBytes } from './challengeEnvelope';
 import { buildHumanPresentationRequest } from './humanPresentation';
@@ -131,14 +131,13 @@ describe('createDeviceStatementProducer', () => {
 });
 
 describe('device statement session (step-down, never past a requirement)', () => {
-    it('not required: android_key refused → asserted → none', async () => {
+    it('not required: an Android key mismatch can use the asserted scheme', async () => {
         const producer = vi.fn(async (_b: string, o?: { asserted?: boolean }) => ({ ...CORE, scheme: o?.asserted ? 'secure_enclave_p256' as const : 'android_key' as const }));
         const session = createDeviceStatementSession(producer, false);
         expect((await session.produce(BINDING))?.scheme).toBe('android_key');
         expect(session.recover('device_key_mismatch')).toBe(true);
         expect((await session.produce(BINDING))?.scheme).toBe('secure_enclave_p256');
-        expect(session.recover('device_not_registered')).toBe(true);
-        expect(await session.produce(BINDING)).toBeNull();
+        expect(session.recover('device_not_registered')).toBe(false);
         expect(session.recover('device_not_registered')).toBe(false);
     });
 
@@ -148,41 +147,28 @@ describe('device statement session (step-down, never past a requirement)', () =>
         expect(session.recover('device_not_registered')).toBe(false);
     });
 
-    it('a phone with the hardware never presents unbound: a missing statement refuses before anything is signed or burned', async () => {
-        const session = createDeviceStatementSession(async () => null, false, { hardware: true });
-        expect(session.expected).toBe(true);
-        await expect(session.produce(BINDING)).rejects.toBeInstanceOf(DeviceStatementUnavailableError);
-        // Through the request builder: the wallet key never signs.
+    it('tries the hardware automatically and falls back only when binding is optional', async () => {
+        const producer = vi.fn(async () => null);
+        const optional = createDeviceStatementSession(producer, false);
+        const params = {
+            tier: 'reputation' as const, burnId: 'c'.repeat(64), audience: 'gate.example.com',
+            challenge: 'a'.repeat(64), nowSeconds: 1790000100,
+        };
+        const address = '0x5e645329ea23a84d6fb6006376f0b2b5e3b575f5';
         const sign = vi.fn(async () => '0xsig');
-        await expect(buildHumanPresentationRequest({
-            tier: 'reputation', burnId: 'c'.repeat(64), audience: 'gate.example.com', challenge: 'a'.repeat(64), nowSeconds: 1790000100,
-            deviceStatement: (b) => session.produce(b),
-        }, '0x5e645329ea23a84d6fb6006376f0b2b5e3b575f5', sign)).rejects.toBeInstanceOf(DeviceStatementUnavailableError);
-        expect(sign).not.toHaveBeenCalled();
-    });
-
-    it('a phone with the hardware never steps down to none after a relay refusal (asserted is still bound)', async () => {
-        const producer = vi.fn(async (_b: string, o?: { asserted?: boolean }) => ({ ...CORE, scheme: o?.asserted ? 'secure_enclave_p256' as const : 'android_key' as const }));
-        const session = createDeviceStatementSession(producer, false, { hardware: true });
-        expect((await session.produce(BINDING))?.scheme).toBe('android_key');
-        expect(session.recover('device_key_mismatch')).toBe(true);
-        expect((await session.produce(BINDING))?.scheme).toBe('secure_enclave_p256');
-        expect(session.recover('device_not_registered')).toBe(false);
-    });
-
-    it('RED control: a phone without the hardware keeps presenting unbound on a request that does not require binding', async () => {
-        const session = createDeviceStatementSession(async () => null, false, { hardware: false });
-        expect(session.expected).toBe(false);
-        await expect(session.produce(BINDING)).resolves.toBeNull();
         const { body } = await buildHumanPresentationRequest({
-            tier: 'reputation', burnId: 'c'.repeat(64), audience: 'gate.example.com', challenge: 'a'.repeat(64), nowSeconds: 1790000100,
-            deviceStatement: (b) => session.produce(b),
-        }, '0x5e645329ea23a84d6fb6006376f0b2b5e3b575f5', async () => '0xsig');
+            ...params, deviceStatement: (binding) => optional.produce(binding),
+        }, address, sign);
+        expect(producer).toHaveBeenCalledTimes(1);
         expect(body.device_statement).toBeUndefined();
-        // and it may still step down after a refusal
-        const stepping = createDeviceStatementSession(async () => ({ ...CORE, scheme: 'secure_enclave_p256' as const }), false);
-        await stepping.produce(BINDING);
-        expect(stepping.recover('device_not_registered')).toBe(true);
+        expect(sign).toHaveBeenCalledTimes(1);
+        // RED: the same failing device on a required request stops before the wallet signs.
+        const required = createDeviceStatementSession(producer, true);
+        await expect(buildHumanPresentationRequest({
+            ...params, deviceStatement: (binding) => required.produce(binding),
+        }, address, sign)).rejects.toBeInstanceOf(DeviceBindingRequiredError);
+        expect(producer).toHaveBeenCalledTimes(2);
+        expect(sign).toHaveBeenCalledTimes(1);
     });
 
     it('a non-device refusal is never recovered', () => {
@@ -194,6 +180,7 @@ describe('device statement session (step-down, never past a requirement)', () =>
         const session = createDeviceStatementSession(async () => ({ ...CORE, scheme: 'android_key' as const }), false);
         let calls = 0;
         await expect(withDeviceStatementRecovery(session, async () => {
+            await session.produce(BINDING);
             calls++;
             if (calls === 1) throw new Error('presentation_proof_invalid:device_key_mismatch');
             return 'ok';

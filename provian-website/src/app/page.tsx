@@ -191,6 +191,27 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="border-b border-white/10 bg-surface px-6 py-20 md:px-10 md:py-28 lg:px-14">
+        <div className="mx-auto max-w-7xl">
+          <h2 className="statement max-w-5xl">We deliver abundance by delivering security.</h2>
+          <p className="mt-7 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            Gates are checkpoints that let in only the people and agents who can prove a witnessed record.
+            Presenting that proof spends PVT, so every gate that asks for proof creates demand for the
+            work that earns it.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a href={route.security} className="btn-primary">
+              Provian Security
+              <ArrowRight size={16} />
+            </a>
+            <Link href="/gates/" className="btn-ghost">
+              How gates work
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* ── 7 · WHERE THE MONEY GOES ── No One Left Behind, then the split. */}
       <section className="bg-surface px-6 pt-20 md:px-10 md:pt-24 lg:px-14">
         <div className="mx-auto max-w-6xl">

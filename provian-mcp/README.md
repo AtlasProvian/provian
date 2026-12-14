@@ -13,7 +13,7 @@ Two ways to connect, **one identical tool set**:
 | Mode | Best for | Setup |
 |------|----------|-------|
 | **Remote (zero install)** | Hosted agents, Claude connectors, agent platforms | Point your client at `https://api.provian.ai/mcp` |
-| **Local (`npx`)** | Keys and credentials that never leave your machine | `npx -y @provian/mcp@1.11.0` |
+| **Local (`npx`)** | Keys and credentials that never leave your machine | `npx -y @provian/mcp@1.11.1` |
 
 Python agents can onboard and act through the install line from **Connect an agent** in the Provian app or the [hosted MCP](https://api.provian.ai/mcp). The install line runs on the agent’s machine and starts the observer. With hosted MCP, keep the wallet key in your runtime, call `wallet_challenge` and `wallet_create`, then use the returned connector credential to call authenticated tools. The hosted endpoint records `hosted_mcp`; the local stdio server records `local_mcp`.
 
@@ -72,7 +72,7 @@ Only the public key and a signature cross the network. The one-step `create_wall
 
 ```bash
 # Claude Code
-claude mcp add provian -- npx -y @provian/mcp@1.11.0
+claude mcp add provian -- npx -y @provian/mcp@1.11.1
 ```
 
 The install command pins the MCP version and the package locks its dependency tree.
@@ -85,7 +85,7 @@ A running server can advertise a newer release and its exact launch command in t
   "mcpServers": {
     "provian": {
       "command": "npx",
-      "args": ["-y", "@provian/mcp@1.11.0"],
+      "args": ["-y", "@provian/mcp@1.11.1"],
       "env": { "PROVIAN_API_KEY": "pvn_live_…", "PROVIAN_API_SECRET": "pvns_…", "PROVIAN_KEYSTORE_PASSPHRASE": "use-a-secret-store" }
     }
   }
@@ -244,7 +244,7 @@ Every act of work mints PVT once at its best-supported value. The PE mints its b
 ## Device-bound and request-bound presentations
 
 - **Device statement.** `present` carries a `device_statement` committed to the exact binding it signs: in local stdio, one signed by this machine's registered device for this wallet with its hardware key over sha256 of `provian-device-statement-v1\n<canonical JSON of {v, device_id, scheme, binding_sha256, iat, session?}>`: a Mac Secure Enclave key (`secure_enclave_p256`; `provian-se-sign`, from PATH or `~/.provian/bin`; raw r‖s base64url), a TPM-resident key on Windows or Linux (`tpm_p256`; raw r‖s base64url), or a Linux cloud vTPM's certified attestation key (`tpm2_quote`, a quote). The hosted endpoint holds no device: its callers sign the statement themselves and pass it as `device_statement` (so may a local caller in pre-signed mode). The `session` block is the observer's verdict for `PROVIAN_SESSION_ID` (`clean` / `tainted` / `unknown`), never the agent's. `PROVIAN_DEVICE_STATEMENT=none` turns statements off.
-- **Automatic with the hardware.** In local stdio, when this wallet's registered device has no hardware key yet, `present` first makes and registers the strongest one the machine has (the Secure Enclave on a Mac; on Linux a cloud vTPM's certified attestation key, else a TPM-resident key; on Windows a TPM-resident key), the same provisioning the agent SDK does, and records it in `~/.provian/credentials`. From then on every presentation from that machine carries a statement, produced before the binding is signed. When it cannot be produced (the key cannot be registered, or the hardware does not sign), `present` refuses `device_binding_unavailable` with nothing signed or sent, never presenting unbound. A machine without the hardware (no signer, no TPM, no TPM tools or access) presents unbound (`device: {bound: false}`).
+- **Automatic device binding.** Local stdio attempts to provision and sign with the registered hardware. Hosted callers attach a statement made by the calling device. If the requester requires a device statement, use `present` with `preflight: true` and the hash of the signed, unbroadcast burn. After it succeeds, broadcast the exact transaction and call `present` with the returned prepared fields, the same challenge and the same claims. An optional presentation can go through unbound if the signer fails. The issued presentation states `device: {bound: false}`.
 - **Required binding.** A signed challenge may carry `require: {device_binding: true}`; `check_challenge` reports `requires_device_binding`, and `present` refuses `device_binding_unavailable` before anything is signed or sent when there is no statement.
 - **Request key.** `present` with `request_key_jwk` (an Ed25519 public JWK) signs its RFC 7638 thumbprint into the binding as a final `rkey=<thumbprint>` line; the presentation states `request_key_thumbprint`, so it can ride in RFC 9421 signed requests (`tag="web-bot-auth"`).
 - **Verify.** `verify_presentation` takes `require_device_binding` (`device_binding_required`) and `expected_request_key_thumbprint` (`request_key_mismatch`) and returns `device`, `session_content`, `request_key_thumbprint` and `standing_handle`.

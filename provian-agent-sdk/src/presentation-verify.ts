@@ -317,6 +317,8 @@ export type PresentationRefusal =
   | 'pe_fact_no_proofs' | 'pe_fact_claim_proof_mismatch'
   | 'pe_fact_leaf_mismatch' | 'pe_fact_anchor_untrusted'
   | 'pe_fact_proof_onchain_invalid' | 'pe_fact_onchain_unchecked'
+  /** A Base read failed. Retry the same presentation when the read is available. */
+  | 'onchain_check_unavailable'
   | 'predicates_unanswered'
   /** 2026-10-10: a named disclosure request has no answer; a disclosed record fails its checks. */
   | 'disclosures_unanswered' | 'disclosure_record_invalid' | 'disclosures_require_reputation_tier'
@@ -736,7 +738,7 @@ function outputDigestsOf(pricing: Record<string, unknown>): string[] {
 async function checkDisclosedRecords(
   answers: readonly DisclosureAnswer[],
   proofs: readonly PeFactProof[] | undefined,
-  verifyOnChain: ((batchId: string, leaf: string, proof: string[]) => Promise<boolean>) | null,
+  verifyOnChain: ((batchId: string, leaf: string, proof: string[]) => Promise<PresentationRefusal | null>) | null,
 ): Promise<{ refusal: PresentationRefusal | null; onchain: boolean }> {
   const verified = new Set<string>();
   let onchain = false;
@@ -782,9 +784,10 @@ async function checkDisclosedRecords(
         if (typeof batchId !== 'string' || !Array.isArray(proof.merkle_proof)) return { refusal: 'disclosure_record_invalid', onchain };
         const key = `${batchId}:${leafValue}`;
         if (!verified.has(key)) {
-          let ok = false;
-          try { ok = await verifyOnChain(batchId, leafValue, proof.merkle_proof); } catch { ok = false; }
-          if (!ok) return { refusal: 'disclosure_record_invalid', onchain };
+          const result = await verifyOnChain(batchId, leafValue, proof.merkle_proof);
+          if (result !== null) {
+            return { refusal: result === 'onchain_check_unavailable' ? result : 'disclosure_record_invalid', onchain };
+          }
           verified.add(key);
         }
         onchain = true;
@@ -1121,10 +1124,10 @@ export async function verifyPresentationToken(
       const rpcUrl = opts.rpcUrl ?? (requireOnchain ? DEFAULT_BASE_RPC_URL : undefined);
       const anchorAddress = opts.peAnchorAddress ?? PROVIAN_BASE_PE_ANCHOR;
       const onchain = rpcUrl
-        ? async (batchId: string, leaf: string, proof: string[]): Promise<boolean> => (await verifyProofsOnchain(
+        ? (batchId: string, leaf: string, proof: string[]) => verifyProofsOnchain(
           [{ pe_id: '', envelope_hash: '', anchored: true, anchor: { batch_id: batchId }, leaf: { leaf_value: leaf }, merkle_proof: proof }],
           rpcUrl, anchorAddress, opts.fetchFn, opts.readAnchor,
-        )) === null
+        )
         : null;
       const checked = await checkDisclosedRecords(disclosures, presentation.disclosure_proofs, onchain);
       if (checked.refusal) return { valid: false, reason: checked.refusal };
@@ -1274,7 +1277,7 @@ async function verifyProofsOnchain(
         });
       if (ok !== true) return 'pe_fact_proof_onchain_invalid';
     } catch {
-      return 'pe_fact_proof_onchain_invalid';
+      return 'onchain_check_unavailable';
     }
   }
   return null;

@@ -19,8 +19,10 @@ import { deriveAddressFromPrivateKey } from './wallet';
 
 const KEY = 'a'.repeat(64);
 const BURN_TX = '0x' + 'be'.repeat(32);
-const fakeSendBurn = async (p: { amountAtomic: string | bigint }) =>
-  ({ txHash: BURN_TX, burnId: burnIdForTx('base', BURN_TX), amountAtomic: String(p.amountAtomic), chain: 'base' as const });
+const fakeSendBurn = async (p: Parameters<CommonsInstitutions['sendBurn']>[0]) => {
+  await p.beforeCommit?.(BURN_TX);
+  return { txHash: BURN_TX, burnId: burnIdForTx('base', BURN_TX), amountAtomic: String(p.amountAtomic), chain: 'base' as const };
+};
 const RPC = 'https://base-rpc.test';
 const NOW = 1790000100;
 const DOMAIN_KEY = generateRequesterKey({ kid: 'k1' });
@@ -104,9 +106,11 @@ describe('device binding on the present path', () => {
       requester: { type: 'domain', id: env.requester!.id }, chalExp: env.expiresAt!,
     });
     expect(st.binding_sha256).toBe(createHash('sha256').update(binding, 'utf8').digest('hex'));
-    // One statement for the preflight, one for /present; the /present one commits to this binding.
-    expect(source.messages).toHaveLength(2);
-    expect(source.messages[1]).toContain(`"binding_sha256":"${String(st.binding_sha256)}"`);
+    // The relay preflights the exact signed binding before broadcast and issuance reuses it.
+    expect(source.messages).toHaveLength(1);
+    expect(preflightPosts(calls)[0].body?.burn_id).toBe(burnIdForTx('base', BURN_TX));
+    expect(preflightPosts(calls)[0].body?.device_statement).toEqual(st);
+    expect(source.messages[0]).toContain(`"binding_sha256":"${String(st.binding_sha256)}"`);
   });
 
   it('the preflight carries a statement too, so the relay checks the device before anything burns', async () => {
@@ -130,22 +134,33 @@ describe('device binding on the present path', () => {
     expect(presentPosts(calls)).toHaveLength(0);
   });
 
-  it('RED: hardware present and its signer fails on an ordinary request → refused before the burn, nothing burned or sent', async () => {
-    const failing: DeviceStatementSource = { deviceId: 'd', scheme: 'secure_enclave_p256', sign: async () => { throw new Error('locked'); } };
+  it('a failing signer presents unbound only when optional, and required binding refuses before burning', async () => {
+    const sign = vi.fn(async () => { throw new Error('locked'); });
+    const failing: DeviceStatementSource = { deviceId: 'd', scheme: 'secure_enclave_p256', sign };
     const { institutions, calls } = make(failing);
-    const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
-    const err = await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
-    expect((err as DeviceBindingUnavailableError).requiredByRequester).toBe(false);
-    expect(burn).not.toHaveBeenCalled();
-    expect(preflightPosts(calls)).toHaveLength(0);
-    expect(presentPosts(calls)).toHaveLength(0);
+    const onWire = vi.fn();
+    vi.spyOn(institutions, 'sendBurn').mockImplementation(async (params) => {
+      const burn = await fakeSendBurn(params);
+      onWire();
+      return burn;
+    });
+    const options = { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW };
+    await institutions.respondToChallenge(challenge(), options);
+    expect(onWire).toHaveBeenCalledTimes(1);
+    expect(sign).toHaveBeenCalledTimes(2);
+    expect(preflightPosts(calls)[0].body?.device_statement).toBeUndefined();
+    expect(presentPosts(calls)[0].body?.device_statement).toBeUndefined();
+
+    await expect(institutions.respondToChallenge(challenge({ device_binding: true }), options))
+      .rejects.toBeInstanceOf(DeviceBindingUnavailableError);
+    expect(onWire).toHaveBeenCalledTimes(1);
+    expect(presentPosts(calls)).toHaveLength(1);
   });
 
-  it('RED: present() with an existing burn and a failing signer refuses before posting (never unbound)', async () => {
+  it('RED: present() with an existing burn and a required failing signer refuses before posting', async () => {
     const failing: DeviceStatementSource = { deviceId: 'd', scheme: 'secure_enclave_p256', sign: async () => { throw new Error('locked'); } };
     const { institutions, calls } = make(failing);
-    const env = challenge();
+    const env = challenge({ device_binding: true });
     const err = await institutions.present({ privateKeyHex: KEY, tier: 'pe_fact', burnId: 'c'.repeat(64), audience: env.audience, challenge: env.challenge, challengeEnvelope: env, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
     expect((err as Error).message).toMatch(/the burn was not consumed/);
@@ -201,18 +216,18 @@ describe('a device with no statement key gets one before it presents', () => {
     expect(presentPosts(calls)).toHaveLength(0);
   });
 
-  it('RED: the machine has the hardware but its key could not be registered → every presentation refused before the burn', async () => {
+  it('RED: a required hardware key could not be registered → refuse before the burn', async () => {
     const ensure = vi.fn(async () => ({ status: 'unavailable' as const, reason: 'tpm_p256: http_503', hardware: true }));
     const { institutions, calls } = make(undefined, undefined, { ensureDeviceStatementKey: ensure });
     vi.spyOn(institutions, 'deviceStatementSource').mockReturnValue(null);
     const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
-    const err = await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+    const err = await institutions.respondToChallenge(challenge({ device_binding: true }), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
     expect((err as Error).message).toMatch(/http_503/);
     expect(burn).not.toHaveBeenCalled();
     expect(presentPosts(calls)).toHaveLength(0);
     // A failed provisioning is tried again on the next presentation (not kept for the instance).
-    await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch(() => undefined);
+    await institutions.respondToChallenge(challenge({ device_binding: true }), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch(() => undefined);
     expect(ensure).toHaveBeenCalledTimes(2);
   });
 
@@ -228,12 +243,12 @@ describe('a device with no statement key gets one before it presents', () => {
     expect(ensure).toHaveBeenCalledTimes(1);
   });
 
-  it('RED: a recorded hardware key that cannot sign here (signer gone) is refused, not presented unbound', async () => {
+  it('RED: a recorded hardware key that cannot sign here refuses a required binding', async () => {
     const ensure = vi.fn(async () => ({ status: 'present' as const, scheme: 'secure_enclave_p256' as const }));
     const { institutions, calls } = make(undefined, undefined, { ensureDeviceStatementKey: ensure });
     vi.spyOn(institutions, 'deviceStatementSource').mockReturnValue(null);
     const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
-    const err = await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+    const err = await institutions.respondToChallenge(challenge({ device_binding: true }), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
     expect(burn).not.toHaveBeenCalled();
     expect(presentPosts(calls)).toHaveLength(0);

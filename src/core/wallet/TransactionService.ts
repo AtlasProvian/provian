@@ -223,7 +223,7 @@ class TransactionService {
      * present until the burn is mined (one Base block) and reports a mined-but-reverted burn as
      * `tx_failed`; a call that would revert is refused before broadcast by the gas estimate.
      */
-    async burnPVT(params: { amount: string; operationId?: string }, biometricAction?: BiometricAction): Promise<SendResult & { amountAtomic: string; nonce: number }> {
+    async burnPVT(params: { amount: string; operationId?: string; beforeCommit?: (txHash: string) => Promise<void> }, biometricAction?: BiometricAction): Promise<SendResult & { amountAtomic: string; nonce: number }> {
         await currentProtocolDeployment();
     assertWalletEnabled('burnPVT');
 
@@ -234,7 +234,7 @@ class TransactionService {
             assertBiometricAction(biometricAction);
 
             const privateKey = await SeedManager.getEVMPrivateKey(biometricAction);
-            const wallet = new ActionWallet(privateKey, biometricAction, provider, params.operationId);
+            const wallet = new ActionWallet(privateKey, biometricAction, provider, params.operationId, params.beforeCommit);
 
             const pvt = new ethers.Contract(
                 PVT9_TOKEN.address,

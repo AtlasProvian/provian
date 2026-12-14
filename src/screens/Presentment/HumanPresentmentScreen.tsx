@@ -77,10 +77,10 @@ import {
 import { presenterTierOptions } from '../../core/presentation/presenterTiers';
 import { presenterBurnDecision, type PresenterRefusal } from '../../core/presentation/presenterChallengeGate';
 import {
-    createDeviceStatementSession, deviceRefusalReason, DeviceBindingRequiredError, DeviceStatementUnavailableError, presentationDeviceSummary,
+    createDeviceStatementSession, deviceRefusalReason, DeviceBindingRequiredError, presentationDeviceSummary,
     withDeviceStatementRecovery, type PresentationDeviceSummary,
 } from '../../core/presentation/deviceStatement';
-import { phoneDeviceStatementProducer, phoneHasDeviceHardware } from '../../core/presentation/deviceStatementRuntime';
+import { phoneDeviceStatementProducer } from '../../core/presentation/deviceStatementRuntime';
 import { presentationContents } from '../../core/presentation/presentationContents';
 import { presentationSummary, previewAnswer, previewAnswerText, type VocabularyState } from '../../core/presentation/presentationPreview';
 import type { AppParamList } from '../../navigation/types';
@@ -246,13 +246,6 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     const [facts, setFacts] = useState<Record<string, number> | null>(null);
     // Whether the vocabulary is still loading, failed (every answer is unavailable, with a retry) or loaded.
     const [vocabStatus, setVocabStatus] = useState<VocabularyState['status']>('loading');
-    // Whether this phone has the hardware to bind every presentation (null until known).
-    const [deviceHardware, setDeviceHardware] = useState<boolean | null>(null);
-    useEffect(() => {
-        let cancelled = false;
-        void phoneHasDeviceHardware().then((h) => { if (!cancelled) setDeviceHardware(h); });
-        return () => { cancelled = true; };
-    }, []);
     const [standingPrefix, setStandingPrefix] = useState('standing.');
     // Selective disclosure, WITHHOLD BY DEFAULT: the non-standing fields the presenter chose to
     // SHARE as raw numbers. Empty = Standing + the answers to the requester's questions, nothing else.
@@ -324,7 +317,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
     useEffect(() => {
         if (!address) return;
         let cancelled = false;
-        void findPendingBurn(address, feeAtomic).then((b) => { if (!cancelled) setSavedBurn(b !== null); }).catch(() => undefined);
+        void findPendingBurn(address, feeAtomic).then((b) => { if (!cancelled) setSavedBurn(Boolean(b?.txHash)); }).catch(() => undefined);
         return () => { cancelled = true; };
     }, [address, feeAtomic]);
 
@@ -492,8 +485,6 @@ export default function HumanPresentmentScreen(): React.ReactElement {
             }
             return;
         }
-        // A phone with the hardware binds every presentation, or refuses before the burn.
-        const hardware = Platform.OS === 'web' ? false : await phoneHasDeviceHardware();
         setBusy(true);
         const operation: { broadcast: { txHash: string; amountAtomic: string; burnId?: string } | null } = { broadcast: null };
         // A signed challenge can require a device-bound presentation; that is checked before any burn.
@@ -560,54 +551,43 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                     const pk = await SeedManager.getEVMPrivateKey(biometricAction);
                     return new ActionWallet(pk, biometricAction).signMessage(message);
                 };
-                // This phone's device statement over the exact binding (device-bound presentation). A
-                // statement the relay cannot vouch for steps down rather than blocking an ordinary
-                // presentation; when the requester requires device binding it never steps down to none.
-                // A phone with the hardware never presents unbound: it refuses before the burn instead.
-                const device = createDeviceStatementSession(phoneDeviceStatementProducer(biometricAction), deviceRequired, { hardware });
-                await withDeviceStatementRecovery(device, async () => {
-                    const proofRequest = await buildHumanPresentationRequest({
-                        tier,burnId:'0'.repeat(64),audience:audience.trim(),challenge:challenge.trim(),
-                        peFacts:tier==='pe_fact'?resolvedFacts:undefined,
-                        disclosure:{redact:[],predicates,share:[...shared].filter(f=>!isStanding(f)&&!answeredFields.has(f)).sort()},
-                        disclosures:disclosureAnswers,challengeEnvelope:decision.signedEnvelope,
-                        deviceStatement:(binding)=>device.produce(binding),
-                    },address.toLowerCase(),signEip191);
-                    await RelayAPIService.preflightPresentation(proofRequest.body,biometricAction);
+                // Attempt the native signer. A relay refusal still stops this issuance; an
+                // Android key mismatch can retry with the asserted hardware scheme.
+                const device = createDeviceStatementSession(phoneDeviceStatementProducer(biometricAction), deviceRequired);
+                const buildProof = (burnId: string) => buildHumanPresentationRequest({
+                    tier, burnId, audience: audience.trim(), challenge: challenge.trim(),
+                    peFacts: tier === 'pe_fact' ? resolvedFacts : undefined,
+                    disclosure: { redact: [], predicates, share: [...shared].filter(f => !isStanding(f) && !answeredFields.has(f)).sort() },
+                    disclosures: disclosureAnswers, challengeEnvelope: decision.signedEnvelope,
+                    deviceStatement: (binding) => device.produce(binding),
+                }, address.toLowerCase(), signEip191);
+                const preflight = (burnId: string) => withDeviceStatementRecovery(device, async () => {
+                    const proof = await buildProof(burnId);
+                    await RelayAPIService.preflightPresentation(proof.body, biometricAction);
+                    return proof;
                 });
-                // 1) Burn the displayed tier fee or verified gate price, reusing an unspent
-                //    burn from a prior attempt. A burn is consumed only when produce
-                //    succeeds, so a failed produce leaves the burn reusable (no re-burn).
-                //    The burn is saved on the phone the moment it is operation.broadcast — a failed produce
-                //    leaves it saved, and the next tap uses it instead of burning again.
-                // no confirmation wait and no separate record — the burn's tx rides to
-                //    /present, where the relay records it once it is mined before issuing.
+                const prepared: { proof?: Awaited<ReturnType<typeof buildProof>>; hash?: string } = {};
+                if (!deviceRequired) await preflight('0'.repeat(64));
                 operation.broadcast = await obtainBroadcastBurn(
                     { address, amountPvt: String(fee), amountAtomic: feeAtomic, onStage: setStage },
-                    { burn: (amount, operationId) => TransactionService.burnPVT({ amount, operationId }, biometricAction), txStatus: (h) => TransactionService.burnTxStatus(h) }, // burn is biometric-gated
+                    {
+                        burn: (amount, operationId) => TransactionService.burnPVT({
+                            amount, operationId,
+                            ...(deviceRequired ? { beforeCommit: async (hash: string) => {
+                                prepared.proof = await preflight(burnIdForTx('base', hash));
+                                prepared.hash = hash;
+                            } } : {}),
+                        }, biometricAction),
+                        txStatus: (h) => TransactionService.burnTxStatus(h),
+                    },
                 );
                 const burnId = operation.broadcast.burnId ?? burnIdForTx('base', operation.broadcast.txHash);
-                const burnTx = operation.broadcast.burnId ? undefined : { txHash: operation.broadcast.txHash, amountAtomic: operation.broadcast.amountAtomic, chain: 'base' };
+                const burnTx = operation.broadcast.burnId ? undefined : { tx_hash: operation.broadcast.txHash, amount_atomic: operation.broadcast.amountAtomic, chain: 'base' };
                 setSavedBurn(true);
-                const peFacts = tier === 'pe_fact' ? resolvedFacts : undefined;
-                const { body } = await buildHumanPresentationRequest(
-                    {
-                        tier, burnId, audience: audience.trim(), challenge: challenge.trim(),
-                        peFacts,
-                        // SHARE-ONLY: the relay reveals Standing, the answers to every
-                        // predicate the requester named, and ONLY the raw numbers switched on here. Everything
-                        // else is withheld AT ISSUANCE by the relay — including a field that first appears
-                        // after this screen loaded, and even if this phone could not read the vocabulary.
-                        disclosure: { redact: [], predicates, share: [...shared].filter((f) => !isStanding(f) && !answeredFields.has(f)).sort() },
-                        ...(disclosureAnswers !== undefined ? { disclosures: disclosureAnswers } : {}),
-                        // a verified signed challenge rides to /present; the binding becomes v2.
-                        challengeEnvelope: decision.signedEnvelope,
-                        ...(burnTx ? { burnTx } : {}),
-                        deviceStatement: (binding) => device.produce(binding),
-                    },
-                    address.toLowerCase(),
-                    signEip191,
-                );
+                const proof = prepared.hash === operation.broadcast.txHash && prepared.proof
+                    ? prepared.proof
+                    : await buildProof(burnId);
+                const body = burnTx ? { ...proof.body, burn: burnTx } : proof.body;
                 // 4) Produce the presentation and get the portable token. With a fresh burn the relay
                 //    holds this call until the burn is mined (~one Base block), then issues.
                 if (burnTx) setStage('finalizing');
@@ -703,14 +683,6 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 Alert.alert(t('trustLayer.presenter.refusedTitle'), t('trustLayer.presenter.deviceBindingRequired'));
                 return;
             }
-            // This phone has the hardware and could not sign with it: refused before the burn, with a retry.
-            if (!operation.broadcast && (e instanceof DeviceStatementUnavailableError || (hardware && deviceRefusalReason(e) !== null))) {
-                Alert.alert(t('trustLayer.presenter.deviceHardwareFailedTitle'), t('trustLayer.presenter.deviceHardwareFailed'), [
-                    { text: t('common.cancel'), style: 'cancel' },
-                    { text: t('trustLayer.presenter.vocabRetry'), onPress: () => void doPresent() },
-                ]);
-                return;
-            }
             // The relay recorded the burn before refusing: keep its id so the next tap presents it.
             if (operation.broadcast && e instanceof PresentationRefusedError && e.burnId) {
                 await rememberRecordedBurn(address, operation.broadcast.txHash, e.burnId).catch(() => undefined);
@@ -747,10 +719,9 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 Alert.alert(passKind ? t('pass.usedTitle') : t('trustLayer.presenter.burnUsedTitle'), passKind ? t('pass.usedBody', { fee }) : t('trustLayer.presenter.burnUsedBody', { fee }));
                 return;
             }
-            const stillSaved = await findPendingBurn(address, feeAtomic).then((b) => b !== null).catch(() => false);
+            const stillSaved = await findPendingBurn(address, feeAtomic).then((b) => Boolean(b?.txHash)).catch(() => false);
             setSavedBurn(stillSaved);
             const base = e instanceof BurnStillFinalizingError ? (passKind ? t('pass.stillFinalizing') : e.message)
-                : e instanceof DeviceStatementUnavailableError ? t('trustLayer.presenter.deviceHardwareFailedShort')
                 : e instanceof Error ? e.message : t('trustLayer.presenter.tryAgain');
             Alert.alert(
                 notCompletedTitle,
@@ -853,16 +824,15 @@ export default function HumanPresentmentScreen(): React.ReactElement {
         disclosures: disclosureRequests.map((_, i) => (discElected.has(i)
             ? { election: 'disclosed' as const, records: discCandidates.get(i)?.length ?? 0 }
             : { election: 'declined' as const, records: 0 })),
-        // The web app never binds a device. A phone with the hardware, or a request that requires
-        // binding, always carries a statement (or refuses before the burn); otherwise it may or may not.
-        deviceStatement: Platform.OS === 'web' ? false : deviceHardware === true || deviceRequiredHere ? true : null,
+        // Optional binding can fall back to an unbound presentation if this device cannot sign.
+        deviceStatement: Platform.OS === 'web' ? false : deviceRequiredHere ? true : null,
         // A phone's statement carries no observer session report.
         sessionReport: false,
         // The relay attaches the standing handle whenever it is configured; the summary names it.
         standingHandle: true,
         // This screen binds no request-signing key.
         requestKey: false,
-    })), [t, predicates, shared, isStanding, answeredFields, disclosureRequests, discElected, discCandidates, deviceHardware, deviceRequiredHere]);
+    })), [t, predicates, shared, isStanding, answeredFields, disclosureRequests, discElected, discCandidates, deviceRequiredHere]);
 
     // The presentation on its way back to its gate, as one card (`returnDisplay.ts`).
     const returnCard = returnId === null ? null

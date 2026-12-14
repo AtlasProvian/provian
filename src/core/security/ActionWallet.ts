@@ -23,14 +23,14 @@ function sameDomain(a: TypedDataDomain, b: TypedDataDomain): boolean {
 
 /** An EVM signer whose approval cannot survive an asynchronous preparation or a later action. */
 export class ActionWallet extends Wallet {
-    constructor(privateKey: string, private readonly action: BiometricAction, provider: Provider | null = null, private readonly operationId?: string) {
+    constructor(privateKey: string, private readonly action: BiometricAction, provider: Provider | null = null, private readonly operationId?: string, private readonly beforeCommit?: (txHash: string) => Promise<void>) {
         super(privateKey, provider);
         assertBiometricAction(action);
     }
 
     override connect(provider: Provider | null): ActionWallet {
         assertBiometricAction(this.action);
-        return new ActionWallet(this.privateKey, this.action, provider, this.operationId);
+        return new ActionWallet(this.privateKey, this.action, provider, this.operationId, this.beforeCommit);
     }
 
     override async signMessage(message: string | Uint8Array): Promise<string> {
@@ -129,6 +129,14 @@ export class ActionWallet extends Wallet {
         }
         const intent = await intentOf(tx);
         let response: TransactionResponse | null = null;
+        let preparedHash: string | null = null;
+        const prepareDependentProof = async (hash: string): Promise<void> => {
+            if (this.beforeCommit && preparedHash !== hash) {
+                await this.beforeCommit(hash);
+                assertBiometricAction(this.action);
+                preparedHash = hash;
+            }
+        };
         const attempt = await sendChainOperation({
             store: secureNonceStore(), now: Date.now, uuid: Crypto.randomUUID,
             nonce: () => provider.getTransactionCount(this.address, 'latest'),
@@ -156,6 +164,7 @@ export class ActionWallet extends Wallet {
             },
             assertApproved: () => assertBiometricAction(this.action),
             broadcast: async (saved) => {
+                await prepareDependentProof(saved.hash);
                 assertBiometricAction(this.action);
                 const decoded = Transaction.from(saved.raw);
                 if (chainId === 8453n && decoded.to) await assertCurrentProtocolTransaction(ownerChainNetwork(), decoded.to, decoded.data);
@@ -167,7 +176,9 @@ export class ActionWallet extends Wallet {
             assertBiometricAction(this.action);
             const populated = await super.populateTransaction({ ...tx, nonce });
             const raw = await this.signTransaction(populated);
-            return { nonce, raw, hash: keccak256(raw) };
+            const hash = keccak256(raw);
+            await prepareDependentProof(hash);
+            return { nonce, raw, hash };
         }, { nonce: tx.nonce === null ? undefined : tx.nonce, resume });
         const result = response as TransactionResponse | null;
         const recovered = result ?? await provider.getTransaction(attempt.hash);

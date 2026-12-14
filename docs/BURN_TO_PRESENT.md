@@ -610,10 +610,9 @@ through it to the requester, the challenge, the moment, the burn and the present
   Enclave on a Mac; on Linux the certified attestation key of a cloud vTPM (`tpm2_quote`), else a
   TPM-resident key; on Windows a TPM-resident key. Registration makes it, the observer daemon makes
   it at start if it is missing, and the SDK, the CLI and the local MCP server make it before a
-  presentation if it is still missing. On a machine that has the hardware, every presentation
-  carries a statement: if one cannot be made (the hardware is busy, its helper or tools are
-  missing, signing fails), the presenter stops before burning and says why, rather than presenting
-  unbound. A machine without the hardware presents unbound unless the challenge requires binding.
+  presentation if it is still missing. The client attempts to sign automatically. A failed
+  signer can leave an optional presentation unbound, which appears as `device: { bound: false }`.
+  A gate that requires binding never accepts an unbound proof.
   The hosted MCP server has no hardware of its own; its caller supplies the statement. A device
   registers one statement key, for good.
 - **What the relay states**, under its signature: `device: { bound, scheme, non_exportability,
@@ -646,6 +645,9 @@ through it to the requester, the challenge, the moment, the burn and the present
 - Vocabulary: `device.bound` (0/1), `device.continuity_days`, `device.witnessed_share_bps`,
   `device.non_exportability` (0 none, 1 asserted, 2 attested), `session.content` (0 unknown,
   1 tainted, 2 clean). These are presentation facts; they change no price.
+
+The phone attempts its native signing keys automatically. The web wallet has no registered
+device-statement signer. The hosted MCP transport accepts a statement made by the calling device.
 
 **Session content.** The statement's `session` block — `{ ref_sha256, content, origins_seen,
 origins_unwitnessed }` — comes from the observer's own record of the session behind the action:

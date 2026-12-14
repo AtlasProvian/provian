@@ -15,6 +15,7 @@
  * An agent credential alone never carries continuity: binding needs a bound device's hardware
  * signature or the linked human's wallet signature.
  */
+import { p256PointToSpkiSha256 } from '../core/hardware/admit';
 import { Router, type Request, type Response } from 'express';
 import type { Firestore } from 'firebase-admin/firestore';
 import crypto from 'crypto';
@@ -283,7 +284,11 @@ export function createDeviceHardwareKeyRouter(deps: { db: Firestore }): Router {
           const d = ((await txn.get(ref)).data() ?? {}) as Record<string, unknown>;
           if (d.status !== 'active') return 'device_revoked';
           if (d.hardware_key !== undefined || d.signing_method === 'secure_enclave_p256') return 'hardware_key_already_registered';
-          txn.update(ref, { hardware_key: { scheme, public_key: pub, registered_at_ms: Date.now() } });
+          const fingerprint = scheme === 'tpm_p256' ? p256PointToSpkiSha256(pub) : null;
+          txn.update(ref, {
+            hardware_key: { scheme, public_key: pub, registered_at_ms: Date.now() },
+            ...(fingerprint !== null ? { hardware_key_spki_sha256: fingerprint } : {}),
+          });
           return 'ok';
         });
         if (outcome !== 'ok') { res.status(409).json({ error: outcome }); return; }

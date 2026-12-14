@@ -308,8 +308,8 @@ export function resolveDeviceStatementSource(opts: {
 
 /**
  * The statement to attach to one presentation, or null when there is no source (a device without
- * the hardware presents unbound, unless `required`). A source that cannot sign ALWAYS throws
- * {@link DeviceBindingUnavailableError}: a device with the hardware never presents unbound.
+ * the hardware presents unbound, unless `required`). If signing fails, only a required binding
+ * raises {@link DeviceBindingUnavailableError}.
  */
 export async function deviceStatementFor(
   source: DeviceStatementSource | null,
@@ -328,6 +328,7 @@ export async function deviceStatementFor(
   try {
     return await buildDeviceStatement(source, binding, { session, ...(opts.nowSeconds !== undefined ? { nowSeconds: opts.nowSeconds } : {}) });
   } catch (err) {
+    if (!opts.required) return null;
     throw new DeviceBindingUnavailableError(`its device hardware did not sign (${(err as Error).message})`, {
       requiredByRequester: opts.required === true,
       ...(opts.stage ? { stage: opts.stage } : {}),

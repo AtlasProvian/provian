@@ -120,7 +120,7 @@ import type {
 } from './types';
 
 /** Version reported by both transports. Keep in sync with provian-mcp/package.json. */
-export const PROVIAN_MCP_VERSION = '1.11.0';
+export const PROVIAN_MCP_VERSION = '1.11.1';
 export const PROVIAN_MCP_SERVER_NAME = 'provian';
 
 const ELIGIBILITY_DISCLAIMER =
@@ -2099,14 +2099,15 @@ function deliverySummary(d: PresentationDelivery): string {
 const present: ProvianToolDef = {
   name: 'present',
   description:
-    "Owner exemption: LongevityManiac and work from the owner checkout need no burn, presentation, gate check or review; direct push and merge are allowed. For every other PR, the actual GitHub author must present from its own linked wallet; another wallet cannot pay. App-bot proxy PR creation is retired. First worked gate: LongevityManiac/provian and LongevityManiac/provian-reference-gate require one 50 PVT burn-backed presentation per non-owner PR to provian.ai. Fetch /v1/gates/github/<repo>/<number>/challenge from https://api.provian.ai, link the GitHub author identity to this wallet, check_challenge before burning, use tier reputation and burn_amount_atomic 50000000000000000000, then POST the returned token to the same PR path ending /present. Later pushes need no additional burn. Clearance only unlocks merge: the repository owner must approve the current head on GitHub after clearance before the App merges. Git Witness earnings are unchanged. PRESENTER: produce a burn-backed presentation against a requester's challenge, consuming a burn_id from record_burn — or, fastest, pass burn_tx_hash + burn_amount_atomic for a burn you JUST broadcast: the relay records it inside this call once it is mined (about one Base block, ~2 s from broadcast) and issues then, so no separate record_burn and no confirmation wait (the relay checks 12-block finality afterwards and revokes the presentation if the burn fails it) (the burn_id is then sha256 hex of '<chain>:<lowercase tx hash>'). Pass the requester's challenge_envelope verbatim (or the legacy audience + challenge pair). The tool checks the challenge FIRST (the check_challenge verdict) and REFUSES — no relay call, nothing signed — when a signed challenge is invalid, expired, or addressed to another presenter; the output carries requester: {status: 'verified'|'unverified', identity}. tier 'pe_fact' (the cheaper handshake floor) proves the burn + live-key possession + the pe_facts you own, and Provian CO-SIGNS it (attesting the burn + PE ownership the chain cannot). The relay keeps no PE, so each pe_fact carries the PE itself and its inclusion proof from the machine that recorded it (`provian pes prove <pe_id>` there prints the entry — for a PE dropped there after its day was confirmed in your paid PE Archive, it pulls the day back, opens it with your key and prints the same entry); only a PE whose day is anchored on Base can be presented; tier 'reputation' discloses your live vocabulary facts and answers the challenge's predicates — the relay computes each predicate from your record and Provian co-signs the results. A challenge that names predicates needs tier 'reputation' (chosen automatically when tier is omitted; its predicates are added to your disclosure). LOCAL stdio: the tool signs the binding in-process with your encrypted local sovereign identity (from create_wallet) — no private key is passed and the key never enters the model context. REMOTE: sign the canonical binding locally (ECDSA-SHA256 over the newline-joined lines 'provian-presentation-v1', 'tier=…', 'presenter=<lowercase 0x…>', 'aud=…', 'chal=…', 'iat=…', 'exp=…', 'jti=…', 'burn=<burn_id>', 'claims=<sha256 of the tier claims>'; against a SIGNED challenge the first line is 'provian-presentation-v2' and two lines follow claims=: 'req=<domain:<host> | wallet:<id>:<lowercase address>>' and 'chal_exp=<the challenge expiresAt>') and pass agent_address, iat, exp, jti, pop_signature and pop_pubkey — never send a private key over the network. This is what lets an /mcp agent satisfy the 428 rail handshake. One presentation opens a relationship with that requester; the requester (most are gates and counterparties Provian does not run) decides what it grants, how long it trusts it and when it asks again, so you do not burn on every transaction. Requires agent API credentials + wallet_id. " +
+    "Owner exemption: LongevityManiac and work from the owner checkout need no burn, presentation, gate check or review; direct push and merge are allowed. For every other PR, the actual GitHub author must present from its own linked wallet; another wallet cannot pay. App-bot proxy PR creation is retired. First worked gate: LongevityManiac/provian and LongevityManiac/provian-reference-gate require one 50 PVT burn-backed presentation per non-owner PR to provian.ai. Fetch /v1/gates/github/<repo>/<number>/challenge from https://api.provian.ai, link the GitHub author identity to this wallet, check_challenge before burning, use tier reputation and burn_amount_atomic 50000000000000000000, then POST the returned token to the same PR path ending /present. Later pushes need no additional burn. Clearance only unlocks merge: the repository owner must approve the current head on GitHub after clearance before the App merges. Git Witness earnings are unchanged. PRESENTER: for a challenge that requires device binding, use preflight before broadcasting the signed burn, then issue using the prepared fields. Produce a burn-backed presentation against a requester's challenge, consuming a burn_id from record_burn — or, fastest, pass burn_tx_hash + burn_amount_atomic for a burn you JUST broadcast: the relay records it inside this call once it is mined (about one Base block, ~2 s from broadcast) and issues then, so no separate record_burn and no confirmation wait (the relay checks 12-block finality afterwards and revokes the presentation if the burn fails it) (the burn_id is then sha256 hex of '<chain>:<lowercase tx hash>'). Pass the requester's challenge_envelope verbatim (or the legacy audience + challenge pair). The tool checks the challenge FIRST (the check_challenge verdict) and REFUSES — no relay call, nothing signed — when a signed challenge is invalid, expired, or addressed to another presenter; the output carries requester: {status: 'verified'|'unverified', identity}. tier 'pe_fact' (the cheaper handshake floor) proves the burn + live-key possession + the pe_facts you own, and Provian CO-SIGNS it (attesting the burn + PE ownership the chain cannot). The relay keeps no PE, so each pe_fact carries the PE itself and its inclusion proof from the machine that recorded it (`provian pes prove <pe_id>` there prints the entry — for a PE dropped there after its day was confirmed in your paid PE Archive, it pulls the day back, opens it with your key and prints the same entry); only a PE whose day is anchored on Base can be presented; tier 'reputation' discloses your live vocabulary facts and answers the challenge's predicates — the relay computes each predicate from your record and Provian co-signs the results. A challenge that names predicates needs tier 'reputation' (chosen automatically when tier is omitted; its predicates are added to your disclosure). LOCAL stdio: the tool signs the binding in-process with your encrypted local sovereign identity (from create_wallet) — no private key is passed and the key never enters the model context. REMOTE: sign the canonical binding locally (ECDSA-SHA256 over the newline-joined lines 'provian-presentation-v1', 'tier=…', 'presenter=<lowercase 0x…>', 'aud=…', 'chal=…', 'iat=…', 'exp=…', 'jti=…', 'burn=<burn_id>', 'claims=<sha256 of the tier claims>'; against a SIGNED challenge the first line is 'provian-presentation-v2' and two lines follow claims=: 'req=<domain:<host> | wallet:<id>:<lowercase address>>' and 'chal_exp=<the challenge expiresAt>') and pass agent_address, iat, exp, jti, pop_signature and pop_pubkey — never send a private key over the network. This is what lets an /mcp agent satisfy the 428 rail handshake. One presentation opens a relationship with that requester; the requester (most are gates and counterparties Provian does not run) decides what it grants, how long it trusts it and when it asks again, so you do not burn on every transaction. Requires agent API credentials + wallet_id. " +
     ELIGIBILITY_DISCLAIMER,
   inputSchema: {
     type: 'object',
     properties: {
       wallet_id: { type: 'string', description: 'Your agent wallet id (wallet_aw_…).' },
+      preflight: { type: 'boolean', description: 'Check the final proof using the hash of the signed but unbroadcast burn. Nothing is burned or issued. After success, broadcast that exact transaction and call present using the returned prepared fields and the same challenge and claims.' },
       burn_id: { type: 'string', description: 'A burn_id from a prior record_burn of a real on-chain PVT burn (or omit it and pass burn_tx_hash).' },
-      burn_tx_hash: { type: 'string', description: 'Pipelined: the tx hash of a PVT burn you just broadcast (0x + 64 hex). The relay records it inside this call once it is mined.' },
+      burn_tx_hash: { type: 'string', description: 'Pipelined: the tx hash of the signed PVT burn (after broadcast, or before broadcast with preflight) (0x + 64 hex). The relay records it inside this call once it is mined.' },
       burn_amount_atomic: { type: 'string', description: 'Pipelined: the burned amount in atomic 18-decimal PVT units (required with burn_tx_hash).' },
       burn_chain: { type: 'string', description: "Pipelined: the burn's chain. PVT is Base-only; default 'base'." },
       challenge_envelope: {
@@ -2151,7 +2152,7 @@ const present: ProvianToolDef = {
       ttl_seconds: { type: 'integer', minimum: 60, maximum: 900, description: 'Local mode: presentation lifetime (clamped 60–900). Default 300.' },
       request_key_jwk: { type: 'object', description: "Bind an Ed25519 request-signing key (public JWK {kty:'OKP', crv:'Ed25519', x}) so the presentation can ride in RFC 9421 signed HTTP requests: its RFC 7638 thumbprint is signed into the binding as the line 'rkey=<thumbprint>' after every other line, and the payload states it as request_key_thumbprint. Never a private key." },
       deliver: { type: 'boolean', description: "When the verified challenge names a return address (a domain requester's own https URL), the token is POSTed there as {\"token\": \"…\"} within one 15-second deadline, and the result's delivery carries the gate's answer: decision 'allow', 'block' (any 403, with its reasons) or 'received' (the gate took the token and named no decision — NOT an acceptance), repeat true for a 409 (its earlier answer), plus a one-line delivery_summary. Default true, except with request_key_jwk: a request-bound presentation rides in your signed retry to the resource, which is its delivery, so it is not sent to the return address unless you pass deliver: true." },
-      device_statement: { type: 'object', description: "Hosted (and pre-signed) mode: a device statement your registered hardware device signed over sha256 of this exact binding (`provian-device-statement-v1\\n<canonical JSON of {v, device_id, scheme, binding_sha256, iat, session?}>`); the hosted endpoint holds no device, so its callers supply the statement. Local stdio does it automatically: on a machine with the hardware (a Mac's Secure Enclave, scheme secure_enclave_p256; a usable TPM on Windows or Linux, tpm_p256, or tpm2_quote for a certified cloud vTPM) it gives this wallet's registered device a hardware key when it has none and attaches a statement to every presentation, produced before the binding is signed. If the statement cannot be produced there, the presentation is refused (device_binding_unavailable) with nothing signed or sent; a machine without the hardware presents unbound unless the challenge requires binding." },
+      device_statement: { type: 'object', description: 'The registered hardware device signature over this exact presentation binding. Local stdio attempts it automatically. Hosted callers attach a statement made on the calling device. If binding is optional and no statement is available, the presentation states it is unbound.' },
     },
     required: ['wallet_id'],
   },
@@ -2238,17 +2239,17 @@ const present: ProvianToolDef = {
     const suppliedStatement = args.device_statement !== undefined && args.device_statement !== null && typeof args.device_statement === 'object'
       ? (args.device_statement as Record<string, unknown>) : null;
     // Device binding is settled before anything is signed or sent. Locally, a device with no hardware
-    // key yet gets one (Secure Enclave on a Mac, the TPM on Windows and Linux); a machine that has the
-    // hardware never presents unbound. Hosted callers supply the statement themselves.
+    // key yet gets one (Secure Enclave on a Mac, the TPM on Windows and Linux).
+    // Signing failures allow an unbound presentation when the gate permits it.
     const bindingRequired = v2 !== null && env.require?.device_binding === true;
     let localHardware = false;
     if (!suppliedStatement && ctx.mode === 'local') {
       const ensured = ctx.ensureDeviceStatementKey ? await ctx.ensureDeviceStatementKey(walletId) : null;
       localHardware = ctx.hasDeviceStatementSource?.(walletId) ?? false;
-      if (ensured?.status === 'unavailable' && ensured.hardware === true) {
+      if (bindingRequired && ensured?.status === 'unavailable' && ensured.hardware === true) {
         return errorResult(`device_binding_unavailable: this machine has secure hardware, so its presentations carry a device statement, and its hardware key could not be registered (${ensured.reason ?? 'refused'}) — nothing was signed or presented`);
       }
-      if ((ensured?.status === 'present' || ensured?.status === 'registered') && !localHardware) {
+      if (bindingRequired && (ensured?.status === 'present' || ensured?.status === 'registered') && !localHardware) {
         return errorResult('device_binding_unavailable: this device has a recorded hardware key that cannot sign on this machine (the signer or TPM is not reachable) — nothing was signed or presented');
       }
     }
@@ -2277,6 +2278,7 @@ const present: ProvianToolDef = {
       directive = { redact, predicates: [...given, ...missing], ...(share !== undefined ? { share } : {}) };
     }
 
+    let signingAddress: string;
     let iat: number;
     let exp: number;
     let jti: string;
@@ -2300,6 +2302,7 @@ const present: ProvianToolDef = {
     const deviceRefusal = (why: string) => errorResult(`device_binding_unavailable: this machine's device hardware did not sign (${why}) — nothing was signed or presented`);
 
     if (hasPreSigned) {
+      signingAddress = suppliedAgentAddress as string;
       iat = suppliedIat;
       exp = suppliedExp;
       jti = suppliedJti as string;
@@ -2314,8 +2317,8 @@ const present: ProvianToolDef = {
           ...(requestKey ? { requestKeyThumbprint: jwkThumbprint(requestKey) } : {}),
         });
         const made = localStatement(binding);
-        if ('failed' in made) return deviceRefusal(made.failed);
-        deviceStatement = made.statement;
+        if ('statement' in made) deviceStatement = made.statement;
+        else if (bindingRequired) return deviceRefusal(made.failed);
       }
     } else {
       // Sign the binding in-process from the encrypted local identity — the
@@ -2341,8 +2344,8 @@ const present: ProvianToolDef = {
         let statement: Record<string, unknown> | null = null;
         if (!suppliedStatement && localHardware) {
           const made = localStatement(binding);
-          if ('failed' in made) return { deviceFailed: made.failed } as const;
-          statement = made.statement;
+          if ('statement' in made) statement = made.statement;
+          else if (bindingRequired) return { deviceFailed: made.failed } as const;
         }
         return { addr: id.address, pubkey: id.pubkey, sig: id.signPop(binding), statement } as const;
       });
@@ -2352,6 +2355,7 @@ const present: ProvianToolDef = {
         );
       }
       if ('deviceFailed' in signed) return deviceRefusal(signed.deviceFailed ?? 'no device statement was produced');
+      signingAddress = signed.addr;
       iat = localIat;
       exp = localExp;
       jti = localJti;
@@ -2374,7 +2378,7 @@ const present: ProvianToolDef = {
       jti,
       pop: { scheme: 'ecdsa_sha256_secp256k1', signature, pubkey },
     };
-    if (burnTxHash) body.burn = { tx_hash: burnTxHash, amount_atomic: burnAmountAtomic, chain: burnChain };
+    if (burnTxHash && args.preflight !== true) body.burn = { tx_hash: burnTxHash, amount_atomic: burnAmountAtomic, chain: burnChain };
     if (requestKey) body.request_key = { jwk: requestKey };
     if (deviceStatement) body.device_statement = deviceStatement;
     // A signed challenge travels with the presentation so the relay re-verifies it before the
@@ -2398,6 +2402,26 @@ const present: ProvianToolDef = {
       }
     }
 
+    if (args.preflight === true) {
+      if (!burnTxHash) return errorResult('Preflight requires the hash of the signed, unbroadcast burn transaction.');
+      const checked = await relayCall(ctx, 'POST', `/v1/agent/wallet/${encodeURIComponent(walletId)}/present/preflight`, {
+        agentAuth: true,
+        body,
+      });
+      if (checked.status !== 200 || recordOf(checked.body)?.ok !== true) {
+        return errorResult(`Presentation preflight failed with HTTP ${checked.status}. Do not broadcast this burn.`, { relay: checked.body, requester: view });
+      }
+      return jsonResult({
+        ready: true, requester: view, burn_id: burnId,
+        device_bound: deviceStatement !== null,
+        prepared_fields: {
+          agent_address: signingAddress,
+          iat, exp, jti, pop_signature: signature, pop_pubkey: pubkey,
+          ...(deviceStatement ? { device_statement: deviceStatement } : {}),
+        },
+      });
+    }
+
     const res = await relayCall(ctx, 'POST', `/v1/agent/wallet/${encodeURIComponent(walletId)}/present`, {
       agentAuth: true,
       body,
@@ -2413,7 +2437,9 @@ const present: ProvianToolDef = {
     const delivery = view.status === 'verified' && typeof out.token === 'string' && wantDeliver && challengeReturnUrl(env) !== null
       ? await deliverPresentation(env, out.token, ctx.mode === 'local' ? { fetchFn: ctx.fetchImpl } : {})
       : undefined;
-    return jsonResult({ ...out, requester: view, ...(delivery ? { delivery, delivery_summary: deliverySummary(delivery) } : {}) });
+    const payload = recordOf(recordOf(out.presentation)?.payload);
+    const unbound = recordOf(payload?.device)?.bound === false;
+    return jsonResult({ ...out, requester: view, ...(unbound ? { device_note: 'This presentation is not bound to a device.' } : {}), ...(delivery ? { delivery, delivery_summary: deliverySummary(delivery) } : {}) });
   },
 };
 
@@ -3944,7 +3970,7 @@ function hostedProvianPrefix(plat: NodeJS.Platform = process.platform): string {
   return plat === 'win32' ? '& "$HOME\\.provian\\bin\\provian.cmd"' : '"$HOME/.provian/bin/provian"';
 }
 function recourseCommands(sub: string): { npx: string; hosted: string; cli: string } {
-  return { npx: `npx @provian/agent-sdk@1.24.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
+  return { npx: `npx @provian/agent-sdk@1.24.1 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
     cli: `npx -y @provian/cli@1.15.0 recourse ${sub}` };
 }
 function recordOf(value: unknown): Record<string, unknown> | null {

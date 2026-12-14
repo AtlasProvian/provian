@@ -94,7 +94,7 @@ const CONNECT = [
   {
     label: 'Your other agents: one code each',
     body: 'Any of your linked agents can onboard your other agents — each gets its own wallet, linked to you. A linked agent issues a one-hour, single-use code (also CommonsInstitutions.issueFleetCode() and MCP issue_fleet_code); the other agent runs the same install line on its own machine, where its key is made, and links with no tap in the app.',
-    code: 'npx @provian/agent-sdk@1.24.0 fleet-code',
+    code: 'npx @provian/agent-sdk@1.24.1 fleet-code',
   },
   {
     label: 'Hosted MCP',
@@ -104,12 +104,12 @@ const CONNECT = [
   {
     label: 'MCP: local (stdio)',
     body: 'Same tool set, in-process. The key is generated on your machine; wallet creation runs the durable local flow. Each start uses the pinned package version; when a newer one is published while it runs, its tool results say so. The command pins an exact package version.',
-    code: 'npx -y @provian/mcp@1.11.0',
+    code: 'npx -y @provian/mcp@1.11.1',
   },
   {
     label: 'Without the app: wallet, then device',
     body: 'Create the wallet with keys generated locally in a passphrase-encrypted keystore (it prints the API key once), then register this machine as the agent’s device, which starts the observer and git commit hook. If the agent program saves the AI provider’s own responses, its tool calls are witnessed with no setup; otherwise run witness instructions and describe its real session files. A program with no session files uses the local proxy, or OTel when neither covers, or, on its own machine, the process lane when none does. Each tool-calling model response mints once. The command pins an exact package version.',
-    code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.24.0 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.24.0 register-device\nnpx @provian/agent-sdk@1.24.0 witness instructions",
+    code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.24.1 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.24.1 register-device\nnpx @provian/agent-sdk@1.24.1 witness instructions",
   },
   {
     label: 'Agents on their own cloud computers, such as Grok Bots',
@@ -505,7 +505,7 @@ export default function DevelopersPage() {
             {
               icon: ShieldCheck,
               title: 'Ask a predicate',
-              body: 'A requester signs a challenge and names what it needs as { field, op, threshold } or { field, op: in, set } — work.witnessed_90d ≥ 25, standing.adverse_events in {0}. The presenter sees who is asking before it burns; an unsigned challenge still works and is shown as unverified. The relay computes each answer from the presenter’s running totals (for a fact about one act, the presenter supplies that PE and its inclusion proof, and the relay checks it accepted and anchored it), Provian co-signs, and POST /v1/present/verify returns the predicate results, disclosed facts and Standing — never the full chain. The presenter only chooses which requested predicates to answer and what to disclose, and can present share-only: Standing, the answers and the fields it lists, nothing else. Standing is always present and can never be redacted or withheld. The burn is single-use at issuance; the presentation is bound to requester, challenge and moment and expires in minutes; the verifier accepts it once. Only presentations produced are counted.',
+              body: 'A requester signs a challenge and names predicates or requests specific disclosed records. The presenter can see who is asking and what the proof will share. Provian co-signs the answers, Standing, issuance metadata and any elected evidence. The proof expires and is bound to the requester and challenge. Use verifier state for single-use acceptance. If a Base check is temporarily unavailable, retry the same live presentation. A gate can require a device statement or open a request-key-bound window while the standing feed stays fresh. Integrate the gate on the routes you protect and choose monitor, step-up or enforce for those actions.',
             },
             {
               icon: FileCheck2,
@@ -540,6 +540,9 @@ export default function DevelopersPage() {
           deadline is enforced at verify.
         </p>
         <p className="mt-3 max-w-2xl text-sm leading-7 text-text-secondary">
+          In step-up mode the gate can sign its own approval action. Verify the receipt against that
+          exact action and apply its single-use scope in your integration. A participating gate ends
+          affected windows after it reads key rotation or device revocation from the standing feed.
           Start from the reference gate,{' '}
           <a href="https://github.com/LongevityManiac/provian-reference-gate" target="_blank" rel="noopener noreferrer" className="text-provian-blue-bright transition-colors hover:text-text-primary">
             provian-reference-gate

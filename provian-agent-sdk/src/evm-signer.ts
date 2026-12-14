@@ -140,6 +140,8 @@ export interface SignerOpts {
 }
 
 export interface SendTransactionParams extends SignerOpts {
+  /** Finish dependent proof preparation before journaling or broadcasting this signed transaction. */
+  beforeCommit?: (txHash: string) => Promise<void>;
   to: string;
   /** 0x-prefixed calldata. Omit / '0x' for a pure value transfer. */
   data?: string;
@@ -376,7 +378,7 @@ async function broadcast(
   to: string,
   value: bigint,
   data: string | undefined,
-  opts: SignerOpts,
+  opts: SignerOpts & Pick<SendTransactionParams, 'beforeCommit'>,
 ): Promise<EvmSendResult> {
   const account = privateKeyToAccount(normalizePrivateKey(wallet.privateKeyHex));
   if (!isAddress(wallet.address, { strict: false })) {
@@ -435,7 +437,9 @@ async function broadcast(
     `${to_.toLowerCase()}:${value}:${callData ?? '0x'}`, async (nonce) => {
       if (chain === 'base') await assertCurrentProtocolTransaction(ownerChainNetwork(), to_, callData);
       const raw = await account.signTransaction({ ...prepared, nonce });
-      return { raw, hash: keccak256(raw), nonce };
+      const hash = keccak256(raw);
+      await opts.beforeCommit?.(hash);
+      return { raw, hash, nonce };
     }, { nonce: opts.nonce, resume: opts.operationId !== undefined });
   const hash = attempt.hash as Hex;
 

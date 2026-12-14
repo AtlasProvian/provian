@@ -42,18 +42,3 @@ export function phoneDeviceStatementProducer(biometricAction?: BiometricAction):
         },
     });
 }
-
-/**
- * Whether this phone has the hardware to bind every presentation: App Attest on an iPhone, a
- * hardware-backed key on Android. A phone that has it refuses to present unbound (see
- * `createDeviceStatementSession`); the web app and a phone without it never do.
- */
-export async function phoneHasDeviceHardware(): Promise<boolean> {
-    try {
-        if (Platform.OS === 'ios') return AppAttestService.isSupported();
-        if (Platform.OS === 'android') return (await KeyManager.getSecurityLevel()) !== 'software';
-        return false;
-    } catch {
-        return false;
-    }
-}

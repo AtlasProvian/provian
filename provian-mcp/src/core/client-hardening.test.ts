@@ -241,7 +241,7 @@ describe('present — local device binding is automatic with the hardware', () =
       ensureDeviceStatementKey: async () => ({ status: 'unavailable', reason: 'tpm_p256: http_503', hardware: true }),
       hasDeviceStatementSource: () => false,
     });
-    const r = await callProvianTool('present', presentArgs(envelope()), ctx);
+    const r = await callProvianTool('present', presentArgs(envelope({ require: { device_binding: true } })), ctx);
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toMatch(/device_binding_unavailable[\s\S]*http_503/);
     expect(calls).toHaveLength(0);
@@ -250,7 +250,7 @@ describe('present — local device binding is automatic with the hardware', () =
 
   it('RED: a recorded key that cannot sign here is refused; control: no usable hardware presents unbound', async () => {
     const a = ctxWith(presentOk, { ensureDeviceStatementKey: async () => ({ status: 'present' }), hasDeviceStatementSource: () => false });
-    expect((await callProvianTool('present', presentArgs(envelope()), a.ctx)).isError).toBe(true);
+    expect((await callProvianTool('present', presentArgs(envelope({ require: { device_binding: true } })), a.ctx)).isError).toBe(true);
     expect(a.signed).toHaveLength(0);
     const b = ctxWith(presentOk, { ensureDeviceStatementKey: async () => ({ status: 'unavailable', reason: 'no TPM', hardware: false }), hasDeviceStatementSource: () => false });
     const ok = await callProvianTool('present', presentArgs(envelope()), b.ctx);
@@ -266,8 +266,30 @@ describe('present — local device binding is automatic with the hardware', () =
     expect(produced[0]).toContain('jti=pres_1');
     expect(a.calls[0].body?.device_statement).toBeDefined();
     const b = ctxWith(presentOk, { hasDeviceStatementSource: () => true, produceDeviceStatement: () => { throw new Error('locked'); } });
-    expect((await callProvianTool('present', presentArgs(envelope(), pre), b.ctx)).isError).toBe(true);
-    expect(b.calls).toHaveLength(0);
+    expect((await callProvianTool('present', presentArgs(envelope(), pre), b.ctx)).isError).not.toBe(true);
+    expect(b.calls[0].body?.device_statement).toBeUndefined();
+    expect((await callProvianTool('present', presentArgs(envelope({ require: { device_binding: true } }), pre), b.ctx)).isError).toBe(true);
+    expect(b.calls).toHaveLength(1);
+  });
+
+  it('preflights the final required statement without submitting the burn', async () => {
+    const urlOk = (url: string) => url.endsWith('/present/preflight') ? json(200, { ok: true }) : null;
+    const local = ctxWith(urlOk, { hasDeviceStatementSource: () => true, produceDeviceStatement: (_w, b) => statement(b) });
+    const env = envelope({ require: { device_binding: true } });
+    const burn = { preflight: true, burn_tx_hash: '0x' + 'b'.repeat(64), burn_amount_atomic: '15000000000000000000' };
+    const args = { ...presentArgs(env), ...burn };
+    delete args.burn_id;
+    const prepared = await callProvianTool('present', args, local.ctx);
+    expect(prepared.isError).not.toBe(true);
+    expect(JSON.parse(prepared.content[0].text)).toMatchObject({ ready: true, device_bound: true });
+    expect(local.calls).toHaveLength(1);
+    expect(local.calls[0].body?.burn).toBeUndefined();
+    expect(local.calls[0].body?.device_statement).toBeDefined();
+
+    const failing = ctxWith(urlOk, { hasDeviceStatementSource: () => true, produceDeviceStatement: () => null });
+    const refusal = await callProvianTool('present', args, failing.ctx);
+    expect(refusal.isError).toBe(true);
+    expect(failing.calls).toHaveLength(0);
   });
 
   it('hosted mode never provisions: callers supply the statement', async () => {

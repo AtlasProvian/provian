@@ -29,6 +29,7 @@ import { createInterface } from 'readline';
 import {
   CommonsInstitutions,
   createFileSeenStore,
+  decodePresentationToken,
   generateRequesterKey,
   isSignedChallenge,
   issuePresentationChallenge,
@@ -381,6 +382,11 @@ export function parseChallengeArg(value: string): ChallengeEnvelope {
  * One line for what the gate answered at its return address. A decision-less answer (a 204, or a
  * 2xx naming no decision) is "received", never acceptance.
  */
+function deviceNote(token: string): Record<string, string> {
+  return decodePresentationToken(token)?.payload.device?.bound === false
+    ? { device_note: 'This presentation is not bound to a device.' } : {};
+}
+
 export function deliverySummary(d: PresentationDelivery): string {
   if (!d.delivered) return `Not delivered to ${d.url} (${d.error}); the token is yours to send again.`;
   const again = d.repeat ? ' (its earlier answer to this token)' : '';
@@ -655,6 +661,7 @@ export async function cmdRespond(flags: Flags, lists: Lists = {}, depsIn?: Parti
         verdict: out.requesterVerdict.status,
         tier: out.tier,
         token: out.token,
+        ...deviceNote(out.token),
         presentation_id: out.burnId,
         burn_id: out.burnId,
         burn_tx: out.txHash,
@@ -749,6 +756,7 @@ export async function cmdPresent(flags: Flags, lists: Lists = {}, depsIn?: Parti
       : undefined;
     if (delivery) deps.log(deliverySummary(delivery));
     return { status: 'ok', requester: line, verdict: verdict.status, tier: out.tier, token: out.token, presentation_id: burnId,
+      ...deviceNote(out.token),
       ...(delivery ? { delivery, delivery_summary: deliverySummary(delivery) } : {}),
       ...(flags['request-key'] === true ? { request_key_thumbprint: deps.requestKey(cfg.walletId).thumbprint } : {}), ...(disclosures ? { disclosures: disclosures.map((d) => ({ request: d.request, election: d.election, records: (d.records ?? []).length })) } : {}) };
   } catch (err) {
@@ -806,6 +814,10 @@ export async function cmdVerifyPresentation(flags: Flags, lists: Lists = {}, dep
       ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}),
     });
     if (!result.valid) {
+      if (result.reason === 'onchain_check_unavailable') {
+        return { status: 'error', valid: false, reason: result.reason, retryable: true,
+          error: 'The Base check is unavailable. Try the same presentation again.' };
+      }
       return {
         status: 'error',
         valid: false,

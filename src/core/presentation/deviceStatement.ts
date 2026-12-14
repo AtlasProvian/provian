@@ -169,34 +169,10 @@ export class DeviceBindingRequiredError extends Error {
     }
 }
 
-/**
- * Thrown BEFORE any burn when this phone has the secure hardware to sign a device statement and the
- * statement could not be made: a phone that can bind its presentations never presents unbound.
- */
-export class DeviceStatementUnavailableError extends Error {
-    constructor() {
-        super('device_statement_unavailable');
-        this.name = 'DeviceStatementUnavailableError';
-    }
-}
-
-/**
- * One presentation's device statement, with recovery.
- *
- * A phone that HAS the hardware (App Attest on an iPhone, a hardware-backed key on Android) binds
- * every presentation: a statement it cannot make, or one the relay refuses, stops the presentation
- * before the burn (`DeviceStatementUnavailableError`, or the relay's refusal), so the person can
- * try again; it never quietly presents unbound. The one step-down it takes is to the asserted
- * scheme for an Android key the relay cannot vouch for, which is still bound.
- *
- * A phone WITHOUT the hardware, on a request that does not require binding, steps down to the
- * asserted scheme and then to no statement rather than blocking. When the signed challenge requires
- * device binding the session never steps down to none.
+/** One presentation's automatic device signing and recovery. Required binding never steps down
+ * to an unbound presentation. Optional binding can use an asserted Android key or omit the statement.
  */
 export interface DeviceStatementSession {
-    readonly required: boolean;
-    /** True when this phone has the hardware, so every presentation must carry a statement. */
-    readonly expected: boolean;
     produce(binding: string): Promise<DeviceStatement | null>;
     /** After a refusal: true when one more attempt is worthwhile (the session changed its mode). */
     recover(reason: string): boolean;
@@ -205,27 +181,21 @@ export interface DeviceStatementSession {
 export function createDeviceStatementSession(
     producer: DeviceStatementProducer,
     required: boolean,
-    options: { readonly hardware?: boolean } = {},
 ): DeviceStatementSession {
-    const expected = options.hardware === true;
     let mode: 'auto' | 'asserted' | 'off' = 'auto';
     let lastScheme: DeviceStatementScheme | null = null;
     return {
-        required,
-        expected,
         async produce(binding) {
             if (mode === 'off') return null;
             const s = await producer(binding, mode === 'asserted' ? { asserted: true } : undefined);
             lastScheme = s?.scheme ?? null;
-            // A required statement that is missing is refused by the request builder
-            // (DeviceBindingRequiredError); a phone with the hardware refuses here.
-            if (s === null && expected && !required) throw new DeviceStatementUnavailableError();
+            if (s === null && required) throw new DeviceBindingRequiredError();
+            if (s === null) mode = 'off';
             return s;
         },
         recover(reason) {
             if (!DEVICE_REFUSALS.has(reason)) return false;
             if (mode === 'auto' && lastScheme === 'android_key' && reason === 'device_key_mismatch') { mode = 'asserted'; return true; }
-            if (!required && !expected && mode !== 'off') { mode = 'off'; return true; }
             return false;
         },
     };

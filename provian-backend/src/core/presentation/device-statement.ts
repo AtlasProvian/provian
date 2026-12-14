@@ -196,6 +196,8 @@ export interface VerifyDeviceStatementDeps {
   readonly nowSeconds: number;
   /** Test seam: hardware verification context overrides (pinned roots, App Attest app id). */
   readonly hardware?: Partial<Pick<HardwareVerifyContext, 'rootsOverride' | 'appleAppId' | 'appleAssertion'>>;
+  /** Verify the statement for preflight without consuming an App Attest assertion. */
+  readonly proofPreflight?: boolean;
 }
 
 /** Does this registered device belong to the presenter? */
@@ -296,13 +298,17 @@ export async function verifyDeviceStatement(
     // The App Attest key must be the one bound to THIS device (bound once, at registration).
     if (device.app_attest_key_id !== keyId) return { ok: false, reason: 'device_hardware_key_not_registered' };
     const nowMs = deps.nowSeconds * 1000;
+    const assertionDeps = deps.hardware?.appleAssertion ??
+      appleAssertionDepsFor(firestoreAppAttestKeyStore(deps.db as Firestore), presenter.peOwnerUserId, nowMs);
     const verdict = await verifyAppleAppAttestAssertion(
       { scheme: 'apple_app_attest', key_id: keyId, assertion: statement.app_attest!.assertion },
       {
         bindingNonce: nonce, actorKeyFingerprints: new Set(), nowMs,
         appleAppId: deps.hardware?.appleAppId !== undefined ? deps.hardware.appleAppId : (process.env.APPLE_APP_ATTEST_APP_ID ?? null),
       },
-      deps.hardware?.appleAssertion ?? appleAssertionDepsFor(firestoreAppAttestKeyStore(deps.db as Firestore), presenter.peOwnerUserId, nowMs),
+      // The assertion still has to verify and be newer than the stored counter.
+      // Only production issuance advances the counter, so it can use the same proof.
+      deps.proofPreflight ? { ...assertionDeps, advance: async () => true } : assertionDeps,
     );
     if (!verdict.admitted) return { ok: false, reason: 'device_statement_signature_invalid' };
     return { ok: true, verified: { device_id: statement.device_id, scheme: 'apple_app_attest', non_exportability: 'attested', session: statement.session ?? null, device } };

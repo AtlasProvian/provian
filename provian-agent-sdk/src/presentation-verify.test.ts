@@ -168,13 +168,13 @@ describe('pe_fact verify (trustless, offline) — reachable + RED controls', () 
     expect(r).toEqual({ valid: false, reason: 'expired' });
   });
 
-  it('requireOnchain with no rpcUrl reads the DEFAULT Base RPC — an unreadable chain refuses', async () => {
+  it('requireOnchain with no rpcUrl reads the DEFAULT Base RPC — an unreadable chain asks to retry', async () => {
     // Pre- this returned pe_fact_onchain_unchecked without touching the chain. Now the check
     // runs through https://mainnet.base.org; the (mocked) read fails → refused, never valid.
     readContractMock.mockRejectedValue(new Error('network down'));
     const { presentation, challenge } = buildPeFactPresentation();
     const r = await verifyPresentationToken(presentation, { expectedAudience: AUD, expectedChallenge: challenge, jwks: COSIGN.jwks, requireOnchain: true, nowSeconds: NOW + 10, ...fresh() });
-    expect(r).toEqual({ valid: false, reason: 'pe_fact_proof_onchain_invalid' });
+    expect(r).toEqual({ valid: false, reason: 'onchain_check_unavailable' });
     expect(readContractMock).toHaveBeenCalledTimes(1);
   });
 });
@@ -234,6 +234,12 @@ describe('pe_fact ON-CHAIN verify — pinned anchor + leaf binding + RED control
     expect(readContractMock).not.toHaveBeenCalled();
     const no = await verifyPresentationToken(presentation, { expectedAudience: AUD, expectedChallenge: challenge, jwks: COSIGN.jwks, rpcUrl: 'http://127.0.0.1:1', readAnchor: async () => false, nowSeconds: NOW + 10, ...fresh() });
     expect(no).toEqual({ valid: false, reason: 'pe_fact_proof_onchain_invalid' });
+    const retryOptions = { expectedAudience: AUD, expectedChallenge: challenge, jwks: COSIGN.jwks,
+      rpcUrl: 'http://127.0.0.1:1', nowSeconds: NOW + 10, ...fresh() };
+    const unavailable = await verifyPresentationToken(presentation, { ...retryOptions, readAnchor: async () => { throw new Error('Base unavailable'); } });
+    expect(unavailable).toEqual({ valid: false, reason: 'onchain_check_unavailable' });
+    expect((await verifyPresentationToken(presentation, { ...retryOptions, readAnchor })).valid).toBe(true);
+
     calls.length = 0;
     const named = buildAnchored({ claimedHash: HASH_A, leafHash: HASH_A, contractAddress: '0x' + 'de'.repeat(20) });
     const refused = await verifyPresentationToken(named.presentation, { expectedAudience: AUD, expectedChallenge: named.challenge, jwks: COSIGN.jwks, rpcUrl: 'http://127.0.0.1:1', readAnchor, nowSeconds: NOW + 10, ...fresh() });

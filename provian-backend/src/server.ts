@@ -373,15 +373,19 @@ class CorsOriginError extends Error {
     this.name = 'CorsOriginError';
   }
 }
-app.use(cors({
+app.use(cors((req, done) => done(null, {
   origin: (origin, callback) => {
     // Allow requests with no origin (mobile apps, curl, server-to-server)
     if (!origin) return callback(null, true);
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    if (origin === 'https://security.provian.ai' && req.path === '/v1/enterprise/pilot' &&
+        (req.method === 'POST' || (req.method === 'OPTIONS' && req.get('Access-Control-Request-Method') === 'POST'))) {
+      return callback(null, true);
+    }
     callback(new CorsOriginError(origin));
   },
   credentials: true,
-}));
+})));
 // Map the CORS origin rejection to an explicit 403 (not Express's default 500).
 // Placed immediately after cors() so it intercepts the rejection before routing;
 // any other error is passed through untouched.

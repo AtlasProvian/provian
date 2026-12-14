@@ -332,9 +332,10 @@ describe('a signed challenge that requires device binding', () => {
     expect(consumed()).toBe(false);
   });
 
-  it('the pre-burn preflight passes an unbound request (a statement commits to the burn), and issuance still refuses it', async () => {
+  it('required preflight also refuses an unbound request without consuming the burn', async () => {
     const { env, fetch } = envelope();
-    expect(await present({ statement: 'none', envelope: env, fetchRequesterKeys: fetch, preflight: true })).toEqual({ ok: true });
+    const check = await present({ statement: 'none', envelope: env, fetchRequesterKeys: fetch, preflight: true });
+    expect(!check.ok && check.reason).toBe('device_binding_required');
     expect(consumed()).toBe(false);
     const r = await present({ statement: 'none', envelope: env, fetchRequesterKeys: fetch });
     expect(!r.ok && r.reason).toBe('device_binding_required');
