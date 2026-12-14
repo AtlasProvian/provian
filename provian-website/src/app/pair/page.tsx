@@ -68,7 +68,7 @@ export default function PairComputerPage() {
       try {
         const next = await request<{ code: string }>('start', key, signal)
         const displayCode = next.code.toUpperCase().match(/.{4}/g)?.join(' ') ?? next.code
-        const image = await QRCode.toDataURL(`provian-computer:${next.code}`, { width: 224, margin: 4 })
+        const image = await QRCode.toDataURL(`https://provian.ai/pair/scan#code=${next.code.toLowerCase()}`, { width: 224, margin: 4 })
         if (signal.aborted) return
         setCode(displayCode)
         setQr(image)

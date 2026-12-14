@@ -46,3 +46,25 @@ export function webAppInviteUrl(invite: CarriedInvite | null): string | null {
 export function canOpenNativeApp(device: 'iphone' | 'ipad' | 'android' | 'computer' | null): boolean {
   return device === 'android'
 }
+
+/** The longest encoded gate request the app reads from a link. */
+export const CHALLENGE_LINK_MAX = 8192
+const PAIRING_CODE = /^[0-9a-f]{12}$/
+
+/**
+ * The web-app link for a gate's request to see a person's record, from the provian.ai/present
+ * fragment (`#c=<encoded request>`): `https://app.provian.ai/present#c=…`. Null when it is not the
+ * shape the app reads.
+ */
+export function webAppPresentUrl(hash: string): string | null {
+  const c = single(hash, 'c')
+  if (c === null || !BASE64URL.test(c) || c.length > CHALLENGE_LINK_MAX) return null
+  return `${WEB_APP_URL}/present#c=${c}`
+}
+
+/** The web-app link for a computer pairing code (`#code=<12 hex>`): `https://app.provian.ai/pair/scan#code=…`. */
+export function webAppPairingUrl(hash: string): string | null {
+  const code = single(hash, 'code')
+  if (code === null || !PAIRING_CODE.test(code)) return null
+  return `${WEB_APP_URL}/pair/scan#code=${code}`
+}

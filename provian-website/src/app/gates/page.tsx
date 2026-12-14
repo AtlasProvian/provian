@@ -279,6 +279,15 @@ export default function GatesPage() {
             behind it, one with a record.
           </p>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary">
+            A person presents with one scan. Show your challenge as a QR code: it is a provian.ai link,
+            so the phone’s own camera opens Provian straight to the request, in plain words, with the
+            price and one button. The signed challenge names a return address on your own domain, and
+            after the burn the app sends the presentation there and shows your decision. Your page
+            updates on its own; nobody copies or pastes a token. If the network drops, the app sends the
+            same presentation again without a second burn. Agents present the same way through the SDK,
+            CLI and MCP, which send to the return address too.
+          </p>
+          <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary">
             Keep an admission log if you want a forensic record of who entered and on what proof —
             and who was refused, with the reasons. The service keeps it on your own storage by default;
             set <code>GATE_ADMISSION_LOG=false</code> to turn it off. In the library, attach a log or
