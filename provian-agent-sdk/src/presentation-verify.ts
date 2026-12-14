@@ -79,6 +79,7 @@ import {
   type PresentationSeenStore,
 } from './challenge';
 import { parseChallengeInput } from './challenge-link';
+import { CHALLENGE_ENVELOPE_MAX_BYTES, challengeEnvelopeWithinLimit } from './gate-wire';
 
 // ── Constants that MUST match the backend (core/presentation/types.ts) ───────
 export const PRESENTATION_VERSION = 1;
@@ -197,8 +198,8 @@ export function issuePresentationChallenge(params: {
   const ttl = Math.floor(Math.min(Math.max(params.ttlSeconds ?? CHALLENGE_DEFAULT_TTL_SECONDS, CHALLENGE_MIN_TTL_SECONDS), CHALLENGE_MAX_TTL_SECONDS));
   // 32 random bytes → 64 hex chars, well above the 16-char floor and unguessable.
   const challenge = randomBytes(32).toString('hex');
-  if (params.requester) {
-    return signDomainChallenge({
+  const issued: PresentationChallenge = params.requester
+    ? signDomainChallenge({
       domain: params.requester.domain,
       kid: params.requester.kid,
       privateKeyPem: params.requester.privateKeyPem,
@@ -210,17 +211,21 @@ export function issuePresentationChallenge(params: {
       disclosures,
       ...(params.requireDeviceBinding ? { require: { device_binding: true as const } } : {}),
       ...(params.returnUrl !== undefined ? { return: params.returnUrl } : {}),
-    }) as PresentationChallenge;
+    }) as PresentationChallenge
+    : {
+      audience,
+      challenge,
+      issuedAt,
+      expiresAt: issuedAt + ttl,
+      ...(predicates.length > 0 ? { predicates } : {}),
+      ...(disclosures.length > 0 ? { disclosures } : {}),
+      ...(presenter ? { presenter } : {}),
+    };
+  // A challenge no reader would accept is never handed out.
+  if (!challengeEnvelopeWithinLimit(issued)) {
+    throw new Error(`the challenge is larger than ${CHALLENGE_ENVELOPE_MAX_BYTES} bytes, the most any Provian surface reads (ask fewer or shorter questions)`);
   }
-  return {
-    audience,
-    challenge,
-    issuedAt,
-    expiresAt: issuedAt + ttl,
-    ...(predicates.length > 0 ? { predicates } : {}),
-    ...(disclosures.length > 0 ? { disclosures } : {}),
-    ...(presenter ? { presenter } : {}),
-  };
+  return issued;
 }
 
 /**

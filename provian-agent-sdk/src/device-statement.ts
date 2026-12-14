@@ -69,12 +69,33 @@ export interface DeviceStatementSource {
   sign(message: string): Promise<DeviceStatementProof>;
 }
 
-/** Thrown before any burn when a signed challenge requires a device-bound presentation and this
- *  agent has no hardware device statement source. Nothing was burned. */
+/** Where a {@link DeviceBindingUnavailableError} stopped a presentation. */
+export interface DeviceBindingRefusal {
+  /** True (the default) when the challenge required a device-bound presentation; false when the
+   *  device has the hardware, so its every presentation carries a statement. */
+  readonly requiredByRequester?: boolean;
+  /** `before_burn` (the default): nothing was burned. `before_present`: the burn (already made by
+   *  the caller) was not presented and is not consumed. */
+  readonly stage?: 'before_burn' | 'before_present';
+}
+
+/**
+ * Thrown when a presentation would go out without the device statement it must carry: a signed
+ * challenge requires device binding and this agent has no hardware statement source, or this device
+ * has the hardware (a registered statement key, a usable Secure Enclave or TPM) and its statement
+ * could not be produced. Thrown before any burn on the respond path; nothing unbound is presented.
+ */
 export class DeviceBindingUnavailableError extends ProvianError {
-  constructor(detail = 'this agent has no registered device with a hardware key') {
-    super(`device_binding_unavailable: the requester requires a device-bound presentation and ${detail}; nothing was burned`, 'device_binding_unavailable');
+  readonly requiredByRequester: boolean;
+  constructor(detail = 'this agent has no registered device with a hardware key', refusal: DeviceBindingRefusal = {}) {
+    const required = refusal.requiredByRequester !== false;
+    const lead = required
+      ? 'the requester requires a device-bound presentation and'
+      : 'this device has secure hardware, so its presentations carry a device statement, and';
+    const tail = refusal.stage === 'before_present' ? 'nothing was presented and the burn was not consumed' : 'nothing was burned';
+    super(`device_binding_unavailable: ${lead} ${detail}; ${tail}`, 'device_binding_unavailable');
     this.name = 'DeviceBindingUnavailableError';
+    this.requiredByRequester = required;
   }
 }
 
@@ -286,17 +307,20 @@ export function resolveDeviceStatementSource(opts: {
 }
 
 /**
- * The statement to attach to one presentation, or null when there is no source. With
- * `required`, a source that cannot sign throws (the caller refuses rather than present unbound);
- * otherwise a signing failure presents without a statement.
+ * The statement to attach to one presentation, or null when there is no source (a device without
+ * the hardware presents unbound, unless `required`). A source that cannot sign ALWAYS throws
+ * {@link DeviceBindingUnavailableError}: a device with the hardware never presents unbound.
  */
 export async function deviceStatementFor(
   source: DeviceStatementSource | null,
   binding: string,
-  opts: { required?: boolean; sessionId?: string | null; sessionContentDir?: string; nowSeconds?: number; env?: NodeJS.ProcessEnv } = {},
+  opts: {
+    required?: boolean; sessionId?: string | null; sessionContentDir?: string; nowSeconds?: number; env?: NodeJS.ProcessEnv;
+    stage?: DeviceBindingRefusal['stage'];
+  } = {},
 ): Promise<DeviceStatement | null> {
   if (!source) {
-    if (opts.required) throw new DeviceBindingUnavailableError();
+    if (opts.required) throw new DeviceBindingUnavailableError(undefined, { ...(opts.stage ? { stage: opts.stage } : {}) });
     return null;
   }
   const sessionId = currentSessionId(opts.sessionId, opts.env);
@@ -304,8 +328,10 @@ export async function deviceStatementFor(
   try {
     return await buildDeviceStatement(source, binding, { session, ...(opts.nowSeconds !== undefined ? { nowSeconds: opts.nowSeconds } : {}) });
   } catch (err) {
-    if (opts.required) throw new DeviceBindingUnavailableError(`its device hardware did not sign (${(err as Error).message})`);
-    return null;
+    throw new DeviceBindingUnavailableError(`its device hardware did not sign (${(err as Error).message})`, {
+      requiredByRequester: opts.required === true,
+      ...(opts.stage ? { stage: opts.stage } : {}),
+    });
   }
 }
 
@@ -484,7 +510,20 @@ export async function registerTpmP256HardwareKey(opts: RegisterTpmKeyOptions = {
 export type EnsureDeviceStatementKeyResult =
   | { readonly status: 'present' | 'not_agent' | 'no_device'; readonly scheme?: DeviceStatementScheme }
   | { readonly status: 'registered'; readonly scheme: DeviceStatementScheme }
-  | { readonly status: 'unavailable'; readonly reason: string };
+  | {
+    readonly status: 'unavailable';
+    readonly reason: string;
+    /**
+     * True when the machine HAS usable hardware (a hardware key was made, or the hardware answered)
+     * but the key could not be registered or recorded: presentations from it are refused until it
+     * is. False or absent when there is no usable hardware (no Secure Enclave signer, no TPM, no
+     * TPM tools or access, or statements turned off): presentations go out unbound.
+     */
+    readonly hardware?: boolean;
+  };
+
+/** The hardware itself is missing or unusable (as opposed to a key that was made and not registered). */
+const NO_HARDWARE_CODES: ReadonlySet<string> = new Set(['SECURE_ENCLAVE_UNAVAILABLE', 'TPM_UNAVAILABLE', 'DEVICE_NOT_REGISTERED']);
 
 export interface EnsureDeviceStatementKeyOptions {
   readonly credentialsPath?: string;
@@ -507,7 +546,7 @@ export interface EnsureDeviceStatementKeyOptions {
  */
 export async function ensureDeviceStatementKey(opts: EnsureDeviceStatementKeyOptions = {}): Promise<EnsureDeviceStatementKeyResult> {
   const env = opts.env ?? process.env;
-  if ((env[DEVICE_STATEMENT_ENV] ?? '').trim().toLowerCase() === 'none') return { status: 'unavailable', reason: 'turned off' };
+  if ((env[DEVICE_STATEMENT_ENV] ?? '').trim().toLowerCase() === 'none') return { status: 'unavailable', reason: 'turned off', hardware: false };
   const filePath = opts.credentialsPath ?? getCredentialsPath();
   const creds = readDeviceStatementCredentials(filePath);
   if (!creds || !creds.deviceId) return { status: 'no_device' };
@@ -517,6 +556,9 @@ export async function ensureDeviceStatementKey(opts: EnsureDeviceStatementKeyOpt
   if (creds.hardwareKey) return { status: 'present', scheme: creds.hardwareKey };
   const platform = opts.platform ?? process.platform;
   const reasons: string[] = [];
+  // Whether any attempt got as far as the hardware making a key (the relay then refused it, or the
+  // call failed): the machine has usable hardware, and presenting unbound from it is refused.
+  let hardware = false;
   const attempt = async (scheme: DeviceStatementScheme, fn: () => Promise<{ registered: boolean; reason?: string }>): Promise<EnsureDeviceStatementKeyResult | null> => {
     try {
       const r = await fn();
@@ -525,8 +567,11 @@ export async function ensureDeviceStatementKey(opts: EnsureDeviceStatementKeyOpt
         const now = readDeviceStatementCredentials(filePath);
         return { status: 'present', ...(now?.hardwareKey ? { scheme: now.hardwareKey } : {}) };
       }
+      hardware = true;
       reasons.push(`${scheme}: ${r.reason ?? 'refused'}`);
     } catch (err) {
+      const code = err instanceof ProvianError ? err.code : undefined;
+      if (code === undefined || !NO_HARDWARE_CODES.has(code)) hardware = true;
       reasons.push(`${scheme}: ${(err as Error).message}`);
     }
     return null;
@@ -537,7 +582,7 @@ export async function ensureDeviceStatementKey(opts: EnsureDeviceStatementKeyOpt
     if (!binary && opts.seSignBinary === undefined) {
       try { binary = installSeSign(); } catch { binary = null; }
     }
-    if (!binary && !opts.registerSecureEnclave) return { status: 'unavailable', reason: 'provian-se-sign is not installed' };
+    if (!binary && !opts.registerSecureEnclave) return { status: 'unavailable', reason: 'provian-se-sign is not installed', hardware: false };
     const r = await attempt('secure_enclave_p256', opts.registerSecureEnclave ?? (() => registerSecureEnclaveHardwareKey({ credentialsPath: filePath, ...(binary ? { seSignBinary: binary } : {}) })));
     if (r) return r;
   } else if (platform === 'linux' || platform === 'win32') {
@@ -550,5 +595,5 @@ export async function ensureDeviceStatementKey(opts: EnsureDeviceStatementKeyOpt
   } else {
     reasons.push(`no hardware key provider on ${platform}`);
   }
-  return { status: 'unavailable', reason: reasons.join('; ') };
+  return { status: 'unavailable', reason: reasons.join('; '), hardware };
 }

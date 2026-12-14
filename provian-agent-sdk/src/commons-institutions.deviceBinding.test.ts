@@ -130,11 +130,34 @@ describe('device binding on the present path', () => {
     expect(presentPosts(calls)).toHaveLength(0);
   });
 
-  it('an optional binding: a source that fails to sign presents without a statement', async () => {
+  it('RED: hardware present and its signer fails on an ordinary request → refused before the burn, nothing burned or sent', async () => {
     const failing: DeviceStatementSource = { deviceId: 'd', scheme: 'secure_enclave_p256', sign: async () => { throw new Error('locked'); } };
     const { institutions, calls } = make(failing);
-    vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    const err = await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
+    expect((err as DeviceBindingUnavailableError).requiredByRequester).toBe(false);
+    expect(burn).not.toHaveBeenCalled();
+    expect(preflightPosts(calls)).toHaveLength(0);
+    expect(presentPosts(calls)).toHaveLength(0);
+  });
+
+  it('RED: present() with an existing burn and a failing signer refuses before posting (never unbound)', async () => {
+    const failing: DeviceStatementSource = { deviceId: 'd', scheme: 'secure_enclave_p256', sign: async () => { throw new Error('locked'); } };
+    const { institutions, calls } = make(failing);
+    const env = challenge();
+    const err = await institutions.present({ privateKeyHex: KEY, tier: 'pe_fact', burnId: 'c'.repeat(64), audience: env.audience, challenge: env.challenge, challengeEnvelope: env, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
+    expect((err as Error).message).toMatch(/the burn was not consumed/);
+    expect(presentPosts(calls)).toHaveLength(0);
+  });
+
+  it('no hardware on this machine: an ordinary request presents unbound (control for the refusal above)', async () => {
+    const { institutions, calls } = make(null);
+    const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
     await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW });
+    expect(burn).toHaveBeenCalledTimes(1);
+    expect(presentPosts(calls)).toHaveLength(1);
     expect(presentPosts(calls)[0].body?.device_statement).toBeUndefined();
   });
 
@@ -174,6 +197,44 @@ describe('a device with no statement key gets one before it presents', () => {
       expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
     }
     expect(ensure).toHaveBeenCalledTimes(1);
+    expect(burn).not.toHaveBeenCalled();
+    expect(presentPosts(calls)).toHaveLength(0);
+  });
+
+  it('RED: the machine has the hardware but its key could not be registered → every presentation refused before the burn', async () => {
+    const ensure = vi.fn(async () => ({ status: 'unavailable' as const, reason: 'tpm_p256: http_503', hardware: true }));
+    const { institutions, calls } = make(undefined, undefined, { ensureDeviceStatementKey: ensure });
+    vi.spyOn(institutions, 'deviceStatementSource').mockReturnValue(null);
+    const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    const err = await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
+    expect((err as Error).message).toMatch(/http_503/);
+    expect(burn).not.toHaveBeenCalled();
+    expect(presentPosts(calls)).toHaveLength(0);
+    // A failed provisioning is tried again on the next presentation (not kept for the instance).
+    await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch(() => undefined);
+    expect(ensure).toHaveBeenCalledTimes(2);
+  });
+
+  it('control: no usable hardware (hardware: false) → an ordinary request presents unbound, provisioning tried once', async () => {
+    const ensure = vi.fn(async () => ({ status: 'unavailable' as const, reason: 'tpm_p256: no TPM', hardware: false }));
+    const { institutions, calls } = make(undefined, undefined, { ensureDeviceStatementKey: ensure });
+    vi.spyOn(institutions, 'deviceStatementSource').mockReturnValue(null);
+    vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW });
+    await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW });
+    expect(presentPosts(calls)).toHaveLength(2);
+    expect(presentPosts(calls)[0].body?.device_statement).toBeUndefined();
+    expect(ensure).toHaveBeenCalledTimes(1);
+  });
+
+  it('RED: a recorded hardware key that cannot sign here (signer gone) is refused, not presented unbound', async () => {
+    const ensure = vi.fn(async () => ({ status: 'present' as const, scheme: 'secure_enclave_p256' as const }));
+    const { institutions, calls } = make(undefined, undefined, { ensureDeviceStatementKey: ensure });
+    vi.spyOn(institutions, 'deviceStatementSource').mockReturnValue(null);
+    const burn = vi.spyOn(institutions, 'sendBurn').mockImplementation(fakeSendBurn);
+    const err = await institutions.respondToChallenge(challenge(), { privateKeyHex: KEY, rpcUrl: RPC, fetchRequesterKeys, nowSeconds: NOW }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DeviceBindingUnavailableError);
     expect(burn).not.toHaveBeenCalled();
     expect(presentPosts(calls)).toHaveLength(0);
   });

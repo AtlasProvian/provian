@@ -164,10 +164,17 @@ describe('deviceStatementFor — required binding and the session block', () => 
     expect(await deviceStatementFor(null, 'b', {})).toBeNull();
   });
 
-  it('RED: required and the hardware fails → device_binding_unavailable; optional → no statement', async () => {
+  it('RED: a device whose hardware fails is refused whether or not the request requires binding — never unbound', async () => {
     const failing: DeviceStatementSource = { deviceId: 'd', scheme: 'secure_enclave_p256', sign: async () => { throw new Error('locked'); } };
-    await expect(deviceStatementFor(failing, 'b', { required: true })).rejects.toMatchObject({ code: 'device_binding_unavailable' });
-    expect(await deviceStatementFor(failing, 'b', {})).toBeNull();
+    await expect(deviceStatementFor(failing, 'b', { required: true })).rejects.toMatchObject({ code: 'device_binding_unavailable', requiredByRequester: true });
+    const optional = await deviceStatementFor(failing, 'b', {}).catch((e: unknown) => e);
+    expect(optional).toBeInstanceOf(DeviceBindingUnavailableError);
+    expect((optional as DeviceBindingUnavailableError).requiredByRequester).toBe(false);
+    expect((optional as Error).message).toMatch(/nothing was burned/);
+    const late = await deviceStatementFor(failing, 'b', { stage: 'before_present' }).catch((e: unknown) => e);
+    expect((late as Error).message).toMatch(/the burn was not consumed/);
+    // Control: no hardware source at all, binding not required → unbound (null), no refusal.
+    expect(await deviceStatementFor(null, 'b', {})).toBeNull();
   });
 
   it('carries the observer\'s session verdict, never one supplied by the caller', async () => {

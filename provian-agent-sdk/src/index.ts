@@ -389,7 +389,7 @@ export {
   coercePvtAmount,
   PVT_PRINCIPAL_CHAINS,
 } from './commons-institutions';
-export type { RailHandshakeStateResult, AgentBalances, AgentInboxEvent, AgentInboxPage } from './commons-institutions';
+export type { RailHandshakeStateResult, AgentBalances, AgentInboxEvent, AgentInboxPage, GateOutcomePage, DeviceBindingState } from './commons-institutions';
 
 // Burn-to-present — presenter binding + requester verify/challenge + handshake read
 export {
@@ -472,6 +472,18 @@ export {
   PRESENTATION_DELIVERY_RESPONSE_MAX_BYTES,
 } from './challenge-link';
 export type { PresentationDelivery } from './challenge-link';
+// The gate wire every surface shares: challenge size, the reading of a gate's answer, the delivery
+// deadline and the contest statement rule.
+export {
+  CHALLENGE_ENVELOPE_MAX_BYTES,
+  RETURN_DELIVERY_DEADLINE_MS,
+  RETURN_ANSWER_MAX_BYTES,
+  CONTEST_STATEMENT_MAX_CODE_POINTS,
+  challengeEnvelopeWithinLimit,
+  parseContestStatement,
+  readReturnAnswer,
+} from './gate-wire';
+export type { ReturnAnswer, ReturnAnswerDecision } from './gate-wire';
 export type {
   ChallengeEnvelope,
   EnvelopeRequester,
@@ -508,7 +520,7 @@ export {
   hardwareKeyRegistrationNonceHex,
   HARDWARE_KEY_REGISTRATION_TAG,
 } from './device-statement';
-export type { DeviceStatement, DeviceStatementCore, DeviceStatementSource, DeviceStatementProof, DeviceStatementScheme } from './device-statement';
+export type { DeviceStatement, DeviceStatementCore, DeviceStatementSource, DeviceStatementProof, DeviceStatementScheme, DeviceBindingRefusal, EnsureDeviceStatementKeyResult } from './device-statement';
 export {
   readSessionContent,
   currentSessionId,
