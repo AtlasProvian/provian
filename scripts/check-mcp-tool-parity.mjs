@@ -69,6 +69,40 @@ const PAIRS = [
     files: ['provian-agent-sdk/src/recourse-theft-transfers.ts', 'provian-mcp/src/core/recourse-theft-transfers.ts'],
     ships: ['ships in the hosted bundle + @provian/agent-sdk', 'ships on npm publish (@provian/mcp) + Cloud Run deploy'],
     why: 'An agent must be offered the same transfers to report whichever\nfront door it uses.',
+  },  {
+    // The gate wire: link and envelope size, the reading of a gate's answer, the delivery
+    // deadline and the contest statement limit, identical on every surface.
+    files: ['provian-agent-sdk/src/gate-wire.ts', 'provian-mcp/src/core/gate-wire.ts'],
+    ships: ['ships in the hosted bundle + @provian/agent-sdk', 'ships on npm publish (@provian/mcp)'],
+    why: 'Every surface must read a gate\'s answer, a challenge link and a contest\nstatement the same way.',
+  },
+  {
+    // The gate wire: link and envelope size, the reading of a gate's answer, the delivery
+    // deadline and the contest statement limit, identical on every surface.
+    files: ['provian-agent-sdk/src/gate-wire.ts', 'provian-backend/src/mcp/core/gate-wire.ts'],
+    ships: ['ships in the hosted bundle + @provian/agent-sdk', 'ships on Cloud Run deploy (hosted MCP)'],
+    why: 'Every surface must read a gate\'s answer, a challenge link and a contest\nstatement the same way.',
+  },
+  {
+    // The gate wire: link and envelope size, the reading of a gate's answer, the delivery
+    // deadline and the contest statement limit, identical on every surface.
+    files: ['provian-agent-sdk/src/gate-wire.ts', 'provian-backend/src/core/presentation/gate-wire.ts'],
+    ships: ['ships in the hosted bundle + @provian/agent-sdk', 'ships on Cloud Run deploy (relay)'],
+    why: 'Every surface must read a gate\'s answer, a challenge link and a contest\nstatement the same way.',
+  },
+  {
+    // The gate wire: link and envelope size, the reading of a gate's answer, the delivery
+    // deadline and the contest statement limit, identical on every surface.
+    files: ['provian-agent-sdk/src/gate-wire.ts', 'src/core/presentation/gateWire.ts'],
+    ships: ['ships in the hosted bundle + @provian/agent-sdk', 'ships in the phone and web app'],
+    why: 'Every surface must read a gate\'s answer, a challenge link and a contest\nstatement the same way.',
+  },
+  {
+    // The gate wire: link and envelope size, the reading of a gate's answer, the delivery
+    // deadline and the contest statement limit, identical on every surface.
+    files: ['provian-agent-sdk/src/gate-wire.ts', 'provian-website/src/lib/gateWire.ts'],
+    ships: ['ships in the hosted bundle + @provian/agent-sdk', 'ships on the site deploy'],
+    why: 'Every surface must read a gate\'s answer, a challenge link and a contest\nstatement the same way.',
   },
 ];
 
