@@ -19,10 +19,13 @@ import { useTranslation } from 'react-i18next';
 import { COLORS, SPACING, BORDER_RADIUS, GRADIENTS } from '../../constants/theme';
 import AddressHistoryService, { Contact, SendHistoryItem, ChainType } from '../../core/protection/AddressHistoryService';
 import type { ContactDetailScreenProps } from '../../navigation/types';
+import { useWalletStore } from '../../store/walletStore';
+import { displayBalance } from '../../utils/displayBalance';
 import BackButton from '../../components/BackButton';
 
 const ContactDetailScreen = ({ navigation, route }: ContactDetailScreenProps) => {
     const { t } = useTranslation();
+    const { solanaAddress } = useWalletStore();
     const initialContact = route.params.contact;
 
     const [contact, setContact] = useState<Contact>(initialContact);
@@ -40,7 +43,10 @@ const ContactDetailScreen = ({ navigation, route }: ContactDetailScreenProps) =>
 
             if (updatedContact) {
                 // Merge with history stats
-                const addressHistory = await AddressHistoryService.getAddressHistory(initialContact.address);
+                const addressHistory = await AddressHistoryService.getAddressHistory(
+                    initialContact.address,
+                    solanaAddress ?? undefined
+                );
                 setContact({
                     ...updatedContact,
                     lastSentAt: addressHistory?.lastSentAt,
@@ -54,7 +60,7 @@ const ContactDetailScreen = ({ navigation, route }: ContactDetailScreenProps) =>
         } finally {
             setLoading(false);
         }
-    }, [initialContact.address]);
+    }, [initialContact.address, solanaAddress]);
 
     useEffect(() => {
         loadData();
@@ -215,7 +221,7 @@ const ContactDetailScreen = ({ navigation, route }: ContactDetailScreenProps) =>
                         <View style={styles.addressInfo}>
                             <Text style={styles.addressChain}>
                                 {AddressHistoryService.getChainDisplayName(contact.chain)}
-                                {contact.additionalAddresses?.length === 0 && ' (Primary)'}
+                                {(contact.additionalAddresses?.length ?? 0) > 0 ? ` (${t('contactDetail.primary')})` : ''}
                             </Text>
                             <Text style={styles.addressText}>{formatAddress(contact.address)}</Text>
                         </View>
@@ -277,7 +283,12 @@ const ContactDetailScreen = ({ navigation, route }: ContactDetailScreenProps) =>
                                 </View>
                                 <View style={styles.historyInfo}>
                                     <Text style={styles.historyAmount}>
-                                        {t('contactDetail.sentAmount', { amount: formatUsd(item.amountUsd), asset: item.asset })}
+                                        {t('contactDetail.sentAmount', {
+                                            amount: item.amount > 0
+                                                ? displayBalance(String(item.amount))
+                                                : (item.asset.toUpperCase() === 'PVT' ? '—' : formatUsd(item.amountUsd)),
+                                            asset: item.asset,
+                                        })}
                                     </Text>
                                     <Text style={styles.historyDate}>{formatDate(item.timestamp)}</Text>
                                 </View>

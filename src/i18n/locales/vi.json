@@ -614,7 +614,13 @@
     "nameEmpty": "Tên không được để trống",
     "sentLower": "đã gửi",
     "lastPrefix": "Cuối cùng:",
-    "evmNetwork": "Ethereum/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "Không rõ",
+    "solanaAddressPlaceholder": "Địa chỉ Solana...",
+    "invalidEvmAddress": "Nhập địa chỉ EVM hợp lệ bắt đầu bằng 0x (Base, Arbitrum hoặc Optimism).",
+    "invalidSolanaAddress": "Nhập địa chỉ ví Solana hợp lệ.",
+    "addressChainMismatch": "Địa chỉ này thuộc về {{network}}. Hãy chọn mạng đó hoặc kiểm tra lại địa chỉ."
   },
   "contactDetail": {
     "addressSection": "ĐỊA CHỈ",
@@ -624,7 +630,8 @@
     "never": "Chưa bao giờ",
     "historySection": "LỊCH SỬ",
     "sendMoney": "Gửi tiền",
-    "sentAmount": "Đã gửi {{amount}} {{asset}}"
+    "sentAmount": "Đã gửi {{amount}} {{asset}}",
+    "primary": "Chính"
   },
   "policy": {
     "reviewTransaction": "Xem lại giao dịch",

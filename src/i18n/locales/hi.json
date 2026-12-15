@@ -614,7 +614,13 @@
     "nameEmpty": "नाम खाली नहीं हो सकता",
     "sentLower": "भेजा गया",
     "lastPrefix": "अंतिम:",
-    "evmNetwork": "एथेरियम/ईवीएम"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "अज्ञात",
+    "solanaAddressPlaceholder": "Solana पता...",
+    "invalidEvmAddress": "0x से शुरू होने वाला मान्य EVM पता दर्ज करें (Base, Arbitrum, या Optimism)।",
+    "invalidSolanaAddress": "मान्य Solana वॉलेट पता दर्ज करें।",
+    "addressChainMismatch": "यह पता {{network}} का है। वह नेटवर्क चुनें या पता जांचें।"
   },
   "contactDetail": {
     "addressSection": "पता",
@@ -624,7 +630,8 @@
     "never": "कभी नहीं",
     "historySection": "इतिहास",
     "sendMoney": "पैसे भेजें",
-    "sentAmount": "भेजा गया {{amount}} {{asset}}"
+    "sentAmount": "भेजा गया {{amount}} {{asset}}",
+    "primary": "प्राथमिक"
   },
   "policy": {
     "reviewTransaction": "लेनदेन समीक्षा करें",

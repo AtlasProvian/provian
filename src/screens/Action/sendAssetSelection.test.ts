@@ -139,6 +139,7 @@ describe('the asset a Send or Swap opens on', () => {
         expect(initialSendAsset(all, { prefillChain: 'solana' })).toBe(sol);
         expect(initialSendAsset([eth, pvt], { prefillChain: 'solana' })).toBe(pvt);
         expect(initialSendAsset(all, { prefillChain: 'evm' })).toBe(pvt);
+        expect(initialSendAsset([sol, eth], { prefillChain: 'evm' })).toBe(eth);
         expect(initialSendAsset(all, {})).toBe(pvt);
     });
 

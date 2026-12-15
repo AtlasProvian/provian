@@ -615,7 +615,13 @@
     "nameEmpty": "姓名不能为空",
     "sentLower": "已发送",
     "lastPrefix": "最后：",
-    "evmNetwork": "以太坊/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "未知",
+    "solanaAddressPlaceholder": "Solana 地址...",
+    "invalidEvmAddress": "请输入以 0x 开头的有效 EVM 地址（Base、Arbitrum 或 Optimism）。",
+    "invalidSolanaAddress": "请输入有效的 Solana 钱包地址。",
+    "addressChainMismatch": "此地址属于 {{network}}。请选择该网络或检查地址。"
   },
   "contactDetail": {
     "addressSection": "地址",
@@ -625,7 +631,8 @@
     "never": "从未",
     "historySection": "历史",
     "sendMoney": "转账",
-    "sentAmount": "已发送 {{amount}} {{asset}}"
+    "sentAmount": "已发送 {{amount}} {{asset}}",
+    "primary": "主要"
   },
   "policy": {
     "reviewTransaction": "审核交易",

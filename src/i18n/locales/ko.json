@@ -615,7 +615,13 @@
     "nameEmpty": "이름은 비워둘 수 없습니다",
     "sentLower": "보냈습니다",
     "lastPrefix": "마지막:",
-    "evmNetwork": "이더리움/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "알 수 없음",
+    "solanaAddressPlaceholder": "Solana 주소...",
+    "invalidEvmAddress": "0x로 시작하는 유효한 EVM 주소를 입력하세요(Base, Arbitrum 또는 Optimism).",
+    "invalidSolanaAddress": "유효한 Solana 지갑 주소를 입력하세요.",
+    "addressChainMismatch": "이 주소는 {{network}} 네트워크 주소입니다. 해당 네트워크를 선택하거나 주소를 확인하세요."
   },
   "contactDetail": {
     "addressSection": "주소",
@@ -625,7 +631,8 @@
     "never": "없음",
     "historySection": "내역",
     "sendMoney": "송금",
-    "sentAmount": "{{amount}} {{asset}}을(를) 보냈습니다."
+    "sentAmount": "{{amount}} {{asset}}을(를) 보냈습니다.",
+    "primary": "기본"
   },
   "policy": {
     "reviewTransaction": "거래 검토",

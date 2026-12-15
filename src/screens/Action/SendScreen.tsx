@@ -4,6 +4,7 @@ import { withBiometricAction } from '../../core/security/biometricAction';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, TextInput, ActivityIndicator, Alert, ScrollView, Modal, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import * as Clipboard from 'expo-clipboard';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -383,25 +384,39 @@ const SendScreen = ({ navigation, route }: any) => {
         }
     };
 
-    // Load favorites and recent addresses on mount
-    useEffect(() => {
-        const loadContacts = async () => {
-            try {
-                const [favs, recent] = await Promise.all([
-                    AddressHistoryService.getFavorites(),
-                    AddressHistoryService.getRecentAddresses(5),
-                ]);
-                setFavorites(favs);
-                setRecentAddresses(recent);
-                // Surface real recents on open (most recent first) instead of hiding them behind
-                // the toggle — the human should see where they've actually sent without a tap.
-                if (recent.length > 0) setShowRecentDropdown(true);
-            } catch (error) {
-                console.error('[SendScreen] Failed to load contacts:', error);
-            }
-        };
-        loadContacts();
-    }, []);
+    // Load favorites and recent addresses on focus so Address Book edits appear immediately
+    const loadContacts = useCallback(async () => {
+        try {
+            const sender = solanaAddress ?? undefined;
+            const [favs, recent] = await Promise.all([
+                AddressHistoryService.getFavorites(sender),
+                AddressHistoryService.getRecentAddresses(5, sender),
+            ]);
+            setFavorites(favs);
+            setRecentAddresses(recent);
+            // Surface real recents on open (most recent first) instead of hiding them behind
+            // the toggle — the human should see where they've actually sent without a tap.
+            if (recent.length > 0) setShowRecentDropdown(true);
+        } catch (error) {
+            console.error('[SendScreen] Failed to load contacts:', error);
+        }
+    }, [solanaAddress]);
+
+    useFocusEffect(useCallback(() => {
+        void loadContacts();
+    }, [loadContacts]));
+
+    const syncAssetToContactChain = useCallback((chain?: ContactChainType) => {
+        if (chain !== 'solana' && chain !== 'evm') return;
+        const currentFamily: ContactChainType | null = selectedAsset
+            ? (selectedAsset.chain === 'Solana' ? 'solana' : 'evm')
+            : null;
+        if (currentFamily === chain) return;
+        const nextAsset = initialSendAsset(assets, { prefillChain: chain });
+        if (nextAsset && (nextAsset.chain === 'Solana' ? 'solana' : 'evm') === chain) {
+            setSelectedAsset(nextAsset);
+        }
+    }, [assets, selectedAsset]);
 
     // Handle prefilled address from navigation (e.g., from Contacts)
     useEffect(() => {
@@ -409,21 +424,25 @@ const SendScreen = ({ navigation, route }: any) => {
         if (params?.prefillAddress) {
             setRecipient(params.prefillAddress);
             setSelectedContactName(params.prefillName || '');
+            const chain: ContactChainType = params.prefillChain === 'solana' || params.prefillChain === 'evm'
+                ? params.prefillChain
+                : AddressHistoryService.detectChainFromAddress(params.prefillAddress);
+            syncAssetToContactChain(chain);
         }
-    }, [route?.params?.prefillAddress]);
+    }, [route?.params?.prefillAddress, route?.params?.prefillChain, route?.params?.prefillName]);
 
     // Search contacts as user types
     useEffect(() => {
         const searchContacts = async () => {
             if (recipient.length >= 3 && !selectedContactName) {
-                const suggestions = await AddressHistoryService.searchContacts(recipient);
+                const suggestions = await AddressHistoryService.searchContacts(recipient, solanaAddress ?? undefined);
                 setContactSuggestions(suggestions.slice(0, 3));
             } else {
                 setContactSuggestions([]);
             }
         };
         searchContacts();
-    }, [recipient, selectedContactName]);
+    }, [recipient, selectedContactName, solanaAddress]);
 
     // USD value of the amount at the asset's last known price, or null when the
     // asset has no known price (shown as " ", never a fake $0.00).
@@ -757,6 +776,7 @@ const SendScreen = ({ navigation, route }: any) => {
         setSelectedContactName(contact.name);
         setContactSuggestions([]);
         setShowRecentDropdown(false);
+        syncAssetToContactChain(contact.chain ?? AddressHistoryService.detectChainFromAddress(contact.address));
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     };
 
@@ -771,7 +791,10 @@ const SendScreen = ({ navigation, route }: any) => {
         }
 
         try {
-            await AddressHistoryService.saveContact(recipientAddress, saveContactName.trim());
+            const chain: ContactChainType | undefined = selectedAsset
+                ? (selectedAsset.chain === 'Solana' ? 'solana' : 'evm')
+                : undefined;
+            await AddressHistoryService.saveContact(recipientAddress, saveContactName.trim(), chain);
             await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             setShowSaveContactPrompt(false);
             setSaveContactName('');
@@ -1006,9 +1029,11 @@ const SendScreen = ({ navigation, route }: any) => {
 
                     // 5. Record sent address (also non-fatal)
                     try {
-                        const details = asset.chain === 'Solana' && solanaAddress
-                            ? { amount: Number(amount), asset: asset.symbol, chain: 'solana' as const, sender: solanaAddress, txHash }
-                            : undefined;
+                        const details = asset.chain === 'Solana'
+                            ? (solanaAddress
+                                ? { amount: Number(amount), asset: asset.symbol, chain: 'solana' as const, sender: solanaAddress, txHash }
+                                : undefined)
+                            : { amount: Number(amount), asset: asset.symbol, chain: 'evm' as const, txHash };
                         await AddressHistoryService.recordSend(recipientAddress, getAmountUsd(), details);
                     } catch (recErr) {
                         console.error('[Send] Address history write failed (non-fatal):', recErr);
@@ -1239,7 +1264,7 @@ const SendScreen = ({ navigation, route }: any) => {
                                             styles.addressInput,
                                             addressError && styles.inputError
                                         ]}
-                                        placeholder="0x..."
+                                        placeholder={isSolana ? t('contacts.solanaAddressPlaceholder') : t('send.addressPlaceholder')}
                                         placeholderTextColor={COLORS.textSecondary}
                                         value={recipient}
                                         onChangeText={(text) => {

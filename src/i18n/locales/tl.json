@@ -614,7 +614,13 @@
     "nameEmpty": "Hindi puwedeng walang laman ang pangalan",
     "sentLower": "ipinadala",
     "lastPrefix": "Huling:",
-    "evmNetwork": "Ethereum/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "Hindi alam",
+    "solanaAddressPlaceholder": "Solana address...",
+    "invalidEvmAddress": "Maglagay ng valid na EVM address na nagsisimula sa 0x (Base, Arbitrum, o Optimism).",
+    "invalidSolanaAddress": "Maglagay ng valid na Solana wallet address.",
+    "addressChainMismatch": "Ang address na ito ay para sa {{network}}. Piliin ang network na iyon o suriin ang address."
   },
   "contactDetail": {
     "addressSection": "ADDRESS",
@@ -624,7 +630,8 @@
     "never": "Kailanman",
     "historySection": "KASAYSAYAN",
     "sendMoney": "Magpadala ng Pera",
-    "sentAmount": "Ipinadala {{amount}} {{asset}}"
+    "sentAmount": "Ipinadala {{amount}} {{asset}}",
+    "primary": "Pangunahin"
   },
   "policy": {
     "reviewTransaction": "I-review ang Transaksyon",

@@ -614,7 +614,13 @@
     "nameEmpty": "Jina haliwezi kuwa tupu",
     "sentLower": "imetumwa",
     "lastPrefix": "Mwisho:",
-    "evmNetwork": "Ethereum/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "Haijulikani",
+    "solanaAddressPlaceholder": "Anwani ya Solana...",
+    "invalidEvmAddress": "Ingiza anwani sahihi ya EVM inayoanza na 0x (Base, Arbitrum, au Optimism).",
+    "invalidSolanaAddress": "Ingiza anwani sahihi ya pochi ya Solana.",
+    "addressChainMismatch": "Anwani hii ni ya {{network}}. Chagua mtandao huo au kagua anwani."
   },
   "contactDetail": {
     "addressSection": "ANWANI",
@@ -624,7 +630,8 @@
     "never": "Kamwe",
     "historySection": "HISTORIA",
     "sendMoney": "Tuma Pesa",
-    "sentAmount": "Imetumwa {{amount}} {{asset}}"
+    "sentAmount": "Imetumwa {{amount}} {{asset}}",
+    "primary": "Kuu"
   },
   "policy": {
     "reviewTransaction": "Kagua Muamala",

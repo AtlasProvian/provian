@@ -615,7 +615,13 @@
     "nameEmpty": "名前は空にできません",
     "sentLower": "送信されました",
     "lastPrefix": "最後:",
-    "evmNetwork": "イーサリアム/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "不明",
+    "solanaAddressPlaceholder": "Solana アドレス...",
+    "invalidEvmAddress": "0x で始まる有効な EVM アドレスを入力してください（Base、Arbitrum、Optimism）。",
+    "invalidSolanaAddress": "有効な Solana ウォレットアドレスを入力してください。",
+    "addressChainMismatch": "このアドレスは {{network}} のものです。そのネットワークを選択するかアドレスを確認してください。"
   },
   "contactDetail": {
     "addressSection": "アドレス",
@@ -625,7 +631,8 @@
     "never": "なし",
     "historySection": "履歴",
     "sendMoney": "送金する",
-    "sentAmount": "{{amount}} {{asset}} を送信しました"
+    "sentAmount": "{{amount}} {{asset}} を送信しました",
+    "primary": "メイン"
   },
   "policy": {
     "reviewTransaction": "トランザクションを確認",

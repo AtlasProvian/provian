@@ -614,7 +614,13 @@
     "nameEmpty": "Nama tidak boleh kosong",
     "sentLower": "dikirim",
     "lastPrefix": "Terakhir:",
-    "evmNetwork": "Ethereum/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "Tidak diketahui",
+    "solanaAddressPlaceholder": "Alamat Solana...",
+    "invalidEvmAddress": "Masukkan alamat EVM yang valid dimulai dengan 0x (Base, Arbitrum, atau Optimism).",
+    "invalidSolanaAddress": "Masukkan alamat dompet Solana yang valid.",
+    "addressChainMismatch": "Alamat ini milik {{network}}. Pilih jaringan tersebut atau periksa alamatnya."
   },
   "contactDetail": {
     "addressSection": "ALAMAT",
@@ -624,7 +630,8 @@
     "never": "Belum Pernah",
     "historySection": "RIWAYAT",
     "sendMoney": "Kirim Uang",
-    "sentAmount": "Dikirim {{amount}} {{asset}}"
+    "sentAmount": "Dikirim {{amount}} {{asset}}",
+    "primary": "Utama"
   },
   "policy": {
     "reviewTransaction": "Tinjau Transaksi",

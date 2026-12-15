@@ -614,7 +614,13 @@
     "nameEmpty": "Name cannot be empty",
     "sentLower": "sent",
     "lastPrefix": "Last:",
-    "evmNetwork": "Ethereum/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "Unknown",
+    "solanaAddressPlaceholder": "Solana address...",
+    "invalidEvmAddress": "Enter a valid EVM address starting with 0x (Base, Arbitrum, or Optimism).",
+    "invalidSolanaAddress": "Enter a valid Solana wallet address.",
+    "addressChainMismatch": "This address belongs to {{network}}. Select that network or check the address."
   },
   "contactDetail": {
     "addressSection": "ADDRESS",
@@ -624,7 +630,8 @@
     "never": "Never",
     "historySection": "HISTORY",
     "sendMoney": "Send Money",
-    "sentAmount": "Sent {{amount}} {{asset}}"
+    "sentAmount": "Sent {{amount}} {{asset}}",
+    "primary": "Primary"
   },
   "policy": {
     "reviewTransaction": "Review Transaction",

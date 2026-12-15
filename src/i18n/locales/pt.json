@@ -614,7 +614,13 @@
     "nameEmpty": "O nome não pode estar vazio",
     "sentLower": "enviado",
     "lastPrefix": "Último:",
-    "evmNetwork": "Ethereum/EVM"
+    "evmNetwork": "EVM (Base, Arbitrum, Optimism)",
+    "solanaNetwork": "Solana",
+    "unknownNetwork": "Desconhecido",
+    "solanaAddressPlaceholder": "Endereço Solana...",
+    "invalidEvmAddress": "Digite um endereço EVM válido começando com 0x (Base, Arbitrum ou Optimism).",
+    "invalidSolanaAddress": "Digite um endereço de carteira Solana válido.",
+    "addressChainMismatch": "Este endereço pertence à rede {{network}}. Selecione essa rede ou verifique o endereço."
   },
   "contactDetail": {
     "addressSection": "ENDEREÇO",
@@ -624,7 +630,8 @@
     "never": "Nunca",
     "historySection": "HISTÓRICO",
     "sendMoney": "Enviar Dinheiro",
-    "sentAmount": "Enviado {{amount}} {{asset}}"
+    "sentAmount": "Enviado {{amount}} {{asset}}",
+    "primary": "Principal"
   },
   "policy": {
     "reviewTransaction": "Revisar Transação",

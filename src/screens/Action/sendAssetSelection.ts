@@ -97,6 +97,10 @@ export function initialSendAsset(
         const solana = sendable.find((asset) => asset.chain === 'Solana');
         if (solana) return solana;
     }
+    if (request.prefillChain?.toLowerCase() === 'evm') {
+        const evm = sendable.find((asset) => asset.chain !== 'Solana');
+        if (evm) return evm;
+    }
     return resolveInitialSendAsset(assets);
 }
 

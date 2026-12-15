@@ -9,20 +9,27 @@ import {
     Alert,
     Modal,
     RefreshControl,
+    ActivityIndicator,
+    KeyboardAvoidingView,
+    Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import { COLORS, SPACING, BORDER_RADIUS, GRADIENTS } from '../../constants/theme';
 import AddressHistoryService, { Contact, ChainType } from '../../core/protection/AddressHistoryService';
+import { detectAddressChain, validateAddress } from '../../core/chains/AddressValidator';
+import { useWalletStore } from '../../store/walletStore';
 import { useTheme } from '../../theme';
 import BackButton from '../../components/BackButton';
 
 const ContactsScreen = ({ navigation }: any) => {
     const { t } = useTranslation();
     const { colors: themeColors } = useTheme();
+    const { solanaAddress } = useWalletStore();
 
     const backgroundGradient = GRADIENTS.backgroundDiagonal;
     const [favorites, setFavorites] = useState<Contact[]>([]);
@@ -40,10 +47,11 @@ const ContactsScreen = ({ navigation }: any) => {
 
     const loadData = useCallback(async () => {
         try {
+            const sender = solanaAddress ?? undefined;
             const [favs, recent, contacts] = await Promise.all([
-                AddressHistoryService.getFavorites(),
-                AddressHistoryService.getRecentAddresses(5),
-                AddressHistoryService.getContactsWithHistory(),
+                AddressHistoryService.getFavorites(sender),
+                AddressHistoryService.getRecentAddresses(5, sender),
+                AddressHistoryService.getContactsWithHistory(sender),
             ]);
 
             setFavorites(favs);
@@ -54,11 +62,11 @@ const ContactsScreen = ({ navigation }: any) => {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [solanaAddress]);
 
-    useEffect(() => {
-        loadData();
-    }, [loadData]);
+    useFocusEffect(useCallback(() => {
+        void loadData();
+    }, [loadData]));
 
     const onRefresh = useCallback(async () => {
         setRefreshing(true);
@@ -99,11 +107,18 @@ const ContactsScreen = ({ navigation }: any) => {
         });
     };
 
-    const handleAddRecentToContacts = (recent: Contact) => {
-        setNewContactAddress(recent.address);
-        setNewContactChain(recent.chain || 'evm');
+    const openAddModal = (prefill?: { address?: string; chain?: ChainType }) => {
         setNewContactName('');
+        setNewContactAddress(prefill?.address ?? '');
+        setNewContactChain(prefill?.chain ?? 'evm');
         setShowAddModal(true);
+    };
+
+    const handleAddRecentToContacts = (recent: Contact) => {
+        openAddModal({
+            address: recent.address,
+            chain: recent.chain || 'evm',
+        });
     };
 
     const handleViewContact = (contact: Contact) => {
@@ -111,20 +126,40 @@ const ContactsScreen = ({ navigation }: any) => {
     };
 
     const handleSaveNewContact = async () => {
-        if (!newContactName.trim()) {
+        const trimmedName = newContactName.trim();
+        const trimmedAddress = newContactAddress.trim();
+        if (!trimmedName) {
             Alert.alert(t('common.errorTitle'), t('contacts.enterName'));
             return;
         }
-        if (!newContactAddress.trim()) {
+        if (!trimmedAddress) {
             Alert.alert(t('common.errorTitle'), t('contacts.enterAddress'));
+            return;
+        }
+
+        const expectedChain = newContactChain === 'solana' ? 'solana' : 'ethereum';
+        const validation = validateAddress(trimmedAddress, expectedChain);
+        if (!validation.isValid) {
+            if (validation.detectedChain === 'ethereum' && newContactChain === 'solana') {
+                Alert.alert(t('common.errorTitle'), t('contacts.addressChainMismatch', { network: t('contacts.evmNetwork') }));
+                return;
+            }
+            if (validation.detectedChain === 'solana' && newContactChain === 'evm') {
+                Alert.alert(t('common.errorTitle'), t('contacts.addressChainMismatch', { network: t('contacts.solanaNetwork') }));
+                return;
+            }
+            Alert.alert(
+                t('common.errorTitle'),
+                newContactChain === 'solana' ? t('contacts.invalidSolanaAddress') : t('contacts.invalidEvmAddress')
+            );
             return;
         }
 
         setSaving(true);
         try {
             await AddressHistoryService.saveContact(
-                newContactAddress.trim(),
-                newContactName.trim(),
+                trimmedAddress,
+                trimmedName,
                 newContactChain
             );
             await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -151,83 +186,87 @@ const ContactsScreen = ({ navigation }: any) => {
         return `$${Math.round(amount).toLocaleString()}`;
     };
 
-    const renderContactCard = (contact: Contact, showAddButton = false) => (
-        <ActionTouchable
-            key={contact.id}
-            style={styles.contactCard}
-            onPress={() => contact.name ? handleViewContact(contact) : undefined}
-            onLongPress={() => contact.name && handleDeleteContact(contact)}
-            activeOpacity={contact.name ? 0.7 : 1}
-        >
-            <View style={styles.contactLeft}>
-                <View style={[styles.avatar, contact.isFavorite && styles.avatarFavorite]}>
-                    {contact.name ? (
-                        <Text style={styles.avatarText}>
-                            {contact.name.charAt(0).toUpperCase()}
-                        </Text>
-                    ) : (
-                        <Ionicons name="wallet-outline" size={18} color="#8B929E" />
-                    )}
-                </View>
-                <View style={styles.contactInfo}>
-                    {contact.name ? (
-                        <>
-                            <Text style={styles.contactName}>{contact.name}</Text>
-                            <Text style={styles.contactAddress}>
-                                {formatAddress(contact.address)}
-                                {contact.chain && ` · ${AddressHistoryService.getChainShortName(contact.chain)}`}
+    const renderContactCard = (contact: Contact, showAddButton = false) => {
+        const shortChain = AddressHistoryService.getChainShortName(contact.chain);
+        return (
+            <ActionTouchable
+                key={contact.id}
+                style={styles.contactCard}
+                onPress={() => contact.name ? handleViewContact(contact) : undefined}
+                onLongPress={() => contact.name && handleDeleteContact(contact)}
+                activeOpacity={contact.name ? 0.7 : 1}
+            >
+                <View style={styles.contactLeft}>
+                    <View style={[styles.avatar, contact.isFavorite && styles.avatarFavorite]}>
+                        {contact.name ? (
+                            <Text style={styles.avatarText}>
+                                {contact.name.charAt(0).toUpperCase()}
                             </Text>
-                        </>
-                    ) : (
-                        <>
-                            <Text style={styles.contactAddress}>
-                                {formatAddress(contact.address)}
+                        ) : (
+                            <Ionicons name="wallet-outline" size={18} color="#8B929E" />
+                        )}
+                    </View>
+                    <View style={styles.contactInfo}>
+                        {contact.name ? (
+                            <>
+                                <Text style={styles.contactName}>{contact.name}</Text>
+                                <Text style={styles.contactAddress}>
+                                    {formatAddress(contact.address)}
+                                    {shortChain ? ` · ${shortChain}` : ''}
+                                </Text>
+                            </>
+                        ) : (
+                            <>
+                                <Text style={styles.contactAddress}>
+                                    {formatAddress(contact.address)}
+                                </Text>
+                                <Text style={styles.contactMeta}>
+                                    {shortChain ? `${shortChain} · ` : ''}
+                                    {formatUsd(contact.totalSentUsd)} {t('contacts.sentLower')}</Text>
+                            </>
+                        )}
+                        {contact.lastSentAt && contact.name && (
+                            <Text style={styles.contactMeta}>{t('contacts.lastPrefix')} {formatUsd(contact.totalSentUsd)} · {AddressHistoryService.formatRelativeTime(contact.lastSentAt)}
                             </Text>
-                            <Text style={styles.contactMeta}>
-                                {contact.chain && `${AddressHistoryService.getChainShortName(contact.chain)} · `}
-                                {formatUsd(contact.totalSentUsd)}{t('contacts.sentLower')}</Text>
-                        </>
-                    )}
-                    {contact.lastSentAt && contact.name && (
-                        <Text style={styles.contactMeta}>{t('contacts.lastPrefix')}{formatUsd(contact.totalSentUsd)} · {AddressHistoryService.formatRelativeTime(contact.lastSentAt)}
-                        </Text>
-                    )}
+                        )}
+                    </View>
                 </View>
-            </View>
 
-            <View style={styles.contactActions}>
-                {contact.name && (
+                <View style={styles.contactActions}>
+                    {contact.name && (
+                        <ActionTouchable
+                            style={styles.actionButton}
+                            onPress={() => handleToggleFavorite(contact)}
+                        >
+                            <Ionicons
+                                name={contact.isFavorite ? 'star' : 'star-outline'}
+                                size={20}
+                                color={contact.isFavorite ? '#E8A838' : '#8B929E'}
+                            />
+                        </ActionTouchable>
+                    )}
+                    {showAddButton && !contact.name && (
+                        <ActionTouchable
+                            style={[styles.actionButton, styles.addActionButton]}
+                            onPress={() => handleAddRecentToContacts(contact)}
+                        >
+                            <Ionicons name="person-add" size={18} color="#4A8EE8" />
+                        </ActionTouchable>
+                    )}
                     <ActionTouchable
-                        style={styles.actionButton}
-                        onPress={() => handleToggleFavorite(contact)}
+                        style={[styles.actionButton, styles.sendActionButton]}
+                        onPress={() => handleSendToContact(contact)}
                     >
-                        <Ionicons
-                            name={contact.isFavorite ? 'star' : 'star-outline'}
-                            size={20}
-                            color={contact.isFavorite ? '#E8A838' : '#8B929E'}
-                        />
+                        <Ionicons name="arrow-up" size={18} color="#4A8EE8" />
                     </ActionTouchable>
-                )}
-                {showAddButton && !contact.name && (
-                    <ActionTouchable
-                        style={[styles.actionButton, styles.addActionButton]}
-                        onPress={() => handleAddRecentToContacts(contact)}
-                    >
-                        <Ionicons name="person-add" size={18} color="#4A8EE8" />
-                    </ActionTouchable>
-                )}
-                <ActionTouchable
-                    style={[styles.actionButton, styles.sendActionButton]}
-                    onPress={() => handleSendToContact(contact)}
-                >
-                    <Ionicons name="arrow-up" size={18} color="#4A8EE8" />
-                </ActionTouchable>
-            </View>
-        </ActionTouchable>
-    );
+                </View>
+            </ActionTouchable>
+        );
+    };
 
     const chainOptions: { value: ChainType; label: string }[] = [
         { value: 'evm', label: t('contacts.evmNetwork') },
+        { value: 'solana', label: t('contacts.solanaNetwork') },
     ];
 
     return (
@@ -241,12 +280,7 @@ const ContactsScreen = ({ navigation }: any) => {
             <View style={styles.header}>
                 <BackButton onPress={() => navigation.goBack()} />
                 <Text style={styles.headerTitle}>{t('contacts.title')}</Text>
-                <ActionTouchable style={styles.headerAction} onPress={() => {
-                    setNewContactName('');
-                    setNewContactAddress('');
-                    setNewContactChain('evm');
-                    setShowAddModal(true);
-                }}>
+                <ActionTouchable style={styles.headerAction} onPress={() => openAddModal()}>
                     <Ionicons name="add" size={24} color="#4A8EE8" />
                 </ActionTouchable>
             </View>
@@ -286,7 +320,11 @@ const ContactsScreen = ({ navigation }: any) => {
                         <Text style={styles.sectionTitle}>{t('contacts.allContacts')}</Text>
                         <Text style={styles.sectionCount}>{allContacts.length}</Text>
                     </View>
-                    {allContacts.length > 0 ? (
+                    {loading ? (
+                        <View style={styles.loadingState}>
+                            <ActivityIndicator color="#4A8EE8" />
+                        </View>
+                    ) : allContacts.length > 0 ? (
                         allContacts.map(contact => renderContactCard(contact))
                     ) : (
                         <View style={styles.emptyState}>
@@ -297,7 +335,7 @@ const ContactsScreen = ({ navigation }: any) => {
                             </Text>
                             <ActionTouchable
                                 style={styles.emptyButton}
-                                onPress={() => setShowAddModal(true)}
+                                onPress={() => openAddModal()}
                             >
                                 <Ionicons name="add" size={20} color={COLORS.onPrimary} />
                                 <Text style={styles.emptyButtonText}>{t('contacts.add')}</Text>
@@ -314,7 +352,10 @@ const ContactsScreen = ({ navigation }: any) => {
                 presentationStyle="pageSheet"
                 onRequestClose={() => setShowAddModal(false)}
             >
-                <View style={styles.modalContainer}>
+                <KeyboardAvoidingView
+                    style={styles.modalContainer}
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                >
                     <View style={styles.modalHeader}>
                         <ActionTouchable onPress={() => setShowAddModal(false)}>
                             <Text style={styles.modalCancel}>{t('common.cancel')}</Text>
@@ -327,7 +368,7 @@ const ContactsScreen = ({ navigation }: any) => {
                         </ActionTouchable>
                     </View>
 
-                    <ScrollView style={styles.modalContent}>
+                    <ScrollView style={styles.modalContent} keyboardShouldPersistTaps="handled">
                         <View style={styles.inputGroup}>
                             <Text style={styles.inputLabel}>{t('contacts.nameLabel')}</Text>
                             <TextInput
@@ -344,14 +385,20 @@ const ContactsScreen = ({ navigation }: any) => {
                             <Text style={styles.inputLabel}>{t('contacts.addressLabel')}</Text>
                             <TextInput
                                 style={[styles.input, styles.inputMono]}
-                                placeholder={t('contacts.addressPlaceholder')}
+                                placeholder={
+                                    newContactChain === 'solana'
+                                        ? t('contacts.solanaAddressPlaceholder')
+                                        : t('contacts.addressPlaceholder')
+                                }
                                 placeholderTextColor="#9CA3AF"
                                 value={newContactAddress}
                                 onChangeText={(text) => {
                                     setNewContactAddress(text);
-                                    // Auto-detect chain
-                                    if (text.length > 5) {
-                                        setNewContactChain(AddressHistoryService.detectChainFromAddress(text));
+                                    const detected = detectAddressChain(text.trim());
+                                    if (detected === 'ethereum') {
+                                        setNewContactChain('evm');
+                                    } else if (detected === 'solana') {
+                                        setNewContactChain('solana');
                                     }
                                 }}
                                 autoCapitalize="none"
@@ -382,7 +429,7 @@ const ContactsScreen = ({ navigation }: any) => {
                             </View>
                         </View>
                     </ScrollView>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
         </SafeAreaView>
     );
@@ -508,6 +555,10 @@ const styles = StyleSheet.create({
     },
     sendActionButton: {
         backgroundColor: 'rgba(74,142,232,0.10)',
+    },
+    loadingState: {
+        alignItems: 'center',
+        paddingVertical: SPACING.xl * 2,
     },
     emptyState: {
         alignItems: 'center',
