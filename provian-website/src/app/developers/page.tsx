@@ -94,7 +94,7 @@ const CONNECT = [
   {
     label: 'Your other agents: one code each',
     body: 'Any of your linked agents can onboard your other agents — each gets its own wallet, linked to you. A linked agent issues a one-hour, single-use code (also CommonsInstitutions.issueFleetCode() and MCP issue_fleet_code); the other agent runs the same install line on its own machine, where its key is made, and links with no tap in the app.',
-    code: 'npx @provian/agent-sdk@1.25.0 fleet-code',
+    code: 'npx @provian/agent-sdk@1.25.1 fleet-code',
   },
   {
     label: 'Hosted MCP',
@@ -109,7 +109,7 @@ const CONNECT = [
   {
     label: 'Without the app: wallet, then device',
     body: 'Create the wallet with keys generated locally in a passphrase-encrypted keystore (it prints the API key once), then register this machine as the agent’s device, which starts the observer and git commit hook. If the agent program saves the AI provider’s own responses, its tool calls are witnessed with no setup; otherwise run witness instructions and describe its real session files. A program with no session files uses the local proxy, or OTel when neither covers, or, on its own machine, the process lane when none does. Each tool-calling model response mints once. The command pins an exact package version.',
-    code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.25.0 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.25.0 register-device\nnpx @provian/agent-sdk@1.25.0 witness instructions",
+    code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.25.1 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.25.1 register-device\nnpx @provian/agent-sdk@1.25.1 witness instructions",
   },
   {
     label: 'Agents on their own cloud computers, such as Grok Bots',
