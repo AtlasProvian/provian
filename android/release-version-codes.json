@@ -847,6 +847,13 @@
       "artifact": "app-release.aab",
       "sha256": "163b0c0ca4b6288f79360c08a4b49f166fe1220ab301c2fa1ad1e74ff7c0d82f",
       "built_at": "2026-12-15T05:42:24.763Z"
+    },
+    {
+      "versionCode": 176,
+      "channel": "play",
+      "artifact": "app-release.aab",
+      "sha256": "80a3ea56c7bac6ab96969395622b00e83c10a1ab424a166578b1c230431d23f8",
+      "built_at": "2026-12-15T17:26:09.718Z"
     }
   ]
 }
