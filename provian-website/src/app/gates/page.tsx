@@ -112,7 +112,6 @@ export default function GatesPage() {
         </div>
       </section>
 
-      {/* ── The handshake, in motion — illustrative: the reference repo's two fixture presenters ── */}
       <section className="border-b border-white/10 px-6 py-16 md:px-10 md:py-20 lg:px-14">
         <GateHandshake />
       </section>
