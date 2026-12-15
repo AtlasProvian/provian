@@ -140,6 +140,11 @@ export function pageMeta({
 }): Metadata {
   const images = ogImages(card)
   const url = `https://provian.ai${path}`
+  const videoUrl = video
+    ? /^https?:\/\//.test(video.url)
+      ? video.url
+      : `https://provian.ai${video.url}`
+    : null
   return {
     title,
     description,
@@ -150,12 +155,12 @@ export function pageMeta({
       title,
       description,
       images,
-      ...(video
+      ...(video && videoUrl
         ? {
             videos: [
               {
-                url: `https://provian.ai${video.url}`,
-                secureUrl: `https://provian.ai${video.url}`,
+                url: videoUrl,
+                secureUrl: videoUrl,
                 type: 'video/mp4',
                 width: video.width,
                 height: video.height,

@@ -109,11 +109,13 @@ export const PUBLIC_NAV: NavItem[] = [
   { label: 'Support', href: route.support },
 ]
 
-// Social profiles, rendered as icon links in the footer. EMPTY until a real
-// account exists: we ship no dead links. To add a channel, append a
-// { label, href } with the LIVE profile URL — the label must match a key in
+// Official channels rendered as icon links in the footer. Only live profiles
+// belong here: we ship no dead links. To add a channel, append a
+// { label, href } with the live profile URL — the label must match a key in
 // Footer.tsx's SOCIAL_ICONS map (GitHub | X | Facebook | Instagram).
-export const SOCIAL_NAV: NavItem[] = []
+export const SOCIAL_NAV: NavItem[] = [
+  { label: 'GitHub', href: 'https://github.com/LongevityManiac/provian' },
+]
 
 // Canonical legal links, shown in the footer of every page.
 export const LEGAL_NAV: NavItem[] = [
