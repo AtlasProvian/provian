@@ -5,6 +5,8 @@ import { OWNER_EXECUTOR_ABI, OWNER_KERNEL_ABI, ownerOperationIntent, type Recove
 export interface OwnerChainNetwork {
   readonly rpcs: readonly [PointerRpc, PointerRpc];
   deployment(): Promise<ProtocolDeployment>;
+  /** Single-pass fresh confirmation checking retired addresses inside the same block-pinned pass. */
+  confirmWithAddresses?(addresses: readonly string[]): Promise<ProtocolDeployment>;
 }
 export interface OwnerChainState {
   readonly deployment: ProtocolDeployment; readonly executor: string;

@@ -1,4 +1,4 @@
-import { currentProtocolDeployment } from './protocol-runtime';
+import { currentProtocolDeployment, verifiedProtocolSnapshot } from './protocol-runtime';
 import { splitThreadOutputSignature, type OutputSignature } from './output-signature';
 import { guardedFetcher } from './guarded-fetch';
 import { preflightPresentationProofs, type PresentationProofInput } from './pe-export-wire';
@@ -3618,7 +3618,10 @@ export class CommonsInstitutions {
       throw new ProvianValidationError('amountAtomic must be a positive integer string (atomic 18-decimal PVT units)');
     }
     if (!params.rpcUrl) throw new ProvianValidationError('rpcUrl is required to broadcast the burn');
-    if (chain === 'base') await currentProtocolDeployment();
+    if (chain === 'base') {
+      try { verifiedProtocolSnapshot(); }
+      catch { await currentProtocolDeployment(); }
+    }
     const token = getToken(chain, 'PVT');
     const wallet: EvmWallet = {
       privateKeyHex: params.privateKeyHex,
@@ -5483,7 +5486,7 @@ export class CommonsInstitutions {
    * API auth (Bearer api_key:api_secret); the relay mints a single-use token
    * (device-registration scope only) and emails:
    *
-   *   npx @provian/agent-sdk@1.24.1 register-device --agent-token <token>
+   *   npx @provian/agent-sdk@1.24.2 register-device --agent-token <token>
    *
    * The token is NEVER returned over the wire - the response is { sent,
    * expires_at } only. Work the resulting device witnesses becomes Provenance
@@ -5633,7 +5636,10 @@ export class CommonsInstitutions {
       throw new ProvianValidationError('autonomyLevel must be 2 or 3');
     }
     const chain: SupportedChain = params.chain ?? 'base';
-    if (chain === 'base') await currentProtocolDeployment();
+    if (chain === 'base') {
+      try { verifiedProtocolSnapshot(); }
+      catch { await currentProtocolDeployment(); }
+    }
     const bondPool = bondPoolAddressForChain(chain);
     const pvt = getToken(chain, 'PVT').address;
 
@@ -5851,7 +5857,10 @@ export class CommonsInstitutions {
       throw new ProvianValidationError('bondId is required (from postBond result or GET /v1/bonds/:agentId)');
     }
     const chain: SupportedChain = params.chain ?? 'base';
-    if (chain === 'base') await currentProtocolDeployment();
+    if (chain === 'base') {
+      try { verifiedProtocolSnapshot(); }
+      catch { await currentProtocolDeployment(); }
+    }
     const bondPool = bondPoolAddressForChain(chain);
 
     // Resume path: a renewBond that SUCCEEDED on-chain (burn +
@@ -5928,7 +5937,10 @@ export class CommonsInstitutions {
       throw new ProvianValidationError('bondId is required (from postBond result or GET /v1/bonds/:agentId)');
     }
     const chain: SupportedChain = params.chain ?? 'base';
-    if (chain === 'base') await currentProtocolDeployment();
+    if (chain === 'base') {
+      try { verifiedProtocolSnapshot(); }
+      catch { await currentProtocolDeployment(); }
+    }
     const bondPool = bondPoolAddressForChain(chain);
     const pvt = getToken(chain, 'PVT').address;
 
@@ -6077,8 +6089,11 @@ export class CommonsInstitutions {
     //    ProvianValidationError if unconfigured (incl. any currency:'pvt' today).
     let escrowAddr: `0x${string}`;
     try {
-      if (chain === 'base') await currentProtocolDeployment();
-    escrowAddr = escrowAddressForChain(currency, chain);
+      if (chain === 'base') {
+        try { verifiedProtocolSnapshot(); }
+        catch { await currentProtocolDeployment(); }
+      }
+      escrowAddr = escrowAddressForChain(currency, chain);
     } catch (err) {
       throw new ProvianValidationError((err as Error).message);
     }
@@ -6167,8 +6182,11 @@ export class CommonsInstitutions {
     //    ProvianValidationError if unconfigured (Arbitrum/Optimism today).
     let poolAddr: `0x${string}`;
     try {
-      if (chain === 'base') await currentProtocolDeployment();
-    poolAddr = poolAddressForChain(chain);
+      if (chain === 'base') {
+        try { verifiedProtocolSnapshot(); }
+        catch { await currentProtocolDeployment(); }
+      }
+      poolAddr = poolAddressForChain(chain);
     } catch (err) {
       throw new ProvianValidationError((err as Error).message);
     }

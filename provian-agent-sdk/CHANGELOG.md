@@ -1,3 +1,7 @@
+## 1.24.2
+
+- Speed up Base transaction and burn-to-present pre-broadcast protocol-pointer verification from ~35–45 s to under 1 s: bounded concurrent adaptive RPC pacing (still honoring HTTP 429 and `Retry-After` backoff), single-pass parallel pointer + retired-address confirmation, and removing duplicate fresh-signing checks while keeping broadcast re-checks on resumed and recovered transactions.
+
 ## 1.24.1
 
 - Try hardware signing automatically. A missing signature refuses required device binding before broadcast and can yield an explicitly unbound optional presentation. A failed Base verification read asks for a retry.

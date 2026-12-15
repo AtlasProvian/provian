@@ -29,27 +29,63 @@ it('aborts a stalled native request at the deadline and leaves the lane usable',
   expect(await rpc.request('eth_chainId', [])).toBe('0x1');
 });
 
-it('paces concurrent reads across factories while keeping independent providers independent', async () => {
-  const starts: number[] = [];
+it('runs healthy reads concurrently up to the per-endpoint cap while keeping independent providers independent', async () => {
   let active = 0, maximum = 0;
   const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
     expect(init.redirect).toBe('error');
     expect(init.signal).toBeDefined();
-    starts.push(Date.now()); maximum = Math.max(maximum, ++active);
+    maximum = Math.max(maximum, ++active);
     await new Promise(resolve => setTimeout(resolve, 250));
     active--; return ok();
   });
   const a = protocolRpc('https://pace.example', fetcher);
   const b = protocolRpc('https://pace.example', fetcher);
   const other = vi.fn(async () => ok());
-  const values = Promise.all(Array.from({ length: 40 }, (_, i) => (i % 2 ? a : b).request('eth_call', [i])));
+  const values = Promise.all(Array.from({ length: 18 }, (_, i) => (i % 2 ? a : b).request('eth_call', [i])));
   await protocolRpc('https://independent.example', other).request('eth_chainId', []);
   await vi.runAllTimersAsync();
-  expect(await values).toHaveLength(40);
-  expect(starts).toHaveLength(40);
-  expect(starts.slice(1).every((at, i) => at - starts[i] >= 1_000)).toBe(true);
-  expect(maximum).toBe(1);
+  expect(await values).toHaveLength(18);
+  expect(maximum).toBe(4);
   expect(other).toHaveBeenCalledTimes(1);
+});
+
+it('switches to sequential 1-second pacing after a 429 and recovers concurrency after clean reads', async () => {
+  let calls = 0, active = 0, maxWhilePaced = 0, maxAfterRecovery = 0;
+  let phase: 'limited' | 'paced' | 'recovered' = 'limited';
+  const pacedStarts: number[] = [];
+  const fetcher = vi.fn(async () => {
+    calls++;
+    if (calls === 1) return new Response('limited', { status: 429, headers: { 'retry-after': '2' } });
+    if (phase === 'paced') {
+      pacedStarts.push(Date.now());
+      maxWhilePaced = Math.max(maxWhilePaced, ++active);
+      await new Promise(resolve => setTimeout(resolve, 50));
+      active--;
+      return ok();
+    }
+    maxAfterRecovery = Math.max(maxAfterRecovery, ++active);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    active--;
+    return ok();
+  });
+  const rpc = protocolRpc('https://adaptive.example', fetcher);
+  phase = 'paced';
+  const initial = rpc.request('eth_call', [0]);
+  await vi.runAllTimersAsync();
+  expect(await initial).toBe('0x1');
+  // 9 more clean reads (total 10 including the retried read) must be sequentially paced 1,000 ms apart.
+  const pacedBatch = Promise.all(Array.from({ length: 9 }, (_, i) => rpc.request('eth_call', [i + 1])));
+  await vi.runAllTimersAsync();
+  await pacedBatch;
+  expect(maxWhilePaced).toBe(1);
+  expect(pacedStarts).toHaveLength(10);
+  expect(pacedStarts.slice(1).every((at, i) => at - pacedStarts[i] >= 1_000)).toBe(true);
+  // After 10 clean reads, concurrency recovers.
+  phase = 'recovered';
+  const recovered = Promise.all(Array.from({ length: 6 }, (_, i) => rpc.request('eth_call', [i + 100])));
+  await vi.runAllTimersAsync();
+  await recovered;
+  expect(maxAfterRecovery).toBe(4);
 });
 
 it.each(['2', new Date(102_000).toUTCString()])('honors Retry-After %s and retries the identical read', async header => {
@@ -91,13 +127,17 @@ it('does not retry failures or interpret RPC errors as verified results', async 
   expect(refused).toHaveBeenCalledTimes(1);
 });
 
-it('a long Retry-After also blocks already queued reads without issuing another fetch', async () => {
+it('a long Retry-After also blocks queued and subsequent reads without issuing another fetch', async () => {
   const fetcher = vi.fn(async () => new Response('limited', { status: 429, headers: { 'retry-after': '60' } }));
   const rpc = protocolRpc('https://queued-cooldown.example', fetcher);
-  const requests = Promise.allSettled([rpc.request('eth_call', []), rpc.request('eth_call', [])]);
+  const requests = Promise.allSettled(Array.from({ length: 8 }, () => rpc.request('eth_call', [])));
   await vi.runAllTimersAsync();
-  expect((await requests).map(r => r.status)).toEqual(['rejected', 'rejected']);
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect((await requests).every(r => r.status === 'rejected')).toBe(true);
+  // Only the 4 slots that launched concurrently before the first 429 hit fetcher; the 4 queued waiters never fetch.
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  // Any subsequent read during the 60s cooldown is also rejected without fetching.
+  await expect(rpc.request('eth_call', [])).rejects.toThrow('protocol_rpc_unavailable');
+  expect(fetcher).toHaveBeenCalledTimes(4);
   fetcher.mockImplementation(async () => ok());
   await vi.advanceTimersByTimeAsync(60_000);
   expect(await rpc.request('eth_call', [])).toBe('0x1');

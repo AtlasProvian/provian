@@ -252,4 +252,52 @@ describe('bundled full proof and combined live heads', () => {
     await expect(buildProtocolProof([leg(), leg(true)], pointer, runtimeHash, operators)).rejects.toThrow('finalized_disagreement');
   });
 
+  it('confirms deployment and retired addresses in a single block-pinned pass', async () => {
+    const retiredAbi = new Interface(['function retired(address) view returns(bool)']);
+    const retiredAddr = `0x${'99'.repeat(20)}`;
+    const liveAddr = addresses[0];
+    const proof = await builtIn();
+    function withRetired(opts: Parameters<typeof rpc>[0] & { disagreeRetired?: boolean } = {}): { leg: PointerRpc; calls: () => number } {
+      let count = 0;
+      const base = rpc(opts);
+      return {
+        calls: () => count,
+        leg: {
+          async request(method, params) {
+            count++;
+            if (method === 'eth_call') {
+              const call = params[0] as { data: string };
+              if (call.data.startsWith(retiredAbi.getFunction('retired')!.selector)) {
+                const queried = String(retiredAbi.decodeFunctionData('retired', call.data)[0]).toLowerCase();
+                return retiredAbi.encodeFunctionResult('retired', [queried === retiredAddr || opts.disagreeRetired === true]);
+              }
+            }
+            return base.request(method, params);
+          },
+        },
+      };
+    }
+    const a = withRetired(), b = withRetired();
+    const v = createProtocolVerification({ pointer, runtimeHash, operators, rpcs: [a.leg, b.leg], store: empty, builtInProof: proof });
+    const confirmed = await v.current([liveAddr, `0x${'88'.repeat(20)}`]);
+    expect(confirmed.revision).toBe(1n);
+    // 7 base confirmation reads + 2 unique retired() reads = 9 per provider (instead of 16 across 2 passes).
+    expect(a.calls()).toBe(9);
+    expect(b.calls()).toBe(9);
+    // Retired address is rejected.
+    await expect(v.current([liveAddr, retiredAddr])).rejects.toThrow('protocol_contract_retired');
+    // Provider disagreement on retired() fails closed.
+    const d1 = withRetired(), d2 = withRetired({ disagreeRetired: true });
+    const vd = createProtocolVerification({ pointer, runtimeHash, operators, rpcs: [d1.leg, d2.leg], store: empty, builtInProof: proof });
+    await expect(vd.current([liveAddr])).rejects.toThrow('disagreement');
+    // Pointer change during Wave 2 is still rejected by Wave 3.
+    const n1 = withRetired({ newer: true }), n2 = withRetired({ newer: true });
+    const vn = createProtocolVerification({ pointer, runtimeHash, operators, rpcs: [n1.leg, n2.leg], store: empty, builtInProof: proof });
+    await expect(vn.current([liveAddr])).rejects.toThrow('changed');
+    // Reorg during Wave 2 is still rejected by Wave 3.
+    const r1 = withRetired({ reorg: true }), r2 = withRetired({ reorg: true });
+    const vr = createProtocolVerification({ pointer, runtimeHash, operators, rpcs: [r1.leg, r2.leg], store: empty, builtInProof: proof });
+    await expect(vr.current([liveAddr])).rejects.toThrow('reorg');
+  });
+
 });

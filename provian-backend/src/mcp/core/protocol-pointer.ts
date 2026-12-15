@@ -28,9 +28,10 @@ function hex(value: unknown): string {
  * the deployment and recheck its manifest before signing. */
 export async function assertNoRetiredProtocolAddresses(rpcs: readonly [PointerRpc, PointerRpc],
   deployment: ProtocolDeployment, addresses: readonly string[]): Promise<void> {
-  for (const address of new Set(addresses.map(getAddress))) {
-    const encoded = await agreement(rpcs, 'eth_call', [{ to: deployment.pointer,
-      data: iface.encodeFunctionData('retired', [address]) }, { blockHash: deployment.blockHash, requireCanonical: true }]);
+  const results = await Promise.all([...new Set(addresses.map(getAddress))].map(address =>
+    agreement(rpcs, 'eth_call', [{ to: deployment.pointer,
+      data: iface.encodeFunctionData('retired', [address]) }, { blockHash: deployment.blockHash, requireCanonical: true }])));
+  for (const encoded of results) {
     if (iface.decodeFunctionResult('retired', hex(encoded))[0] !== false) throw new Error('protocol_contract_retired');
   }
 }
@@ -126,16 +127,27 @@ async function resolveDeployment(rpcs: readonly [PointerRpc, PointerRpc], pointe
 
 /** Immutable component verification can be reused only while both providers
  * still prove the same pointer manifest. This refreshes the hash-pinned read
- * context without re-reading every component's bytecode and immutable links. */
+ * context without re-reading every component's bytecode and immutable links.
+ * When `addresses` are supplied, their retirement checks run in the same
+ * block-pinned wave before the post-read freshness and reorg verification. */
 export async function confirmProtocolDeployment(rpcs: readonly [PointerRpc, PointerRpc],
-  verified: ProtocolDeployment, pointerRuntimeHash: string): Promise<ProtocolDeployment | null> {
-  if (quantity(await agreement(rpcs, 'eth_chainId', [])) !== 8453n) throw Error('protocol_pointer_wrong_chain');
-  const heads = await Promise.all(rpcs.map(async rpc => {
-    const header = await rpc.request('eth_getBlockByNumber', ['latest', false]);
-    if (!header || typeof header !== 'object' || !('number' in header) || !('hash' in header)
-      || hex(header.hash).length !== 66) throw Error('protocol_pointer_invalid_block');
-    return { height: quantity(header.number), hash: hex(header.hash), header };
-  }));
+  verified: ProtocolDeployment, pointerRuntimeHash: string, addresses?: readonly string[]): Promise<ProtocolDeployment | null> {
+  const expected = iface.encodeFunctionResult('current', [verified.revision, verified.manifestHash,
+    PROTOCOL_COMPONENTS.map(key => verified.addresses[key]), verified.runtimeHashes]).toLowerCase();
+  const data = iface.encodeFunctionData('current');
+  // Wave 1 (parallel): chain id, latest heads, and canonicality of the original full-verification anchor.
+  const [chainIdRaw, heads, originalRaw] = await Promise.all([
+    agreement(rpcs, 'eth_chainId', []),
+    Promise.all(rpcs.map(async rpc => {
+      const header = await rpc.request('eth_getBlockByNumber', ['latest', false]);
+      if (!header || typeof header !== 'object' || !('number' in header) || !('hash' in header)
+        || hex(header.hash).length !== 66) throw Error('protocol_pointer_invalid_block');
+      return { height: quantity(header.number), hash: hex(header.hash), header };
+    })),
+    agreement(rpcs, 'eth_call', [{ to: verified.pointer, data },
+      { blockHash: verified.blockHash, requireCanonical: true }]),
+  ]);
+  if (quantity(chainIdRaw) !== 8453n) throw Error('protocol_pointer_wrong_chain');
   const height = heads[0].height < heads[1].height ? heads[0].height : heads[1].height;
   if (heads[0].height === heads[1].height
     && JSON.stringify(normalized(heads[0].header)) !== JSON.stringify(normalized(heads[1].header)))
@@ -149,23 +161,32 @@ export async function confirmProtocolDeployment(rpcs: readonly [PointerRpc, Poin
   const blockHash = hex(block.hash);
   if (blockHash.length !== 66) throw Error('protocol_pointer_invalid_block');
   const pin = { blockHash, requireCanonical: true };
-  const code = hex(await agreement(rpcs, 'eth_getCode', [verified.pointer, pin]));
+  // Wave 2 (parallel): pointer runtime code, pinned manifest, and any address retirement checks.
+  const uniqueAddresses = addresses ? [...new Set(addresses.map(getAddress))] : [];
+  const [codeRaw, encodedRaw, ...retiredResults] = await Promise.all([
+    agreement(rpcs, 'eth_getCode', [verified.pointer, pin]),
+    agreement(rpcs, 'eth_call', [{ to: verified.pointer, data }, pin]),
+    ...uniqueAddresses.map(address => agreement(rpcs, 'eth_call', [{ to: verified.pointer,
+      data: iface.encodeFunctionData('retired', [address]) }, pin])),
+  ]);
+  const code = hex(codeRaw);
   if (code === '0x' || keccak256(code) !== pointerRuntimeHash.toLowerCase()) throw Error('protocol_pointer_runtime_mismatch');
-  const expected = iface.encodeFunctionResult('current', [verified.revision, verified.manifestHash,
-    PROTOCOL_COMPONENTS.map(key => verified.addresses[key]), verified.runtimeHashes]).toLowerCase();
-  const data = iface.encodeFunctionData('current');
-  const encoded = hex(await agreement(rpcs, 'eth_call', [{ to: verified.pointer, data }, pin]));
+  const encoded = hex(encodedRaw);
   const revision = BigInt(iface.decodeFunctionResult('current', encoded)[0]);
   if (revision < verified.revision) throw Error('protocol_pointer_rollback');
   if (revision === verified.revision && encoded !== expected) throw Error('protocol_pointer_manifest_mismatch');
   if (encoded !== expected) return null;
   // The block at which full verification ran must still exist canonically.
-  const original = hex(await agreement(rpcs, 'eth_call', [{ to: verified.pointer, data },
-    { blockHash: verified.blockHash, requireCanonical: true }]));
-  if (original !== expected) throw Error('protocol_pointer_reorg');
-  if (hex(await agreement(rpcs, 'eth_call', [{ to: verified.pointer, data }, 'latest'])) !== expected)
-    throw Error('protocol_pointer_changed');
-  const canonical = await agreement(rpcs, 'eth_getBlockByNumber', [`0x${height.toString(16)}`, false]);
+  if (hex(originalRaw) !== expected) throw Error('protocol_pointer_reorg');
+  for (const retiredRaw of retiredResults) {
+    if (iface.decodeFunctionResult('retired', hex(retiredRaw))[0] !== false) throw new Error('protocol_contract_retired');
+  }
+  // Wave 3 (parallel): post-read freshness and canonicality check.
+  const [latestRaw, canonical] = await Promise.all([
+    agreement(rpcs, 'eth_call', [{ to: verified.pointer, data }, 'latest']),
+    agreement(rpcs, 'eth_getBlockByNumber', [`0x${height.toString(16)}`, false]),
+  ]);
+  if (hex(latestRaw) !== expected) throw Error('protocol_pointer_changed');
   if (!canonical || typeof canonical !== 'object' || !('hash' in canonical) || hex(canonical.hash) !== blockHash)
     throw Error('protocol_pointer_reorg');
   return { ...verified, blockHash };

@@ -38,5 +38,9 @@ export function verifiedProtocolSnapshot(): ProtocolDeployment { return verifier
 export async function protocolDeploymentCandidate(): Promise<ProtocolDeployment | undefined> { return verifier().candidate(); }
 export async function currentProtocolDeployment(): Promise<ProtocolDeployment> { return verifier().current(); }
 export function ownerChainNetwork(): OwnerChainNetwork {
-  return { rpcs: [transport(urls[0]), transport(urls[1])], deployment: currentProtocolDeployment };
+  return {
+    rpcs: [transport(urls[0]), transport(urls[1])],
+    deployment: currentProtocolDeployment,
+    confirmWithAddresses: (addresses) => verifier().current(addresses),
+  };
 }

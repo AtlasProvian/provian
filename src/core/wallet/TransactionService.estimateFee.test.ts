@@ -65,4 +65,12 @@ describe('TransactionService.estimateFee gas accuracy', () => {
     // 65000 (+ suffix gas) * 1 gwei
     expect(quoted).toBe(fee(65_000n, data));
   });
+
+  it('configures Base providers with 1,000 ms polling (matching ~2 s Base blocks instead of 4 s ethers default)', () => {
+    const cache = (TransactionService as unknown as { providers: Map<number, unknown> }).providers;
+    cache.delete(8453);
+    const baseProvider = TransactionService.providerFor(8453);
+    expect(baseProvider.pollingInterval).toBe(1_000);
+    cache.delete(8453);
+  });
 });

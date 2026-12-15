@@ -130,6 +130,7 @@ export class ActionWallet extends Wallet {
         const intent = await intentOf(tx);
         let response: TransactionResponse | null = null;
         let preparedHash: string | null = null;
+        let freshlyVerifiedHash: string | null = null;
         const prepareDependentProof = async (hash: string): Promise<void> => {
             if (this.beforeCommit && preparedHash !== hash) {
                 await this.beforeCommit(hash);
@@ -166,8 +167,12 @@ export class ActionWallet extends Wallet {
             broadcast: async (saved) => {
                 await prepareDependentProof(saved.hash);
                 assertBiometricAction(this.action);
+                // Fresh signing already confirmed the pointer against both providers; only
+                // resumed or recovered attempts signed earlier re-check before broadcast.
+                const fresh = freshlyVerifiedHash !== null && freshlyVerifiedHash === saved.hash;
+                freshlyVerifiedHash = null;
                 const decoded = Transaction.from(saved.raw);
-                if (chainId === 8453n && decoded.to) await assertCurrentProtocolTransaction(ownerChainNetwork(), decoded.to, decoded.data);
+                if (chainId === 8453n && decoded.to && !fresh) await assertCurrentProtocolTransaction(ownerChainNetwork(), decoded.to, decoded.data);
                 assertBiometricAction(this.action);
                 response = await provider.broadcastTransaction(saved.raw);
                 if (response.hash !== saved.hash) throw new Error('nonce_broadcast_hash_mismatch');
@@ -177,6 +182,7 @@ export class ActionWallet extends Wallet {
             const populated = await super.populateTransaction({ ...tx, nonce });
             const raw = await this.signTransaction(populated);
             const hash = keccak256(raw);
+            if (chainId === 8453n) freshlyVerifiedHash = hash;
             await prepareDependentProof(hash);
             return { nonce, raw, hash };
         }, { nonce: tx.nonce === null ? undefined : tx.nonce, resume });

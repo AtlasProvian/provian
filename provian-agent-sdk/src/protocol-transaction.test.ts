@@ -63,3 +63,23 @@ it('mixed-case hex cannot hide hash wrappers or token approval selectors', async
   await expect(assertCurrentProtocolTransaction(network(), token,
     upperSelector(tokenAbi.encodeFunctionData('approve', [retired, 1])))).rejects.toThrow('retired');
 });
+
+it('uses single-pass confirmWithAddresses when the network provides it', async () => {
+  let confirmed: readonly string[] | undefined;
+  let deploymentCalls = 0;
+  const base = network();
+  const singlePass: OwnerChainNetwork = {
+    rpcs: base.rpcs,
+    deployment: async () => { deploymentCalls++; return base.deployment(); },
+    confirmWithAddresses: async (addresses) => {
+      confirmed = addresses;
+      if (addresses.some(a => a.toLowerCase() === retired)) throw new Error('protocol_contract_retired');
+      return base.deployment();
+    },
+  };
+  const data = tokenAbi.encodeFunctionData('transfer', [recipient, 1]);
+  await expect(assertCurrentProtocolTransaction(singlePass, token, data)).resolves.toHaveProperty('manifestHash', 'current');
+  expect(deploymentCalls).toBe(0);
+  expect(confirmed).toEqual([token, recipient]);
+  await expect(assertCurrentProtocolTransaction(singlePass, token, tokenAbi.encodeFunctionData('transfer', [retired, 1]))).rejects.toThrow('retired');
+});

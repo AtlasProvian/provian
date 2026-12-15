@@ -1,3 +1,7 @@
+## 1.11.2
+
+- Carry the faster bounded-concurrency adaptive protocol-pointer verification RPC client and parallel single-pass confirmation.
+
 ## 1.11.1
 
 - Prepare required device-bound proofs before broadcasting a signed burn and continue unbound when the request permits it.

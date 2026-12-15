@@ -48,6 +48,7 @@ export async function assertCurrentProtocolTransaction(network: OwnerChainNetwor
   return assertCurrentProtocolAddresses(network, protocolTransactionAddresses(to, data));
 }
 export async function assertCurrentProtocolAddresses(network: OwnerChainNetwork, addresses: readonly string[]): Promise<ProtocolDeployment> {
+  if (network.confirmWithAddresses) return network.confirmWithAddresses(addresses);
   const deployment = await network.deployment();
   await assertNoRetiredProtocolAddresses(network.rpcs, deployment, addresses);
   if ((await network.deployment()).manifestHash !== deployment.manifestHash) throw new Error('protocol_pointer_changed');

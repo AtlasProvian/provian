@@ -1,5 +1,5 @@
 import { AbiCoder, getAddress, keccak256 } from 'ethers';
-import { confirmProtocolDeployment, resolveProtocolDeployment, PROTOCOL_COMPONENTS,
+import { assertNoRetiredProtocolAddresses, confirmProtocolDeployment, resolveProtocolDeployment, PROTOCOL_COMPONENTS,
   type PointerRpc, type ProtocolDeployment } from './pointer';
 
 /** This store is local trusted verification evidence, never relay-supplied data. */
@@ -59,7 +59,7 @@ export function packProtocolProof(value: ProtocolDeployment, options: Pick<Proto
  * both providers now, with no age-based window permitting stale signing. The
  * original full-verification block remains the reorg anchor across restarts. */
 export function createProtocolVerification(options: ProtocolVerificationOptions): {
-  current(): Promise<ProtocolDeployment>;
+  current(addresses?: readonly string[]): Promise<ProtocolDeployment>;
   snapshot(): ProtocolDeployment;
   candidate(): Promise<ProtocolDeployment | undefined>;
 } {
@@ -82,15 +82,22 @@ export function createProtocolVerification(options: ProtocolVerificationOptions)
     if (verified && verified.revision < minimumRevision) verified = undefined;
     return verified;
   }
-  async function refresh(): Promise<ProtocolDeployment> {
+  async function refresh(addresses?: readonly string[]): Promise<ProtocolDeployment> {
     await candidate();
-    const confirmed = verified ? await confirmProtocolDeployment(options.rpcs, verified, options.runtimeHash) : null;
+    const confirmed = verified ? await confirmProtocolDeployment(options.rpcs, verified, options.runtimeHash, addresses) : null;
     if (confirmed) { current = freeze(confirmed); return current; }
     const result = freeze(await resolveProtocolDeployment(options.rpcs, options.pointer, options.runtimeHash, minimumRevision));
     minimumRevision = result.revision;
     await options.store.save(result.revision, packProtocolProof(result, options));
     verified = result;
     current = result;
+    if (addresses && addresses.length > 0) {
+      await assertNoRetiredProtocolAddresses(options.rpcs, result, addresses);
+      const rechecked = await confirmProtocolDeployment(options.rpcs, result, options.runtimeHash);
+      if (!rechecked || rechecked.manifestHash !== result.manifestHash) throw Error('protocol_pointer_changed');
+      current = freeze(rechecked);
+      return current;
+    }
     return result;
   }
   return {
@@ -100,10 +107,10 @@ export function createProtocolVerification(options: ProtocolVerificationOptions)
       tail = work.then(() => {}, () => { current = undefined; });
       return work;
     },
-    current() {
+    current(addresses?: readonly string[]) {
       // Serialize callers: one full verification per revision, but a caller at
       // a later signing boundary still gets its own fresh chain confirmation.
-      const work = tail.then(refresh);
+      const work = tail.then(() => refresh(addresses));
       tail = work.then(() => {}, () => { current = undefined; });
       return work;
     },

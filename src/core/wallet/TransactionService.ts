@@ -1,4 +1,4 @@
-import { currentProtocolDeployment } from '../protocol/runtime';
+import { currentProtocolDeployment, verifiedProtocolSnapshot } from '../protocol/runtime';
 import { builderCodeGas, isBaseChainId } from '../protocol/builder-code';
 import { listWalletRecoveryTransactions, type RecoverableWalletTransaction } from '../security/ActionWallet';
 import { ActionWallet } from '../security/ActionWallet';
@@ -83,7 +83,10 @@ class TransactionService {
         if (!this.providers.has(chainId)) {
             const chain = ALL_CHAINS.find(c => c.chainId === chainId);
             if (!chain) throw new Error(`No RPC for chain ${chainId}`);
-            this.providers.set(chainId, new ethers.JsonRpcProvider(chain.rpcUrl));
+            const provider = new ethers.JsonRpcProvider(chain.rpcUrl);
+            // Base produces blocks every ~2 s; ethers v6 defaults to 4,000 ms polling.
+            if (chainId === 8453 || chainId === 84532) provider.pollingInterval = 1_000;
+            this.providers.set(chainId, provider);
         }
         return this.providers.get(chainId)!;
     }
@@ -224,8 +227,9 @@ class TransactionService {
      * `tx_failed`; a call that would revert is refused before broadcast by the gas estimate.
      */
     async burnPVT(params: { amount: string; operationId?: string; beforeCommit?: (txHash: string) => Promise<void> }, biometricAction?: BiometricAction): Promise<SendResult & { amountAtomic: string; nonce: number }> {
-        await currentProtocolDeployment();
-    assertWalletEnabled('burnPVT');
+        try { verifiedProtocolSnapshot(); }
+        catch { await currentProtocolDeployment(); }
+        assertWalletEnabled('burnPVT');
 
         const chainId = PVT9_TOKEN.chainId;
         const provider = this.getProvider(chainId);

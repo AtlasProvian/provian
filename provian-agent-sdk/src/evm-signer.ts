@@ -53,7 +53,14 @@ import { fileNonceStore } from './nonce-file-store';
 import { type NonceJournalStore, type SignedNonceAttempt } from './canonical-nonce';
 import { Transaction } from 'ethers';
 import { attributableTarget, attributableTransfer, builderCodeGas, withBuilderCode } from './builder-code';
-import { currentProtocolDeployment, ownerChainNetwork } from './protocol-runtime';
+import { currentProtocolDeployment, ownerChainNetwork, verifiedProtocolSnapshot } from './protocol-runtime';
+
+/** Ensure verifiedProtocolSnapshot() is populated for target/token address lookup.
+ * Every Base transaction still performs a fresh chain confirmation at signing. */
+async function ensureProtocolSnapshot(): Promise<void> {
+  try { verifiedProtocolSnapshot(); }
+  catch { await currentProtocolDeployment(); }
+}
 import { assertCurrentProtocolTransaction } from './protocol-transaction';
 import { sendChainOperation, readChainOperation, resolveCanonicalNonceConsumption, ChainNonceError } from './chain-nonce';
 import {
@@ -432,12 +439,21 @@ async function broadcast(
     maxFeePerGas: opts.maxFeePerGas ?? fees.maxFeePerGas,
     maxPriorityFeePerGas: opts.maxPriorityFeePerGas ?? fees.maxPriorityFeePerGas,
   };
-  const attempt = await sendChainOperation(chainRuntime(wallet, chain, opts),
+  // Fresh signing always runs a live chain pointer check; only resumed/recovered
+  // attempts signed earlier need a second check before broadcast.
+  let freshlyVerifiedHash: string | null = null;
+  const consumeFreshlyVerified = (hash: string): boolean => {
+    if (freshlyVerifiedHash === null || freshlyVerifiedHash.toLowerCase() !== hash.toLowerCase()) return false;
+    freshlyVerifiedHash = null;
+    return true;
+  };
+  const attempt = await sendChainOperation(chainRuntime(wallet, chain, opts, consumeFreshlyVerified),
     `${CHAIN_IDS[chain]}_${account.address.toLowerCase()}`, operationId,
     `${to_.toLowerCase()}:${value}:${callData ?? '0x'}`, async (nonce) => {
       if (chain === 'base') await assertCurrentProtocolTransaction(ownerChainNetwork(), to_, callData);
       const raw = await account.signTransaction({ ...prepared, nonce });
       const hash = keccak256(raw);
+      if (chain === 'base') freshlyVerifiedHash = hash;
       await opts.beforeCommit?.(hash);
       return { raw, hash, nonce };
     }, { nonce: opts.nonce, resume: opts.operationId !== undefined });
@@ -472,7 +488,7 @@ async function broadcast(
   };
 }
 
-function chainRuntime(wallet: EvmWallet, chain: SupportedChain, opts: SignerOpts) {
+function chainRuntime(wallet: EvmWallet, chain: SupportedChain, opts: SignerOpts, consumeFreshlyVerified?: (hash: string) => boolean) {
   const reads = createPublicClient({ chain: VIEM_CHAINS[chain], transport: resolveTransport(opts) });
   const signer = getAddress(wallet.address);
   return {
@@ -505,7 +521,7 @@ function chainRuntime(wallet: EvmWallet, chain: SupportedChain, opts: SignerOpts
       }
     },
     broadcast: async (a: SignedNonceAttempt) => {
-      if (chain === 'base') {
+      if (chain === 'base' && !consumeFreshlyVerified?.(a.hash)) {
         const tx = Transaction.from(a.raw);
         if (tx.to) await assertCurrentProtocolTransaction(ownerChainNetwork(), tx.to, tx.data);
       }
@@ -599,7 +615,7 @@ export async function sendTransaction(
   if (params.data !== undefined && !/^0x([0-9a-fA-F]{2})*$/.test(params.data)) {
     throw new EvmSignerError("'data' must be 0x-prefixed even-length hex", 'INVALID_DATA');
   }
-  if (params.chain === 'base') await currentProtocolDeployment();
+  if (params.chain === 'base' && params.allowUnlistedTarget !== true) await ensureProtocolSnapshot();
   if (params.allowUnlistedTarget !== true && !isAllowlistedTarget(params.chain, params.to)) {
     throw new EvmSignerError(
       `target ${params.to} is not allowlisted on ${params.chain}. ` +
@@ -672,7 +688,7 @@ export async function transferToken(
   // whole signer surface rejects with one error type.
   let info: ReturnType<typeof getToken>;
   try {
-    if (params.chain === 'base') await currentProtocolDeployment();
+    if (params.chain === 'base') await ensureProtocolSnapshot();
     info = getToken(params.chain, params.token);
   } catch (err) {
     throw new EvmSignerError((err as Error).message, 'TOKEN_NOT_ALLOWLISTED');
