@@ -54,7 +54,7 @@ import { requestAttentionRefresh } from '../../core/attention/attentionRefresh';
 import SeedManager from '../../core/wallet/SeedManager';
 import { ActionWallet } from '../../core/security/ActionWallet';
 import { fetchRequesterKeysHttps, requesterKeyFetcher } from '../../core/presentation/challengeEnvelope';
-import { buildGateApprovalAnswer, gateCheckCouldNotReach, verifyGateActionOnDevice, type GateActionCheck } from '../../core/approvals/gateAction';
+import { buildGateApprovalAnswer, gateCheckCouldNotReach, verifyApprovalDescriptionDigest, verifyGateActionOnDevice, type GateActionCheck } from '../../core/approvals/gateAction';
 
 /** How long the inbox waits for a gate's published key before calling the gate unreachable. */
 const INBOX_KEY_FETCH_TIMEOUT_MS = 15_000;
@@ -200,6 +200,9 @@ export default function ApprovalInboxScreen(): React.ReactElement {
                         done(req, decision, envelope.envelope_id);
                         return;
                     }
+                    if (req.kind !== 'gate_action' && !verifyApprovalDescriptionDigest(req.action_description, req.action_description_sha256)) {
+                        throw new Error(t('trustLayer.approvalInbox.gateUnverified'));
+                    }
                     // Seal the human_approval PE on this human's chain (metadata only).
                     // subject_hash anchors on the request's action-description content hash;
                     // the description text never rides the record.
@@ -243,6 +246,10 @@ export default function ApprovalInboxScreen(): React.ReactElement {
 
     const confirm = useCallback((req: HumanApprovalRequest, decision: 'approved' | 'rejected') => {
         const check = req.kind === 'gate_action' ? checks.get(req.request_id) : undefined;
+        if (decision === 'approved' && req.kind !== 'gate_action' && !verifyApprovalDescriptionDigest(req.action_description, req.action_description_sha256)) {
+            Alert.alert(t('trustLayer.approvalInbox.gateUnverified'), t('trustLayer.approvalInbox.gateUnverified'));
+            return;
+        }
         Alert.alert(
             t('trustLayer.approvalInbox.reviewTitle'),
             check?.ok === true
@@ -369,14 +376,22 @@ export default function ApprovalInboxScreen(): React.ReactElement {
                         const busy = busyId === req.request_id;
                         const expired = req.expires_at_ms > 0 && req.expires_at_ms <= Date.now();
                         const gate = req.kind === 'gate_action' ? renderGateBody(req) : null;
-                        const approveDisabled = busy || expired || (gate !== null && !gate.canApprove);
+                        const plainDigestValid = gate !== null || verifyApprovalDescriptionDigest(req.action_description, req.action_description_sha256);
+                        const approveDisabled = busy || expired || (gate !== null && !gate.canApprove) || !plainDigestValid;
                         const rejectDisabled = busy || expired || (gate !== null && gate.checking);
                         return (
                             <View key={req.request_id} style={styles.card}>
                                 <Text style={styles.fromAgent}>
                                     {t('trustLayer.approvalInbox.fromAgent', { agent: agentLabel(req.agent_wallet_id) })}
                                 </Text>
-                                {gate !== null ? gate.body : (
+                                {gate !== null ? gate.body : !plainDigestValid ? (
+                                    <View style={styles.refusalBox}>
+                                        <View style={styles.signedRow}>
+                                            <Ionicons name="warning" size={16} color={COLORS.error} />
+                                            <Text style={styles.refusalTitle}>{t('trustLayer.approvalInbox.gateUnverified')}</Text>
+                                        </View>
+                                    </View>
+                                ) : (
                                     // The described action — the human sees WHAT it is approving.
                                     <Text style={styles.description}>{req.action_description}</Text>
                                 )}
@@ -387,7 +402,7 @@ export default function ApprovalInboxScreen(): React.ReactElement {
                                 )}
                                 <Text style={[styles.expiry, expired && styles.expired]}>{formatExpiry(req.expires_at_ms, t)}</Text>
                                 <View style={styles.actionRow}>
-                                    {(gate === null || gate.canApprove) && (
+                                    {((gate === null && plainDigestValid) || (gate !== null && gate.canApprove)) && (
                                         <ActionTouchable
                                             style={[styles.approveBtn, approveDisabled && styles.disabled]}
                                             onPress={() => confirm(req, 'approved')}

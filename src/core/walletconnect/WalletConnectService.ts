@@ -141,6 +141,12 @@ export interface WCTransactionDetails {
     valueWei: string;      // Raw wei value
     data: string;
     gasLimit?: string;
+    gasPriceWei?: string;
+    maxFeePerGasWei?: string;
+    maxPriorityFeePerGasWei?: string;
+    maxGasCostWei?: string;
+    maxGasCostEth?: string;
+    maxFeePerGasGwei?: string;
     chainId: number;
     chainName: string;
     /** Decoded ERC-20 / ERC-721 action for the signing UI + PE enrichment. */
@@ -786,6 +792,29 @@ class WalletConnectService {
         const chainIdNum = parseInt(request.chainId.split(':')[1] || '1');
         const chain = getChainById(chainIdNum);
 
+        const gasLimitRaw = txParams.gas || txParams.gasLimit;
+        const maxFeeRaw = txParams.maxFeePerGas;
+        const gasPriceRaw = txParams.gasPrice;
+        const maxPriorityRaw = txParams.maxPriorityFeePerGas;
+        const feePerGasRaw = maxFeeRaw || gasPriceRaw;
+
+        let maxGasCostWei: string | undefined;
+        let maxGasCostEth: string | undefined;
+        let maxFeePerGasGwei: string | undefined;
+        try {
+            if (feePerGasRaw) {
+                const feeWei = BigInt(feePerGasRaw);
+                maxFeePerGasGwei = ethers.formatUnits(feeWei, 'gwei');
+                if (gasLimitRaw) {
+                    const totalWei = BigInt(gasLimitRaw) * feeWei;
+                    maxGasCostWei = totalWei.toString();
+                    maxGasCostEth = ethers.formatEther(totalWei);
+                }
+            }
+        } catch {
+            // Malformed numeric gas strings are rejected by execution governance.
+        }
+
         return {
             to: txParams.to || '',
             from: txParams.from || '',
@@ -794,7 +823,13 @@ class WalletConnectService {
                 : '0',
             valueWei: txParams.value || '0x0',
             data: txParams.data || '0x',
-            gasLimit: txParams.gas || txParams.gasLimit,
+            gasLimit: gasLimitRaw,
+            ...(gasPriceRaw ? { gasPriceWei: gasPriceRaw } : {}),
+            ...(maxFeeRaw ? { maxFeePerGasWei: maxFeeRaw } : {}),
+            ...(maxPriorityRaw ? { maxPriorityFeePerGasWei: maxPriorityRaw } : {}),
+            ...(maxGasCostWei ? { maxGasCostWei } : {}),
+            ...(maxGasCostEth ? { maxGasCostEth } : {}),
+            ...(maxFeePerGasGwei ? { maxFeePerGasGwei } : {}),
             chainId: chainIdNum,
             chainName: chain?.name || `Chain ${chainIdNum}`,
             decoded: decodeTransactionCall(txParams.to || '', txParams.data || '0x', chainIdNum),
@@ -1168,6 +1203,10 @@ class WalletConnectService {
                 chainShortName: chain?.shortName,
                 dappName,
                 decoded,
+                gasLimit: txParams.gas || txParams.gasLimit,
+                gasPrice: txParams.gasPrice,
+                maxFeePerGas: txParams.maxFeePerGas,
+                maxPriorityFeePerGas: txParams.maxPriorityFeePerGas,
             },
             this.getGovernanceSettings(), biometricAction
         );

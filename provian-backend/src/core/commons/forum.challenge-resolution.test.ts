@@ -123,7 +123,7 @@ beforeEach(() => {
 
 describe('answerChallenge — the author presents against the predicate', () => {
   it('predicate TRUE → answered; the stake stays consumed (it burned); the post is not flagged', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     const out = await answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { burn_id: ANSWER_BURN, presentation_token: 'tok' }, VERIFY_DEPS);
     expect(out.status).toBe('answered');
     expect(out.resolution).toBe('predicate_true');
@@ -144,13 +144,13 @@ describe('answerChallenge — the author presents against the predicate', () => 
   });
 
   it('the sealed answer carries its own outcome on the claim, so an expiry can finish it (RED: only the PE id was stored)', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     const out = await answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { burn_id: ANSWER_BURN, presentation_token: 'tok' }, VERIFY_DEPS);
     expect(read(db).answer_claim).toMatchObject({ answer_pe_id: out.answer_pe_id, predicate_true: true, answer_burn_id: ANSWER_BURN });
   });
 
   it('predicate FALSE → upheld; the stake returns (marker released, release audited); the post is flagged', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', result: false }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: false }] });
     const out = await answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { burn_id: ANSWER_BURN, presentation_token: 'tok' }, VERIFY_DEPS);
     expect(out.status).toBe('upheld');
     expect(out.resolution).toBe('predicate_false');
@@ -164,6 +164,21 @@ describe('answerChallenge — the author presents against the predicate', () => 
     expect(readPost(db).is_flagged).toBe(true);
   });
 
+  it('RED (H-8): a passing decoy predicate before a failing challenged predicate still upholds the challenge', async () => {
+    mockVerify.mockResolvedValue({
+      verdict: 'valid',
+      presenter: PRESENTER,
+      predicate_results: [
+        { field: 'continuity.chain_depth', op: 'gte', threshold: 0, result: true },
+        { field: 'work.sealed_count', op: 'gte', threshold: 10, result: false },
+      ],
+    });
+    const out = await answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { burn_id: ANSWER_BURN, presentation_token: 'tok' }, VERIFY_DEPS);
+    expect(out.status).toBe('upheld');
+    expect(out.resolution).toBe('predicate_false');
+    expect(out.stake_status).toBe('released');
+  });
+
   it('an INVALID token (wrong binding / expired) counts as predicate not held → upheld, stake returns', async () => {
     mockVerify.mockResolvedValue({ verdict: 'invalid', predicate_results: [], reason: 'bad_signature' });
     const out = await answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { burn_id: ANSWER_BURN, presentation_token: 'tok' }, VERIFY_DEPS);
@@ -172,7 +187,7 @@ describe('answerChallenge — the author presents against the predicate', () => 
   });
 
   it('RED: only the challenged post\'s author can answer', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     await expect(
       answerChallenge(makeDeps(db), { walletId: CHALLENGER, agentId: 'agent_challenger', actorAddress: '0xchallenger', isAgent: true }, CHALLENGE_ID, { burn_id: ANSWER_BURN, presentation_token: 'tok' }, VERIFY_DEPS),
     ).rejects.toThrow(/author/);
@@ -182,7 +197,7 @@ describe('answerChallenge — the author presents against the predicate', () => 
 
   it('RED: a lapsed window SETTLES the challenge (stands) and refuses the late answer', async () => {
     jest.spyOn(Date, 'now').mockReturnValue(NOW + WINDOW_MS + 1);
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     await expect(
       answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { burn_id: ANSWER_BURN, presentation_token: 'tok' }, VERIFY_DEPS),
     ).rejects.toThrow(/lapsed/);
@@ -255,7 +270,7 @@ describe('settleExpiredChallenge / resolveChallenge', () => {
 
 describe('answerChallenge — bindings the caller cannot supply (review defects 1/2/6)', () => {
   it('RED: a THIRD PARTY\'s valid token cannot answer for the author (presenter.sub ≠ author)', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: { ...PRESENTER, sub: CHALLENGER }, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: { ...PRESENTER, sub: CHALLENGER }, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     await expect(
       answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { presentation_token: 'tok' }, VERIFY_DEPS),
     ).rejects.toThrow(/author's own/);
@@ -264,7 +279,7 @@ describe('answerChallenge — bindings the caller cannot supply (review defects 
   });
 
   it('RED: a token whose address is not the author\'s is refused', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: { ...PRESENTER, presenter_address: '0xsomeoneelse' }, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: { ...PRESENTER, presenter_address: '0xsomeoneelse' }, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     await expect(
       answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { presentation_token: 'tok' }, VERIFY_DEPS),
     ).rejects.toThrow(/author's own/);
@@ -274,7 +289,7 @@ describe('answerChallenge — bindings the caller cannot supply (review defects 
   it('RED: the budget burn is the token\'s co-signed burn, and it must be the AUTHOR\'s verified burn — a burn owned by another wallet is refused', async () => {
     const OTHERS_BURN = 'e'.repeat(64);
     seedBurn(db, OTHERS_BURN, CHALLENGER, 15_000_000_000_000_000_000n);
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: { ...PRESENTER, burn_id: OTHERS_BURN }, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: { ...PRESENTER, burn_id: OTHERS_BURN }, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     await expect(
       answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { presentation_token: 'tok' }, VERIFY_DEPS),
     ).rejects.toThrow(/burn/);
@@ -282,7 +297,7 @@ describe('answerChallenge — bindings the caller cannot supply (review defects 
   });
 
   it('RED: a body burn_id that disagrees with the token\'s burn is refused; the body field never selects the budget', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     await expect(
       answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { burn_id: 'b'.repeat(64), presentation_token: 'tok' }, VERIFY_DEPS),
     ).rejects.toThrow(/does not match/);
@@ -290,7 +305,7 @@ describe('answerChallenge — bindings the caller cannot supply (review defects 
   });
 
   it('exactly ONE answer PE for N concurrent answers (the transactional claim)', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     const results = await Promise.allSettled([1, 2, 3].map(() =>
       answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { presentation_token: 'tok' }, VERIFY_DEPS)));
     const answered = actsOfType(db, 'commons_challenge_answered');
@@ -302,7 +317,7 @@ describe('answerChallenge — bindings the caller cannot supply (review defects 
 
 describe('answerChallenge — the claim never strands a challenge', () => {
   it('a crash between claim and seal: every submission waits out the claim TTL (in flight), then the retry proceeds with exactly one PE', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     const jti = `ans_${require('crypto').createHash('sha256').update('tok').digest('hex').slice(0, 24)}`;
     // Simulate: the claim committed, the process died before the PE sealed.
     const ref = `${COMMONS_COLLECTIONS.CHALLENGES}/${CHALLENGE_ID}`;
@@ -319,7 +334,7 @@ describe('answerChallenge — the claim never strands a challenge', () => {
   });
 
   it('a STALE claim (older than the TTL, no PE) is replaced by a fresh answer', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     const ref = `${COMMONS_COLLECTIONS.CHALLENGES}/${CHALLENGE_ID}`;
     db.store.set(ref, { ...(db.store.get(ref) as Record<string, unknown>), answer_claim: { presentation_jti: 'ans_stale', claimed_at: NOW + 1000 - ANSWER_CLAIM_TTL_MS - 1 } });
     const out = await answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { presentation_token: 'tok' }, VERIFY_DEPS);
@@ -327,7 +342,7 @@ describe('answerChallenge — the claim never strands a challenge', () => {
   });
 
   it('the sealed PE is WRITTEN onto the claim; a crash before resolution + a same-token retry reuses it (one PE)', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     const ref = `${COMMONS_COLLECTIONS.CHALLENGES}/${CHALLENGE_ID}`;
     const first = await answerChallenge(makeDeps(db), AUTHOR_ACTOR, CHALLENGE_ID, { presentation_token: 'tok' }, VERIFY_DEPS);
     const stored = db.store.get(ref) as { answer_claim?: { answer_pe_id?: string } };
@@ -342,7 +357,7 @@ describe('answerChallenge — the claim never strands a challenge', () => {
   });
 
   it('a retry of the same answer after the PE sealed but before resolution REUSES the sealed PE (no second PE)', async () => {
-    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ result: true }] });
+    mockVerify.mockResolvedValue({ verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] });
     const jti = `ans_${require('crypto').createHash('sha256').update('tok').digest('hex').slice(0, 24)}`;
     const ref = `${COMMONS_COLLECTIONS.CHALLENGES}/${CHALLENGE_ID}`;
     // The sealed answer PE as the relay writes it: it names its challenge and carries its outcome.
@@ -459,8 +474,8 @@ describe('a lapse means the author did not answer — a sealed answer is never s
   const envelopesOf = (type: string): Array<Record<string, unknown>> => actsOfType(db, type);
   const adverseOnAuthor = () => envelopesOf('commons_challenge_resolved')
     .filter((e) => countsAsAdverse('commons_challenge_resolved', deriveCompositionSignals(e.metadata, null)));
-  const TRUE_ANSWER = { verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', result: true }] };
-  const FALSE_ANSWER = { verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', result: false }] };
+  const TRUE_ANSWER = { verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: true }] };
+  const FALSE_ANSWER = { verdict: 'valid', presenter: PRESENTER, predicate_results: [{ field: 'work.sealed_count', op: 'gte', threshold: 10, result: false }] };
   const AFTER = NOW + WINDOW_MS + 60 * 60 * 1000; // past the window AND past the claim age
 
   /** The answering request dies the moment its answer PE has sealed: every later write it makes fails. */

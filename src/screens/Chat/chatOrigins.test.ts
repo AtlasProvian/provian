@@ -2,9 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { runInNewContext } from 'node:vm';
 import {
     MEDIA_GATE_SCRIPT,
+    canOpenOutsideChatUrl,
     chatMayNavigate,
     decideChatLoad,
     httpsHost,
+    isChatProviderUrl,
     mediaAllowedFor,
     mediaAnswerScript,
     parseMediaRequest,
@@ -64,6 +66,17 @@ describe('Chat WebView: where the page may go', () => {
     it('a frame inside the page loads as the page asks (iOS marks frames)', () => {
         expect(decideChatLoad({ url: 'https://js.stripe.com/v3/frame', isTopFrame: false }, 'claude')).toBe('load');
         expect(decideChatLoad({ url: 'https://js.stripe.com/v3/frame', isTopFrame: true }, 'claude')).toBe('open_outside');
+    });
+
+    it('H-14 & M-14: refuses non-HTTPS external schemes and restricts onMessage hosts per provider', () => {
+        expect(canOpenOutsideChatUrl('https://docs.google.com/document/d/1')).toBe(true);
+        for (const bad of ['provian://link?invite=x', 'wc:1234', 'intent://foo', 'tel:+15551234', 'javascript:alert(1)', 'file:///etc/passwd', 'http://example.com']) {
+            expect(canOpenOutsideChatUrl(bad), bad).toBe(false);
+        }
+        expect(isChatProviderUrl('https://claude.ai/chat/1', 'claude')).toBe(true);
+        expect(isChatProviderUrl('https://evil.example/frame', 'claude')).toBe(false);
+        expect(isChatProviderUrl('https://chatgpt.com/c/1', 'claude')).toBe(false);
+        expect(isChatProviderUrl(undefined, 'claude')).toBe(false);
     });
 
     it('httpsHost refuses userinfo, odd hosts and other schemes', () => {

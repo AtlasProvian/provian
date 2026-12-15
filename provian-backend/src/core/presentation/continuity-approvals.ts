@@ -308,8 +308,17 @@ export async function resolveContinuityApproval(
       await db.runTransaction(async (txn) => { await markPending(txn); txn.update(ref, { status: 'rejected', resolved_at_ms: input.nowMs }); });
     } else {
       const walletSnap = await db.collection('agent_wallets').doc(rec.agent_wallet_id).get();
-      const agentId = (walletSnap.data() as { agent_id?: unknown } | undefined)?.agent_id;
-      if (typeof agentId !== 'string' || agentId.length === 0) return { ok: false, reason: 'subject_changed' };
+      const walletData = walletSnap.data() as { agent_id?: unknown; linked_human_user_id?: unknown } | undefined;
+      const agentId = walletData?.agent_id;
+      if (typeof agentId !== 'string' || agentId.length === 0 || walletData?.linked_human_user_id !== input.humanUserId) {
+        return { ok: false, reason: 'subject_changed' };
+      }
+      const assertStillLinkedHuman = async (txn: Pick<Transaction, 'get'>): Promise<void> => {
+        const freshWallet = ((await txn.get(db.collection('agent_wallets').doc(rec.agent_wallet_id) as never)) as unknown as { data(): unknown }).data() as
+          | { linked_human_user_id?: unknown }
+          | undefined;
+        if (freshWallet?.linked_human_user_id !== input.humanUserId) throw new Error('subject_changed');
+      };
       if ('device_id' in rec.subject) {
         const deviceId = rec.subject.device_id;
         const dref = db.collection('devices').doc(deviceId);
@@ -322,6 +331,7 @@ export async function resolveContinuityApproval(
           timestampOverride: input.nowMs,
           atomicEntityPrecondition: async (txn: Transaction) => {
             await markPending(txn);
+            await assertStillLinkedHuman(txn);
             const d = ((await txn.get(dref)).data() ?? {}) as Record<string, unknown>;
             if (!deviceBelongsTo(d, agent) || d.status !== 'active' || boundViaOf(d) !== 'unapproved') throw new Error('subject_changed');
             const own = continuityOriginMs(d) ?? input.nowMs;
@@ -344,6 +354,7 @@ export async function resolveContinuityApproval(
           timestampOverride: input.nowMs,
           atomicEntityPrecondition: async (txn: Transaction) => {
             await markPending(txn);
+            await assertStillLinkedHuman(txn);
             const c = await carriableFloor(txn, db, rec.agent_wallet_id, epoch);
             if (!c) throw new Error('subject_changed');
             floor = c.floor;

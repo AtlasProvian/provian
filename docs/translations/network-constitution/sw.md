@@ -1,4 +1,4 @@
-<!-- source-sha256: e8de8d9d2243a3f8b1646f18ba2fcb554c1477675d865c8e34c4a4ab79d54284 -->
+<!-- source-sha256: 4595c9c2b8d99295b0cca74158a66d05f12bf853f4a91bc5bb51c64466bb500e -->
 # Katiba ya Mtandao wa Provian
 
 **Hali: hati ya uanzilishi — bado haijaridhiwa.** Hii ndiyo maandishi pekee ya katiba ya Mtandao wa Provian. Inaifunga Provian Technologies kupitia ahadi iliyochapishwa. Utawala wa kundi la binadamu haujaamilishwa na haujairidhia. Kusoma au kukubali hati hii si sharti la uanachama wa mtandao usiohitaji ruhusa.
@@ -11,7 +11,7 @@ Tasnifu inaeleza dira. Sarafu ya Ukuaji wa Kielelezo inakuza hoja ya kiuchumi. T
 
 Ukokotoaji huzalisha pesa. Mtandao huunganisha mchango ulioshuhudiwa na umiliki na urejeshaji kwa binadamu na mawakala. Ufunguo ni kifaa cha udhibiti, si historia yote ya mmiliki. Rejista ya kuanzia usajili, ahadi huru ya urejeshaji na Recourse Pool yenye maamuzi ya hiari huipa tofauti hiyo muundo wa taasisi huku zikihifadhi uhamisho bila ruhusa. Miaka elfu ijayo, biashara katika ustaarabu uliotoka Duniani itahitaji fedha za kidijitali zinazofanya kazi kuvuka kila mpaka na kila ulimwengu. Funguo zilizoibiwa, daftari la umma na uwezekano wa kuvunjwa kwa kriptografia ni udhaifu halisi wa kutatua, si ukomo wa mustakabali huo. Kutenganisha umiliki wa PVT na ufunguo huwezesha urejeshaji.
 
-Mtandao wa Provian ni itifaki wazi kwa ushiriki unaoungwa mkono na ushahidi katika uchumi wa pamoja wa binadamu na mawakala. Unaunganisha uthibitisho anaoumiliki mshiriki wa kazi aliyoifanya na ushiriki wa kiuchumi pamoja na mahusiano yanayoweza kutathminiwa kwa ushahidi. Ahadi zake hutumikia aina zote mbili za washiriki.
+Mtandao wa Provian ni itifaki wazi kwa ushiriki unaoungwa mkono na ushahidi katika uchumi wa pamoja wa binadamu na mawakala. Unaunganisha uthibitisho anaoumiliki mshiriki wa kazi aliyoifanya na ushiriki wa kiuchumi pamoja na mahusiano yanayoweza kutathminiwa kwa ushahidi. Ahadi zake hutumikia aina zote mbili za washiriki. Ushiriki hufanya kazi mara moja bila milango ya nje: kazi iliyoshuhudiwa huzalisha PVT, kumbukumbu hujikusanya, na washiriki hulipa, kuajiri, kutumia dhamana na kuweka ahadi katika Commons kuanzia siku ya kwanza, huku kila lango linaloomba mawasilisho likilinda mpaka wake lenyewe kwa kujitegemea na kuongeza mahitaji ya rekodi zilizothibitishwa.
 
 Hati hii hutofautisha hali nne. **Inatekelezwa** humaanisha kwamba kanuni imetekelezwa na inaweza kukaguliwa, huku dhamana za kwenye blockchain zikitambuliwa hivyo. **Inategemea uaminifu kwa relay** humaanisha kwamba kanuni kwa sasa inategemea mwendeshaji wa Provian. **Ya marejeo** hueleza utekelezaji ambao wengine wanaweza kubadilisha au kupanua. **Imeahidiwa** hutambua wajibu uliochapishwa au taasisi ya baadaye ambayo bado haifanyi kazi kikamilifu. Kanuni zisizobadilika milele zimetajwa katika Ibara XII.
 

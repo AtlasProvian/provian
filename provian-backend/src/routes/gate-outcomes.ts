@@ -33,6 +33,12 @@ export interface GateOutcomeRouterDeps extends PeGenerationDeps {
   readonly env?: Record<string, string | undefined>;
 }
 
+export class GateOutcomeRateLimitedError extends GateOutcomeError {
+  constructor(readonly retryAfterSeconds: number) {
+    super(429, 'rate_limited');
+  }
+}
+
 async function limited(deps: GateOutcomeRouterDeps, key: string, limit: number, res: Response): Promise<boolean> {
   if (!deps.cache) return false;
   try {
@@ -48,7 +54,25 @@ async function limited(deps: GateOutcomeRouterDeps, key: string, limit: number, 
   return false;
 }
 
+function domainRateLimiter(deps: GateOutcomeRouterDeps): ((gateDomain: string) => Promise<void>) | undefined {
+  if (!deps.cache) return undefined;
+  return async (gateDomain: string): Promise<void> => {
+    try {
+      const rl = await deps.cache!.checkRateLimit(`rl:gate-outcome:domain:${gateDomain.toLowerCase()}`, GATE_OUTCOME_DOMAIN_LIMIT_PER_MIN, 60);
+      if (!rl.allowed) throw new GateOutcomeRateLimitedError(rl.retryAfter || 60);
+    } catch (err) {
+      if (err instanceof GateOutcomeRateLimitedError) throw err;
+      console.error('[GateOutcomes] domain rate-limit check failed (failing open):', err);
+    }
+  };
+}
+
 export function sendOutcomeError(res: Response, err: unknown, where: string): void {
+  if (err instanceof GateOutcomeRateLimitedError) {
+    res.set('Retry-After', String(err.retryAfterSeconds));
+    res.status(429).json({ accepted: false, error: err.reason });
+    return;
+  }
   if (err instanceof GateOutcomeError) {
     res.status(err.status).json({ accepted: false, error: err.reason });
     return;
@@ -60,18 +84,17 @@ export function sendOutcomeError(res: Response, err: unknown, where: string): vo
 /** `POST /v1/gates/outcomes` — mounted at `/v1/gates`. */
 export function createGateOutcomesRouter(deps: GateOutcomeRouterDeps): Router {
   const router = Router();
+  const assertDomainRateLimit = domainRateLimiter(deps);
   router.post('/outcomes', async (req: Request, res: Response): Promise<void> => {
     try {
       const ip = rateLimitIpKey(req.ip || req.socket.remoteAddress || 'unknown');
       if (await limited(deps, `rl:gate-outcome:ip:${ip}`, GATE_OUTCOME_IP_LIMIT_PER_MIN, res)) return;
-      const gate = (req.body as { gate?: unknown } | undefined)?.gate;
-      if (typeof gate === 'string' && gate.length <= 253
-        && await limited(deps, `rl:gate-outcome:domain:${gate.toLowerCase()}`, GATE_OUTCOME_DOMAIN_LIMIT_PER_MIN, res)) return;
       const accepted = await acceptGateOutcome({
         db: deps.db,
         peBuffer: deps.peBuffer,
         recordPEAccrual: deps.recordPEAccrual,
         fetchRequesterKeys: deps.fetchRequesterKeys ?? ((d) => fetchRequesterKeysGuarded(d)),
+        ...(assertDomainRateLimit ? { assertDomainRateLimit } : {}),
         ...(deps.env ? { env: deps.env } : {}),
       }, req.body);
       res.status(201).json({ accepted: true, ...accepted });
@@ -83,14 +106,12 @@ export function createGateOutcomesRouter(deps: GateOutcomeRouterDeps): Router {
     try {
       const ip = rateLimitIpKey(req.ip || req.socket.remoteAddress || 'unknown');
       if (await limited(deps, `rl:gate-outcome:ip:${ip}`, GATE_OUTCOME_IP_LIMIT_PER_MIN, res)) return;
-      const gate = (req.body as { gate?: unknown } | undefined)?.gate;
-      if (typeof gate === 'string' && gate.length <= 253
-        && await limited(deps, `rl:gate-outcome:domain:${gate.toLowerCase()}`, GATE_OUTCOME_DOMAIN_LIMIT_PER_MIN, res)) return;
       const withdrawn = await withdrawGateOutcome({
         db: deps.db,
         peBuffer: deps.peBuffer,
         recordPEAccrual: deps.recordPEAccrual,
         fetchRequesterKeys: deps.fetchRequesterKeys ?? ((d) => fetchRequesterKeysGuarded(d)),
+        ...(assertDomainRateLimit ? { assertDomainRateLimit } : {}),
         ...(deps.env ? { env: deps.env } : {}),
       }, req.body);
       res.status(201).json({ withdrawn: true, ...withdrawn });

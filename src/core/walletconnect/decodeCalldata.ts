@@ -16,9 +16,9 @@
  *    malicious token exploits. We surface a caution instead of a clean count.
  *  - "Unlimited" is decimals-aware for known tokens (a drain-all approval of a
  *    6-decimal stablecoin sits far below the absolute 2^200 ceiling).
- *  - approve(address,uint256) shares its selector between ERC-20 (amount) and
- *    ERC-721 (tokenId); for unknown contracts we cannot tell them apart, so we
- *    never infer an "unlimited" amount there.
+ *  - For an unknown token we still flag approvals `>= 2^200` (such as
+ *    `MaxUint256`) as unlimited; ordinary bounded integers (`< 2^200`, which
+ *    covers real ERC-721 tokenIds) stay non-unlimited.
  *  - Undecodable / malformed calldata surfaces as a caution, never a silent
  *    "0 ETH" native transfer.
  *
@@ -38,6 +38,25 @@
  */
 import { ethers } from 'ethers';
 import { TOKEN_ADDRESSES } from '../chains/evm/config';
+import { verifiedProtocolSnapshot } from '../protocol/runtime';
+import { BUILT_IN_PROTOCOL_PROOF } from '../protocol/proof.generated';
+
+let _fallbackBasePvtAddress: string | null | undefined;
+function getBasePvtAddress(): string | null {
+    try {
+        return verifiedProtocolSnapshot().addresses.kernel;
+    } catch {
+        if (_fallbackBasePvtAddress === undefined) {
+            try {
+                const parsed = JSON.parse(BUILT_IN_PROTOCOL_PROOF) as { addresses?: { kernel?: unknown } };
+                _fallbackBasePvtAddress = typeof parsed.addresses?.kernel === 'string' ? parsed.addresses.kernel : null;
+            } catch {
+                _fallbackBasePvtAddress = null;
+            }
+        }
+        return _fallbackBasePvtAddress;
+    }
+}
 
 // Minimal ABI for value-bearing / authority-granting calls. Mirrors the
 // AgentExecutionGate ERC20_IFACE convention. Constructed lazily so that
@@ -140,13 +159,20 @@ export interface ResolvedToken {
  * can't verify).
  */
 export function resolveToken(address: string, chainId: number): ResolvedToken {
+    if (!address) return { known: false };
+    const lower = address.toLowerCase();
     const table = TOKEN_ADDRESSES[chainId];
-    if (table && address) {
-        const lower = address.toLowerCase();
+    if (table) {
         for (const symbol of Object.keys(table)) {
             if (table[symbol].toLowerCase() === lower) {
                 return { symbol, decimals: SYMBOL_DECIMALS[symbol], known: true };
             }
+        }
+    }
+    if (chainId === 8453) {
+        const pvtAddr = getBasePvtAddress();
+        if (pvtAddr && pvtAddr.toLowerCase() === lower) {
+            return { symbol: 'PVT', decimals: 18, known: true };
         }
     }
     return { known: false };
@@ -248,7 +274,7 @@ function buildApprove(
     const isUnlimited =
         token.known && typeof token.decimals === 'number'
             ? isEffectivelyUnlimited(amount, token.decimals)
-            : false;
+            : amount >= UNLIMITED_THRESHOLD;
     return {
         kind: 'erc20_approve',
         selector,

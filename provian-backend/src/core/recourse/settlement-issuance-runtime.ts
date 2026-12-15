@@ -31,6 +31,7 @@ const fail = (reason:string):never => { throw Error(`recourse_settlement_executi
 /** Why a payee is withheld while its owner changes membership. */
 export const MEMBERSHIP_TRANSITION_PENDING = 'recourse_membership_transition_pending';
 export const ADDRESS_BINDING_PENDING = 'recourse_address_binding_pending';
+export const UNKNOWN_ADDRESS_BINDING = 'recourse_unknown_binding';
 /**
  * A recipient cannot be paid right now, through no fault of the batch or of the system: its owner
  * is part-way through joining, leaving or renewing, and until that completes the owner's
@@ -61,11 +62,31 @@ function bindingAfterCheckpoint(row: FirebaseFirestore.DocumentSnapshot, block: 
 export async function issuancePayeeHold(
   db: Firestore, address: string, finalizedBlock = () => createRecourseChainPort().finalizedBlock(),
 ): Promise<string | null> {
-  const row=await db.collection(R.addresses).doc(address.toLowerCase()).get();
-  if (row.get('chainBindingStatus') === 'pending') return ADDRESS_BINDING_PENDING;
+  const normalized = address.toLowerCase();
+  const row=await db.collection(R.addresses).doc(normalized).get();
+  if (!row.exists) {
+    const deployment = await breakDeploymentChain().deployment();
+    const binding = await publicBinding(normalized, deployment);
+    return /^0x0+$/.test(binding) ? null : UNKNOWN_ADDRESS_BINDING;
+  }
+  const bindingStatus: unknown = row.get('chainBindingStatus');
+  if (bindingStatus !== undefined && bindingStatus !== 'confirmed') return ADDRESS_BINDING_PENDING;
   const boundBlock: unknown = row.get('boundBlock');
   if (typeof boundBlock === 'number' && bindingAfterCheckpoint(row, await finalizedBlock())) return ADDRESS_BINDING_PENDING;
-  const ownerIdentity:unknown=row.exists?row.get('ownerIdentity'):null;
+  const rowIdentity: unknown = row.get('identity');
+  if (bindingStatus === 'confirmed' && typeof rowIdentity === 'string') {
+    const ownerIdentityField: unknown = row.get('ownerIdentity');
+    const identityRow = await db.collection(R.identities).doc(rowIdentity).get();
+    if (!identityRow.exists || identityRow.get('ownerIdentity') !== ownerIdentityField
+      || identityRow.get('recoveryGeneration') !== row.get('recoveryGeneration')) {
+      return UNKNOWN_ADDRESS_BINDING;
+    }
+    const deployment = await breakDeploymentChain().deployment();
+    if (await publicBinding(normalized, deployment) !== rowIdentity) return UNKNOWN_ADDRESS_BINDING;
+    const state = await readRecoursePoolState(rowIdentity, deployment);
+    if (state.currentAddress !== normalized) return UNKNOWN_ADDRESS_BINDING;
+  }
+  const ownerIdentity:unknown=row.get('ownerIdentity');
   if(typeof ownerIdentity!=='string'||!await ownerTransitionPending(db,ownerIdentity))return null;
   try{if(await lapseUnsignedMembershipTransition(db,ownerIdentity)&&!await ownerTransitionPending(db,ownerIdentity))return null;}
   catch{return MEMBERSHIP_TRANSITION_PENDING;}
@@ -152,7 +173,10 @@ export async function assertCurrentPrivateIssuance(db:Firestore,record:PrivateIs
     const binding=await publicBinding(ticket.account,deployment);
     const row=await db.collection(R.addresses).doc(ticket.account).get();
     if(!row.exists){if(!/^0x0+$/.test(binding)||ticket.protectedMember||ticket.contribution!=='0'||ticket.consentNonce!=='0')return fail('binding');continue;}
-    if(row.get('identity')!==binding||row.get('kernel')!==batch.domain.kernel||row.get('chainBindingStatus')!=='confirmed')return fail('binding');
+    const identityRow=await db.collection(R.identities).doc(binding).get();
+    if(row.get('identity')!==binding||row.get('kernel')!==batch.domain.kernel||row.get('chainBindingStatus')!=='confirmed'
+      ||!identityRow.exists||identityRow.get('ownerIdentity')!==row.get('ownerIdentity')
+      ||identityRow.get('recoveryGeneration')!==row.get('recoveryGeneration'))return fail('binding');
     const state=await readRecoursePoolState(binding,deployment);
     if(state.currentAddress!==ticket.account||state.consentNonce!==ticket.consentNonce||(ticket.protectedMember&&!state.addressConsent)
       ||state.signedRuleHash!==batch.context.membershipRuleHash)return fail('consent');
@@ -234,12 +258,19 @@ async function planPrivateIssuanceExecution(db:Firestore,parent:SettlementBatchD
       const binding=await publicBinding(r.account,deployment);
       let consentNonce='0',consenting=false;
       if(!row.exists){
-        if(!/^0x0+$/.test(binding))return fail('unknown_binding');
+        if(!/^0x0+$/.test(binding))throw new IssuanceRecipientWithheld(UNKNOWN_ADDRESS_BINDING);
         unadmitted.push({ordinal:r.ordinal,ownerIdentity:null,addressRecordHash:null});
       }else{
-        if(row.get('identity')!==binding||row.get('kernel')!==domain.kernel||row.get('chainBindingStatus')!=='confirmed')return fail('binding');
+        if(row.get('chainBindingStatus')!=='confirmed')throw new IssuanceRecipientWithheld(ADDRESS_BINDING_PENDING);
+        const identityRow=await db.collection(R.identities).doc(binding).get();
+        if(row.get('identity')!==binding||row.get('kernel')!==domain.kernel
+          ||!identityRow.exists||identityRow.get('ownerIdentity')!==row.get('ownerIdentity')
+          ||identityRow.get('recoveryGeneration')!==row.get('recoveryGeneration')){
+          throw new IssuanceRecipientWithheld(UNKNOWN_ADDRESS_BINDING);
+        }
         const state=await readRecoursePoolState(binding,deployment);
-        if(state.currentAddress!==r.account||state.signedRuleHash!==context.membershipRuleHash)return fail('binding');
+        if(state.currentAddress!==r.account)throw new IssuanceRecipientWithheld(UNKNOWN_ADDRESS_BINDING);
+        if(state.signedRuleHash!==context.membershipRuleHash)return fail('binding');
         consentNonce=state.consentNonce;
         consenting=state.addressConsent;
         const ownerIdentity=String(row.get('ownerIdentity')),accountRow=await db.collection(C.owners).doc(ownerIdentity).get();

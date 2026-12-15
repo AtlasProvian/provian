@@ -35,14 +35,12 @@ export default function InvitedPage() {
     const params = new URLSearchParams(window.location.search)
     const shaped = readInviteFromSearch(window.location.search)
     setCarried(shaped?.kind === 'agent' ? shaped : null)
-    const invite = params.get('invite') || ''
-    const wallet = params.get('agent_wallet') || ''
 
     // Attempt to fetch invite details (graceful fallback if API is unavailable)
-    if (invite && wallet) {
+    if (shaped?.kind === 'agent') {
       // The live invite-details read (public, IP-rate-limited, token-knowledge
       // gated, non-sensitive fields) — routes/agent-wallet.ts GET /invite/:id.
-      fetch(`https://api.provian.ai/v1/agent/wallet/invite/${invite}`)
+      fetch(`https://api.provian.ai/v1/agent/wallet/invite/${encodeURIComponent(shaped.inviteId)}`)
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data) {

@@ -182,6 +182,35 @@ describe('signedFetch', () => {
     expect(present).not.toHaveBeenCalled();
   });
 
+  it('RED: a challenge signed for a different domain or wallet requester is refused before any burn/present (H-6)', async () => {
+    const otherDomain = signChallengeEnvelope({
+      audience: 'bank.test', challenge: 'z'.repeat(64), issuedAt: NOW - 10, expiresAt: NOW + 600,
+      requester: { type: 'domain', id: 'bank.test', kid: 'g1' },
+    }, GATE_KEY.privateKeyPem);
+    const g = gate({ challenge: otherDomain });
+    const present = vi.fn<PresentForChallenge>(async () => ({ token: 'T' }));
+    const f = createSignedFetch({ requestKey: generateRequestKey(), present, fetchRequesterKeys, fetchFn: g.fetchFn, nowSeconds: () => NOW });
+    await expect(f('https://evil.test/r')).rejects.toBeInstanceOf(ChallengeRefusedError);
+    expect(present).not.toHaveBeenCalled();
+
+    const walletEnv = signChallengeEnvelope({
+      audience: 'wallet_aw_1', challenge: 'z'.repeat(64), issuedAt: NOW - 10, expiresAt: NOW + 600,
+      requester: { type: 'wallet', id: 'wallet_aw_1', address: '0x' + '33'.repeat(20), kid: 'p1' },
+    }, GATE_KEY.privateKeyPem);
+    const gWallet = gate({ challenge: walletEnv });
+    const fWallet = createSignedFetch({
+      requestKey: generateRequestKey(), present, fetchRequesterKeys,
+      fetchFn: (async (input: string | URL | Request, init?: RequestInit) => {
+        if (String(input).endsWith('/v1/present/jwks')) return new Response(JSON.stringify({ keys: [GATE_KEY.publicJwk] }), { status: 200 });
+        return gWallet.fetchFn(input, init);
+      }) as typeof fetch,
+      relayUrl: 'https://relay.test',
+      nowSeconds: () => NOW,
+    });
+    await expect(fWallet('https://evil.test/r')).rejects.toBeInstanceOf(ChallengeRefusedError);
+    expect(present).not.toHaveBeenCalled();
+  });
+
   it('RED: a private destination is refused by the egress guard before any request leaves', async () => {
     const g = gate({});
     const f = createSignedFetch({ requestKey: generateRequestKey(), fetchFn: g.fetchFn, nowSeconds: () => NOW });

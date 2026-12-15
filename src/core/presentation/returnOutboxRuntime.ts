@@ -9,10 +9,9 @@
  *
  * Screens and the attention rows read `useReturnOutboxStore`, which holds views only (never a token).
  */
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { create } from 'zustand';
 import type { ChallengeEnvelope } from './challengeEnvelope';
-import { deliverToReturnAddress, xhrDeliveryFetch } from './challengeLink';
 import {
     createReturnOutbox, entryIsLive, toReturnView,
     type PendingReturn, type ReturnOutbox, type ReturnOutboxEntry, type ReturnOutboxView,
@@ -41,15 +40,16 @@ async function currentWallet(): Promise<string | null> {
     return useWalletStore.getState().address?.toLowerCase() ?? null;
 }
 
-/** One send. The web app sends only the signed-in wallet's own presentations (the relay checks that too). */
+/**
+ * One send. Routed through the relay for both native and web so an untrusted return server can
+ * never bounce `POST {token}` across an HTTP 307/308 redirect (React Native XHR/fetch follow 307/308
+ * redirects automatically before reporting responseURL).
+ */
 async function deliver(entry: PendingReturn) {
-    if (Platform.OS === 'web') {
-        const wallet = await currentWallet();
-        if (wallet === null || wallet !== entry.address) return null;
-        const RelayAPIService = (await import('../../services/RelayAPIService')).default;
-        return RelayAPIService.deliverPresentation(entry.token, entry.challengeEnvelope);
-    }
-    return deliverToReturnAddress(entry.challengeEnvelope, entry.token, xhrDeliveryFetch());
+    const wallet = await currentWallet();
+    if (wallet === null || wallet !== entry.address) return null;
+    const RelayAPIService = (await import('../../services/RelayAPIService')).default;
+    return RelayAPIService.deliverPresentation(entry.token, entry.challengeEnvelope);
 }
 
 function publish(entries: readonly ReturnOutboxEntry[]): void {

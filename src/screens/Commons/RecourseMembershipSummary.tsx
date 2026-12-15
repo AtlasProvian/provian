@@ -3,6 +3,17 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { COLORS, SPACING } from '../../constants/theme';
 import { pvtAmount, type RecourseView } from '../../core/recourse/service';
+import signedRuleDefault from '../../../config/recourse-membership-rule.json';
+
+export function recourseRuleParams(
+  view?: Pick<RecourseView, 'participationBurnAtomic' | 'noEarningsContributionAtomic' | 'earningsBps'> | null,
+): { burn: string; percent: number; reserve: string } {
+  return {
+    burn: pvtAmount(view?.participationBurnAtomic ?? signedRuleDefault.participationBurnAtomic),
+    percent: (view?.earningsBps ?? signedRuleDefault.earningsBps) / 100,
+    reserve: pvtAmount(view?.noEarningsContributionAtomic ?? signedRuleDefault.noEarningsContributionAtomic),
+  };
+}
 
 export function RecourseMembershipSummary({ view, pending = false, statusText }: { view: RecourseView; pending?: boolean; statusText?: string }): React.JSX.Element {
   const { t, i18n } = useTranslation();

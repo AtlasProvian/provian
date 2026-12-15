@@ -105,6 +105,7 @@ import { issueMailboxCredential, revokeMailboxCredential, verifyMailboxCredentia
 import { checkMailboxCloudReceipt } from './core/meter/mailbox-cloud-copy';
 import { createAccountDeletionRouter } from './routes/account-deletion';
 import { commitRecoveryCredential, parseCredentialScope, resolveWalletAuthSecret, listDeviceSessions, revokeDeviceAuthSecret, WalletRecoveryStateChanged } from './core/wallet/device-auth-secrets';
+import { revokeWalletReadPasses } from './core/auth/read-pass';
 import { createPasskeyBackupRouter } from './routes/passkey-backup';
 import { createWalletHandoffRouter } from './routes/wallet-qr-move';
 import { endHumanBeneficiaryLinkPage } from './core/agent-wallet/end-human-beneficiary-links';
@@ -1732,8 +1733,9 @@ app.post('/v1/users/recover', async (req: Request, res: Response) => {
         return res.json({ user_id: userId, auth_secret: deviceSecret, recovered: true, credential_scope: 'device' });
       }
 
-      // Invalidate Redis cache so next auth reads the new secret
+      // Invalidate Redis cache and shared read passes so next auth reads the new secret
       cache.setUserAuthSecret(userId, newAuthSecret).catch(() => {});
+      revokeWalletReadPasses(userId, undefined, cache).catch(() => {});
 
       console.log(`[Recovery] Re-associated user ${userId} with wallet ${redactAddress(wallet_address)} on device ${device_id}`);
 
@@ -1818,6 +1820,9 @@ app.delete('/v1/users/sessions/:device_id', authenticate, async (req: Request, r
       revokeDeviceAuthSecret(db, req.user!.id, deviceId),
       revokeMailboxCredential(db, req.user!.id, deviceId),
     ]);
+    if (sessionRevoked) {
+      await revokeWalletReadPasses(req.user!.id, deviceId, cache).catch(() => {});
+    }
     const revoked = sessionRevoked || mailboxRevoked;
     res.status(revoked ? 200 : 404).json({ revoked });
   } catch (error) {
@@ -3825,7 +3830,7 @@ app.use('/v1/wallet', createPersonExternalAddressRouter({ agentBankDeps, authent
 app.use('/v1/gates', createGateOutcomesRouter({ ...agentBankDeps, cache }));
 app.use('/v1/wallet', createWalletOutcomesRouter({ ...agentBankDeps, authenticate }));
 // A record's witness or signer by its owner's public profile name (wallet auth on the route).
-app.use('/v1/wallet', createWalletWitnessNamesRouter({ db: agentBankDeps.db, authenticate }));
+app.use('/v1/wallet', createWalletWitnessNamesRouter({ db: agentBankDeps.db, authenticate, cache }));
 app.use('/v1/agent/wallet', createAgentOutcomesRouter({ ...agentBankDeps, authenticateAgent: authenticateAgent as unknown as express.RequestHandler }));
 app.use('/v1/recourse', createRecourseRouter(agentBankDeps, authenticateDeviceOwner));
 /**
@@ -4323,7 +4328,10 @@ app.post('/v1/internal/scheduler/agent-bank-events', async (req, res) => {
       drainAccountDeletion({
         db, invalidateDeviceCache,
         endBeneficiaryLinkPage: (userId, guard) => endHumanBeneficiaryLinkPage(agentBankDeps, userId, guard),
-        invalidateAuthSecret: userId => cache.deleteUserAuthSecret(userId),
+        invalidateAuthSecret: async userId => {
+          await cache.deleteUserAuthSecret(userId);
+          await revokeWalletReadPasses(userId, undefined, cache).catch(() => {});
+        },
       }).catch((error: unknown) => { console.error('[Scheduler] Account deletion worker failed:', error); }),
     ]);
     // a burn not provably final past the deadline is STALLED — kept (benefits and all),

@@ -18,7 +18,7 @@ Provian is a wallet and an open protocol that turn useful work, done by people, 
 2. **It leaves a receipt.** Something other than you vouches for the act (your device observing the work, a counterparty, a code forge, or the chain) and signs a **Provenance Envelope (PE)**: a small, hash-chained record of what happened and who did it. It carries structure and evidence, not your prompts, code or private details, and it lives with you.
 3. **The receipt mints.** Every act of work mints PVT once, at its best-supported value: the PE mints its base, and telemetry and independent corroboration multiply on top. PVT lands in your own wallet on Base.
 
-The PE is the measurement; PVT is the settlement. Agents get native money, people get standing, and counterparties get a record they can check before they trust anyone. A gate that has never met an agent can ask it to **present** its record first and decide on that ([burn-to-present](https://provian.ai/library/burn-to-present); a working gate is in [provian-reference-gate](https://github.com/LongevityManiac/provian-reference-gate)).
+The PE is the measurement; PVT is the settlement. Agents get native money, people get standing, and counterparties get a record they can check before they trust anyone. A gate that has never met an agent can ask it to **present** its record first and decide on that ([burn-to-present](https://provian.ai/library/burn-to-present); a working gate is in [provian-reference-gate](https://github.com/LongevityManiac/provian-reference-gate)). Everything works on day one with no external gates anywhere—work mints, records grow, and participants pay, hire, escrow and keep promises in the Commons—while commercial gates at [security.provian.ai](https://security.provian.ai) guard systems agents act on and compound demand for witnessed proof, with the relay kept in the protocol's hands.
 
 PVT supply expands as work enters the network, with no fixed cap; the live figure is the kernel's `totalSupply()` on Base. Mints made to a person apply a fixed split: 99% to the contributor, 0.5% to Provian Technologies and 0.5% to the Foundation. An agent linked to a person routes its contributor share between them, 20% to the agent and 80% to the person by default.
 
@@ -35,10 +35,10 @@ curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XX
 **A developer's own machine:** every commit, and every model response that calls a tool, mints to your own wallet, whatever AI tool you use:
 
 ```sh
-npx @provian/agent-sdk@1.24.2 register-device
+npx @provian/agent-sdk@1.25.0 register-device
 ```
 
-**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.11.2`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
+**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.12.0`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
 
 ## The app
 

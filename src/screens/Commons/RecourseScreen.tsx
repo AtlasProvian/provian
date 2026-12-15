@@ -6,7 +6,7 @@ import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AppParamList } from '../../navigation/types';
-import { RecourseMembershipSummary } from './RecourseMembershipSummary';
+import { RecourseMembershipSummary, recourseRuleParams } from './RecourseMembershipSummary';
 import { RecourseApprovalStatus } from './RecourseApprovalStatus';
 import BackButton from '../../components/BackButton';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
@@ -233,7 +233,7 @@ export default function RecourseScreen({ navigation }: NativeStackScreenProps<Ap
         <Text style={styles.small}>{t('recourse.standing.approvalTerms')}</Text>
         <Text style={styles.small}>{t('recourse.rule')}</Text>
         <Text style={styles.small}>{t('recourse.bindingDetails')}</Text>
-        <Text style={styles.small}>{t('recourse.exitRule')}</Text>
+        <Text style={styles.small}>{t('recourse.exitRule', recourseRuleParams(state))}</Text>
         {state?.requests.map(row => <Text key={row.requestId} selectable style={styles.address}>{t('recourse.allocationRequest')}: {row.requestId}</Text>)}
       </View>
       <View style={styles.card}>

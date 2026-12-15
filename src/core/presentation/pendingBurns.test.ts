@@ -226,4 +226,35 @@ describe('a burn whose presentation was produced is forgotten', () => {
             expect(src).not.toMatch(/markBurnConsumed\(address, \{ burnId \}\)/);
         }
     });
+
+    it('M-16: saved-burn retry or deviceRequired without prepared proof runs preflight instead of skipping recovery', async () => {
+        const { prepareBurnPresentationProof } = await import('./pendingBurns');
+        const preflight = vi.fn(async (id: string) => ({ body: { id, recovered: true } }));
+        const buildProof = vi.fn(async (id: string) => ({ body: { id, recovered: false } }));
+
+        const resumedOut = await prepareBurnPresentationProof({
+            burnId: 'b_saved',
+            txHash: '0xold',
+            resumed: true,
+            deviceRequired: true,
+            prepared: {},
+            preflight,
+            buildProof,
+        });
+        expect(preflight).toHaveBeenCalledWith('b_saved');
+        expect(buildProof).not.toHaveBeenCalled();
+        expect(resumedOut).toEqual({ body: { id: 'b_saved', recovered: true } });
+
+        const freshNoDevice = await prepareBurnPresentationProof({
+            burnId: 'b_fresh',
+            txHash: '0xnew',
+            resumed: false,
+            deviceRequired: false,
+            prepared: {},
+            preflight,
+            buildProof,
+        });
+        expect(buildProof).toHaveBeenCalledWith('b_fresh');
+        expect(freshNoDevice).toEqual({ body: { id: 'b_fresh', recovered: false } });
+    });
 });

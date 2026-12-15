@@ -24,7 +24,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { RedisCache } from '../../cache';
 import { isValidFirestoreDocumentId } from '../../firestore-document-id';
 import { resolveWalletAuthSecret } from '../../core/wallet/device-auth-secrets';
-import { dropWalletReadPasses, isReadPassRequest, readPassEnabled, walletPassKey, walletReadPasses } from '../../core/auth/read-pass';
+import { dropWalletReadPasses, revokeWalletReadPasses, isReadPassRequest, readPassEnabled, walletPassKey, walletReadPasses } from '../../core/auth/read-pass';
 
 export const AUTH_NONCE_TTL_SECONDS = 120;
 /**
@@ -148,8 +148,8 @@ async function verifyWalletTokenFull(
 
   const key = walletPassKey(parsed.userId, parsed.deviceId);
   const pass = { userId: parsed.userId, deviceId: parsed.deviceId, secret: resolved.secret, scope: resolved.scope };
-  if (sharePass) await walletReadPasses.setShared(key, pass, checkedAtMs, deps.cache);
-  else if (readPassEnabled()) walletReadPasses.set(key, pass, checkedAtMs);
+  if (sharePass) await walletReadPasses.setShared(key, pass, checkedAtMs, deps.cache, parsed.userId);
+  else if (readPassEnabled()) walletReadPasses.set(key, pass, checkedAtMs, parsed.userId);
   return { result: { ok: true, userId: parsed.userId, deviceId: parsed.deviceId }, secret: resolved.secret };
 }
 
@@ -365,8 +365,8 @@ async function verifyWalletTokenEnvelope(
   // against that device's secret; every other device against the account secret.
   const resolved = await resolveWalletAuthSecret(deps.db, parsed.userId, parsed.deviceId);
   if (!resolved.ok) {
-    // The database no longer holds a credential for this device: its pass on this instance ends.
-    if (resolved.status === 401) dropWalletReadPasses(parsed.userId, parsed.deviceId);
+    // The database no longer holds a credential for this device: end its pass locally and across shared instances.
+    if (resolved.status === 401) await revokeWalletReadPasses(parsed.userId, parsed.deviceId, deps.cache).catch(() => {});
     return { ok: false, status: resolved.status, error: resolved.error };
   }
 

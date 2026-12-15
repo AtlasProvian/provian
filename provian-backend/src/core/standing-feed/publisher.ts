@@ -280,9 +280,11 @@ export async function publishStandingFeed(deps: PublishStandingFeedDeps): Promis
     if (events.length === 0) {
       if (head.latest_segment === 0) {
         // The feed has never been written: publish its empty first segment so a gate can start.
-        await sink.put(feedSegmentPath(EMPTY_FIRST_SEGMENT.segment), signFeedFile(EMPTY_FIRST_SEGMENT, key.key));
+        await assertLeaseHeld(db, holder, now());
+        await sink.put(feedSegmentPath(EMPTY_FIRST_SEGMENT.segment), signFeedFile(EMPTY_FIRST_SEGMENT, key.key), { ifNoneMatch: '*' });
         const first: FeedHeadState = { latest_seq: 0, latest_entry_sha256: null, latest_segment: 1, segment_sha256: sha256Tagged(EMPTY_FIRST_SEGMENT) };
         await db.runTransaction(async (txn) => {
+          await assertLeaseHeld(db, holder, now(), txn);
           const fresh = await txn.get(headRef);
           const cur = parseFeedHeadState(fresh.exists ? fresh.data() : null);
           if (cur.latest_segment !== 0) throw new StandingFeedPublishError('standing_feed_head_moved');
@@ -290,6 +292,7 @@ export async function publishStandingFeed(deps: PublishStandingFeedDeps): Promis
         });
         head = first;
       }
+      await assertLeaseHeld(db, holder, now());
       await sink.put(FEED_HEAD_PATH, signFeedFile(feedHeadPayload(head, now(), nextBySeconds(env)), key.key));
       return { status: 'idle', sequenced: 0, latest_seq: head.latest_seq, segment: head.latest_segment, more: false };
     }
@@ -298,7 +301,7 @@ export async function publishStandingFeed(deps: PublishStandingFeedDeps): Promis
     // The segment file exists before anything references it. A failure here sequences nothing.
     // Only the lease holder writes a segment name, and only the lease holder can record it below.
     await assertLeaseHeld(db, holder, now());
-    await sink.put(feedSegmentPath(segment.segment), signFeedFile(segment, key.key));
+    await sink.put(feedSegmentPath(segment.segment), signFeedFile(segment, key.key), segment.segment > 1 ? { ifNoneMatch: '*' } : undefined);
 
     const eventsCol = db.collection(STANDING_FEED_EVENTS_COLLECTION);
     await db.runTransaction(async (txn) => {
@@ -320,8 +323,8 @@ export async function publishStandingFeed(deps: PublishStandingFeedDeps): Promis
       txn.set(headRef, { ...next, updated_at_ms: now() });
     });
 
-    // Recorded. A head-file failure here is repaired by the next run, which rewrites the head
-    // from the stored state (the segment it names already exists).
+    // Recorded, and re-verify lease before overwriting head.json so a stalled worker never clobbers a newer head.
+    await assertLeaseHeld(db, holder, now());
     await sink.put(FEED_HEAD_PATH, signFeedFile(feedHeadPayload(next, now(), nextBySeconds(env)), key.key));
     return { status: 'published', sequenced: events.length, latest_seq: next.latest_seq, segment: segment.segment, more: events.length === pageSize };
   } finally {

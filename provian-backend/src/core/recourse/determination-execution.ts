@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { RESTORATION_REQUESTS } from './restoration-request';
+import { RECOURSE_COLLECTIONS } from './ownership';
 import type { LossSnapshot } from './loss-snapshot';
 import { readHistoricalBindingLog, HISTORICAL_BINDING_ABI } from './restoration-binding-log';
 import type { LossMembershipEvidence } from './membership-at-loss';
@@ -171,6 +172,18 @@ export async function prepareRecordedPoolExecution(db:Firestore,requests:readonl
   if(!executed[0]||ticket.request!==request||ticket.identity!==snapshot.identity||ticket.lossHash!==lossHash
     ||String(ticket.maximumLoss)!==snapshot.lossAtomic||outcome.identity!==snapshot.identity||outcome.evidenceHash===`0x${'0'.repeat(64)}`
     ||BigInt(outcome.shortfall)>BigInt(ticket.maximumLoss))throw Error('recourse_execution_result_invalid');
+  if(kind!=='eligibility'){
+   const dest=String(stored.get('recoveryDestination')??stored.get('destination')??ticket.destination).toLowerCase();
+   const [destRow,identityRow]=await Promise.all([
+    db.collection(RECOURSE_COLLECTIONS.addresses).doc(dest).get(),
+    db.collection(RECOURSE_COLLECTIONS.identities).doc(snapshot.identity).get(),
+   ]);
+   if(!destRow.exists||destRow.get('chainBindingStatus')!=='confirmed'||destRow.get('identity')!==snapshot.identity
+     ||!identityRow.exists||destRow.get('ownerIdentity')!==identityRow.get('ownerIdentity')
+     ||destRow.get('recoveryGeneration')!==identityRow.get('recoveryGeneration')){
+    throw Error('recourse_execution_destination_unconfirmed');
+   }
+  }
   memberships.set(request,membership);snapshots.set(request,snapshot);
   const offset=offsets.get(snapshot.identity)??0n;
   if(kind!=='deliver'&&offset===0n)checks.push({target:context.pool,data:RECOURSE_POOL_ABI.encodeFunctionData('outcomeRevision',[snapshot.identity]),

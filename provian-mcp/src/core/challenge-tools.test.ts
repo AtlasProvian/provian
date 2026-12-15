@@ -287,6 +287,30 @@ describe('verify_presentation — accept once by default', () => {
     valid = true;
     expect(parse(await callProvianTool('verify_presentation', args, ctx)).valid).toBe(true);
   });
+
+  it('RED: on hosted /mcp, rotating arbitrary auth keys and spoofing args.presentation.payload.exp cannot bypass accept_once or pin entries (H-10)', async () => {
+    const id = `burn_h10_${Math.random().toString(16).slice(2)}`;
+    const baseCtx1 = ctxWith((url) => url.endsWith('/v1/present/verify')
+      ? json(200, { valid: true, tier: 'reputation', presentation_id: id, requester: null, challenge_expires_at: NOW + 800, exp: NOW + 300 })
+      : null, { auth: { apiKey: 'fake_key_1', apiSecret: 'x' }, mode: 'remote' }).ctx;
+    const baseCtx2 = ctxWith((url) => url.endsWith('/v1/present/verify')
+      ? json(200, { valid: true, tier: 'reputation', presentation_id: id, requester: null, challenge_expires_at: NOW + 800, exp: NOW + 300 })
+      : null, { auth: { apiKey: 'fake_key_2', apiSecret: 'y' }, mode: 'remote' }).ctx;
+    const first = parse(await callProvianTool('verify_presentation', {
+      delivered_body: { token },
+      presentation: { payload: { exp: 9007199254740000 } },
+      audience: 'gate.example.com',
+      challenge: 'a'.repeat(64),
+    }, baseCtx1));
+    expect(first.valid).toBe(true);
+    const second = parse(await callProvianTool('verify_presentation', {
+      delivered_body: { token },
+      presentation: { payload: { exp: 9007199254740000 } },
+      audience: 'gate.example.com',
+      challenge: 'a'.repeat(64),
+    }, baseCtx2));
+    expect(second).toMatchObject({ valid: false, reason: 'replayed', presentation_id: id });
+  });
 });
 
 describe('present_in_thread / answer_challenge — verdict when a challenge_envelope is carried', () => {

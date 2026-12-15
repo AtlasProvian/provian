@@ -240,4 +240,26 @@ describe('the Cloudflare R2 sink', () => {
     expect(await run(db, sink)).toMatchObject({ status: 'published', latest_seq: 1 });
     expect(sent.some((r) => r.url.endsWith('/feed/v1/head.json'))).toBe(true);
   });
+
+  it('RED (L-2): losing the lease before writing head.json aborts without overwriting the head and uses If-None-Match on immutable segments', async () => {
+    const db = createFakeFirestore();
+    const putCalls: Array<{ path: string; opts: unknown }> = [];
+    let expireLeaseBeforeHead = false;
+    const sink: StandingFeedSink = {
+      async put(p, _body, opts) {
+        putCalls.push({ path: p, opts });
+        if (expireLeaseBeforeHead && p.includes('/segments/000000000002')) {
+          db.store.set(`${STANDING_FEED_STATE_COLLECTION}/${STANDING_FEED_LEASE_DOC}`, { holder: 'other-worker', expires_at_ms: NOW + 60_000 });
+        }
+      },
+    };
+    await run(db, sink); // bootstrap empty segment 1 (ifNoneMatch: '*')
+    stage(db, { kind: 'adverse_event', wallet: 'w1', source: 'pe_1', atMs: NOW });
+    await run(db, sink); // seq 1 replaces segment 1
+    stage(db, { kind: 'adverse_event', wallet: 'w1', source: 'pe_2', atMs: NOW + 1 });
+    expireLeaseBeforeHead = true;
+    await expect(run(db, sink, { holder: 'worker-a' })).rejects.toThrow('standing_feed_lease_lost');
+    expect(putCalls.filter((c) => c.path.includes('/segments/000000000002'))[0]?.opts).toEqual({ ifNoneMatch: '*' });
+    expect(putCalls.filter((c) => c.path === FEED_HEAD_PATH)).toHaveLength(2);
+  });
 });

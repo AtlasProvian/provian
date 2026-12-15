@@ -10,6 +10,25 @@
  */
 
 import { TOKEN_ADDRESSES } from '../chains/evm/config';
+import { verifiedProtocolSnapshot } from '../protocol/runtime';
+import { BUILT_IN_PROTOCOL_PROOF } from '../protocol/proof.generated';
+
+let _fallbackBasePvtAddress: string | null | undefined;
+function getBasePvtAddress(): string | null {
+    try {
+        return verifiedProtocolSnapshot().addresses.kernel;
+    } catch {
+        if (_fallbackBasePvtAddress === undefined) {
+            try {
+                const parsed = JSON.parse(BUILT_IN_PROTOCOL_PROOF) as { addresses?: { kernel?: unknown } };
+                _fallbackBasePvtAddress = typeof parsed.addresses?.kernel === 'string' ? parsed.addresses.kernel : null;
+            } catch {
+                _fallbackBasePvtAddress = null;
+            }
+        }
+        return _fallbackBasePvtAddress;
+    }
+}
 
 export interface TokenVerificationResult {
     /** Whether the contract address matches the canonical address for this token on this chain */
@@ -27,7 +46,22 @@ export interface TokenVerificationResult {
 }
 
 /** Tokens that are commonly impersonated and should always be verified */
-const VERIFIED_SYMBOLS = new Set(['USDC', 'USDT', 'USDC.e', 'DAI', 'WETH', 'PVT']);
+const VERIFIED_SYMBOLS = new Set(['USDC', 'USDT', 'USDC.E', 'DAI', 'WETH', 'PVT']);
+
+function resolveCanonicalAddress(normalizedSymbol: string, chainId: number): string | null {
+    const chainTokens = TOKEN_ADDRESSES[chainId];
+    if (chainTokens) {
+        for (const [sym, addr] of Object.entries(chainTokens)) {
+            if (sym.toUpperCase() === normalizedSymbol) {
+                return addr;
+            }
+        }
+    }
+    if (normalizedSymbol === 'PVT' && chainId === 8453) {
+        return getBasePvtAddress();
+    }
+    return null;
+}
 
 /**
  * Verify that a token's contract address matches the canonical address
@@ -41,25 +75,9 @@ export function verifyTokenAddress(
     const normalizedSymbol = tokenSymbol.toUpperCase();
     const normalizedAddress = contractAddress.toLowerCase();
 
-    // Get canonical addresses for this chain
-    const chainTokens = TOKEN_ADDRESSES[chainId];
+    const canonicalAddress = resolveCanonicalAddress(normalizedSymbol, chainId);
 
-    // If we don't have canonical addresses for this chain, we can't verify
-    if (!chainTokens) {
-        return {
-            isCanonical: false,
-            expectedAddress: null,
-            actualAddress: contractAddress,
-            tokenSymbol,
-            chainId,
-            // No warning - we simply don't know this chain's addresses
-        };
-    }
-
-    // Find the canonical address for this token on this chain
-    const canonicalAddress = chainTokens[normalizedSymbol] || chainTokens[tokenSymbol];
-
-    // If we don't have a canonical address for this token, we can't verify
+    // If we don't have a canonical address for this token on this chain, we can't verify
     if (!canonicalAddress) {
         return {
             isCanonical: false,
@@ -67,8 +85,8 @@ export function verifyTokenAddress(
             actualAddress: contractAddress,
             tokenSymbol,
             chainId,
-            // Only warn for commonly impersonated tokens
-            warning: VERIFIED_SYMBOLS.has(normalizedSymbol)
+            // Only warn for commonly impersonated tokens when the chain itself is known
+            warning: TOKEN_ADDRESSES[chainId] && VERIFIED_SYMBOLS.has(normalizedSymbol)
                 ? `No canonical address found for ${tokenSymbol} on chain ${chainId}. This token may not be genuine.`
                 : undefined,
         };

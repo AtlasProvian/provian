@@ -24,6 +24,8 @@ import { parseRequesterKeyDocument, REQUESTER_WELL_KNOWN_PATH, type RequesterJwk
 export const REQUESTER_KEYS_MAX_BYTES = 64 * 1024;
 export const REQUESTER_KEYS_TIMEOUT_MS = 5000;
 export const REQUESTER_KEYS_CACHE_MS = 5 * 60 * 1000;
+export const REQUESTER_KEYS_CACHE_MAX_ENTRIES = 1024;
+export const REQUESTER_KEYS_NEGATIVE_CACHE_MS = 10 * 1000;
 /** The DNS step's own bound (the transfer is bounded by REQUESTER_KEYS_TIMEOUT_MS end to end). */
 export const REQUESTER_KEYS_DNS_TIMEOUT_MS = 3000;
 
@@ -81,11 +83,28 @@ function pinnedGet(url: string, pinnedIp: string): Promise<Buffer | null> {
   }).finally(() => agent.destroy());
 }
 
-const cache = new Map<string, { keys: RequesterJwk[]; atMs: number }>();
+type CachedKeys = { keys: RequesterJwk[]; atMs: number } | { errorMessage: string; atMs: number };
+const cache = new Map<string, CachedKeys>();
+const inflight = new Map<string, Promise<RequesterJwk[]>>();
 
 /** Test-only: clear the per-domain cache. */
 export function clearRequesterKeyCache(): void {
   cache.clear();
+  inflight.clear();
+}
+
+function setRequesterCache(domain: string, entry: CachedKeys, now: number): void {
+  cache.delete(domain);
+  for (const [k, v] of cache) {
+    const ttl = 'keys' in v ? REQUESTER_KEYS_CACHE_MS : REQUESTER_KEYS_NEGATIVE_CACHE_MS;
+    if (now - v.atMs >= ttl) cache.delete(k);
+  }
+  while (cache.size >= REQUESTER_KEYS_CACHE_MAX_ENTRIES) {
+    const oldest = cache.keys().next();
+    if (oldest.done) break;
+    cache.delete(oldest.value);
+  }
+  cache.set(domain, entry);
 }
 
 /**
@@ -96,22 +115,50 @@ export async function fetchRequesterKeysGuarded(domain: string, deps: RequesterK
   if (!DOMAIN_RE.test(domain)) throw new Error('requester domain is not a DNS hostname');
   const now = deps.nowMs ? deps.nowMs() : Date.now();
   const hit = cache.get(domain);
-  if (hit && now - hit.atMs < REQUESTER_KEYS_CACHE_MS) return hit.keys;
-
-  const addresses = await withDeadline((deps.resolveHostname ?? defaultResolve)(domain), REQUESTER_KEYS_DNS_TIMEOUT_MS, 'requester domain resolution');
-  if (addresses.length === 0) throw new Error('requester domain does not resolve');
-  for (const addr of addresses) {
-    if (!net.isIP(addr) || isPrivateIp(addr)) throw new Error('requester domain resolves to a private address');
+  if (hit) {
+    if ('keys' in hit && now - hit.atMs < REQUESTER_KEYS_CACHE_MS) {
+      cache.delete(domain);
+      cache.set(domain, hit);
+      return hit.keys;
+    }
+    if ('errorMessage' in hit && now - hit.atMs < REQUESTER_KEYS_NEGATIVE_CACHE_MS) {
+      throw new Error(hit.errorMessage);
+    }
+    cache.delete(domain);
   }
-  const url = `https://${domain}${REQUESTER_WELL_KNOWN_PATH}`;
-  // The injected `get` seam gets the same end-to-end bound as the pinned GET.
-  const body = await withDeadline((deps.get ?? pinnedGet)(url, addresses[0]), REQUESTER_KEYS_TIMEOUT_MS + 250, 'requester key fetch')
-    .catch(() => null);
-  if (!body) throw new Error('requester key document unreachable');
-  let parsed: unknown;
-  try { parsed = JSON.parse(body.toString('utf8')); } catch { throw new Error('requester key document is not JSON'); }
-  const keys = parseRequesterKeyDocument(parsed);
-  if (keys.length === 0) throw new Error('requester key document has no Ed25519 keys');
-  cache.set(domain, { keys, atMs: now });
-  return keys;
+
+  const useCoalescing = !deps.resolveHostname && !deps.get && !deps.nowMs;
+  const existing = useCoalescing ? inflight.get(domain) : undefined;
+  if (existing) return existing;
+
+  const task = (async (): Promise<RequesterJwk[]> => {
+    try {
+      const addresses = await withDeadline((deps.resolveHostname ?? defaultResolve)(domain), REQUESTER_KEYS_DNS_TIMEOUT_MS, 'requester domain resolution');
+      if (addresses.length === 0) throw new Error('requester domain does not resolve');
+      for (const addr of addresses) {
+        if (!net.isIP(addr) || isPrivateIp(addr)) throw new Error('requester domain resolves to a private address');
+      }
+      const url = `https://${domain}${REQUESTER_WELL_KNOWN_PATH}`;
+      // The injected `get` seam gets the same end-to-end bound as the pinned GET.
+      const body = await withDeadline((deps.get ?? pinnedGet)(url, addresses[0]), REQUESTER_KEYS_TIMEOUT_MS + 250, 'requester key fetch')
+        .catch(() => null);
+      if (!body) throw new Error('requester key document unreachable');
+      let parsed: unknown;
+      try { parsed = JSON.parse(body.toString('utf8')); } catch { throw new Error('requester key document is not JSON'); }
+      const keys = parseRequesterKeyDocument(parsed);
+      if (keys.length === 0) throw new Error('requester key document has no Ed25519 keys');
+      setRequesterCache(domain, { keys, atMs: now }, now);
+      return keys;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'requester key fetch failed';
+      setRequesterCache(domain, { errorMessage: message, atMs: now }, now);
+      throw err;
+    }
+  })();
+
+  if (useCoalescing) {
+    inflight.set(domain, task);
+    void task.finally(() => { inflight.delete(domain); });
+  }
+  return task;
 }

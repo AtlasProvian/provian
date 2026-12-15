@@ -38,7 +38,7 @@ export interface InjectedMetricsPayload {
 }
 
 export interface WebViewOnMessageEvent {
-    nativeEvent: { data: string };
+    nativeEvent: { data: string; url?: string };
 }
 
 export type OnMessageFn = (event: WebViewOnMessageEvent) => void;
@@ -47,6 +47,8 @@ export interface OnMessageHandlerOptions {
     buffer?: MetricsBuffer;
     now?: () => number;
     onDrop?: (reason: string) => void;
+    expectedProvider?: string;
+    isAllowedOrigin?: (url: string) => boolean;
 }
 
 /**
@@ -60,6 +62,13 @@ export function createOnMessageHandler(opts: OnMessageHandlerOptions = {}): OnMe
     const onDrop = opts.onDrop ?? (() => {});
 
     return function onMessage(event: WebViewOnMessageEvent): void {
+        if (opts.isAllowedOrigin) {
+            const originUrl = event?.nativeEvent?.url;
+            if (typeof originUrl !== 'string' || !opts.isAllowedOrigin(originUrl)) {
+                onDrop('disallowed-origin');
+                return;
+            }
+        }
         const raw = event?.nativeEvent?.data;
         if (typeof raw !== 'string' || raw.length === 0) {
             onDrop('empty-or-non-string-data');
@@ -77,6 +86,7 @@ export function createOnMessageHandler(opts: OnMessageHandlerOptions = {}): OnMe
         const reply = validateModelReply(parsed);
         if (reply) {
             if (!ENABLED_PROVIDERS.includes(reply.provider)) { onDrop('provider-not-in-catalog'); return; }
+            if (opts.expectedProvider && reply.provider !== opts.expectedProvider) { onDrop('provider-mismatch'); return; }
             buffer.push({
                 provider: reply.provider, surface: 'mobile_wrapper', receivedAtMs: now(),
                 turnCount: 0, charCount: 0, imageCount: 0, videoSeconds: 0,
@@ -97,6 +107,10 @@ export function createOnMessageHandler(opts: OnMessageHandlerOptions = {}): OnMe
         // allowlist.
         if (!ENABLED_PROVIDERS.includes(payload.provider)) {
             onDrop('provider-not-in-catalog');
+            return;
+        }
+        if (opts.expectedProvider && payload.provider !== opts.expectedProvider) {
+            onDrop('provider-mismatch');
             return;
         }
 

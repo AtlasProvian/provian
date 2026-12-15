@@ -3495,6 +3495,7 @@ export class CommonsInstitutions {
     /** `provisional` = accepted at inclusion, finality check pending; `final` = past 12 blocks. */
     finality?: 'provisional' | 'final';
   }> {
+    assertPvtChainAllowed(params.chain as Chain);
     const amountStr = typeof params.amountAtomic === 'bigint' ? params.amountAtomic.toString() : String(params.amountAtomic ?? '');
     if (typeof params.txHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(params.txHash)) {
       throw new ProvianValidationError('txHash must be a 0x-prefixed 32-byte hash');
@@ -3613,6 +3614,7 @@ export class CommonsInstitutions {
     rpcUrl: string;
   }): Promise<{ txHash: string; burnId: string; amountAtomic: string; chain: SupportedChain }> {
     const chain = params.chain ?? 'base';
+    assertPvtChainAllowed(chain);
     const amount = typeof params.amountAtomic === 'bigint' ? params.amountAtomic : BigInt(String(params.amountAtomic || '0'));
     if (amount <= 0n) {
       throw new ProvianValidationError('amountAtomic must be a positive integer string (atomic 18-decimal PVT units)');
@@ -5486,7 +5488,7 @@ export class CommonsInstitutions {
    * API auth (Bearer api_key:api_secret); the relay mints a single-use token
    * (device-registration scope only) and emails:
    *
-   *   npx @provian/agent-sdk@1.24.2 register-device --agent-token <token>
+   *   npx @provian/agent-sdk@1.25.0 register-device --agent-token <token>
    *
    * The token is NEVER returned over the wire - the response is { sent,
    * expires_at } only. Work the resulting device witnesses becomes Provenance

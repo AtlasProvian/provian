@@ -277,6 +277,7 @@ export function createPresentRouter(deps: PresentRouterDeps = {}): Router {
           sub: result.sub,
           requester: result.requester,
           challenge_expires_at: result.challenge_expires_at,
+          exp: result.payload.exp,
           predicates: result.predicates ?? [],
           standing: result.standing ?? {},
           disclosed: result.disclosed ?? {},
@@ -295,6 +296,7 @@ export function createPresentRouter(deps: PresentRouterDeps = {}): Router {
           sub: result.sub,
           requester: result.requester,
           challenge_expires_at: result.challenge_expires_at,
+          exp: result.payload.exp,
           payload: result.payload,
         });
       } else if (TRANSIENT_PRESENTATION_REFUSALS.has(result.reason)) {

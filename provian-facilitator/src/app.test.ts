@@ -149,7 +149,7 @@ describe('presentation gate (relay /v1/present/verify)', () => {
   const base = seller('base', '0x2000000000000000000000000000000000000002', { require_presentation: { tier: 'reputation', predicates: [{ field: 'standing.acts', op: 'gte', threshold: 10 }] } });
   const ext = { 'provian-presentation': { token: 't'.repeat(32), challenge: `x402-pay:${payer}` } };
   const answer = (body: unknown) => (async () => new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch;
-  const ok = { valid: true, tier: 'reputation', presentation_id: 'burn-9', presenter_address: payer, predicates: [{ field: 'standing.acts', op: 'gte', result: true }] };
+  const ok = { valid: true, tier: 'reputation', presentation_id: 'burn-9', presenter_address: payer, predicates: [{ field: 'standing.acts', op: 'gte', threshold: 10, result: true }] };
 
   it('passes a valid presentation bound to this seller and this buyer', async () => {
     const calls: Array<{ url: string; body: string }> = [];
@@ -169,7 +169,8 @@ describe('presentation gate (relay /v1/present/verify)', () => {
     ['relay says invalid', ext, { valid: false, reason: 'expired' }, 'presentation_invalid'],
     ['wrong tier', ext, { ...ok, tier: 'pe_fact' }, 'presentation_tier_mismatch'],
     ['another presenter', ext, { ...ok, presenter_address: '0x9999999999999999999999999999999999999999' }, 'presentation_presenter_mismatch'],
-    ['predicate false', ext, { ...ok, predicates: [{ field: 'standing.acts', op: 'gte', result: false }] }, 'presentation_predicate_unmet'],
+    ['predicate false', ext, { ...ok, predicates: [{ field: 'standing.acts', op: 'gte', threshold: 10, result: false }] }, 'presentation_predicate_unmet'],
+    ['RED (H-9): decoy (field, op) with lower threshold before failing required threshold', ext, { ...ok, predicates: [{ field: 'standing.acts', op: 'gte', threshold: 0, result: true }, { field: 'standing.acts', op: 'gte', threshold: 10, result: false }] }, 'presentation_predicate_unmet'],
     ['predicate unanswered', ext, { ...ok, predicates: [] }, 'presentation_predicate_unmet'],
   ];
   for (const [name, extensions, body, reason] of reds) {

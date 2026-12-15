@@ -175,6 +175,8 @@ export function verifyGateOutcomeSignature(record: GateOutcomeRecord, keys: read
 
 export interface GateOutcomeDeps extends PeGenerationDeps {
   readonly fetchRequesterKeys: (domain: string) => Promise<readonly RequesterJwk[]>;
+  /** Optional per-domain limiter invoked only after the gate's Ed25519 signature has verified. */
+  readonly assertDomainRateLimit?: (gateDomain: string) => Promise<void>;
   /** Test seam: the presenter-domain resolver (defaults to {@link resolvePresenterDomains}). */
   readonly presenterDomains?: (db: Firestore, presenter: PresenterRef) => Promise<PresenterDomainSet>;
   readonly env?: Record<string, string | undefined>;
@@ -297,6 +299,7 @@ export async function acceptGateOutcome(deps: GateOutcomeDeps, body: unknown, no
   }
   const sigVerdict = verifyGateOutcomeSignature(record, keys);
   if (sigVerdict !== 'ok') throw new GateOutcomeError(403, sigVerdict);
+  if (deps.assertDomainRateLimit) await deps.assertDomainRateLimit(record.gate);
 
   // 4. The presenter, and the gate is not one of the presenter's own domains.
   const actor = await resolvePresenterActor(db, row);
@@ -620,6 +623,7 @@ export async function withdrawGateOutcome(deps: GateOutcomeDeps, body: unknown, 
   }
   const sigVerdict = verifyGateOutcomeWithdrawalSignature(record, keys);
   if (sigVerdict !== 'ok') throw new GateOutcomeError(403, sigVerdict);
+  if (deps.assertDomainRateLimit) await deps.assertDomainRateLimit(record.gate);
 
   // 3. The presenter (the PE is sealed on its record).
   const presenterRow: PresentationRow = {

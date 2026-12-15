@@ -231,6 +231,14 @@ export interface GateApprovalAnswer {
  * request that did not verify can only be rejected; the rejection answers the relay's own record
  * of the request (its hash and domain), which is what the relay checks the signature against.
  */
+/** Recompute sha256:<hex> of a plain-text approval description and compare to the relay-supplied anchor. */
+export function verifyApprovalDescriptionDigest(description: string, expectedSha256: string): boolean {
+    if (typeof description !== 'string' || typeof expectedSha256 !== 'string') return false;
+    if (!ACTION_SHA256_RE.test(expectedSha256)) return false;
+    const computed = `sha256:${bytesToHex(sha256(utf8ToBytes(description)))}`;
+    return computed === expectedSha256.toLowerCase();
+}
+
 export function buildGateApprovalAnswer(input: {
     readonly requestId: string;
     readonly agentWalletId: string;

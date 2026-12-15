@@ -14,7 +14,7 @@ import { useWalletStore } from '../../store/walletStore';
 import { beginHumanMembership, readHumanMembershipTransition, readHumanMembershipConsentStatus, authorizeHumanMembershipConsent,
   authorizeExternalMembershipConsent, leaveHumanMembership } from '../../core/recourse/human-membership';
 import { canClearJoinSubmission, clearJoinSubmission, readJoinSubmission, saveJoinSubmission } from '../../core/recourse/join-submission';
-import { RecourseMembershipSummary } from './RecourseMembershipSummary';
+import { RecourseMembershipSummary, recourseRuleParams } from './RecourseMembershipSummary';
 import { pvtAmount, readRecourseOverview, type RecourseView } from '../../core/recourse/service';
 import { RECOURSE_BINDING_AWAITING_FINALITY } from '../../services/RelayAPIService';
 import type { JoinSubmission, MembershipConsentChallenge, MembershipTransitionView } from '../../core/recourse/membership-client';
@@ -188,7 +188,7 @@ export default function RecourseMembershipScreen({ navigation, route }: NativeSt
           }, false)}</React.Fragment>)}
         </> : null}
       </View> : null}
-      <Text style={styles.body}>{t('recourse.graceRule')}</Text>
+      <Text style={styles.body}>{t('recourse.graceRule', recourseRuleParams(summary))}</Text>
       {button(t('recourse.refresh'), () => { void load(); })}
       <Text style={styles.body}>{t('recourse.intro')}</Text>
       <Text style={styles.body}>{t('recourse.standing.explain', 'Approve membership once. Monthly burns and contributions then happen automatically, even while the app is closed. You need no ETH to join, contribute or leave. Higher amounts require your fresh approval.')}</Text>
@@ -196,7 +196,7 @@ export default function RecourseMembershipScreen({ navigation, route }: NativeSt
         <Text style={styles.title}>{t('recourse.finePrint')}</Text>
         <Text style={styles.fine}>{t('recourse.restorationLegal')}</Text>
         <Text style={styles.fine}>{t('recourse.standing.approvalTerms')}</Text>
-        <Text style={styles.fine}>{t('recourse.exitRule')}</Text>
+        <Text style={styles.fine}>{t('recourse.exitRule', recourseRuleParams(summary))}</Text>
       </View>
     </ScrollView>
   </SafeAreaView>;

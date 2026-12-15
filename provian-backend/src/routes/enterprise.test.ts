@@ -59,4 +59,30 @@ describe('POST /v1/enterprise/pilot per-IP limiter key', () => {
     const ipKeys = rateKeys.filter((k) => k.startsWith('enterprise:ip:'));
     expect(ipKeys).toEqual(['enterprise:ip:9.9.9.9', 'enterprise:ip:9.9.9.9']);
   });
+
+  it('L-1: accepts 2000-char `where` field and `security.provian.ai` attribution', async () => {
+    const sets: Array<Record<string, unknown>> = [];
+    const cache = { checkRateLimit: jest.fn(async () => ({ allowed: true })) };
+    const db = {
+      collection: () => ({
+        doc: () => ({
+          set: jest.fn(async (doc: Record<string, unknown>) => { sets.push(doc); }),
+          update: jest.fn(async () => undefined),
+        }),
+      }),
+    } as unknown as import('firebase-admin/firestore').Firestore;
+    const app = express().use(express.json()).use('/v1/enterprise', createEnterpriseRouter({ db, cache }));
+    const longWhere = 'w'.repeat(1500);
+    const res = await request(app).post('/v1/enterprise/pilot').send({
+      ...body,
+      where: `${longWhere}   extra`,
+      source: 'security.provian.ai',
+    });
+    expect(res.status).toBe(201);
+    expect(sets[0]).toMatchObject({
+      where: `${longWhere} extra`,
+      source: 'security.provian.ai',
+      path: '/',
+    });
+  });
 });

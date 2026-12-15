@@ -302,7 +302,15 @@ export function createSignedFetch(opts: SignedFetchOptions): (input: string | UR
         nowSeconds: now(),
       });
       if (isRefusedVerdict(verdict)) throw new ChallengeRefusedError(verdict);
-      if (!isSignedChallenge(envelope)) throw new ChallengeRefusedError({ status: 'invalid', reason: 'bad_requester', envelope });
+      if (
+        verdict.status !== 'verified' ||
+        verdict.requester.type !== 'domain' ||
+        verdict.requester.id.toLowerCase() !== req.url.hostname.toLowerCase() ||
+        envelope.audience.toLowerCase() !== req.url.hostname.toLowerCase() ||
+        !isSignedChallenge(envelope)
+      ) {
+        throw new ChallengeRefusedError({ status: 'invalid', reason: 'bad_requester', envelope });
+      }
       const { token } = await opts.present(envelope, { requestKey: opts.requestKey, verdict });
       // The compact token: a request header must stay well inside common header limits.
       extra[PRESENTATION_HEADER] = compactPresentationToken(token);

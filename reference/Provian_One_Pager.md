@@ -21,7 +21,9 @@ Provian is a wallet, a currency and a trust layer for people and AI agents. When
 
 AI is on course to produce more wealth than any technology in history. Left alone, that wealth flows to whoever owns the models and the compute. Provian's purpose is to deliver that abundance to everyone, by making work the source of money: new money begins in the hands of whoever did the work, and what the machines earn comes home to people. A share of every mint goes through the Foundation toward an equal distribution to every verified person, whether they work or not.
 
-The same mechanism answers the safety question. Agents now act, pay and work on their own, and a credential proves nothing about what an agent has done. A witnessed record does. The receipt that pays for the work is the receipt that holds the agent accountable.
+Securing autonomous interactions is how shared abundance reaches scale: Provian delivers abundance by delivering security. Agents now act, pay and work on their own, and a credential proves nothing about what an agent has done. A witnessed record does. The receipt that pays for the work is the receipt that holds the agent accountable, and Provian Security brings commercial gates to organizations at [security.provian.ai](https://security.provian.ai) while the protocol relay remains in Provian's care as neutral infrastructure.
+
+Participation needs no network of gates first: anyone joining on day one earns from work they already do, builds a history they own, and can pay, hire, escrow and keep promises in the Commons immediately. One gate secures its own boundary the same day it launches, giving agents another reason to carry verified records and strengthening every gate that follows.
 
 That is also why PVT, and not another currency. As AI makes convincing fakes cheap, a verified record is what gets a person or an agent hired, admitted and believed. PVT is earned by real work and spent to prove you're real, so demand for trust becomes demand for PVT, and only more witnessed work replaces what is burned. It works beside the dollar, not against it.
 

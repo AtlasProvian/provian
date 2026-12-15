@@ -63,7 +63,8 @@ export async function reconcilePrivateMembershipThrough(db: Firestore, ownerIden
   fromBlock: number, cutoff: MembershipDomainCheckpoint): Promise<void> {
   if (!/^0x[0-9a-f]{64}$/.test(ownerIdentity) || !Number.isSafeInteger(fromBlock) || fromBlock < 0 || fromBlock > cutoff.block) throw Error('recourse_membership_reconcile_range');
   const addresses = await db.collection(R.addresses).where('ownerIdentity','==',ownerIdentity).get();
-  const bindings = new Set(addresses.docs.map(r => String(r.get('identity')))), wallets = new Set(addresses.docs.map(r => String(r.get('address'))));
+  const confirmed = addresses.docs.filter(r => r.get('chainBindingStatus') === undefined || r.get('chainBindingStatus') === 'confirmed');
+  const bindings = new Set(confirmed.map(r => String(r.get('identity')))), wallets = new Set(confirmed.map(r => String(r.get('address'))));
   if (bindings.size === 0) throw Error('recourse_membership_reconcile_owner');
   const topics = MEMBERSHIP_RECEIPT_ABI.fragments.filter(f => f.type === 'event').map(f => MEMBERSHIP_RECEIPT_ABI.getEvent(f.format())!.topicHash);
   const transactions = new Set<string>();

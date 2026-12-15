@@ -10,7 +10,7 @@ Abundance is coming. The people building AI, robots and cheap, clean energy say 
 
 What none of them has explained is how it reaches everyone. Between the economy we have, built on jobs and wages, and the one they describe, there is a gap, and no one has drawn the bridge across it. The usual answer is that the jobs go and a check arrives. A floor may well be needed. A floor is not a bridge.
 
-This is the bridge. Deliver abundance to everyone, by making work the source of money. And when the machines do the work, the money still comes home to people: to the person behind every machine, and a share of all of it to everyone.
+This is the bridge. Deliver abundance to everyone, by making work the source of money. And when the machines do the work, the money still comes home to people: to the person behind every machine, and a share of all of it to everyone. Security is how we get there: securing the systems agents act on creates demand for witnessed proof, and abundance follows it.
 
 Since the first king stamped his face on a coin, money has come from the top. Kings minted it, then banks, then central banks, and everyone else has had to earn it from someone who already held it.
 
@@ -29,6 +29,8 @@ And this is only the beginning. It starts with AI work, code, payments and promi
 This changes where money comes from, and nothing gets torn down. The dollar isn't going anywhere, and this runs alongside it. Whoever builds more still earns more. This is capitalism with the mint handed back to the people who do the work.
 
 What will this money buy? One day, perhaps, food, rent, a seat on a ship. No one can promise that, and we will never set its price. But it has a job today. AI can counterfeit a face, a voice, a year of work. It cannot counterfeit work that was witnessed, and this money comes from nowhere else. That makes it the money you spend to be believed: to be hired, trusted or let through a door, a person or an AI gives some of it up for good and shows a real record. The more of the world that can be faked, the more that will matter.
+
+That works from day one with no outside gates anywhere. Anyone who joins earns from what they already do, builds a history they control, and uses the Commons to pay, hire, settle escrows and confirm promises right away. A single gate deployed at an API or production checkpoint—whether built directly on open tools or through commercial services at [security.provian.ai](https://security.provian.ai), with the relay left in the protocol's hands—protects its own door on the first day without waiting on any wider network. Every gate pulls more agents to establish witnessed histories, and every new history makes the next gate worth putting up.
 
 From that, the rest follows.
 

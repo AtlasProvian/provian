@@ -365,6 +365,25 @@ export interface WalletConnectTxGovernanceInput {
     dappName: string;
     /** Optional pre-decoded call (so the caller can reuse a single decode). */
     decoded?: DecodedCall;
+    gasLimit?: string;
+    gasPrice?: string;
+    maxFeePerGas?: string;
+    maxPriorityFeePerGas?: string;
+}
+
+const HARD_CONFIRM_GAS_FEE_WEI = 20_000_000_000_000_000n; // 0.02 ETH
+const BLOCK_GAS_FEE_WEI = 100_000_000_000_000_000n; // 0.10 ETH
+const BLOCK_GAS_PRICE_WEI = 500_000_000_000n; // 500 gwei
+const BLOCK_PRIORITY_FEE_WEI = 100_000_000_000n; // 100 gwei
+
+function parseGasBigInt(raw?: string): bigint | null {
+    if (!raw || typeof raw !== 'string') return null;
+    try {
+        const v = BigInt(raw.trim());
+        return v >= 0n ? v : null;
+    } catch {
+        return null;
+    }
 }
 
 /**
@@ -443,6 +462,30 @@ export async function evaluateWalletConnectTransaction(
     // UNLIMITED approval / setApprovalForAll(true): apply the owner's unlimited policy.
     if (isUnlimited) {
         verdict = applyUnlimitedRule(verdict, settings);
+    }
+
+    // Gas fee governance (H-13): check dApp-supplied gas limit and fee caps so an abusive
+    // maxFeePerGas / gasPrice / priority fee cannot drain ETH quietly.
+    const gasLimit = parseGasBigInt(input.gasLimit);
+    const maxFeePerGas = parseGasBigInt(input.maxFeePerGas);
+    const gasPrice = parseGasBigInt(input.gasPrice);
+    const maxPriority = parseGasBigInt(input.maxPriorityFeePerGas);
+    const effectiveFeePerGas = maxFeePerGas ?? gasPrice;
+
+    if (
+        (effectiveFeePerGas !== null && effectiveFeePerGas > BLOCK_GAS_PRICE_WEI)
+        || (maxPriority !== null && maxPriority > BLOCK_PRIORITY_FEE_WEI)
+    ) {
+        verdict = escalate(verdict, 'block', 'Transaction gas price exceeds the maximum allowed fee cap.');
+    } else if (gasLimit !== null && effectiveFeePerGas !== null) {
+        const maxGasCostWei = gasLimit * effectiveFeePerGas;
+        if (maxGasCostWei > BLOCK_GAS_FEE_WEI) {
+            verdict = escalate(verdict, 'block', 'Maximum network gas fee exceeds the allowed safety cap.');
+        } else if (maxGasCostWei > HARD_CONFIRM_GAS_FEE_WEI) {
+            verdict = escalate(verdict, 'hard_confirm', 'High network gas fee requested by the dApp — confirm the max fee carefully.');
+        }
+    } else if (effectiveFeePerGas !== null || maxPriority !== null) {
+        verdict = escalate(verdict, 'hard_confirm', 'dApp supplied custom gas pricing without a bounded gas cost — verify the fee carefully.');
     }
 
     return verdict;

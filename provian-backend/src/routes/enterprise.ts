@@ -49,7 +49,13 @@ export function createEnterpriseRouter(deps: EnterpriseRouterDeps): Router {
       const email = cleanString(req.body?.email, 200, true).toLowerCase();
       const company = cleanString(req.body?.company, 200, true);
       const role = cleanString(req.body?.role, 200, true);
-      const agentCount = cleanString(req.body?.agentCount, 80, false);
+      const rawWhere = req.body?.where ?? req.body?.agentCount;
+      const where = cleanString(rawWhere, 2000, false);
+      const agentCount = where ? where.slice(0, 80) : '';
+      const fromSecuritySite = req.body?.source === 'security.provian.ai';
+      const source = fromSecuritySite ? 'security.provian.ai' : 'provian-website-enterprise-page';
+      const path = fromSecuritySite ? '/' : '/enterprise';
+      const detailLabel = fromSecuritySite || req.body?.where !== undefined ? 'Where agents act' : 'Planned AI agents';
 
       if (!EMAIL_REGEX.test(email)) {
         res.status(400).json({ error: 'Invalid email address' });
@@ -85,9 +91,10 @@ export function createEnterpriseRouter(deps: EnterpriseRouterDeps): Router {
         email,
         company,
         role,
+        where: where || null,
         agentCount: agentCount || null,
-        source: 'provian-website-enterprise-page',
-        path: '/enterprise',
+        source,
+        path,
         created_at: now,
         created_at_iso: new Date(now).toISOString(),
         notify_email: NOTIFY_EMAIL,
@@ -105,8 +112,8 @@ export function createEnterpriseRouter(deps: EnterpriseRouterDeps): Router {
         <p><strong>Email:</strong> ${escapeHtml(email)}</p>
         <p><strong>Company:</strong> ${escapeHtml(company)}</p>
         <p><strong>Role:</strong> ${escapeHtml(role)}</p>
-        <p><strong>Planned AI agents:</strong> ${escapeHtml(agentCount || 'Not provided')}</p>
-        <p><strong>Source:</strong> /enterprise</p>
+        <p><strong>${escapeHtml(detailLabel)}:</strong> ${escapeHtml(where || 'Not provided')}</p>
+        <p><strong>Source:</strong> ${escapeHtml(fromSecuritySite ? 'security.provian.ai' : '/enterprise')}</p>
         <p><strong>Inquiry ID:</strong> ${escapeHtml(inquiryId)}</p>
         <p><strong>Submitted:</strong> ${escapeHtml(new Date(now).toISOString())}</p>
       `;
@@ -116,8 +123,8 @@ export function createEnterpriseRouter(deps: EnterpriseRouterDeps): Router {
         `Email: ${email}`,
         `Company: ${company}`,
         `Role: ${role}`,
-        `Planned AI agents: ${agentCount || 'Not provided'}`,
-        'Source: /enterprise',
+        `${detailLabel}: ${where || 'Not provided'}`,
+        `Source: ${fromSecuritySite ? 'security.provian.ai' : '/enterprise'}`,
         `Inquiry ID: ${inquiryId}`,
         `Submitted: ${new Date(now).toISOString()}`,
       ].join('\n');

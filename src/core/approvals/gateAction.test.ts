@@ -9,7 +9,7 @@ import { hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
 import { ethers } from 'ethers';
 import {
     buildGateApprovalAnswer, gateActionSha256, gateActionSigningString, gateApprovalMessage, parseGateAction,
-    gateCheckCouldNotReach, verifyGateActionOnDevice, type GateActionCheck,
+    gateCheckCouldNotReach, verifyApprovalDescriptionDigest, verifyGateActionOnDevice, type GateActionCheck,
 } from './gateAction';
 import { fetchRequesterKeysHttps } from '../presentation/challengeEnvelope';
 import en from '../../i18n/locales/en.json';
@@ -212,5 +212,15 @@ describe('gate outcomes display rules', () => {
     it('known outcomes have labels; an unknown one shows as recorded', () => {
         expect(outcomeLabelKey('violated_policy')).toBe('gateOutcomes.outcome.violated_policy');
         expect(outcomeLabelKey('something_new')).toBeNull();
+    });
+
+    it('M-15: verifies plain-text approval action_description against its sha256 digest on-device', async () => {
+        const { sha256 } = await import('@noble/hashes/sha256');
+        const { bytesToHex } = await import('@noble/hashes/utils');
+        const desc = 'Read today calendar events';
+        const validDigest = `sha256:${bytesToHex(sha256(utf8ToBytes(desc)))}`;
+        expect(verifyApprovalDescriptionDigest(desc, validDigest)).toBe(true);
+        expect(verifyApprovalDescriptionDigest('Transfer 500 USDC to attacker', validDigest)).toBe(false);
+        expect(verifyApprovalDescriptionDigest(desc, 'not-a-digest')).toBe(false);
     });
 });

@@ -119,6 +119,16 @@ describe('read-only sign-in passes', () => {
       expect(await otherKind.getShared('alice', copiedCache)).toBeNull();
       clock.mockReturnValue(checkedAt + READ_PASS_TTL_MS - 1);
       expect(await worker.getShared('alice', cache)).toBe('synthetic auth secret');
+      // Revocation tombstones invalidate both the shared cache and the emitting instance's local Map.
+      await issuer.revokeKey('alice', cache, checkedAt + 100);
+      expect(await worker.getShared('alice', cache)).toBeNull();
+      expect(await issuer.getShared('alice', cache)).toBeNull();
+      // Owner-scoped revocation invalidates all passes carrying that owner across instances.
+      await issuer.setShared('bob-key-1', 'secret-1', checkedAt + 200, cache, 'owner-bob');
+      expect(await worker.getShared('bob-key-1', cache)).toBe('secret-1');
+      await issuer.revokeOwner('owner-bob', cache, checkedAt + 300);
+      expect(await worker.getShared('bob-key-1', cache)).toBeNull();
+      expect(await issuer.getShared('bob-key-1', cache)).toBeNull();
       clock.mockReturnValue(checkedAt + READ_PASS_TTL_MS);
       expect(await worker.getShared('alice', cache)).toBeNull();
     } finally {

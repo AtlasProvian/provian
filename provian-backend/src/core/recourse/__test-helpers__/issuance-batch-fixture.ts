@@ -29,6 +29,7 @@ export function issuanceBatchFixture() {
   const policy = { kernel: old[0], epoch: '1', policyHash: h(601), mintRateAtomic: '1000000000000000000', agentFoundationBps: '50' };
   const plan = planSettlementIssuance(parent, policy), record = { ownerIdentity: h(500), address: a(3), identity: h(3), kernel: old[0], chainBindingStatus: 'confirmed', recoveryGeneration: 0 };
   fake.store.set(`${R.addresses}/${a(3)}`, record); fake.store.set(`${R.owners}/${h(500)}`, { ownerIdentity: h(500) });
+  fake.store.set(`${R.identities}/${h(3)}`, { identity: h(3), ownerIdentity: h(500), recoveryGeneration: 0 });
   const batch: PrivateIssuanceBatch = { id: privateIssuanceBatchId(old[0], h(600)), domain: { chainId: '8453', pointer, kernel: old[0], pool: old[8] },
     context: { batchId: h(600), lane: 0, epoch: '1', policyHash: h(601), settlementDigest: plan.settlementDigest,
       revision: '1', month: String(utcCalendarMonth(1700000000)), membershipRuleHash: h(9) }, policy, kernelCall: calldata, target: old[9],

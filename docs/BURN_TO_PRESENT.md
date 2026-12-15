@@ -650,17 +650,20 @@ The phone attempts its native signing keys automatically. The web wallet has no 
 device-statement signer. The hosted MCP transport accepts a statement made by the calling device.
 
 **Session content.** The statement's `session` block — `{ ref_sha256, content, origins_seen,
-origins_unwitnessed }` — comes from the observer's own record of the session behind the action:
-`tainted` when the session read outside content that was not witnessed (web pages, email, files,
-tool output, or tools it called from MCP servers the device does not know: the observer sees the
-calls a session makes, so a tool description shown to the model but never called is not in its
-record), `unknown` when the observer has no coverage, `clean` otherwise. It is never taken from the presenter body; without
-it the presentation states `unknown`. The statement is signed by a device key the presenter's own
-account can use, so session content is as strong as that account boundary: an agent running under
-the same account as the observer can drive the signer itself, including naming another session the
-observer recorded. A gate that needs more than that boundary treats `clean` as a step-up signal,
-not proof. Every reference gate policy, by default, passes `clean` and steps `tainted` and
-`unknown` up to a gate-written approval; an operator may turn that off for a policy.
+origins_unwitnessed }` — answers one question from the observer's record of the session behind
+the action: did content from outside the session's own identity set enter context? An origin is
+`clean` only when its owner is inside the session's identity set or its owner vouched for that
+exact content (the owner's signature, a verified presentation or record, a ledger, or a digest
+matching another participant's signed output). Everything else that entered context makes the
+session `tainted`: web pages and search results, email, files whose owner is not the actor, tool
+output and descriptions from unknown MCP servers, shell results, actor-declared origins, and any
+call that brought content in without an origin the observer could attribute. No allowlist or
+catalog of trusted sources exists. Without observer coverage, the presentation states `unknown`.
+It is never taken from the presenter body, is strictly a disclosed fact that changes no pricing
+or minting multiplier, and is signed by a device key the presenter's own account can use.
+Every reference-gate policy ignores `session_content` by default (`'off'`); a gate holder may opt
+an action class into `'step_up'` (gate-written approval) or `'refuse'` for `tainted` or `unknown`
+sessions.
 
 ## Request-bound presentations
 

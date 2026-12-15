@@ -104,6 +104,9 @@ export async function prepareMembershipDebit(db: Firestore, ownerIdentity: strin
   if (!address.exists || address.get('ownerIdentity') !== ownerIdentity || address.get('chainBindingStatus') !== 'confirmed') return fail('payer');
   const binding: unknown = address.get('identity');
   if (typeof binding !== 'string') return fail('payer');
+  const identityRow = await db.collection(R.identities).doc(binding).get();
+  if (!identityRow.exists || identityRow.get('ownerIdentity') !== ownerIdentity
+    || identityRow.get('recoveryGeneration') !== address.get('recoveryGeneration')) return fail('payer');
   const deployment = await currentProtocolDeployment(), state = await readRecoursePoolState(binding, deployment);
   if (state.currentAddress !== payer || state.kernel !== address.get('kernel')) return fail('payer');
   const account = accountRow.data() as PrivateMembershipAccount;

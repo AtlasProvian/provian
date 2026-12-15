@@ -258,7 +258,10 @@ export function xhrDeliveryFetch(makeXhr: () => MinimalXhr = platformXhr): Deliv
             try { xhr.abort(); } catch { /* already finished */ }
         };
         xhr.onreadystatechange = () => {
-            if (xhr.readyState >= 2 && declaredTooLarge(xhr.getResponseHeader('content-length'), RETURN_ANSWER_MAX_BYTES)) stopTooLarge();
+            if (xhr.readyState >= 2) {
+                const moved = typeof xhr.responseURL === 'string' && xhr.responseURL.length > 0 && xhr.responseURL !== url;
+                if (moved || declaredTooLarge(xhr.getResponseHeader('content-length'), RETURN_ANSWER_MAX_BYTES)) stopTooLarge();
+            }
         };
         xhr.onprogress = (e) => {
             if ((typeof e.loaded === 'number' && e.loaded > RETURN_ANSWER_MAX_BYTES)

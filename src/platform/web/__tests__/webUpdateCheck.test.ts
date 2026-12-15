@@ -34,6 +34,7 @@ describe('the web app reloads when a newer build is live', () => {
         expect(await reloadIfNewerWebBuild({ bundled: null, served: async () => B, session: session(), reload })).toBe(false);
         const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => undefined };
         expect(await reloadIfNewerWebBuild({ bundled: A, served: async () => B, session: broken, reload })).toBe(false);
+        expect(await reloadIfNewerWebBuild({ bundled: A, served: async () => B, session: null, reload })).toBe(false);
         expect(reload).not.toHaveBeenCalled();
     });
 

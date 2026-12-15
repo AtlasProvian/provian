@@ -1,5 +1,6 @@
 import { recordRotationEpoch, verifyRotationCosign } from '../core/presentation/continuity-approvals';
 import { observeActorSession } from '../core/jurisdiction/mint-compliance';
+import { revokeAgentKeyReadPasses } from './middleware/agent-auth';
 import {readGenesisActivation} from '../core/pvt/genesis-activation-store';
 import { declaredParticipantClass } from '../core/identity/participant-class';
 /**
@@ -1693,6 +1694,7 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
             apiCredentials: recoveryCredentials,
             now: recoveryNow,
           });
+          await revokeAgentKeyReadPasses(recovered.wallet.id).catch(() => {});
           await cache.del(`agent_wallet:${recovered.oldApiKeyPrefix}`).catch(() => {});
           // A resumed registration whose first response was lost gets the SAME birth anchor
           // it would have got, so it can still escrow at birth (a child: its CURRENT linked
@@ -5742,8 +5744,11 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
         carriedVia = 'existing_device';
       }
       const result = await executeKeyRotationTransition(deps, plan);
-      // Best-effort cache invalidation for the retired prefix.
-      await cache.del(`agent_wallet:${wallet.api_key_prefix}`).catch(() => {});
+      // Best-effort cache invalidation for the retired prefix and read passes.
+      await Promise.all([
+        cache.del(`agent_wallet:${wallet.api_key_prefix}`),
+        revokeAgentKeyReadPasses(wallet_id),
+      ]).catch(() => {});
       // A failed write here understates continuity (the reader clips at the wallet's last rotation).
       await recordRotationEpoch(deps, { walletId: wallet_id, agentId: wallet.agent_id ?? '' }, { epoch: nextEpoch, startedMs: now, carriedVia }).catch((err: unknown) => {
         console.error('[AgentWallet] continuity epoch record failed (reader clips at last rotation):', err);
@@ -5905,8 +5910,11 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
         readBaseHead: deps.readBaseRegistrationHead,
       });
       const result = await executeKeyRotationTransition(deps, plan);
-      // Best-effort cache invalidation for the retired prefix.
-      await cache.del(`agent_wallet:${wallet.api_key_prefix}`).catch(() => {});
+      // Best-effort cache invalidation for the retired prefix and read passes.
+      await Promise.all([
+        cache.del(`agent_wallet:${wallet.api_key_prefix}`),
+        revokeAgentKeyReadPasses(wallet_id),
+      ]).catch(() => {});
 
       const response: RecoveryRekeyResponse = {
         wallet_id,

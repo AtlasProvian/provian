@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'util';
 import { createHash } from 'crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { RESTORATION_REQUESTS } from './restoration-request';
+import { RECOURSE_COLLECTIONS } from './ownership';
 import type { RestorationScope } from './owner-operation';
 import { readCurrentRestorationTicket } from './current-restoration-ticket';
 import { collectRestorationEvidence, restorationEvidencePort, assertRestorationEvidence, type CheckedRestorationEvidence } from './restoration-evidence';
@@ -56,6 +57,15 @@ export async function prepareDetermination(db: Firestore, request: string, suppl
   const ticket = await ports.ticket(snapshot.kernel, request);
   if (ticket.identity !== snapshot.identity || ticket.destination !== record.get('destination')
     || ticket.maximumLoss !== snapshot.lossAtomic || ticket.lossHash !== `0x${createHash('sha256').update(exact).digest('hex')}`) throw new Error('recourse_determination_scope_mismatch');
+  const [destRow, identityRow] = await Promise.all([
+    db.collection(RECOURSE_COLLECTIONS.addresses).doc(ticket.currentDestination).get(),
+    db.collection(RECOURSE_COLLECTIONS.identities).doc(ticket.identity).get(),
+  ]);
+  if (!destRow.exists || destRow.get('chainBindingStatus') !== 'confirmed' || destRow.get('identity') !== ticket.identity
+    || !identityRow.exists || destRow.get('ownerIdentity') !== identityRow.get('ownerIdentity')
+    || destRow.get('recoveryGeneration') !== identityRow.get('recoveryGeneration')) {
+    throw new Error('recourse_determination_destination_unconfirmed');
+  }
   const [evidence, pool] = await Promise.all([ports.evidence(snapshot), ports.pool(ticket.identity)]);
   assertRestorationEvidence(evidence);
   const content = { request, ticket, snapshot, membership, evidence, poolRevision: pool.outcomeRevision };

@@ -18,6 +18,7 @@ import { identityHash, primaryBindingIdentity, recoveryHash, prepareRecoveryTran
 import { verifyRecoveryAuthorization } from './recovery-authorization';
 import { createRecourseChainPort, type RecourseChainPort } from './chain-ledger';
 import { verifyHashDestinationProof } from './hash-destination-proof';
+import { dropWalletReadPasses, revokeWalletReadPasses } from '../auth/read-pass';
 
 export interface HumanRecoveryRequest {
   readonly kernel: string; readonly identity: string; readonly preimage: string; readonly destination: string;
@@ -92,6 +93,11 @@ Promise<{ identity: string; userId: string; walletId: string; destination: strin
       || replay.get('nextCommitment') !== input.nextCommitment || replay.get('nextSigningRoot') !== input.nextSigningRoot
       || replay.get('authorizationTxHash') !== input.authorizationTxHash || replay.get('consumedCommitment') !== recoveryHash(Buffer.from(input.preimage.slice(2), 'hex'))
       || wallet.get('address') !== input.destination || auth.get('secret') !== input.authSecret) throw new Error('recourse_recovery_replay');
+    dropWalletReadPasses(userId);
+    const maybeCache = deps.cache as { get?: unknown; set?: unknown; isEnabled?: unknown };
+    if (typeof maybeCache.get === 'function' && typeof maybeCache.set === 'function' && typeof maybeCache.isEnabled === 'function') {
+      await revokeWalletReadPasses(userId, undefined, deps.cache as never).catch(() => {});
+    }
     await deps.cache.setUserAuthSecret(userId, input.authSecret);
     return { identity: input.identity, userId, walletId, destination: input.destination, generation: Number(replay.get('generation')) };
   }
@@ -184,6 +190,11 @@ Promise<{ identity: string; userId: string; walletId: string; destination: strin
       },
     });
     if (!prepared) throw new Error('recourse_human_state_missing');
+    dropWalletReadPasses(userId);
+    const maybeCache = deps.cache as { get?: unknown; set?: unknown; isEnabled?: unknown };
+    if (typeof maybeCache.get === 'function' && typeof maybeCache.set === 'function' && typeof maybeCache.isEnabled === 'function') {
+      await revokeWalletReadPasses(userId, undefined, deps.cache as never).catch(() => {});
+    }
     await deps.cache.setUserAuthSecret(userId, input.authSecret);
     return { identity: input.identity, userId, walletId, destination: input.destination, generation: prepared.generation };
   } finally { preimage.fill(0); }

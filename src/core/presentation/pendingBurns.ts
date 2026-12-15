@@ -228,6 +228,29 @@ export async function obtainRecordedBurn(
     }
 }
 
+/**
+ * Prepare a presentation proof for a broadcast or resumed burn. When resuming a saved burn or when
+ * device-binding is required without a prior `beforeCommit` proof for this exact `txHash`, run
+ * `preflight` (which includes `withDeviceStatementRecovery`) instead of skipping straight to `buildProof`.
+ */
+export async function prepareBurnPresentationProof<T>(opts: {
+    burnId: string;
+    txHash: string;
+    resumed?: boolean;
+    deviceRequired: boolean;
+    prepared?: { proof?: T; hash?: string };
+    preflight: (burnId: string) => Promise<T>;
+    buildProof: (burnId: string) => Promise<T>;
+}): Promise<T> {
+    if (opts.prepared?.hash === opts.txHash && opts.prepared.proof !== undefined) {
+        return opts.prepared.proof;
+    }
+    if (opts.deviceRequired || opts.resumed) {
+        return await opts.preflight(opts.burnId);
+    }
+    return await opts.buildProof(opts.burnId);
+}
+
 /** The product this burn bought succeeded (or the relay says it is already spent): forget it. */
 export async function markBurnConsumed(address: string, ref: { burnId?: string; txHash?: string }, storage: BurnDeps['storage'] = AsyncStorage): Promise<void> {
     const list = await load(storage, address);

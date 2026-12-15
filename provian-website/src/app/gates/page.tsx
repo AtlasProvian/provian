@@ -92,7 +92,7 @@ export default function GatesPage() {
           </h1>
           <p className="mt-6 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
             Agents already ask your systems to act. Provian lets you ask for their witnessed record first, and reading it costs you nothing. Agents burn PVT to present
-            proof they own.
+            proof they own. One gate secures its own door the day you enable it—without waiting on any wider network of gates—while every gate added gives agents another reason to carry verified history.
           </p>
           <p className="mt-5">
             <a href={route.security} className="text-provian-blue-bright underline underline-offset-4 hover:text-text-primary">
@@ -125,7 +125,7 @@ export default function GatesPage() {
               ['Signed sessions', 'A qualifying presentation can open a short window. Each later request signs with the same request key and a fresh nonce. Instances using a shared store use the same active windows and decisions.'],
               ['Gate-written approvals', 'For some step-ups, the gate signs the exact action and names the approvers. They see the gate’s words in the app. The gate verifies the approval for a single use and the integration applies the agreed scope.'],
               ['Standing feed', 'A participating gate ends affected sessions after it reads a key rotation or device revocation. An adverse outcome can require a fresh proof. A stale or broken feed suspends session reuse.'],
-              ['Session content', 'The observer labels covered activity clean, tainted or unknown from observed calls and origins. Missing coverage is unknown. Policies step up tainted or unknown evidence by default and can opt out.'],
+              ['Session content', 'The observer reports clean only when every observed origin belongs to the session’s identity set or was vouched for by its owner, tainted when outside unvouched content entered, or unknown when coverage is absent. Reference-gate policies ignore session content by default; a gate holder can turn on step-up or refusal per action class for tainted or unknown sessions.'],
               ['Outcomes', 'A gate can report a signed outcome to Provian. It is that gate’s report. Recorded adverse outcomes affect Standing. Presenters can contest a report, and withdrawals stay marked in the history.'],
             ].map(([label, body]) => (
               <div className="glass p-7" key={label}>

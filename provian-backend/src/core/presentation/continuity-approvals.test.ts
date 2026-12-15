@@ -131,6 +131,7 @@ describe('the linked human carries continuity', () => {
   const human = ethers.Wallet.createRandom();
   const stranger = ethers.Wallet.createRandom();
   beforeEach(() => {
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 0, linked_human_user_id: 'u1' });
     put('devices/dev_a', { owner_type: 'agent', owner_wallet_id: 'aw1', status: 'revoked', bound_via: 'registration', continuity_origin_ms: NOW - 500_000 });
     put('devices/dev_b', { owner_type: 'agent', owner_wallet_id: 'aw1', status: 'active', bound_via: 'unapproved', continuity_origin_ms: NOW, created_at: NOW });
   });
@@ -165,7 +166,7 @@ describe('the linked human carries continuity', () => {
   });
 
   it('an unapproved rotation moves the floor; the linked human carrying it restores the earlier floor', async () => {
-    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 1, last_rotated_at: NOW });
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 1, last_rotated_at: NOW, linked_human_user_id: 'u1' });
     await recordRotationEpoch(deps, { walletId: 'aw1', agentId: 'agent1' }, { epoch: 1, startedMs: NOW, carriedVia: null });
     expect(sealed).toEqual([]);
     expect(continuityFloorMs(get('agent_wallets/aw1') ?? null, get(`${PRESENTER_CONTINUITY_EPOCHS_COLLECTION}/aw1`) ?? null)).toBe(NOW);
@@ -176,11 +177,11 @@ describe('the linked human carries continuity', () => {
     expect(sealed.map((x) => x.actionType)).toEqual(['continuity_carried']);
   });
   it('a co-signed rotation keeps the floor; RED: carrying an epoch that is no longer current does nothing', async () => {
-    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 1, last_rotated_at: NOW });
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 1, last_rotated_at: NOW, linked_human_user_id: 'u1' });
     await recordRotationEpoch(deps, { walletId: 'aw1', agentId: 'agent1' }, { epoch: 1, startedMs: NOW, carriedVia: 'existing_device' });
     expect(sealed.map((x) => x.actionType)).toEqual(['continuity_carried']);
     expect(continuityFloorMs(get('agent_wallets/aw1') ?? null, get(`${PRESENTER_CONTINUITY_EPOCHS_COLLECTION}/aw1`) ?? null)).toBeNull();
-    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 2, last_rotated_at: NOW + 10 });
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 2, last_rotated_at: NOW + 10, linked_human_user_id: 'u1' });
     await recordRotationEpoch(deps, { walletId: 'aw1', agentId: 'agent1' }, { epoch: 2, startedMs: NOW + 10, carriedVia: null });
     const stale = await createContinuityApproval(db, { agentWalletId: 'aw1', humanUserId: 'u1', subject: { epoch: 1 }, nowMs: NOW + 20 });
     const human = ethers.Wallet.createRandom();
@@ -188,6 +189,19 @@ describe('the linked human carries continuity', () => {
     expect(await resolveContinuityApproval(deps, { requestId: stale.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature: sig, nowMs: NOW + 21 }))
       .toEqual({ ok: false, reason: 'subject_changed' });
     expect(continuityFloorMs(get('agent_wallets/aw1') ?? null, get(`${PRESENTER_CONTINUITY_EPOCHS_COLLECTION}/aw1`) ?? null)).toBe(NOW + 10);
+  });
+
+  it('RED (M-5): an unlinked or replaced former human cannot approve a pending continuity request', async () => {
+    const rec = await createContinuityApproval(db, { agentWalletId: 'aw1', humanUserId: 'u1', subject: { device_id: 'dev_b' }, nowMs: NOW });
+    const sig = await human.signMessage(continuityApprovalMessage('aw1', { device_id: 'dev_b' }, rec.request_id, 'approved'));
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 0, linked_human_user_id: null });
+    expect(await resolveContinuityApproval(deps, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature: sig, nowMs: NOW + 1 }))
+      .toEqual({ ok: false, reason: 'subject_changed' });
+    put('agent_wallets/aw1', { agent_id: 'agent1', rotation_count: 0, linked_human_user_id: 'u2' });
+    expect(await resolveContinuityApproval(deps, { requestId: rec.request_id, humanUserId: 'u1', humanAddress: human.address, decision: 'approved', signature: sig, nowMs: NOW + 2 }))
+      .toEqual({ ok: false, reason: 'subject_changed' });
+    expect(get('devices/dev_b')).toMatchObject({ bound_via: 'unapproved' });
+    expect(sealed).toEqual([]);
   });
 });
 

@@ -25,6 +25,8 @@ import { readPrivateMembershipView } from '../core/recourse/private-membership-v
 import { readMonthlyApprovalDisplay } from '../core/recourse/monthly-approval-display';
 import { readRecoursePoolDisplay, UNBOUND_RECOURSE_IDENTITY } from '../core/recourse/pool-display';
 import { readRecoursePoolState } from '../core/recourse/pool-state';
+import { RECOURSE_POOL_ABI } from '../core/recourse/pool-abi';
+import { breakDeploymentChain } from '../core/recourse/break-deployment-queue';
 import { RECOURSE_RATIO_COLLECTION, publicRecourseResources } from '../core/recourse/pool-ratio';
 import { parseAgentRecoveryRequest, recoverAgentOwnership } from '../core/recourse/agent-recovery';
 import { parseHumanRecoveryRequest, recoverHumanOwnership } from '../core/recourse/human-recovery';
@@ -421,6 +423,16 @@ export function createRecourseRouter(deps: AgentBankDeps, authenticateOwner: Req
       const admissionBlockHash = await chain.blockHash(admissionBlock);
       if (!admissionBlockHash) throw new Error('recourse_admission_unavailable');
       const balanceAtomic = await chain.balance(body.binding.kernel, body.binding.address, admissionBlockHash);
+      const rawOwner = await breakDeploymentChain().agree('eth_call', [
+        { to: deployment.addresses.recoursePool, data: RECOURSE_POOL_ABI.encodeFunctionData('ownerOf', [body.binding.address]) },
+        { blockHash: admissionBlockHash, requireCanonical: true },
+      ]);
+      const chainOwner = typeof rawOwner === 'string'
+        ? String(RECOURSE_POOL_ABI.decodeFunctionResult('ownerOf', rawOwner)[0]).toLowerCase()
+        : '';
+      if (!/^0x[0-9a-f]{64}$/.test(chainOwner) || (!/^0x0+$/.test(chainOwner) && chainOwner !== body.binding.identity)) {
+        res.status(400).json({ error: 'recourse_address_bound_elsewhere' }); return;
+      }
       await revalidateExternalProofFence(fence);
       if (await chain.blockHash(admissionBlock) !== admissionBlockHash) throw new Error('recourse_admission_reorg');
       const record = await registerOwnership(deps.db, { binding: body.binding, signature: body.signature,

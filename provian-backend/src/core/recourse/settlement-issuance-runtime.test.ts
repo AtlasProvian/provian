@@ -1,7 +1,7 @@
 import { Interface } from 'ethers';
 import { issuanceBatchFixture } from './__test-helpers__/issuance-batch-fixture';
 import { a,h,old,pointer } from './__test-helpers__/membership-receipt-fixture';
-import { preparePrivateIssuanceExecution, preparePrivateIssuanceProbe, issuancePayeeHold, IssuanceRecipientWithheld, ADDRESS_BINDING_PENDING, MEMBERSHIP_TRANSITION_PENDING } from './settlement-issuance-runtime';
+import { preparePrivateIssuanceExecution, preparePrivateIssuanceProbe, issuancePayeeHold, IssuanceRecipientWithheld, ADDRESS_BINDING_PENDING, MEMBERSHIP_TRANSITION_PENDING, UNKNOWN_ADDRESS_BINDING } from './settlement-issuance-runtime';
 import { currentProtocolDeployment } from '../protocol/runtime';
 import { resolveHistoricalProtocolDeployment } from '../protocol/pointer';
 import { createRecourseChainPort } from './chain-ledger';
@@ -185,4 +185,24 @@ test.each([['pending', 1], ['confirmed', 10_000]] as const)(
   s.fake.store.set(key,{...s.fake.store.get(key)!,chainBindingStatus:'confirmed',boundBlock:1});
   expect(await issuancePayeeHold(s.db,a(3),async()=>100)).toBeNull();
   await expect(preparePrivateIssuanceProbe(s.db,s.parent,gas,{})).resolves.toMatchObject({target:old[9]});
+});
+
+test('C-1: an unsigned on-chain binding or divergent current address withholds only that payee', async () => {
+  const s = setup();
+  s.state.unknownBinding = true;
+  expect(await issuancePayeeHold(s.db, a(4), async () => 100)).toBe(UNKNOWN_ADDRESS_BINDING);
+  expect(await issuancePayeeHold(s.db, a(3), async () => 100)).toBeNull();
+  const probeRefusal = await preparePrivateIssuanceProbe(s.db, s.parent, gas, {}).catch((e: unknown) => e);
+  expect(probeRefusal).toBeInstanceOf(IssuanceRecipientWithheld);
+  expect((probeRefusal as IssuanceRecipientWithheld).reason).toBe(UNKNOWN_ADDRESS_BINDING);
+  expect(s.sign).not.toHaveBeenCalled();
+
+  s.state.unknownBinding = false;
+  (readRecoursePoolState as jest.Mock).mockResolvedValue({ currentAddress: a(99), signedRuleHash: h(9), consentNonce: '0', addressConsent: false });
+  expect(await issuancePayeeHold(s.db, a(3), async () => 100)).toBe(UNKNOWN_ADDRESS_BINDING);
+  expect(await issuancePayeeHold(s.db, a(4), async () => 100)).toBeNull();
+  const hijackedRefusal = await preparePrivateIssuanceExecution(s.db, s.parent, gas, {}).catch((e: unknown) => e);
+  expect(hijackedRefusal).toBeInstanceOf(IssuanceRecipientWithheld);
+  expect((hijackedRefusal as IssuanceRecipientWithheld).reason).toBe(UNKNOWN_ADDRESS_BINDING);
+  expect(s.sign).not.toHaveBeenCalled();
 });

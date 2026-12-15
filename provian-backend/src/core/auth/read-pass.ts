@@ -184,10 +184,13 @@ export function isReadPassRequest(req: ReadPassRequest): boolean {
 interface PassEntry<V> {
   value: V;
   expiresAtMs: number;
+  checkedAtMs?: number;
+  owner?: string;
 }
 
-type SharedPassCache = Pick<RedisCache, 'get' | 'set' | 'isEnabled'>;
+type SharedPassCache = Pick<RedisCache, 'get' | 'set' | 'isEnabled'> & { del?: RedisCache['del'] };
 const MAX_SHARED_PASS_BYTES = 64 * 1024;
+const READ_PASS_REVOKED_PREFIX = 'auth_read_pass_revoked_v1';
 
 function sharedKeys(kind: string, key: string, cache: SharedPassCache) {
   const secret = process.env.RELAY_SIGNING_KEY;
@@ -196,6 +199,39 @@ function sharedKeys(kind: string, key: string, cache: SharedPassCache) {
   const address = crypto.createHmac('sha256', secret)
     .update(JSON.stringify(['provian-read-pass-address:v1', kind, key])).digest('hex');
   return { encryption, address: `auth_read_pass_v1:${address}` };
+}
+
+function revocationAddress(kind: string, scope: string, scopeKind: 'key' | 'owner', cache: SharedPassCache): string | null {
+  const secret = process.env.RELAY_SIGNING_KEY;
+  if (!secret || !cache.isEnabled()) return null;
+  const hash = crypto.createHmac('sha256', secret)
+    .update(JSON.stringify([READ_PASS_REVOKED_PREFIX, kind, scopeKind, scope])).digest('hex');
+  return `${READ_PASS_REVOKED_PREFIX}:${hash}`;
+}
+
+async function isRevokedInCache(
+  kind: string,
+  key: string,
+  owner: string | undefined,
+  checkedAtMs: number,
+  cache: SharedPassCache,
+): Promise<boolean> {
+  if (!cache.isEnabled() || typeof cache.get !== 'function') return false;
+  const addresses = [revocationAddress(kind, key, 'key', cache)];
+  if (owner) addresses.push(revocationAddress(kind, owner, 'owner', cache));
+  for (const addr of addresses) {
+    if (!addr) continue;
+    try {
+      const raw = await cache.get<unknown>(addr);
+      if (raw !== null && raw !== undefined) {
+        const revokedAtMs = typeof raw === 'number' ? raw : Number(raw);
+        if (!Number.isFinite(revokedAtMs) || revokedAtMs >= checkedAtMs) return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -207,25 +243,32 @@ export class ReadPassStore<V> {
 
   constructor(private readonly maxEntries: number, private readonly sharedKind?: string) {}
 
-  get(key: string, nowMs: number = Date.now()): V | null {
+  getEntry(key: string, nowMs: number = Date.now()): { value: V; checkedAtMs: number; owner?: string } | null {
     const entry = this.entries.get(key);
     if (entry === undefined) return null;
     if (nowMs >= entry.expiresAtMs) {
       this.entries.delete(key);
       return null;
     }
-    // Recency only: the expiry stays where the full check put it.
     this.entries.delete(key);
     this.entries.set(key, entry);
-    return entry.value;
+    return {
+      value: entry.value,
+      checkedAtMs: entry.checkedAtMs ?? (entry.expiresAtMs - READ_PASS_TTL_MS),
+      ...(entry.owner ? { owner: entry.owner } : {}),
+    };
+  }
+
+  get(key: string, nowMs: number = Date.now()): V | null {
+    return this.getEntry(key, nowMs)?.value ?? null;
   }
 
   /** Remember the outcome of a full check that began at `checkedAtMs`. */
-  set(key: string, value: V, checkedAtMs: number): void {
+  set(key: string, value: V, checkedAtMs: number, owner?: string): void {
     const expiresAtMs = checkedAtMs + READ_PASS_TTL_MS;
     if (expiresAtMs <= Date.now()) return;
     this.entries.delete(key);
-    this.entries.set(key, { value, expiresAtMs });
+    this.entries.set(key, { value, expiresAtMs, checkedAtMs, ...(owner ? { owner } : {}) });
     while (this.entries.size > this.maxEntries) {
       const oldest = this.entries.keys().next();
       if (oldest.done) break;
@@ -233,10 +276,17 @@ export class ReadPassStore<V> {
     }
   }
 
-  /** Refresh the local cache on a worker miss without moving the producer's expiry. */
-  async getShared(key: string, cache: SharedPassCache): Promise<V | null> {
-    const local = this.get(key);
-    if (local !== null || !this.sharedKind) return local;
+  /** Refresh the local cache on a worker miss without moving the producer's expiry, respecting shared revocations. */
+  async getShared(key: string, cache: SharedPassCache, ownerFallback?: string): Promise<V | null> {
+    if (!this.sharedKind) return this.get(key);
+    const local = this.getEntry(key);
+    if (local !== null) {
+      if (await isRevokedInCache(this.sharedKind, key, local.owner ?? ownerFallback, local.checkedAtMs, cache)) {
+        this.entries.delete(key);
+        return null;
+      }
+      return local.value;
+    }
     const shared = sharedKeys(this.sharedKind, key, cache);
     if (!shared) return null;
     try {
@@ -250,15 +300,20 @@ export class ReadPassStore<V> {
       const now = Date.now();
       if (!Number.isSafeInteger(pass.expiresAtMs) || pass.expiresAtMs <= now ||
           pass.expiresAtMs > now + READ_PASS_TTL_MS || pass.value == null) return null;
-      this.set(key, pass.value, pass.expiresAtMs - READ_PASS_TTL_MS);
+      const checkedAtMs = typeof pass.checkedAtMs === 'number' && Number.isSafeInteger(pass.checkedAtMs)
+        ? pass.checkedAtMs
+        : pass.expiresAtMs - READ_PASS_TTL_MS;
+      const owner = typeof pass.owner === 'string' && pass.owner.length > 0 ? pass.owner : ownerFallback;
+      if (await isRevokedInCache(this.sharedKind, key, owner, checkedAtMs, cache)) return null;
+      this.set(key, pass.value, checkedAtMs, owner);
       return this.get(key);
     } catch {
       return null;
     }
   }
 
-  async setShared(key: string, value: V, checkedAtMs: number, cache: SharedPassCache): Promise<void> {
-    this.set(key, value, checkedAtMs);
+  async setShared(key: string, value: V, checkedAtMs: number, cache: SharedPassCache, owner?: string): Promise<void> {
+    this.set(key, value, checkedAtMs, owner);
     if (!this.sharedKind) return;
     const shared = sharedKeys(this.sharedKind, key, cache);
     if (!shared) return;
@@ -266,7 +321,7 @@ export class ReadPassStore<V> {
     const ttl = Math.ceil((expiresAtMs - Date.now()) / 1000);
     if (ttl <= 0) return;
     try {
-      const payload = Buffer.from(JSON.stringify({ value, expiresAtMs }));
+      const payload = Buffer.from(JSON.stringify({ value, expiresAtMs, checkedAtMs, ...(owner ? { owner } : {}) }));
       if (payload.length > MAX_SHARED_PASS_BYTES) return;
       const iv = crypto.randomBytes(12);
       const cipher = crypto.createCipheriv('aes-256-gcm', shared.encryption, iv);
@@ -279,13 +334,29 @@ export class ReadPassStore<V> {
     }
   }
 
+  async revokeKey(key: string, cache: SharedPassCache, nowMs: number = Date.now()): Promise<void> {
+    this.entries.delete(key);
+    if (!this.sharedKind) return;
+    const addr = revocationAddress(this.sharedKind, key, 'key', cache);
+    if (!addr) return;
+    await cache.set(addr, String(nowMs), Math.ceil(READ_PASS_TTL_MS / 1000)).catch(() => {});
+  }
+
+  async revokeOwner(owner: string, cache: SharedPassCache, nowMs: number = Date.now()): Promise<void> {
+    this.deleteWhere((_v, _k, entryOwner) => entryOwner === owner);
+    if (!this.sharedKind || !owner) return;
+    const addr = revocationAddress(this.sharedKind, owner, 'owner', cache);
+    if (!addr) return;
+    await cache.set(addr, String(nowMs), Math.ceil(READ_PASS_TTL_MS / 1000)).catch(() => {});
+  }
+
   delete(key: string): void {
     this.entries.delete(key);
   }
 
-  deleteWhere(match: (value: V, key: string) => boolean): void {
+  deleteWhere(match: (value: V, key: string, owner?: string) => boolean): void {
     for (const [key, entry] of this.entries) {
-      if (match(entry.value, key)) this.entries.delete(key);
+      if (match(entry.value, key, entry.owner)) this.entries.delete(key);
     }
   }
 
@@ -322,11 +393,24 @@ export function walletPassKey(userId: string, deviceId: string): string {
   return `${userId}\u0000${deviceId}`;
 }
 
-/** Drop a user's wallet-token passes on this instance: one device's, or every device's. */
-export function dropWalletReadPasses(userId: string, deviceId?: string): void {
+/** Drop a user's wallet-token passes locally and, when cache is passed, across shared Redis workers. */
+export function dropWalletReadPasses(userId: string, deviceId?: string, cache?: SharedPassCache): void {
   if (deviceId !== undefined) {
-    walletReadPasses.delete(walletPassKey(userId, deviceId));
+    const key = walletPassKey(userId, deviceId);
+    walletReadPasses.delete(key);
+    if (cache) void walletReadPasses.revokeKey(key, cache).catch(() => {});
     return;
   }
   walletReadPasses.deleteWhere((pass) => pass.userId === userId);
+  if (cache) void walletReadPasses.revokeOwner(userId, cache).catch(() => {});
+}
+
+export async function revokeWalletReadPasses(userId: string, deviceId: string | undefined, cache: SharedPassCache): Promise<void> {
+  if (deviceId !== undefined) {
+    const key = walletPassKey(userId, deviceId);
+    await walletReadPasses.revokeKey(key, cache);
+    return;
+  }
+  walletReadPasses.deleteWhere((pass) => pass.userId === userId);
+  await walletReadPasses.revokeOwner(userId, cache);
 }

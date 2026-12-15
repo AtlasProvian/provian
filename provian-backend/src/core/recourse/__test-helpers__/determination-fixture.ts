@@ -4,6 +4,7 @@ import { createFakeFirestore } from '../../pvt/__test-helpers__/fake-firestore';
 import { fixture,address,hash } from './restoration-evidence-fixture';
 import { collectRestorationEvidence } from '../restoration-evidence';
 import { RESTORATION_REQUESTS } from '../restoration-request';
+import { RECOURSE_COLLECTIONS } from '../ownership';
 import { prepareDetermination,type DeterminationPorts,type RestorationJudgment } from '../determination';
 import type { RecoursePoolState } from '../pool-state';
 export async function packetFixture() {
@@ -13,6 +14,8 @@ export async function packetFixture() {
     lossHash:`0x${createHash('sha256').update(JSON.stringify({snapshot:f.snapshot,membership})).digest('hex')}` };
   const path = `${RESTORATION_REQUESTS}/${ticket.request}`;
   fake.store.set(path,{identity:ticket.identity,destination:ticket.destination,snapshot:f.snapshot,membership,evidence:JSON.stringify({snapshot:f.snapshot,membership}),status:'awaiting_determination'});
+  fake.store.set(`${RECOURSE_COLLECTIONS.identities}/${ticket.identity}`,{identity:ticket.identity,ownerIdentity:hash(500),recoveryGeneration:1});
+  fake.store.set(`${RECOURSE_COLLECTIONS.addresses}/${address(50)}`,{identity:ticket.identity,ownerIdentity:hash(500),address:address(50),chainBindingStatus:'confirmed',recoveryGeneration:1});
   const ports:DeterminationPorts={ticket:async()=>ticket,evidence:snapshot=>collectRestorationEvidence(snapshot,f.port),pool:async()=>({outcomeRevision:'0'} as RecoursePoolState)};
   const db = fake as unknown as Firestore;
   const packet = await prepareDetermination(db,ticket.request,ports);

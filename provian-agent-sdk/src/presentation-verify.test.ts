@@ -654,4 +654,27 @@ describe('named disclosure verify (reputation tier) — reachable + RED controls
     const r = await verifyPresentationToken(presentation, verifyOpts(challenge, REQ_PE(pes[0].pe_hash), { requireOnchain: false }));
     expect(r).toEqual({ valid: false, reason: 'disclosures_require_reputation_tier' });
   });
+
+  it('RED: malformed proofs or disclosure_proofs elements return { valid: false, reason } rather than throwing TypeError (M-9)', async () => {
+    const { presentation, challenge, requests } = await buildDisclosurePresentation();
+    const badAnchor = { ...presentation, disclosure_proofs: [{ pe_id: (presentation.disclosure_proofs![0] as { pe_id: string }).pe_id, envelope_hash: (presentation.disclosure_proofs![0] as { envelope_hash: string }).envelope_hash, leaf: presentation.disclosure_proofs![0].leaf, anchor: null, merkle_proof: [] }] };
+    const rNull = await verifyPresentationToken({ ...presentation, disclosure_proofs: [null as unknown as never] }, verifyOpts(challenge, requests, { requireOnchain: false }));
+    expect(rNull).toEqual({ valid: false, reason: 'disclosure_record_invalid' });
+    const rBadAnchor = await verifyPresentationToken(badAnchor as unknown as Presentation, verifyOpts(challenge, requests, { rpcUrl: 'http://rpc.test' }));
+    expect(rBadAnchor).toEqual({ valid: false, reason: 'disclosure_record_invalid' });
+
+    const { pes } = await anchoredStore({ pes: 1 });
+    const ch = issuePresentationChallenge({ audience: AUD }).challenge;
+    const { body } = buildAgentPresentationRequest({ privateKeyHex: AGENT_KEY, tier: 'pe_fact', burnId: BURN_ID, audience: AUD, challenge: ch, nowSeconds: NOW, peFacts: [{ peId: pes[0].pe_id, envelopeHash: pes[0].pe_hash }] });
+    const pePres: Presentation = {
+      tier: 'pe_fact',
+      payload: { v: 1, tier: 'pe_fact', iss: PRESENTER_ADDR.toLowerCase(), sub: 'x', presenter_address: PRESENTER_ADDR.toLowerCase(), aud: AUD, chal: ch, iat: body.iat, exp: body.exp, jti: body.jti, burn_id: body.burn_id, presenter_pop: body.pop, pe_facts: [{ pe_id: pes[0].pe_id, envelope_hash: pes[0].pe_hash }] } as unknown as Presentation['payload'],
+      proofs: [null as unknown as never],
+    };
+    const rPeNull = await verifyPresentationToken(pePres, verifyOpts(ch, undefined, { requireOnchain: false }));
+    expect(rPeNull.valid).toBe(false);
+    const peBadLeaf = { ...pePres, proofs: [{ pe_id: pes[0].pe_id, envelope_hash: pes[0].pe_hash, leaf: null, anchor: null, merkle_proof: [] }] };
+    const rPeBadLeaf = await verifyPresentationToken(peBadLeaf as unknown as Presentation, verifyOpts(ch, undefined, { requireOnchain: false }));
+    expect(rPeBadLeaf.valid).toBe(false);
+  });
 });

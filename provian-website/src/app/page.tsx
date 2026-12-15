@@ -195,9 +195,12 @@ export default function HomePage() {
         <div className="mx-auto max-w-7xl">
           <h2 className="statement max-w-5xl">We deliver abundance by delivering security.</h2>
           <p className="mt-7 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Gates are checkpoints that let in only the people and agents who can prove a witnessed record.
-            Presenting that proof spends PVT, so every gate that asks for proof creates demand for the
-            work that earns it.
+            Gates secure consequential agent actions by admitting only participants who can present a
+            witnessed record. Each presentation burns PVT, turning real security demand into demand for
+            the work that mints it. Provian Security runs commercial gates while the relay remains open
+            protocol infrastructure. Nobody waits for a gate network first: work mints, records grow,
+            and people and agents pay, hire, escrow and keep promises in the Commons on day one, while
+            each standalone gate guards its own door immediately.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={route.security} className="btn-primary">

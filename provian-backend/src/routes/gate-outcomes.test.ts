@@ -14,7 +14,7 @@ jest.mock('../core/gates/outcome', () => {
   return { ...actual, acceptGateOutcome: (d: unknown, b: unknown) => accept(d, b), contestGateOutcome: (d: unknown, p: unknown, i: string, s: unknown) => contest(d, p, i, s), listGateOutcomes: async () => ({ outcomes: [], next_cursor: null }) };
 });
 
-import { createGateOutcomesRouter, GATE_OUTCOME_IP_LIMIT_PER_MIN } from './gate-outcomes';
+import { createGateOutcomesRouter, GATE_OUTCOME_DOMAIN_LIMIT_PER_MIN, GATE_OUTCOME_IP_LIMIT_PER_MIN, GateOutcomeRateLimitedError } from './gate-outcomes';
 import { createAgentOutcomesRouter } from './outcomes-agent';
 import { GateOutcomeError } from '../core/gates/outcome';
 
@@ -35,17 +35,44 @@ describe('POST /v1/gates/outcomes', () => {
     expect(no.body).toEqual({ accepted: false, error: 'gate_is_presenter' });
   });
 
-  it('RED: an exhausted IP or gate bucket answers 429 before any verification', async () => {
+  it('RED: an exhausted IP bucket answers 429 before verification; per-domain limiting happens only via verified assertDomainRateLimit', async () => {
     const seen: string[] = [];
     const app = express().use(express.json()).use('/v1/gates', createGateOutcomesRouter({ ...baseDeps, cache: {
-      checkRateLimit: async (key, limit) => { seen.push(`${key}@${limit}`); return { allowed: !key.includes(':domain:'), retryAfter: 30 }; },
+      checkRateLimit: async (key, limit) => { seen.push(`${key}@${limit}`); return { allowed: key.includes(':ip:'), retryAfter: 30 }; },
     } }));
+    // Unverified call still hits IP bucket only, NOT the domain bucket before signature verification.
+    accept.mockImplementationOnce(async (d: unknown) => {
+      const { assertDomainRateLimit } = d as { assertDomainRateLimit?: (g: string) => Promise<void> };
+      await assertDomainRateLimit?.('G.example.com');
+      return { outcome_id: 'x__favorable' };
+    });
     const res = await request(app).post('/v1/gates/outcomes').send({ gate: 'G.example.com' });
     expect(res.status).toBe(429);
     expect(res.headers['retry-after']).toBe('30');
+    expect(seen).toHaveLength(2);
     expect(seen[0]).toMatch(new RegExp(`^rl:gate-outcome:ip:.*@${GATE_OUTCOME_IP_LIMIT_PER_MIN}$`));
-    expect(seen[1]).toMatch(/^rl:gate-outcome:domain:g\.example\.com@/);
-    expect(accept).not.toHaveBeenCalled();
+    expect(seen[1]).toBe(`rl:gate-outcome:domain:g.example.com@${GATE_OUTCOME_DOMAIN_LIMIT_PER_MIN}`);
+
+    // If verification throws BEFORE assertDomainRateLimit runs, the domain bucket is never touched.
+    seen.length = 0;
+    accept.mockRejectedValueOnce(new GateOutcomeError(403, 'outcome_bad_signature'));
+    const badSig = await request(app).post('/v1/gates/outcomes').send({ gate: 'victim.example.com' });
+    expect(badSig.status).toBe(403);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatch(/^rl:gate-outcome:ip:/);
+
+    // Exhausted IP limit blocks before calling acceptGateOutcome.
+    const ipBlocked = express().use(express.json()).use('/v1/gates', createGateOutcomesRouter({ ...baseDeps, cache: {
+      checkRateLimit: async () => ({ allowed: false, retryAfter: 15 }),
+    } }));
+    const blockedRes = await request(ipBlocked).post('/v1/gates/outcomes').send({ gate: 'g.example.com' });
+    expect(blockedRes.status).toBe(429);
+    expect(blockedRes.headers['retry-after']).toBe('15');
+    expect(accept).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps unused helper import type sound', () => {
+    expect(new GateOutcomeRateLimitedError(10).status).toBe(429);
   });
 });
 

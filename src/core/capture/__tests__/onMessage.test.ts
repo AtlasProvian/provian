@@ -166,4 +166,22 @@ describe('createOnMessageHandler', () => {
         // handler runs end-to-end with the default wiring.
         expect(true).toBe(true);
     });
+
+    it('M-14: drops messages from disallowed origins or mismatched providers', () => {
+        const drops: string[] = [];
+        const pushed: unknown[] = [];
+        const handler = createOnMessageHandler({
+            buffer: { push: (m: unknown) => { pushed.push(m); }, size: () => pushed.length } as never,
+            expectedProvider: 'claude',
+            isAllowedOrigin: (u) => u.startsWith('https://claude.ai/'),
+            onDrop: (r) => drops.push(r),
+        });
+        const msg = JSON.stringify({ v: 1, t: 'capture_metrics', provider: 'claude', turnCount: 1, charCount: 10, imageCount: 0, videoSeconds: 0 });
+        handler({ nativeEvent: { data: msg, url: 'https://attacker.example/iframe' } });
+        handler({ nativeEvent: { data: JSON.stringify({ v: 1, t: 'capture_metrics', provider: 'chatgpt', turnCount: 1, charCount: 10, imageCount: 0, videoSeconds: 0 }), url: 'https://claude.ai/chat' } });
+        expect(pushed).toHaveLength(0);
+        expect(drops).toEqual(['disallowed-origin', 'provider-mismatch']);
+        handler({ nativeEvent: { data: msg, url: 'https://claude.ai/chat/1' } });
+        expect(pushed).toHaveLength(1);
+    });
 });

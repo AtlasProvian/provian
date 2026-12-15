@@ -64,7 +64,7 @@ import SeedManager from '../../core/wallet/SeedManager';
 import TransactionService from '../../core/wallet/TransactionService';
 import RelayAPIService, { PresentationRefusedError } from '../../services/RelayAPIService';
 import { passButton, passConfirmBody, passLede, passOpened, presenterPassKind } from '../../core/presentation/passCopy';
-import { obtainBroadcastBurn, rememberRecordedBurn, markBurnConsumed, forgetProducedBurn, findPendingBurn, isBurnConsumedError, isUnusableBurnError, unusableBurnMessage, isRevertedBurnError, isRevokedBurnError, BurnStillFinalizingError, type BurnStage } from '../../core/presentation/pendingBurns';
+import { obtainBroadcastBurn, rememberRecordedBurn, markBurnConsumed, forgetProducedBurn, findPendingBurn, prepareBurnPresentationProof, isBurnConsumedError, isUnusableBurnError, unusableBurnMessage, isRevertedBurnError, isRevokedBurnError, BurnStillFinalizingError, type BurnStage } from '../../core/presentation/pendingBurns';
 import { getActionTypeDisplay } from '../../utils/actionTypeDisplay';
 import {
     buildHumanPresentationRequest, validateRequesterBinding, burnIdForTx,
@@ -486,7 +486,7 @@ export default function HumanPresentmentScreen(): React.ReactElement {
             return;
         }
         setBusy(true);
-        const operation: { broadcast: { txHash: string; amountAtomic: string; burnId?: string } | null } = { broadcast: null };
+        const operation: { broadcast: { txHash: string; amountAtomic: string; burnId?: string; resumed?: boolean } | null } = { broadcast: null };
         // A signed challenge can require a device-bound presentation; that is checked before any burn.
         const deviceRequired = challengeRequiresDeviceBinding(decision.signedEnvelope);
         // pe_fact: each chosen PE with its two-hop proof, resolved BEFORE the burn (a PE whose day is
@@ -584,9 +584,15 @@ export default function HumanPresentmentScreen(): React.ReactElement {
                 const burnId = operation.broadcast.burnId ?? burnIdForTx('base', operation.broadcast.txHash);
                 const burnTx = operation.broadcast.burnId ? undefined : { tx_hash: operation.broadcast.txHash, amount_atomic: operation.broadcast.amountAtomic, chain: 'base' };
                 setSavedBurn(true);
-                const proof = prepared.hash === operation.broadcast.txHash && prepared.proof
-                    ? prepared.proof
-                    : await buildProof(burnId);
+                const proof = await prepareBurnPresentationProof({
+                    burnId,
+                    txHash: operation.broadcast.txHash,
+                    resumed: operation.broadcast.resumed,
+                    deviceRequired,
+                    prepared,
+                    preflight,
+                    buildProof,
+                });
                 const body = burnTx ? { ...proof.body, burn: burnTx } : proof.body;
                 // 4) Produce the presentation and get the portable token. With a fresh burn the relay
                 //    holds this call until the burn is mined (~one Base block), then issues.

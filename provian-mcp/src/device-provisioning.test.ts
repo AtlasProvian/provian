@@ -141,6 +141,18 @@ describe('Windows: a key inside the TPM', () => {
     expect(hasLocalDeviceStatementSource(WALLET, { env: {}, credentialsPath: file, platform: 'win32' })).toBe(true);
   });
 
+  it('RED: PROVIAN_HARDWARE_KEY without valid PROVIAN_HARDWARE_KEY_ALIAS is NOT treated as present and is replaced cleanly (L-6)', async () => {
+    const key = softKey();
+    const file = credsFile({ ...BASE, PROVIAN_HARDWARE_KEY: 'tpm_p256' });
+    const r = relay(201);
+    const out = await ensureLocalDeviceStatementKey(WALLET, { env: {}, credentialsPath: file, platform: 'win32', runProgram: powershell(key), fetchImpl: r.fetchImpl, keyAlias: ALIAS });
+    expect(out).toEqual({ status: 'registered', scheme: 'tpm_p256' });
+    const written = fs.readFileSync(file, 'utf8');
+    expect(written.match(/PROVIAN_HARDWARE_KEY=/g)).toHaveLength(1);
+    expect(written).toContain(`PROVIAN_HARDWARE_KEY=tpm_p256\nPROVIAN_HARDWARE_KEY_ALIAS=${ALIAS}\n`);
+    expect(hasLocalDeviceStatementSource(WALLET, { env: {}, credentialsPath: file, platform: 'win32' })).toBe(true);
+  });
+
   it('RED: no TPM (the provider fails) → no hardware, nothing sent', async () => {
     const r = relay(201);
     expect(await ensureLocalDeviceStatementKey(WALLET, { env: {}, credentialsPath: credsFile(BASE), platform: 'win32', runProgram: powershell(undefined, true), fetchImpl: r.fetchImpl, keyAlias: ALIAS }))

@@ -749,8 +749,8 @@ async function checkDisclosedRecords(
       total += 1;
       if (total > DISCLOSURE_RECORDS_MAX_TOTAL) return { refusal: 'disclosure_record_invalid', onchain };
       if (!recordMatchesRequest(record, a.request)) return { refusal: 'disclosure_record_invalid', onchain };
-      const proof = (proofs ?? []).find((p) => p.pe_id === record.pe_id);
-      if (!proof || typeof proof.envelope_hash !== 'string' || proof.envelope_hash.toLowerCase() !== record.pe_hash) return { refusal: 'disclosure_record_invalid', onchain };
+      const proof = Array.isArray(proofs) ? proofs.find((p) => isRecord(p) && p.pe_id === record.pe_id) : undefined;
+      if (!isRecord(proof) || typeof proof.envelope_hash !== 'string' || proof.envelope_hash.toLowerCase() !== record.pe_hash) return { refusal: 'disclosure_record_invalid', onchain };
       const leafValue = await meterActAnchoredLeaf(record.pe_hash, proof.leaf);
       if (leafValue === null) return { refusal: 'disclosure_record_invalid', onchain };
       const act = (proof.leaf as { act: { action_type: string; timestamp: number; pricing: Record<string, unknown> } }).act;
@@ -780,7 +780,7 @@ async function checkDisclosedRecords(
       }
       if (record.witness.kind === 'hardware' && act.pricing.hardware_witness === undefined) return { refusal: 'disclosure_record_invalid', onchain };
       if (verifyOnChain) {
-        const batchId = (proof.anchor as { batch_id?: unknown }).batch_id;
+        const batchId = isRecord(proof.anchor) ? (proof.anchor as { batch_id?: unknown }).batch_id : undefined;
         if (typeof batchId !== 'string' || !Array.isArray(proof.merkle_proof)) return { refusal: 'disclosure_record_invalid', onchain };
         const key = `${batchId}:${leafValue}`;
         if (!verified.has(key)) {
@@ -1177,11 +1177,11 @@ export async function verifyPresentationToken(
   const peFactPresenter = presenterIdMismatch(x, peFactSub);
   if (peFactPresenter) return { valid: false, reason: peFactPresenter };
 
-  const proofs = presentation.proofs ?? [];
-  if (proofs.length === 0) return { valid: false, reason: 'pe_fact_no_proofs' };
+  const proofs = presentation.proofs;
+  if (!Array.isArray(proofs) || proofs.length === 0) return { valid: false, reason: 'pe_fact_no_proofs' };
   for (const claim of claims) {
-    const proof = proofs.find((pr) => pr.pe_id === claim.pe_id);
-    if (!proof || proof.envelope_hash.toLowerCase() !== claim.envelope_hash.toLowerCase()) {
+    const proof = proofs.find((pr) => isRecord(pr) && pr.pe_id === claim.pe_id);
+    if (!isRecord(proof) || typeof proof.envelope_hash !== 'string' || proof.envelope_hash.toLowerCase() !== claim.envelope_hash.toLowerCase()) {
       return { valid: false, reason: 'pe_fact_claim_proof_mismatch' };
     }
   }
@@ -1191,7 +1191,10 @@ export async function verifyPresentationToken(
   // presenter could carry a genuine anchored leaf (from any real PE) while
   // claiming a different `envelope_hash`. Recompute the leaf and require equality.
   for (const proof of proofs) {
-    if (isRecord(proof.leaf) && proof.leaf.kind === 'meter_act') {
+    if (!isRecord(proof) || typeof proof.envelope_hash !== 'string' || !isRecord(proof.leaf)) {
+      return { valid: false, reason: 'pe_fact_leaf_mismatch' };
+    }
+    if (proof.leaf.kind === 'meter_act') {
       // PE METER: the leaf is the batch leaf of the batch that carried the claimed PE's act.
       if ((await meterActAnchoredLeaf(proof.envelope_hash, proof.leaf)) === null) return { valid: false, reason: 'pe_fact_leaf_mismatch' };
       continue;
@@ -1256,6 +1259,9 @@ async function verifyProofsOnchain(
     outputs: [{ name: '', type: 'bool' }],
   }] as const;
   for (const proof of proofs) {
+    if (!isRecord(proof) || !isRecord(proof.anchor) || !isRecord(proof.leaf)) {
+      return 'pe_fact_proof_onchain_invalid';
+    }
     const batchId = (proof.anchor as { batch_id?: unknown }).batch_id;
     const leafValue = (proof.leaf as { leaf_value?: unknown }).leaf_value;
     const claimedContract = (proof.anchor as { contract_address?: unknown }).contract_address;

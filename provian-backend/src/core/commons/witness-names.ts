@@ -30,7 +30,7 @@ export const WITNESS_NAMES_MAX_IDS = 20;
 export const WITNESS_NAME_MAX_CHARS = 80;
 const ID_RE = /^[A-Za-z0-9:._-]{1,128}$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
-const FORBIDDEN_IDS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const FORBIDDEN_IDS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype', '.', '..']);
 const OWNER_SCAN_LIMIT = 5;
 
 type Snap = { readonly exists: boolean; data(): Record<string, unknown> | undefined };

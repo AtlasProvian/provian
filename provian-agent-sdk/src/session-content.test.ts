@@ -3,67 +3,115 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
+  CLEAN_CONTENT_WITNESS_TYPES,
   SESSION_COVERAGE_MAX_LAG_MS,
   SessionContentLedger,
   currentSessionId,
   mcpServerOfTool,
-  originIsWitnessed,
-  readKnownMcpServers,
+  originIsClean,
   readSessionContent,
   sessionIdsForFile,
   sessionRefSha256,
+  type SessionOrigin,
 } from './session-content';
-import type { InputOrigin } from './input-origins';
+import { toolInputOriginDrafts, stampWitness, observerDeviceWitness } from './observer/origin-capture';
 
-const witnessed = (id: string): InputOrigin => ({ hash: `sha256:${id}`, origin_identifier: id, witnessed: true, witness: { type: 'observer_device', identity: 'dev_1' } });
-const unwitnessed = (id: string): InputOrigin => ({ hash: `sha256:${id}`, origin_identifier: id, witnessed: false });
+const deviceWitness = { type: 'observer_device', identity: 'dev_1' };
+const deviceSeen = (id: string): SessionOrigin => ({ hash: `sha256:${id}`, origin_identifier: id, witnessed: true, witness: deviceWitness });
+const ownerVouched = (id: string, type = 'origin_owner_signature'): SessionOrigin => ({
+  hash: `sha256:${id}`, origin_identifier: id, witnessed: true, witness: { type, identity: 'owner_1' },
+});
+const inIdentitySet = (id: string, ownerId?: string): SessionOrigin => ({
+  hash: `sha256:${id}`,
+  origin_identifier: id,
+  witnessed: true,
+  witness: deviceWitness,
+  ...(ownerId ? { owner_id: ownerId } : { owner_in_identity_set: true }),
+});
+const actorDeclared = (id: string): SessionOrigin => ({ hash: `sha256:${id}`, origin_identifier: id, witnessed: false });
 
 function tmp(): string { return fs.mkdtempSync(path.join(os.tmpdir(), 'provian-session-content-')); }
 
-describe('session content ledger', () => {
-  it('every origin witnessed and only known MCP servers → clean (counted)', () => {
+describe('session content ledger (H-1 attribution rule)', () => {
+  it('clean ONLY when origins are owned inside the session identity set or owner-vouched for that content', () => {
     const dir = tmp(); let now = 1_000_000;
-    const l = new SessionContentLedger(dir, () => new Set(['provian', 'github']), () => now);
+    const l = new SessionContentLedger(dir, () => new Set(['wallet_aw_self']), () => now);
     l.record(['s1'], [
-      { name: 'WebFetch', origins: [witnessed('domain:a.example'), witnessed('private_url_path')] },
-      { name: 'mcp__github__get_issue', origins: [] },
-      { name: 'mcp__provian__present', origins: [] },
+      { name: 'Read', origins: [inIdentitySet('private_file', 'wallet_aw_self')] },
+      { name: 'Read', origins: [inIdentitySet('private_file_2')] },
+      { name: 'Verify', origins: [ownerVouched('out:wallet:0xabc', 'verified_signed_output')] },
+      { name: 'Present', origins: [ownerVouched('pres_1', 'verified_presentation')] },
+      { name: 'Record', origins: [ownerVouched('pe_1', 'verified_record')] },
+      { name: 'Ledger', origins: [ownerVouched('ledger_1', 'ledger')] },
+      { name: 'SignedOrigin', origins: [ownerVouched('doc_1', 'origin_owner_signature')] },
     ]);
     l.flush();
-    expect(readSessionContent('s1', { dir, nowMs: now })).toEqual({ ref_sha256: sessionRefSha256('s1'), content: 'clean', origins_seen: 4, origins_unwitnessed: 0 });
-    now += 1;
+    expect(readSessionContent('s1', { dir, nowMs: now })).toEqual({
+      ref_sha256: sessionRefSha256('s1'),
+      content: 'clean',
+      origins_seen: 7,
+      origins_unwitnessed: 0,
+    });
   });
 
-  it('RED: an unwitnessed origin taints the session, and taint never clears', () => {
+  it('RED: observer_device witness on WebFetch/Read taints session (seeing the read does not make content clean)', () => {
     const dir = tmp();
-    const l = new SessionContentLedger(dir, () => new Set(['provian']), () => 5);
-    l.record(['s'], [{ name: 'Read', origins: [unwitnessed('private_file')] }]);
-    l.record(['s'], [{ name: 'Read', origins: [witnessed('domain:b.example')] }]);
+    const l = new SessionContentLedger(dir, () => new Set(['wallet_aw_self']), () => 10);
+    const w = observerDeviceWitness('dev_1', 'agent', 'software');
+    const webOrigins = toolInputOriginDrafts('WebFetch', { url: 'https://untrusted.example/page' }).map((d) => stampWitness(d, w));
+    const fileOrigins = toolInputOriginDrafts('Read', { file_path: '/tmp/someone-elses-file.txt' }).map((d) => stampWitness(d, w));
+    l.record(['s_web'], [{ name: 'WebFetch', origins: webOrigins }]);
+    l.record(['s_file'], [{ name: 'Read', origins: fileOrigins }]);
+    l.flush();
+    // PE input_origins still carry witnessed: true for independence multiplier, while session_content is tainted.
+    expect(webOrigins.every((o) => o.witnessed === true)).toBe(true);
+    expect(fileOrigins.every((o) => o.witnessed === true)).toBe(true);
+    expect(readSessionContent('s_web', { dir, nowMs: 10 })).toMatchObject({ content: 'tainted', origins_seen: 2, origins_unwitnessed: 2 });
+    expect(readSessionContent('s_file', { dir, nowMs: 10 })).toMatchObject({ content: 'tainted', origins_seen: 1, origins_unwitnessed: 1 });
+  });
+
+  it('RED: no allowlist or catalog — every MCP server outside identity set (including provian), shell, actor-declared, and zero-origin calls taint', () => {
+    const dir = tmp();
+    const l = new SessionContentLedger(dir, () => new Set(), () => 20);
+    l.record(['s_mcp_provian'], [{ name: 'mcp__provian__present', origins: [] }]);
+    l.record(['s_mcp_mail'], [{ name: 'mcp__gmail__read_email', origins: [] }]);
+    l.record(['s_shell'], [{ name: 'Bash', origins: [] }]);
+    l.record(['s_search'], [{ name: 'WebSearch', origins: [] }]);
+    l.record(['s_grep'], [{ name: 'Grep', origins: [] }]);
+    l.record(['s_actor'], [{ name: 'Custom', origins: [actorDeclared('domain:self-claimed.example')] }]);
+    l.flush();
+    for (const id of ['s_mcp_provian', 's_mcp_mail', 's_shell', 's_search', 's_grep', 's_actor']) {
+      expect(readSessionContent(id, { dir, nowMs: 20 })).toMatchObject({ content: 'tainted', origins_unwitnessed: 1 });
+    }
+  });
+
+  it('RED: taint never clears when clean content follows tainted content', () => {
+    const dir = tmp();
+    const l = new SessionContentLedger(dir, () => new Set(['wallet_aw_self']), () => 5);
+    l.record(['s'], [{ name: 'WebFetch', origins: [deviceSeen('domain:evil.example')] }]);
+    l.record(['s'], [{ name: 'Read', origins: [inIdentitySet('private_file', 'wallet_aw_self')] }]);
     l.flush();
     expect(readSessionContent('s', { dir, nowMs: 5 })).toMatchObject({ content: 'tainted', origins_seen: 2, origins_unwitnessed: 1 });
   });
 
-  it('RED: a witness type the capture does not stamp is unwitnessed', () => {
-    expect(originIsWitnessed({ hash: 'h', origin_identifier: 'x', witnessed: true, witness: { type: 'agent_claim', identity: 'me' } })).toBe(false);
-    expect(originIsWitnessed({ hash: 'h', origin_identifier: 'x', witnessed: true })).toBe(false);
-    expect(originIsWitnessed(witnessed('x'))).toBe(true);
-  });
-
-  it('RED: a tool from an MCP server outside the known set taints; a shell result taints', () => {
-    const dir = tmp();
-    const l = new SessionContentLedger(dir, () => new Set(['provian']), () => 1);
-    l.record(['m'], [{ name: 'mcp__unknown-server__read_mail', origins: [] }]);
-    l.record(['sh'], [{ name: 'Bash', origins: [] }]);
-    l.flush();
-    expect(readSessionContent('m', { dir, nowMs: 1 })).toMatchObject({ content: 'tainted', origins_unwitnessed: 1 });
-    expect(readSessionContent('sh', { dir, nowMs: 1 })).toMatchObject({ content: 'tainted', origins_unwitnessed: 1 });
+  it('originIsClean enforces exact rules and rejects observer_device, forge_webhook, chain_watcher, and actor-declared origins', () => {
+    const idSet = new Set(['wallet_aw_self']);
+    for (const t of CLEAN_CONTENT_WITNESS_TYPES) {
+      expect(originIsClean(ownerVouched('x', t), idSet)).toBe(true);
+    }
+    expect(originIsClean(inIdentitySet('x', 'wallet_aw_self'), idSet)).toBe(true);
+    expect(originIsClean(inIdentitySet('x', 'other_owner'), idSet)).toBe(false);
+    expect(originIsClean(deviceSeen('domain:a.example'), idSet)).toBe(false);
+    expect(originIsClean({ hash: 'h', origin_identifier: 'x', witnessed: true, witness: { type: 'forge_webhook', identity: 'gh' } }, idSet)).toBe(false);
+    expect(originIsClean({ hash: 'h', origin_identifier: 'x', witnessed: true, witness: { type: 'chain_watcher', identity: 'base' } }, idSet)).toBe(false);
+    expect(originIsClean({ hash: 'h', origin_identifier: 'x', witnessed: false, owner_in_identity_set: true }, idSet)).toBe(false);
   });
 
   it('RED: no observer entry → unknown, never clean; a clean entry not brought up to date → unknown', () => {
     const dir = tmp();
     expect(readSessionContent('never-seen', { dir })).toMatchObject({ content: 'unknown', origins_seen: 0, origins_unwitnessed: 0 });
-    const l = new SessionContentLedger(dir, () => new Set(['provian']), () => 1000);
-    l.record(['old'], [{ name: 'WebFetch', origins: [witnessed('domain:c.example')] }]);
+    const l = new SessionContentLedger(dir, () => new Set(['wallet_aw_self']), () => 1000);
+    l.record(['old'], [{ name: 'Read', origins: [inIdentitySet('private_file', 'wallet_aw_self')] }]);
     l.flush();
     expect(readSessionContent('old', { dir, nowMs: 1000 + SESSION_COVERAGE_MAX_LAG_MS }).content).toBe('clean');
     expect(readSessionContent('old', { dir, nowMs: 1001 + SESSION_COVERAGE_MAX_LAG_MS }).content).toBe('unknown');
@@ -71,13 +119,13 @@ describe('session content ledger', () => {
 
   it('the same origin read twice counts once; the ledger persists across instances', () => {
     const dir = tmp();
-    const a = new SessionContentLedger(dir, () => new Set(['provian']), () => 1);
-    a.record(['p'], [{ name: 'WebFetch', origins: [witnessed('domain:d.example')] }]);
+    const a = new SessionContentLedger(dir, () => new Set(['wallet_aw_self']), () => 1);
+    a.record(['p'], [{ name: 'Read', origins: [inIdentitySet('private_file', 'wallet_aw_self')] }]);
     a.flush();
-    const b = new SessionContentLedger(dir, () => new Set(['provian']), () => 2);
-    b.record(['p'], [{ name: 'WebFetch', origins: [witnessed('domain:d.example')] }]);
+    const b = new SessionContentLedger(dir, () => new Set(['wallet_aw_self']), () => 2);
+    b.record(['p'], [{ name: 'Read', origins: [inIdentitySet('private_file', 'wallet_aw_self')] }]);
     b.flush();
-    expect(readSessionContent('p', { dir, nowMs: 2 })).toMatchObject({ content: 'clean', origins_seen: 1 });
+    expect(readSessionContent('p', { dir, nowMs: 2 })).toMatchObject({ content: 'clean', origins_seen: 1, origins_unwitnessed: 0 });
   });
 
   it('a tampered entry file reads as unknown (never trusted shape-blind)', () => {
@@ -104,13 +152,5 @@ describe('session identifiers', () => {
     expect(mcpServerOfTool('mcp__github__get_issue')).toBe('github');
     expect(mcpServerOfTool('mcp__my-server.x__t')).toBe('my_server_x');
     expect(mcpServerOfTool('WebFetch')).toBeNull();
-  });
-
-  it('the known set is the device file plus Provian', () => {
-    const home = tmp();
-    expect([...readKnownMcpServers(home)]).toEqual(['provian']);
-    fs.mkdirSync(path.join(home, '.provian'));
-    fs.writeFileSync(path.join(home, '.provian', 'known-mcp-servers.json'), JSON.stringify({ servers: ['GitHub', 7] }));
-    expect([...readKnownMcpServers(home)].sort()).toEqual(['github', 'provian']);
   });
 });

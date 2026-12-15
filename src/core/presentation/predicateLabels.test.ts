@@ -94,7 +94,7 @@ describe('every served vocabulary field has plain words', () => {
         expect(describePredicateSentence(t, { field: 'device.continuity_days', op: 'gte', threshold: 30 }, 'en-US')).toBe('Days the presenting device has witnessed their work: at least 30 days');
         expect(describePredicateSentence(t, { field: 'device.non_exportability', op: 'eq', threshold: 2 }, 'en-US')).toBe('Presenting device’s key protection: proven by its hardware');
         expect(describePredicateSentence(t, { field: 'device.non_exportability', op: 'gte', threshold: 1 }, 'en-US')).toBe('Presenting device’s key protection: at least stated by the device, not proven');
-        expect(describePredicateSentence(t, { field: 'session.content', op: 'eq', threshold: 2 }, 'en-US')).toBe('Work session content: all witnessed');
+        expect(describePredicateSentence(t, { field: 'session.content', op: 'eq', threshold: 2 }, 'en-US')).toBe('Work session content: only own or vouched content');
         expect(describePredicateSentence(t, { field: 'device.witnessed_share_bps', op: 'gte', threshold: 5000 }, 'en-US')).toBe('The presenting device’s share of their witnessed work: at least 50%');
     });
 

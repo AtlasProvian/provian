@@ -68,4 +68,26 @@ describe('fetchRequesterKeysGuarded', () => {
     await fetchRequesterKeysGuarded('gate.example.com', deps);
     expect(n).toBe(1);
   });
+
+  it('M-7: evicts oldest entries above REQUESTER_KEYS_CACHE_MAX_ENTRIES and negatively caches short failures', async () => {
+    const { REQUESTER_KEYS_CACHE_MAX_ENTRIES, REQUESTER_KEYS_NEGATIVE_CACHE_MS } = await import('./requester-keys');
+    let fetches = 0;
+    const deps = { resolveHostname: async () => ['93.184.216.34'], get: async () => { fetches += 1; return DOC; }, nowMs: () => 10_000 };
+    for (let i = 0; i <= REQUESTER_KEYS_CACHE_MAX_ENTRIES + 5; i += 1) {
+      await fetchRequesterKeysGuarded(`d${i}.example.com`, deps);
+    }
+    const beforeEvict = fetches;
+    await fetchRequesterKeysGuarded('d0.example.com', deps);
+    expect(fetches).toBe(beforeEvict + 1);
+
+    let failCalls = 0;
+    let clock = 20_000;
+    const failDeps = { resolveHostname: async () => ['93.184.216.34'], get: async () => { failCalls += 1; return null; }, nowMs: () => clock };
+    await expect(fetchRequesterKeysGuarded('neg.example.com', failDeps)).rejects.toThrow(/unreachable/);
+    await expect(fetchRequesterKeysGuarded('neg.example.com', failDeps)).rejects.toThrow(/unreachable/);
+    expect(failCalls).toBe(1);
+    clock += REQUESTER_KEYS_NEGATIVE_CACHE_MS + 1;
+    await expect(fetchRequesterKeysGuarded('neg.example.com', failDeps)).rejects.toThrow(/unreachable/);
+    expect(failCalls).toBe(2);
+  });
 });

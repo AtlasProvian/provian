@@ -347,8 +347,10 @@ export function isCaptureHealthHeartbeat(req: Pick<Request, 'method' | 'original
  * seconds.
  */
 export async function invalidateDeviceCache(db: Firestore, deviceId: string): Promise<void> {
-  deviceSigningReadPasses.delete(deviceId);
-  deviceKeyReadPasses.deleteWhere(device => device.device_id === deviceId);
+  await Promise.all([
+    deviceSigningReadPasses.revokeKey(deviceId, cache).catch(() => {}),
+    deviceKeyReadPasses.revokeOwner(deviceId, cache).catch(() => {}),
+  ]);
   try {
     const deviceDoc = await db.collection('devices').doc(deviceId).get();
     if (deviceDoc.exists) {
@@ -680,7 +682,7 @@ export function createDeviceAuthMiddleware(db: Firestore): RequestHandler {
         openPrivateAuthenticatedRequest(req,credential.deviceSecret);
       }
       if (allowPass && pass === null) {
-        await deviceSigningReadPasses.setShared(sigDeviceId, { ...device }, checkedAtMs, cache);
+        await deviceSigningReadPasses.setShared(sigDeviceId, { ...device }, checkedAtMs, cache, device.device_id);
       }
       next();
       return;
@@ -790,7 +792,7 @@ export function createDeviceAuthMiddleware(db: Firestore): RequestHandler {
     req.deviceAuthMethod = 'bearer';
     await observeActorSession(db, req, device.owner_type === 'human' ? device.owner_user_id : device.owner_wallet_id);
     openPrivateAuthenticatedRequest(req,deviceSecret);
-    if (passKey !== null) await deviceKeyReadPasses.setShared(passKey, { ...device }, checkedAtMs, cache);
+    if (passKey !== null) await deviceKeyReadPasses.setShared(passKey, { ...device }, checkedAtMs, cache, device.device_id);
     next();
    } catch (err) {
     // No caller-supplied header/id may take the process down. A synchronous

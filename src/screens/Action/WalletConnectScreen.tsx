@@ -1027,6 +1027,18 @@ const WalletConnectScreen = ({ navigation }: { navigation: { goBack: () => void 
                                     <Text style={styles.txLabel}>{t('contacts.networkLabel')}</Text>
                                     <Text style={styles.txValue}>{txDetails.chainName}</Text>
                                 </View>
+                                {(txDetails.maxGasCostEth || txDetails.maxFeePerGasGwei || txDetails.gasLimit) && (
+                                    <View style={styles.txRow}>
+                                        <Text style={styles.txLabel}>{t('send.networkFee')}</Text>
+                                        <Text style={styles.txValue} numberOfLines={2}>
+                                            {txDetails.maxGasCostEth
+                                                ? `${txDetails.maxGasCostEth} ETH${txDetails.maxFeePerGasGwei ? ` (${txDetails.maxFeePerGasGwei} gwei)` : ''}`
+                                                : txDetails.maxFeePerGasGwei
+                                                    ? `${txDetails.maxFeePerGasGwei} gwei`
+                                                    : `Gas ${txDetails.gasLimit}`}
+                                        </Text>
+                                    </View>
+                                )}
                                 {txDetails.data !== '0x' && (
                                     <View style={styles.txRow}>
                                         <Text style={styles.txLabel}>{t('walletConnect.dataLabel')}</Text>

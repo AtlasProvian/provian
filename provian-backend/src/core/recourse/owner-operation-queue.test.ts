@@ -85,6 +85,25 @@ test('an unregistered binding cannot be queued even when chain simulation succee
   expect([...fake.store.keys()].filter(key => key.startsWith(OWNER_OPERATIONS))).toHaveLength(0);
 });
 
+test('C-1: destination already occupied in protocol, native, proven, recourse, or retired indexes is refused', async () => {
+  const { NATIVE_WALLET_ADDRESS_INDEX_COLLECTION, nativeWalletAddressIndexId, AGENT_WALLET_ADDRESS_RETIREMENT_COLLECTION } = await import('../pvt/native-wallet-registration');
+  const { PROVEN_ADDRESSES_COLLECTION, HUMAN_PROVEN_ADDRESSES_COLLECTION } = await import('../external-address/link');
+  for (const keyFn of [
+    (d: string) => `${RECOURSE_COLLECTIONS.addresses}/${d}`,
+    (d: string) => `${NATIVE_WALLET_ADDRESS_INDEX_COLLECTION}/${nativeWalletAddressIndexId(d)}`,
+    (d: string) => `${PROVEN_ADDRESSES_COLLECTION}/${d}`,
+    (d: string) => `${HUMAN_PROVEN_ADDRESSES_COLLECTION}/${d}`,
+    (d: string) => `${AGENT_WALLET_ADDRESS_RETIREMENT_COLLECTION}/${d}`,
+  ]) {
+    const { op, port, fake, db } = fixture();
+    fake.store.set(keyFn(op.destination), { occupied: true });
+    await expect(queueOwnerOperation(db, op, port)).rejects.toThrow('destination_occupied');
+    expect([...fake.store.keys()].filter(key => key.startsWith(OWNER_OPERATIONS))).toHaveLength(0);
+  }
+  const { op, port, db } = fixture();
+  await expect(queueOwnerOperation(db, { ...op, destination: address('ff') }, port)).rejects.toThrow('destination_occupied');
+});
+
 test('the lane key may not be the settlement submitter', async () => {
   const { op, port } = fixture();
   await expect(checkOwnerOperation(op, port, address('dd'))).rejects.toThrow('gas_payer_invalid');

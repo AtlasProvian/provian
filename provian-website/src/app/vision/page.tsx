@@ -93,7 +93,7 @@ const chapters: Chapter[] = [
     },
     paragraphs: [
       'A bank sees a payment instruction that looks legitimate. A hospital sees a summary that looks reviewed. A deployment pipeline sees a pull request that looks like it came from the engineer whose name is on it. Looking real is no longer being real, and the question every institution now faces is what evidence stands behind an action. The answer power reaches for first is to watch everyone. The future does not need universal surveillance. It needs receipts for consequential action.',
-      'A presentation is a participant’s signed answer to a counterparty’s questions about its own history. The requester names the questions; the presenter burns a little PVT, answers from its live history, and the network co-signs. Verification is free and needs no account. Standing always travels with the answer and can never be withheld, so a good history can’t be bought and a bad one can’t be hidden. Any system that bears a consequence can build a gate on it without registering with Provian, and Provian does not control the gate: the gate decides what an answer grants and for how long.',
+      'A presentation is a participant’s signed answer to a counterparty’s questions about its own history. The requester names the questions; the presenter burns a little PVT, answers from its live history, and the network co-signs. Verification is free and needs no account. Standing always travels with the answer and can never be withheld, so a good history can’t be bought and a bad one can’t be hidden. Any system that bears a consequence can build a gate on it without registering with Provian, or adopt commercial gates through Provian Security at security.provian.ai while the relay stays protocol infrastructure. Neither side waits on universal adoption: joining works on day one with no external gates—work mints, records grow, and participants transact, hire, escrow, and confirm promises in the Commons—while one gate secures its own boundary the day it deploys.',
     ],
   },
   {
@@ -191,10 +191,10 @@ export default function VisionPage() {
             </h1>
             <p className="mt-8 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
               Abundance is coming, and no one has drawn the road that brings it to everyone. Provian’s
-              answer is to make work the source of money: when work is witnessed, new money is minted to
-              whoever did it, and when the machines do the work, the money still comes home to people.
-              The same proof that pays for the work is what makes it believable, in a world where AI can
-              fake almost anything else.
+              purpose is to deliver abundance to everyone, by making work the source of money, and
+              delivering security is how that reaches world scale: when systems demand proof before
+              trusting autonomous agents, presentations burn PVT, witnessed work compounds, and what
+              the machines earn still comes home to people.
             </p>
           </div>
           {/* Existing narrative artwork, retained from the approved site. */}

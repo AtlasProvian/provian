@@ -171,13 +171,33 @@ describe('decodeTransactionCall', () => {
         expect(d.riskLevel).toBe('high');
     });
 
-    it('never infers "unlimited" for an unknown-token approve (could be an ERC-721 tokenId)', () => {
+    it('flags MaxUint256 / >= 2^200 as unlimited even on an unknown token', () => {
         const data = IFACE.encodeFunctionData('approve', [SPENDER, ethers.MaxUint256]);
         const d = decodeTransactionCall(RANDOM_TOKEN, data, BASE);
         expect(d.kind).toBe('erc20_approve');
         expect(d.tokenKnown).toBe(false);
-        expect(d.isUnlimitedApproval).toBe(false);
+        expect(d.isUnlimitedApproval).toBe(true);
+        expect(d.riskLevel).toBe('high');
         expect(d.amountFormatted).toBeUndefined();
+    });
+
+    it('does not flag ordinary bounded unknown-token ids (< 2^200) as unlimited', () => {
+        const data = IFACE.encodeFunctionData('approve', [SPENDER, 42n]);
+        const d = decodeTransactionCall(RANDOM_TOKEN, data, BASE);
+        expect(d.kind).toBe('erc20_approve');
+        expect(d.tokenKnown).toBe(false);
+        expect(d.isUnlimitedApproval).toBe(false);
+    });
+
+    it('resolves live PVT on Base and flags huge PVT approvals as unlimited', () => {
+        const pvtAddr = '0x2Af3A065dc3c0c51b054Cb8C6BAEE7Df76189e0e';
+        const data = IFACE.encodeFunctionData('approve', [SPENDER, ethers.parseUnits('1000000000000', 18)]);
+        const d = decodeTransactionCall(pvtAddr, data, BASE);
+        expect(d.kind).toBe('erc20_approve');
+        expect(d.tokenKnown).toBe(true);
+        expect(d.tokenSymbol).toBe('PVT');
+        expect(d.isUnlimitedApproval).toBe(true);
+        expect(d.riskLevel).toBe('high');
     });
 
     it('routes short non-empty calldata to a contract_call caution (not native)', () => {

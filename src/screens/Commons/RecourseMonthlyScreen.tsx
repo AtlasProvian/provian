@@ -11,7 +11,7 @@ import { getLastRecourseOverview, pvtAmount, readRecourseOverview, type Recourse
 import type { AppParamList } from '../../navigation/types';
 import { useWalletStore } from '../../store/walletStore';
 import { RecourseApprovalStatus } from './RecourseApprovalStatus';
-import { RecourseMembershipSummary } from './RecourseMembershipSummary';
+import { RecourseMembershipSummary, recourseRuleParams } from './RecourseMembershipSummary';
 
 export default function RecourseMonthlyScreen({ navigation }: NativeStackScreenProps<AppParamList, 'RecourseMonthly'>): React.JSX.Element {
   const { t } = useTranslation();
@@ -63,7 +63,7 @@ export default function RecourseMonthlyScreen({ navigation }: NativeStackScreenP
       <RecourseApprovalStatus approval={approval} unavailable={unavailable} />
       {view?.membershipState === 'available' ? <View style={styles.card}>
         <Text style={styles.body}>{!view.enrolled && view.unpaidAtomic !== '0'
-          ? t('recourse.rejoin.explain') : t('recourse.standing.background')}</Text>
+          ? t('recourse.rejoin.explain', recourseRuleParams(view)) : t('recourse.standing.background')}</Text>
         {approval ? <Text style={styles.body}>{t('recourse.standing.limits', {
           burn: pvtAmount(approval.burnLimit),
           reserve: pvtAmount(approval.reserveLimit),

@@ -125,6 +125,20 @@ describe('POST /v1/wallet/witness-names', () => {
     expect((await ask(app, Array.from({ length: WITNESS_NAMES_MAX_IDS + 1 }, (_, i) => `dev_${i}`))).status).toBe(400);
     expect((await ask(app, ['has space'])).status).toBe(400);
     expect((await ask(app, ['__proto__'])).status).toBe(400);
+    expect((await ask(app, ['.'])).status).toBe(400);
+    expect((await ask(app, ['..'])).status).toBe(400);
     expect(parseWitnessNameIds({ ids: Array.from({ length: WITNESS_NAMES_MAX_IDS }, (_, i) => `dev_${i}`) })).toHaveLength(WITNESS_NAMES_MAX_IDS);
+  });
+
+  it('RED (L-3): enforces per-user rate limit when cache is supplied', async () => {
+    const db = createFakeFirestore() as unknown as Firestore;
+    const app = express().use(express.json()).use('/v1/wallet', createWalletWitnessNamesRouter({
+      db: db as never,
+      authenticate: (req, _res, next) => { (req as unknown as { user: { id: string } }).user = { id: 'viewer' }; next(); },
+      cache: { checkRateLimit: async () => ({ allowed: false, retryAfter: 12 }) },
+    }));
+    const res = await request(app).post('/v1/wallet/witness-names').send({ ids: ['dev_alice'] });
+    expect(res.status).toBe(429);
+    expect(res.headers['retry-after']).toBe('12');
   });
 });

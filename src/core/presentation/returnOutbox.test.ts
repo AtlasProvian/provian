@@ -149,6 +149,21 @@ describe('return outbox: durable, resent, dropped when it can no longer matter',
         expect(await readReturnOutbox(storage)).toHaveLength(1);
     });
 
+    it('L-7: different requesters or return URLs with the same challenge nonce keep distinct outbox entries', async () => {
+        const storage = memStorage();
+        const outbox = createReturnOutbox({ storage, now: () => T0, deliver: async () => failed() });
+        const env2 = {
+            ...ENV,
+            audience: 'other.example.com',
+            requester: { type: 'domain', id: 'other.example.com', kid: 'k1' },
+            return: 'https://other.example.com/gates/onboarding/decide',
+        } as unknown as ChallengeEnvelope;
+        const id1 = await outbox.add({ token: 'tok1', challengeEnvelope: ENV, gateName: 'gate.example.com', address: ADDR });
+        const id2 = await outbox.add({ token: 'tok2', challengeEnvelope: env2, gateName: 'other.example.com', address: ADDR });
+        expect(id1).not.toBe(id2);
+        expect(await outbox.list()).toHaveLength(2);
+    });
+
     it('the views the screens read never carry the token', async () => {
         const storage = memStorage();
         const outbox = createReturnOutbox({ storage, now: () => T0, deliver: async () => failed() });

@@ -30,9 +30,13 @@ export function isStandingFeedPath(p: string): boolean {
   return typeof p === 'string' && FEED_PATH_RE.test(p);
 }
 
+export interface StandingFeedPutOptions {
+  readonly ifNoneMatch?: '*';
+}
+
 export interface StandingFeedSink {
   /** Write (or replace) one feed file. Throws on any failure; never half-writes. */
-  put(relativePath: string, body: string): Promise<void>;
+  put(relativePath: string, body: string, opts?: StandingFeedPutOptions): Promise<void>;
 }
 
 export class LocalDirectoryStandingFeedSink implements StandingFeedSink {
@@ -40,9 +44,12 @@ export class LocalDirectoryStandingFeedSink implements StandingFeedSink {
     if (!path.isAbsolute(root)) throw new Error('standing feed sink directory must be an absolute path');
   }
 
-  async put(relativePath: string, body: string): Promise<void> {
+  async put(relativePath: string, body: string, opts?: StandingFeedPutOptions): Promise<void> {
     if (!isStandingFeedPath(relativePath)) throw new Error(`standing feed path refused: ${relativePath}`);
     const target = path.join(this.root, relativePath);
+    if (opts?.ifNoneMatch === '*' && fs.existsSync(target)) {
+      throw new Error(`standing feed write failed: ${relativePath}: http_412`);
+    }
     await fs.promises.mkdir(path.dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
     await fs.promises.writeFile(tmp, body, { encoding: 'utf8', mode: 0o644 });
@@ -117,20 +124,22 @@ export class R2StandingFeedSink implements StandingFeedSink {
   }
 
   /** The signed request for one write (exported shape for tests). */
-  signedPut(relativePath: string, body: string): { url: string; headers: Record<string, string> } {
+  signedPut(relativePath: string, body: string, opts?: StandingFeedPutOptions): { url: string; headers: Record<string, string> } {
     if (!isStandingFeedPath(relativePath)) throw new Error(`standing feed path refused: ${relativePath}`);
     const url = r2ObjectUrl(this.config, relativePath);
     const amzDate = amzDateOf(this.nowMs());
     const payloadSha256 = sha256Hex(Buffer.from(body, 'utf8'));
+    const headersToSign: Record<string, string> = {
+      'cache-control': feedCacheControl(relativePath),
+      'content-type': FEED_CONTENT_TYPE,
+      ...(opts?.ifNoneMatch ? { 'if-none-match': opts.ifNoneMatch } : {}),
+      'x-amz-content-sha256': payloadSha256,
+      'x-amz-date': amzDate,
+    };
     const signed = signSigV4({
       method: 'PUT',
       url,
-      headers: {
-        'cache-control': feedCacheControl(relativePath),
-        'content-type': FEED_CONTENT_TYPE,
-        'x-amz-content-sha256': payloadSha256,
-        'x-amz-date': amzDate,
-      },
+      headers: headersToSign,
       payloadSha256,
       region: R2_REGION,
       service: R2_SERVICE,
@@ -141,8 +150,8 @@ export class R2StandingFeedSink implements StandingFeedSink {
     return { url, headers };
   }
 
-  async put(relativePath: string, body: string): Promise<void> {
-    const { url, headers } = this.signedPut(relativePath, body);
+  async put(relativePath: string, body: string, opts?: StandingFeedPutOptions): Promise<void> {
+    const { url, headers } = this.signedPut(relativePath, body, opts);
     let res: { status: number; text(): Promise<string> };
     try {
       res = await this.fetchImpl(url, { method: 'PUT', headers, body, redirect: 'error', signal: AbortSignal.timeout(R2_PUT_TIMEOUT_MS) });

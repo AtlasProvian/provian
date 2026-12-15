@@ -28,7 +28,7 @@ import { ValidationError, NotFoundError, ForbiddenError } from '../agent-bank/er
 import { acceptAttachedOutputSignature } from './attached-output-signature';
 import { ANNOUNCEMENTS_CHANNEL, isOperatorCommonsWallet } from './operator';
 import { BURN_CONSUMPTIONS_COLLECTION, PVT_BURN_RECORDS_COLLECTION, BurnConsumptionError, BURN_ALREADY_CONSUMED, assertBurnRowUsable, buildBurnConsumptionMarker, isBurnId, parseAmountAtomic, resolveBurnFloorAtomic } from './burn-consumption';
-import { normalizePredicateRequests } from '../presentation/disclosure';
+import { normalizePredicateRequests, predicateMatchesRequest } from '../presentation/disclosure';
 import { verifyFreshPresentationToken, type VerifyFreshDeps } from '../pe/presentation-submit-verify';
 import { RAIL_HANDSHAKE_WINDOW_MS } from '../rail/handshake';
 import { isAgentPartyId, resolveSpeechCommitter, speechWindowParam, type SpeechWindow } from './speech-window';
@@ -1670,8 +1670,14 @@ export async function answerChallenge(
       }
     }
     budget = { burnId: presenter.burn_id, burnAmountAtomic: parseAmountAtomic(burnRow?.amount_atomic).toString() };
-    const first = fresh.predicate_results[0] as { result?: unknown } | undefined;
-    predicateTrue = first?.result === true;
+    const matches = (fresh.predicate_results as Array<Record<string, unknown>>).filter((p) => {
+      if (!p || typeof p.field !== 'string' || typeof p.op !== 'string') return false;
+      const req = p.op === 'in'
+        ? { field: p.field, op: 'in' as const, set: Array.isArray(p.set) ? p.set as number[] : [] }
+        : { field: p.field, op: p.op as typeof challenge.predicate.op, threshold: typeof p.threshold === 'number' ? p.threshold : Number.NaN };
+      return predicateMatchesRequest(req, challenge.predicate);
+    });
+    predicateTrue = matches.length > 0 && matches.every((p) => p.result === true);
   }
 
   // Claim the answer transactionally: exactly one answer PE per challenge. A claim whose answer

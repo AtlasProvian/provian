@@ -120,7 +120,7 @@ import type {
 } from './types';
 
 /** Version reported by both transports. Keep in sync with provian-mcp/package.json. */
-export const PROVIAN_MCP_VERSION = '1.11.2';
+export const PROVIAN_MCP_VERSION = '1.12.0';
 export const PROVIAN_MCP_SERVER_NAME = 'provian';
 
 const ELIGIBILITY_DISCLAIMER =
@@ -1798,15 +1798,22 @@ function claimPresentationOnce(key: string, expSeconds: number, nowSeconds: numb
   return 'claimed';
 }
 
-/** The presentation payload's exp + burn id, read from the token / object the verifier was handed. */
-function presentationFacts(args: Record<string, unknown>): { exp?: number; burnId?: string } {
+/** The presentation payload's exp + burn id, read strictly from the token/object that was verified. */
+function presentationFacts(bodySent: { token?: unknown; presentation?: unknown }): { exp?: number; burnId?: string } {
   let obj: unknown = null;
-  if (typeof args.token === 'string') {
-    try { obj = JSON.parse(Buffer.from(args.token, 'base64url').toString('utf8')); } catch { obj = null; }
-  } else if (args.presentation && typeof args.presentation === 'object') {
-    obj = args.presentation;
+  if (typeof bodySent.token === 'string') {
+    try { obj = JSON.parse(Buffer.from(bodySent.token, 'base64url').toString('utf8')); } catch { obj = null; }
+  } else if (bodySent.presentation && typeof bodySent.presentation === 'object') {
+    obj = bodySent.presentation;
   }
-  const payload = obj && typeof obj === 'object' ? (obj as { payload?: unknown }).payload : undefined;
+  if (!obj || typeof obj !== 'object') return {};
+  let payload = (obj as { payload?: unknown }).payload;
+  if ((!payload || typeof payload !== 'object') && typeof (obj as { provian_jws?: unknown }).provian_jws === 'string') {
+    const parts = ((obj as { provian_jws: string }).provian_jws).split('.');
+    if (parts.length === 3) {
+      try { payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')); } catch { payload = undefined; }
+    }
+  }
   if (!payload || typeof payload !== 'object') return {};
   const p = payload as Record<string, unknown>;
   return {
@@ -2507,7 +2514,7 @@ const verifyPresentation: ProvianToolDef = {
     const out = res.body && typeof res.body === 'object' ? (res.body as Record<string, unknown>) : {};
     if (out.valid !== true) return jsonResult(out);
 
-    const facts = presentationFacts(args);
+    const facts = presentationFacts(body);
     const presentationId = typeof out.presentation_id === 'string' ? out.presentation_id : (facts.burnId ?? null);
     const challengeExpiresAt = typeof out.challenge_expires_at === 'number' ? out.challenge_expires_at : null;
     const result = { ...out, presentation_id: presentationId, requester: out.requester ?? null, challenge_expires_at: challengeExpiresAt };
@@ -2517,8 +2524,14 @@ const verifyPresentation: ProvianToolDef = {
       return jsonResult({ valid: false, reason: 'presentation_id_unavailable', detail: 'accept_once needs the presentation_id to dedupe; nothing was accepted' });
     }
     const now = Math.floor(Date.now() / 1000);
-    const expSeconds = Math.max(facts.exp ?? now + PRESENTATION_MAX_TTL_SECONDS, challengeExpiresAt ?? 0) + PRESENTATION_CLOCK_SKEW_SECONDS;
-    const scope = ctx.auth?.apiKey ?? 'anonymous';
+    const maxExp = now + PRESENTATION_MAX_TTL_SECONDS + PRESENTATION_CLOCK_SKEW_SECONDS;
+    const verifiedExp = typeof out.exp === 'number' && Number.isFinite(out.exp) ? out.exp : facts.exp;
+    const rawExp = Math.max(verifiedExp ?? (now + PRESENTATION_MAX_TTL_SECONDS), challengeExpiresAt ?? 0) + PRESENTATION_CLOCK_SKEW_SECONDS;
+    const expSeconds = Math.min(maxExp, rawExp);
+    // On the hosted /mcp endpoint, `ctx.auth.apiKey` is forwarded unauthenticated on public tools;
+    // scoping by `'remote'` prevents an unauthenticated caller from multiplying entries across
+    // arbitrary Bearer headers (each presentation_id already backs one presentation globally).
+    const scope = ctx.mode === 'remote' ? 'remote' : (ctx.auth?.apiKey ?? 'anonymous');
     const claim = claimPresentationOnce(`${scope}\n${presentationId}`, expSeconds, now);
     if (claim === 'replayed') return jsonResult({ valid: false, reason: 'replayed', presentation_id: presentationId });
     if (claim === 'store_full') return jsonResult({ valid: false, reason: 'accept_once_store_full', presentation_id: presentationId });
@@ -3970,7 +3983,7 @@ function hostedProvianPrefix(plat: NodeJS.Platform = process.platform): string {
   return plat === 'win32' ? '& "$HOME\\.provian\\bin\\provian.cmd"' : '"$HOME/.provian/bin/provian"';
 }
 function recourseCommands(sub: string): { npx: string; hosted: string; cli: string } {
-  return { npx: `npx @provian/agent-sdk@1.24.2 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
+  return { npx: `npx @provian/agent-sdk@1.25.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
     cli: `npx -y @provian/cli@1.15.1 recourse ${sub}` };
 }
 function recordOf(value: unknown): Record<string, unknown> | null {

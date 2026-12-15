@@ -580,6 +580,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   ]).finally(() => { if (timer) clearTimeout(timer); });
 }
 
+const KEY_CACHE_MAX_ENTRIES = 1024;
 const keyCache = new Map<string, { keys: RequesterJwk[]; atMs: number }>();
 
 /** Clear the per-domain key cache (tests / key rotation). */
@@ -587,16 +588,35 @@ export function clearRequesterKeyCache(): void {
   keyCache.clear();
 }
 
+function setKeyCache(domain: string, keys: RequesterJwk[], now: number): void {
+  if (keyCache.has(domain)) keyCache.delete(domain);
+  if (keyCache.size >= KEY_CACHE_MAX_ENTRIES) {
+    for (const [k, v] of keyCache) {
+      if (now - v.atMs >= REQUESTER_KEYS_CACHE_MS) keyCache.delete(k);
+    }
+    while (keyCache.size >= KEY_CACHE_MAX_ENTRIES) {
+      const oldest = keyCache.keys().next().value;
+      if (oldest === undefined) break;
+      keyCache.delete(oldest);
+    }
+  }
+  keyCache.set(domain, { keys, atMs: now });
+}
+
 /**
  * Fetch a domain requester's Ed25519 keys, SSRF-guarded. Throws on any failure (the caller maps a
  * throw to `requester_key_unreachable`, never to a verified identity). Cached 5 minutes per domain
- * so one requester cannot turn a presenter surface into a request amplifier.
+ * (bounded LRU) so one requester cannot turn a presenter surface into a request amplifier.
  */
 export async function fetchRequesterKeysGuarded(domain: string, deps: RequesterKeyFetchDeps = {}): Promise<RequesterJwk[]> {
   if (!isAllowedRequesterDomain(domain)) throw new Error('requester domain is not a public DNS hostname');
   const now = deps.nowMs ? deps.nowMs() : Date.now();
   const hit = keyCache.get(domain);
-  if (hit && now - hit.atMs < REQUESTER_KEYS_CACHE_MS) return hit.keys;
+  if (hit && now - hit.atMs < REQUESTER_KEYS_CACHE_MS) {
+    keyCache.delete(domain);
+    keyCache.set(domain, hit);
+    return hit.keys;
+  }
 
   const addresses = await withTimeout((deps.resolveHostname ?? defaultResolve)(domain), REQUESTER_KEYS_TIMEOUT_MS, 'requester domain resolution');
   if (addresses.length === 0) throw new Error('requester domain does not resolve');
@@ -611,6 +631,6 @@ export async function fetchRequesterKeysGuarded(domain: string, deps: RequesterK
   try { parsed = JSON.parse(body.toString('utf8')); } catch { throw new Error('requester key document is not JSON'); }
   const keys = parseRequesterKeyDocument(parsed);
   if (keys.length === 0) throw new Error('requester key document has no Ed25519 keys');
-  keyCache.set(domain, { keys, atMs: now });
+  setKeyCache(domain, keys, now);
   return keys;
 }

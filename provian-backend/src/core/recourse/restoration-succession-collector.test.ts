@@ -150,6 +150,7 @@ test.each(['ordinary', 'break', 'institution'] as const)('%s determination recla
   const { determinationPlan } = await import('./determination-plan');
   const { createFakeFirestore } = await import('../pvt/__test-helpers__/fake-firestore');
   const { RESTORATION_REQUESTS } = await import('./restoration-request');
+  const { RECOURSE_COLLECTIONS } = await import('./ownership');
   const { port, snapshot } = fixture(mode); port.evidence.succession = port;
   const fake = createFakeFirestore(), membership = { active: true, periodIndex: 0, unpaidAtomic: '0', completedNonissuanceMonths: [],
     evidenceHash: h(90), lossTimestamp: 100 };
@@ -158,6 +159,8 @@ test.each(['ordinary', 'break', 'institution'] as const)('%s determination recla
     lossHash: `0x${createHash('sha256').update(exact).digest('hex')}` };
   fake.store.set(`${RESTORATION_REQUESTS}/${ticket.request}`, { identity, destination: ticket.destination, snapshot, membership,
     evidence: exact, status: 'awaiting_determination' });
+  fake.store.set(`${RECOURSE_COLLECTIONS.identities}/${identity}`, { identity, ownerIdentity: h(500), recoveryGeneration: 1 });
+  fake.store.set(`${RECOURSE_COLLECTIONS.addresses}/${a(50)}`, { identity, ownerIdentity: h(500), address: a(50), chainBindingStatus: 'confirmed', recoveryGeneration: 1 });
   const packet = await prepareDetermination(fake as unknown as import('firebase-admin/firestore').Firestore, ticket.request, {
     ticket: async () => ticket, evidence: loss => collectRestorationEvidence(loss, port.evidence),
     pool: async () => ({ outcomeRevision: '0' } as import('./pool-state').RecoursePoolState) });

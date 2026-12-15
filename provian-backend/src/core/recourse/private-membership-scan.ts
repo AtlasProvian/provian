@@ -25,16 +25,17 @@ const authentic = new WeakSet<object>();
 const fail = (reason: string): never => { throw Error(`recourse_private_scan_${reason}`); };
 const hash = (value: unknown): string => `0x${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
 function bindings(rows: readonly { data(): FirebaseFirestore.DocumentData | undefined }[]): Binding[] {
-  return rows.map(row => {
+  return rows.flatMap(row => {
     const r = row.data();
     if (!r || !/^0x[0-9a-f]{64}$/.test(r.identity) || !/^0x[0-9a-f]{40}$/.test(r.address)
       || !Number.isSafeInteger(r.recoveryGeneration) || r.recoveryGeneration < 0) return fail('binding');
+    if (r.chainBindingStatus !== undefined && r.chainBindingStatus !== 'confirmed') return [];
     if (r.chainBindingStatus === 'confirmed' && (!Number.isSafeInteger(r.boundBlock) || r.boundBlock < 0
       || typeof r.boundBlockHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(r.boundBlockHash))) return fail('binding');
-    return { identity: String(r.identity), address: String(r.address), recoveryGeneration: Number(r.recoveryGeneration),
+    return [{ identity: String(r.identity), address: String(r.address), recoveryGeneration: Number(r.recoveryGeneration),
       chainBindingStatus: typeof r.chainBindingStatus === 'string' ? r.chainBindingStatus : null,
       boundBlock: typeof r.boundBlock === 'number' ? r.boundBlock : null,
-      boundBlockHash: typeof r.boundBlockHash === 'string' ? r.boundBlockHash : null };
+      boundBlockHash: typeof r.boundBlockHash === 'string' ? r.boundBlockHash : null }];
   }).sort((a, b) => a.address.localeCompare(b.address));
 }
 function quantity(value: unknown): number {

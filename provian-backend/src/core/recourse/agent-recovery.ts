@@ -9,6 +9,7 @@ import { currentProtocolDeployment } from '../protocol/runtime';
 import { readAgreedBaseHead } from '../onchain/economic-discovery';
 import { verifyRecoveryAuthorization } from './recovery-authorization';
 import { verifyHashDestinationProof } from './hash-destination-proof';
+import { revokeAgentKeyReadPasses } from '../../routes/middleware/agent-auth';
 
 export interface AgentRecoveryRequest {
   readonly kernel: string; readonly identity: string; readonly preimage: string; readonly destination: string;
@@ -117,6 +118,7 @@ Promise<{ readonly walletId: string; readonly destination: string; readonly gene
       bindingDigest: ethers.hashMessage(message), recoveryGeneration: generation + 1, chainBindingStatus: 'confirmed', ledgerNeedsCatchup: true };
     await executeKeyRotationTransition(deps, plan, { binding, proof: { identity: input.identity, preimage,
       destination: input.destination, nextCommitment: input.nextCommitment, nextSigningRoot: input.nextSigningRoot, requestId: input.requestId, nowMs, authorizationTxHash: input.authorizationTxHash, authorization } });
+    await revokeAgentKeyReadPasses(walletId).catch(() => {});
     await deps.cache.del(`agent_wallet:${plan.expected.oldApiKeyPrefix}`).catch(() => {});
     return { walletId, destination: input.destination, generation: generation + 1 };
   } finally { preimage.fill(0); }

@@ -8,6 +8,9 @@ import type { ProtocolDeployment } from '../protocol/pointer';
 import { getOperatorBoundRpcLegs } from '../onchain/rpc-provider';
 import { rpcChainFactsEqual } from '../onchain/rpc-chain-facts';
 import { RECOURSE_COLLECTIONS } from './ownership';
+import { NATIVE_WALLET_ADDRESS_INDEX_COLLECTION, nativeWalletAddressIndexId,
+  AGENT_WALLET_ADDRESS_RETIREMENT_COLLECTION } from '../pvt/native-wallet-registration';
+import { PROVEN_ADDRESSES_COLLECTION, HUMAN_PROVEN_ADDRESSES_COLLECTION } from '../external-address/link';
 import { OWNER_EXECUTOR_ABI, OWNER_KERNEL_ABI, ownerOperationIntent, recoveryOperationCall,
   recoveryOperationHash, recoveryOperationId, parseRestorationScope, parseRecoveryOwnerOperation, type RecoveryOwnerOperation } from './owner-operation';
 
@@ -41,6 +44,9 @@ export async function checkOwnerOperation(value: unknown, port = chainPort(), sp
   const operation = parseRecoveryOwnerOperation(value);
   const deployment = await port.deployment();
   if (operation.kernel !== deployment.addresses.kernel.toLowerCase() || operation.revision !== deployment.revision.toString()) throw new Error('recourse_owner_operation_retired');
+  if (Object.values(deployment.addresses).some(addr => typeof addr === 'string' && addr.toLowerCase() === operation.destination)) {
+    throw new Error('recourse_owner_operation_destination_occupied');
+  }
   const pin = { blockHash: deployment.blockHash, requireCanonical: true };
   const call = async (target: string, abi: typeof OWNER_KERNEL_ABI, name: string, args: readonly unknown[] = []) => {
     const value = await port.agree('eth_call', [{ to: target, data: abi.encodeFunctionData(name, args) }, pin]);
@@ -145,13 +151,24 @@ export async function queueOwnerOperation(db: Firestore, value: unknown, port?: 
     }
   }
   const ownerRef = db.collection(RECOURSE_COLLECTIONS.identities).doc(operation.identity);
+  const destAddressRef = db.collection(RECOURSE_COLLECTIONS.addresses).doc(operation.destination);
+  const destNativeRef = db.collection(NATIVE_WALLET_ADDRESS_INDEX_COLLECTION).doc(nativeWalletAddressIndexId(operation.destination));
+  const destAgentProvenRef = db.collection(PROVEN_ADDRESSES_COLLECTION).doc(operation.destination);
+  const destHumanProvenRef = db.collection(HUMAN_PROVEN_ADDRESSES_COLLECTION).doc(operation.destination);
+  const destRetiredRef = db.collection(AGENT_WALLET_ADDRESS_RETIREMENT_COLLECTION).doc(operation.destination);
   return db.runTransaction(async tx => {
-    const [current, owner] = await Promise.all([tx.get(ref), tx.get(ownerRef)]);
+    const [current, owner, destAddress, destNative, destAgentProven, destHumanProven, destRetired] = await Promise.all([
+      tx.get(ref), tx.get(ownerRef), tx.get(destAddressRef), tx.get(destNativeRef),
+      tx.get(destAgentProvenRef), tx.get(destHumanProvenRef), tx.get(destRetiredRef),
+    ]);
     if (current.exists) return status(id, current.data()!);
     // The independently simulated current executor is the recovery authority.
     // Its commitment can advance before an interrupted relay credential cut.
     // The private record proves only that this binding was registered.
     if (!owner.exists || owner.get('identity') !== operation.identity) throw new Error('recourse_owner_operation_identity_invalid');
+    if (destAddress.exists || destNative.exists || destAgentProven.exists || destHumanProven.exists || destRetired.exists) {
+      throw new Error('recourse_owner_operation_destination_occupied');
+    }
     if (operation.restoration) {
       const requestRef = db.collection(RESTORATION_REQUESTS).doc(operation.restoration.request);
       const request = await tx.get(requestRef);

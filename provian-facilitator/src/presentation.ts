@@ -35,7 +35,13 @@ const verifyResponseSchema = z
     presenter_address: z.string().optional(),
     challenge_expires_at: z.number().nullable().optional(),
     predicates: z
-      .array(z.object({ field: z.string(), op: z.string(), result: z.boolean() }).passthrough())
+      .array(z.object({
+        field: z.string(),
+        op: z.string(),
+        threshold: z.number().optional(),
+        set: z.array(z.number()).optional(),
+        result: z.boolean(),
+      }).passthrough())
       .optional(),
     reason: z.string().optional(),
   })
@@ -91,9 +97,19 @@ export async function checkPresentation(args: {
   }
   if (required.tier === 'reputation' && required.predicates && required.predicates.length > 0) {
     const answered = r.predicates ?? [];
+    const canonicalSet = (s: readonly number[] | undefined) =>
+      JSON.stringify([...new Set(s ?? [])].sort((a, b) => a - b));
+    const matchesPredicate = (
+      p: { field: string; op: string; threshold?: number; set?: number[] },
+      want: NonNullable<SellerRecord['require_presentation']>['predicates'] extends ReadonlyArray<infer U> | undefined ? U : never,
+    ) => {
+      if (p.field !== want.field || p.op !== want.op) return false;
+      if (want.op === 'in') return canonicalSet(p.set) === canonicalSet(want.set);
+      return want.threshold !== undefined && p.threshold === want.threshold;
+    };
     for (const want of required.predicates) {
-      const hit = answered.find((p) => p.field === want.field && p.op === want.op);
-      if (!hit || hit.result !== true) return { ok: false, reason: 'presentation_predicate_unmet' };
+      const hits = answered.filter((p) => matchesPredicate(p, want));
+      if (hits.length === 0 || hits.some((p) => p.result !== true)) return { ok: false, reason: 'presentation_predicate_unmet' };
     }
   }
   if (await args.store.isPresentationUsed(r.presentation_id)) return { ok: false, reason: 'presentation_already_used' };

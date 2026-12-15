@@ -85,7 +85,14 @@ export async function ensureLocalDeviceStatementKey(walletId: string, opts: Ensu
     return { status: 'present', scheme: 'secure_enclave_p256' };
   }
   const recorded = (v.PROVIAN_HARDWARE_KEY ?? '').toLowerCase();
-  if (recorded === 'secure_enclave_p256' || recorded === 'tpm2_quote' || recorded === 'tpm_p256') return { status: 'present', scheme: recorded };
+  const alias = v.PROVIAN_HARDWARE_KEY_ALIAS ?? '';
+  if (
+    recorded === 'tpm2_quote'
+    || (recorded === 'secure_enclave_p256' && /^[A-Za-z0-9._-]{1,128}$/.test(alias))
+    || (recorded === 'tpm_p256' && TPM_KEY_ALIAS_RE.test(alias))
+  ) {
+    return { status: 'present', scheme: recorded };
+  }
   if (!v.PROVIAN_DEVICE_KEY || !v.PROVIAN_DEVICE_SECRET) {
     return { status: 'unavailable', reason: 'the device credentials carry no device key to register a hardware key with', hardware: false };
   }
@@ -145,12 +152,15 @@ async function postHardwareKey(creds: DeviceCreds, body: Record<string, unknown>
   return { registered: false, reason };
 }
 
-/** Append the marker line(s) once (the credentials file keeps its 0600 mode). */
+/** Record the marker line(s), replacing any stale hardware-key lines (credentials file keeps 0600 mode). */
 function recordHardwareKey(file: string, scheme: LocalDeviceKeyScheme, alias?: string): void {
-  const text = fs.readFileSync(file, 'utf8');
-  if (/^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY\s*=/m.test(text)) return;
-  const lines = [`PROVIAN_HARDWARE_KEY=${scheme}`, ...(scheme !== 'tpm2_quote' && alias ? [`PROVIAN_HARDWARE_KEY_ALIAS=${alias}`] : [])];
-  fs.appendFileSync(file, `${text.endsWith('\n') ? '' : '\n'}${lines.join('\n')}\n`, { mode: 0o600 });
+  const existing = fs.readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*(?:export\s+)?PROVIAN_HARDWARE_KEY(?:_ALIAS)?\s*=/.test(line));
+  while (existing.length > 0 && existing[existing.length - 1] === '') existing.pop();
+  existing.push(`PROVIAN_HARDWARE_KEY=${scheme}`);
+  if (scheme !== 'tpm2_quote' && alias) existing.push(`PROVIAN_HARDWARE_KEY_ALIAS=${alias}`);
+  fs.writeFileSync(file, `${existing.join('\n')}\n`, { mode: 0o600 });
 }
 
 // ─── Mac: Secure Enclave ─────────────────────────────────────────────────────

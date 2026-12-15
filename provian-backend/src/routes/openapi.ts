@@ -1909,7 +1909,7 @@ function buildMCPDescriptor(): Record<string, unknown> {
     // A REAL MCP server. One transport is advertised:
     //   remote — connect by URL, zero install (hosted agents, Claude
     //            connectors, agent platforms)
-    // The local stdio transport (npx @provian/mcp@1.11.2) is not advertised in
+    // The local stdio transport (npx @provian/mcp@1.12.0) is not advertised in
     // this descriptor.
     mcp: {
       remote: {

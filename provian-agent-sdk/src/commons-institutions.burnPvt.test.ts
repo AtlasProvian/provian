@@ -109,4 +109,12 @@ describe('CommonsInstitutions.sendBurn — broadcast only', () => {
     const { institutions } = bankWith([recorded]);
     await expect(institutions.sendBurn({ privateKeyHex: PK, amountAtomic: 0n, rpcUrl: 'https://rpc.test' })).rejects.toThrow(/positive/);
   });
+
+  it('RED: non-Base chains (retired PVTv4 on Arbitrum/Optimism) are refused before broadcast or record (M-8)', async () => {
+    const { institutions, fetchMock } = bankWith([recorded]);
+    await expect(institutions.sendBurn({ privateKeyHex: PK, amountAtomic: 1n, chain: 'arbitrum', rpcUrl: 'https://rpc.test' })).rejects.toThrow(/base/i);
+    await expect(institutions.burnPvt({ privateKeyHex: PK, amountAtomic: 1n, chain: 'optimism', rpcUrl: 'https://rpc.test' })).rejects.toThrow(/base/i);
+    await expect(institutions.recordBurn({ txHash: TX, chain: 'arbitrum', amountAtomic: 1n })).rejects.toThrow(/base/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

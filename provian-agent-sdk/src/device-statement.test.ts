@@ -193,14 +193,17 @@ describe('deviceStatementFor — required binding and the session block', () => 
     expect(unseen?.session?.content).toBe('unknown');
   });
 
-  it('witnessed origins only → clean', async () => {
+  it('observer_device on external URL taints session; owner-vouched / identity-set origins → clean', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'provian-sc-'));
-    const ledger = new SessionContentLedger(dir, () => new Set(['provian']));
-    ledger.record(['s'], [{ name: 'WebFetch', origins: [{ hash: 'sha256:aa', origin_identifier: 'domain:example.com', witnessed: true, witness: { type: WITNESS_OBSERVER_DEVICE, identity: 'dev_1' } }] }]);
+    const ledger = new SessionContentLedger(dir, () => new Set(['wallet_aw_self']));
+    ledger.record(['s_ext'], [{ name: 'WebFetch', origins: [{ hash: 'sha256:aa', origin_identifier: 'domain:example.com', witnessed: true, witness: { type: WITNESS_OBSERVER_DEVICE, identity: 'dev_1' } }] }]);
+    ledger.record(['s_clean'], [{ name: 'Read', origins: [{ hash: 'sha256:bb', origin_identifier: 'private_file', witnessed: true, witness: { type: WITNESS_OBSERVER_DEVICE, identity: 'dev_1' }, owner_id: 'wallet_aw_self' }] }]);
     ledger.flush();
     const { source } = softwareSource();
-    const st = await deviceStatementFor(source, 'b', { sessionId: 's', sessionContentDir: dir, env: {} });
-    expect(st?.session).toMatchObject({ content: 'clean', origins_seen: 1, origins_unwitnessed: 0 });
+    const stExt = await deviceStatementFor(source, 'b', { sessionId: 's_ext', sessionContentDir: dir, env: {} });
+    expect(stExt?.session).toMatchObject({ content: 'tainted', origins_seen: 1, origins_unwitnessed: 1 });
+    const stClean = await deviceStatementFor(source, 'b', { sessionId: 's_clean', sessionContentDir: dir, env: {} });
+    expect(stClean?.session).toMatchObject({ content: 'clean', origins_seen: 1, origins_unwitnessed: 0 });
   });
 });
 

@@ -80,6 +80,20 @@ export function decideChatLoad(
     return chatMayNavigate(request.url, providerId) ? 'load' : 'open_outside';
 }
 
+/** Whether the page at `url` is on a known https host belonging to `providerId`. */
+export function isChatProviderUrl(url: string | null | undefined, providerId: string): boolean {
+    if (typeof url !== 'string') return false;
+    const host = httpsHost(url);
+    const domains = PROVIDER_DOMAINS[providerId];
+    if (!host || !domains) return false;
+    return domains.some((d) => underDomain(host, d));
+}
+
+/** Only https:// links may leave the Chat WebView via Linking.openURL (never provian://, wc:, intent://, file:, etc.). */
+export function canOpenOutsideChatUrl(url: string): boolean {
+    return httpsHost(url) !== null;
+}
+
 /** Whether the page at `url` is this chat's own provider page: the only page that may use the camera or microphone. */
 export function mediaAllowedFor(url: string | null | undefined, entry: ProviderEntry, catalog: ProviderCatalog): boolean {
     if (!url || !httpsHost(url)) return false;

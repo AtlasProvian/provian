@@ -394,4 +394,30 @@ describe('evaluateWalletConnectPermit (gasless approvals / signature transfers)'
         expect(v2.lane).toBe('block');
         expect(v2.allowed).toBe(false);
     });
+
+    it('H-13: blocks abusive dApp-supplied gas fees and escalates high fee bounds', async () => {
+        const abusive = await evaluateWalletConnectTransaction({
+            ...txCtx(USDC_BASE, transferData(1_000_000n)),
+            gasLimit: '500000',
+            maxFeePerGas: '600000000000', // 600 gwei -> > 500 gwei cap
+        }, settings());
+        expect(abusive.allowed).toBe(false);
+        expect(abusive.lane).toBe('block');
+
+        const highCost = await evaluateWalletConnectTransaction({
+            ...txCtx(USDC_BASE, transferData(1_000_000n)),
+            gasLimit: '1000000',
+            maxFeePerGas: '200000000000', // 0.2 ETH total fee > 0.1 ETH cap
+        }, settings());
+        expect(highCost.allowed).toBe(false);
+        expect(highCost.lane).toBe('block');
+
+        const moderateHigh = await evaluateWalletConnectTransaction({
+            ...txCtx(USDC_BASE, transferData(1_000_000n)),
+            gasLimit: '300000',
+            maxFeePerGas: '100000000000', // 0.03 ETH total fee -> hard_confirm
+        }, settings());
+        expect(moderateHigh.allowed).toBe(true);
+        expect(moderateHigh.lane).toBe('hard_confirm');
+    });
 });

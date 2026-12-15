@@ -10,6 +10,7 @@ import { createFakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 import { fixture, address, hash } from './__test-helpers__/restoration-evidence-fixture';
 import { collectRestorationEvidence } from './restoration-evidence';
 import { RESTORATION_REQUESTS } from './restoration-request';
+import { RECOURSE_COLLECTIONS } from './ownership';
 import { prepareDetermination, assessRestoration, assertCheckedDetermination, type DeterminationPorts, type RestorationJudgment } from './determination';
 import type { RecoursePoolState } from './pool-state';
 test('unknown recipients remain unreachable; an operator finding is distinct from the recorded facts',async()=>{
@@ -64,6 +65,7 @@ test('execution calldata fixes the ticket, exact trace, membership generation an
 
 test('later independent owner recovery changes the destination but never the original authorized loss scope',async()=>{
   const f=await packetFixture(),currentDestination=address(60);
+  f.fake.store.set(`${RECOURSE_COLLECTIONS.addresses}/${currentDestination}`,{identity:f.ticket.identity,ownerIdentity:hash(500),address:currentDestination,chainBindingStatus:'confirmed',recoveryGeneration:1});
   const packet=await prepareDetermination(f.db,f.ticket.request,{...f.ports,ticket:async()=>({...f.ticket,currentDestination})});
   expect(()=>assessRestoration(packet,f.judgment)).toThrow('judgment_invalid');
   const value=assessRestoration(packet,{...f.judgment,packetHash:packet.packetHash});
@@ -87,4 +89,12 @@ test('encrypted map ordering preserves the exact loss evidence and determination
   f.fake.store.set(f.path,{...decoded,evidence:JSON.stringify({snapshot:decoded.snapshot,membership:decoded.membership})});
   await expect(prepareDetermination(f.db,f.ticket.request,f.ports)).rejects.toThrow('scope_mismatch');
  }finally{if(prior===undefined)delete process.env.RELAY_SIGNING_KEY;else process.env.RELAY_SIGNING_KEY=prior;}
+});
+
+test('C-1: unconfirmed or unowned currentDestination refuses determination preparation', async () => {
+  const f = await packetFixture();
+  await expect(prepareDetermination(f.db, f.ticket.request, {
+    ...f.ports,
+    ticket: async () => ({ ...f.ticket, currentDestination: address(77) }),
+  })).rejects.toThrow('destination_unconfirmed');
 });

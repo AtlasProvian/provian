@@ -118,8 +118,10 @@ import { MarkerHealthReporter } from '../../core/capture/markerHealth';
 import RelayAPIService from '../../services/RelayAPIService';
 import {
     MEDIA_GATE_SCRIPT,
+    canOpenOutsideChatUrl,
     decideChatLoad,
     grantedMediaResources,
+    isChatProviderUrl,
     mediaCaptureOriginsFor,
     mediaAllowedFor,
     mediaAnswerScript,
@@ -244,8 +246,13 @@ const ChatWebViewScreen: React.FC = () => {
     }, []);
 
     const metricsOnMessage = useMemo(
-        () => (captureEnabled ? createOnMessageHandler() : undefined),
-        [captureEnabled],
+        () => (captureEnabled && entry
+            ? createOnMessageHandler({
+                expectedProvider: entry.provider,
+                isAllowedOrigin: (url) => isChatProviderUrl(url, entry.provider),
+            })
+            : undefined),
+        [captureEnabled, entry],
     );
     // --- Camera and microphone (Android) ---------------------------------
     //
@@ -318,7 +325,9 @@ const ChatWebViewScreen: React.FC = () => {
         (request: { url: string; isTopFrame?: boolean }): boolean => {
             if (!entry) return false;
             if (decideChatLoad(request, entry.provider) === 'load') return true;
-            void Linking.openURL(request.url).catch(() => undefined);
+            if (canOpenOutsideChatUrl(request.url)) {
+                void Linking.openURL(request.url).catch(() => undefined);
+            }
             return false;
         },
         [entry],
@@ -333,8 +342,9 @@ const ChatWebViewScreen: React.FC = () => {
                 handleMediaRequest(media, event.nativeEvent.url);
                 return;
             }
-            if (!metricsOnMessage) return;
-            const msg = typeof raw === 'string' && entry ? parseTurnWatcherMessage(raw, entry.provider) : null;
+            if (!metricsOnMessage || !entry) return;
+            if (!isChatProviderUrl(event?.nativeEvent?.url, entry.provider)) return;
+            const msg = typeof raw === 'string' ? parseTurnWatcherMessage(raw, entry.provider) : null;
             if (!msg) {
                 metricsOnMessage(event);
                 return;

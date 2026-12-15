@@ -26,6 +26,8 @@
  * it into the running app.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { parseChallengeEnvelope, type ChallengeEnvelope } from './challengeEnvelope';
 import type { DeliveryOutcome } from './challengeLink';
 import { RETURN_ANSWER_MAX_REASONS, RETURN_ANSWER_REASON_MAX_CHARS, type ReturnAnswerDecision } from './gateWire';
@@ -100,6 +102,17 @@ export function toReturnView(e: ReturnOutboxEntry): ReturnOutboxView {
 export function retryDelayMs(attempts: number): number {
     const n = Math.max(1, Math.floor(attempts));
     return Math.min(RETURN_RETRY_MAX_MS, RETURN_RETRY_FIRST_MS * 2 ** Math.min(n - 1, 20));
+}
+
+/** Outbox entry id scoped by requester, return address, and challenge nonce so distinct gates never collide. */
+export function returnOutboxEntryId(envelope: Pick<ChallengeEnvelope, 'challenge' | 'requester' | 'return'>): string {
+    const key = JSON.stringify([
+        envelope.requester?.type ?? '',
+        envelope.requester?.id ?? '',
+        envelope.return ?? '',
+        envelope.challenge,
+    ]);
+    return `ret_${bytesToHex(sha256(utf8ToBytes(key))).slice(0, 48)}`;
 }
 
 /** When a presentation answering `envelope`, queued at `createdAt`, stops being sent. */
@@ -271,7 +284,7 @@ export function createReturnOutbox(deps: ReturnOutboxDeps): ReturnOutbox {
     return {
         list: () => mutate((entries) => ({ entries, result: entries })),
         add: (p) => mutate((entries) => {
-            const id = p.challengeEnvelope.challenge;
+            const id = returnOutboxEntryId(p.challengeEnvelope);
             if (entries.some((e) => e.id === id)) return { entries, result: id };
             const t = now();
             const entry: PendingReturn = {

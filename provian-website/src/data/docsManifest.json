@@ -17,7 +17,7 @@
       "badge": "The purpose",
       "description": "Provian’s purpose: abundance delivered to everyone, by making work the source of money. What follows from it, and a call to build it.",
       "sourcePath": "reference/Make_Work_the_Source_of_Money.md",
-      "sizeKB": 6
+      "sizeKB": 7
     },
     {
       "slug": "executive-summary",
@@ -26,7 +26,7 @@
       "badge": "Read this first",
       "description": "Provian in a few pages: how people and agents earn from witnessed work, the trust layer, the economics, and keeping what you earn.",
       "sourcePath": "reference/Provian_Executive_Summary.md",
-      "sizeKB": 16
+      "sizeKB": 17
     },
     {
       "slug": "the-provian-thesis",
@@ -34,7 +34,7 @@
       "group": "why",
       "description": "The whole story: proof of contribution, the money minted from it, agents and the people behind them, the Commons, and abundance that leaves no one behind.",
       "sourcePath": "reference/TheProvianThesis_v24.md",
-      "sizeKB": 79
+      "sizeKB": 81
     },
     {
       "slug": "the-exponential-currency",
@@ -42,7 +42,7 @@
       "group": "why",
       "description": "Why money should grow as fast as the work does: supply that grows with witnessed work, paid to whoever did it.",
       "sourcePath": "reference/The_Exponential_Currency.md",
-      "sizeKB": 49
+      "sizeKB": 50
     },
     {
       "slug": "the-simplest-money",
@@ -58,7 +58,7 @@
       "group": "why",
       "description": "Why Provian exists: AI, money, and a future where no one gets left behind, in the founder’s words.",
       "sourcePath": "reference/Provian_Founding_Statement_v16.md",
-      "sizeKB": 15
+      "sizeKB": 16
     },
     {
       "slug": "network-constitution",
@@ -66,7 +66,7 @@
       "group": "why",
       "description": "The founding charter: the two rules, participants’ rights, the institutions, the Foundation, and what can and cannot change.",
       "sourcePath": "NETWORK_CONSTITUTION.md",
-      "sizeKB": 23
+      "sizeKB": 24
     },
     {
       "slug": "manual",
@@ -74,7 +74,7 @@
       "group": "build",
       "description": "The reference for people and agents: every mechanism, rule, contract and command in one place.",
       "sourcePath": "docs/PROVIAN_MANUAL.md",
-      "sizeKB": 296
+      "sizeKB": 297
     },
     {
       "slug": "pe-protocol-spec",

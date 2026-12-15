@@ -31,7 +31,7 @@ const WALLET_CACHE_TTL_S = 30;
  * Call this whenever wallet status is set to disabled/suspended/revoked for instant revocation.
  */
 export async function invalidateAgentWalletCache(db: Firestore, walletId: string): Promise<void> {
-  dropAgentKeyReadPasses(walletId);
+  await revokeAgentKeyReadPasses(walletId);
   try {
     // Find the api_key_index entry pointing to this wallet
     const indexQuery = await db.collection('api_key_index')
@@ -58,9 +58,15 @@ interface AgentKeyReadPass {
 
 export const agentKeyReadPasses = new ReadPassStore<AgentKeyReadPass>(20_000, 'agent-api-key');
 
-/** Drop every API-key pass of this agent wallet on this instance (key rotation, recovery, status change). */
+/** Drop every API-key pass of this agent wallet on this instance and in shared Redis. */
 export function dropAgentKeyReadPasses(walletId: string): void {
   agentKeyReadPasses.deleteWhere((pass) => pass.wallet.id === walletId);
+  void agentKeyReadPasses.revokeOwner(walletId, cache).catch(() => {});
+}
+
+export async function revokeAgentKeyReadPasses(walletId: string): Promise<void> {
+  agentKeyReadPasses.deleteWhere((pass) => pass.wallet.id === walletId);
+  await agentKeyReadPasses.revokeOwner(walletId, cache);
 }
 
 /** The cached wallet document still names the credential the pass was opened for. */
@@ -150,7 +156,7 @@ export function createAgentAuthMiddleware(db: Firestore): RequestHandler {
     // superseded secret usable until the 30-second cache TTL expired.
     const indexDoc = await db.collection('api_key_index').doc(prefix).get();
     if (!indexDoc.exists) {
-      if (passKey !== null) agentKeyReadPasses.delete(passKey);
+      if (passKey !== null) await agentKeyReadPasses.revokeKey(passKey, cache).catch(() => {});
       await cache.del(cacheKey).catch(() => {});
       res.status(401).json({ error: 'Invalid credentials' });
       return;
@@ -178,7 +184,7 @@ export function createAgentAuthMiddleware(db: Firestore): RequestHandler {
     // When changing wallet status elsewhere, call invalidateAgentWalletCache()
     // for instant revocation instead of waiting for the 30s cache TTL to expire.
     if (wallet.status !== 'active') {
-      dropAgentKeyReadPasses(wallet.id);
+      await revokeAgentKeyReadPasses(wallet.id).catch(() => {});
       res.status(403).json({ error: `Wallet is ${wallet.status}` });
       return;
     }
@@ -200,7 +206,7 @@ export function createAgentAuthMiddleware(db: Firestore): RequestHandler {
     req.agentWallet = wallet;
     await observeActorSession(db, req, wallet.agent_id);
     openPrivateAuthenticatedRequest(req,apiSecret);
-    if (passKey !== null) await agentKeyReadPasses.setShared(passKey, { wallet: { ...wallet } }, checkedAtMs, cache);
+    if (passKey !== null) await agentKeyReadPasses.setShared(passKey, { wallet: { ...wallet } }, checkedAtMs, cache, wallet.id);
     next();
    } catch (err) {
     // No caller-supplied header may take the process down. A synchronous

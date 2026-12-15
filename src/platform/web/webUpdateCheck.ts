@@ -42,9 +42,10 @@ export async function reloadIfNewerWebBuild(deps: WebUpdateDeps): Promise<boolea
     if (!deps.bundled) return false;
     const served = await deps.served();
     if (!served || served === deps.bundled) return false;
+    if (!deps.session) return false;
     try {
-        if (deps.session?.getItem(WEB_UPDATE_RELOADED_KEY) === served) return false;
-        deps.session?.setItem(WEB_UPDATE_RELOADED_KEY, served);
+        if (deps.session.getItem(WEB_UPDATE_RELOADED_KEY) === served) return false;
+        deps.session.setItem(WEB_UPDATE_RELOADED_KEY, served);
     } catch {
         // Without session storage there is no loop guard, so do not reload.
         return false;
