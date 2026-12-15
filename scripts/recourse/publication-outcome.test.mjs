@@ -8,13 +8,13 @@ vi.mock('./successor-verification.mjs', () => ({ verifySuccessorPlan: checks.suc
 vi.mock('./successor-preflight.mjs', () => ({ verifySuccessorSourceInterval: checks.interval }));
 const a = n => `0x${n.toString(16).padStart(40, '0')}`, h = n => `0x${n.toString(16).padStart(64, '0')}`;
 const artifact = name => JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.sol/${name}.json`, import.meta.url)));
-const pointer = new Interface(artifact('ProvianProtocolPointer').abi), kernel = new Interface(artifact('ProvianRecourseKernel').abi);
+const pointer = new Interface(artifact('ProvianProtocolPointerV2').abi), kernel = new Interface(artifact('ProvianRecourseKernel').abi);
 const token = new Interface(['event Transfer(address indexed from,address indexed to,uint256 value)']);
 beforeEach(() => { for (const check of Object.values(checks)) check.mockReset(); });
 function fixture() {
-  const components = Array.from({ length: 10 }, (_, i) => a(30 + i)), hashes = components.map(() => keccak256('0x6002'));
+  const components = Array.from({ length: 13 }, (_, i) => a(30 + i)), hashes = components.map(() => keccak256('0x6002'));
   const manifest = (revision, addresses = components) => keccak256(AbiCoder.defaultAbiCoder().encode(
-    ['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'], [8453, a(20), revision, addresses, hashes]));
+    ['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'], [8453, a(20), revision, addresses, hashes]));
   const state = { height: 115, revision: 1n, retired: true, changed: new Map(), rows: [], logQueries: [], calls: [],
     currentComponents: components, currentHashes: hashes, currentManifest: manifest(1), code: '0x6001' };
   const log = (iface, event, args, address, height = 112, index = 5, transactionIndex = 2) => ({
@@ -136,7 +136,7 @@ test.each(['plan', 'parent', 'source', 'components', 'first-manifest', 'current-
   if (mode === 'parent') checks.successor.mockRejectedValue(Error('activation_or_import_incomplete'));
   if (mode === 'source') checks.interval.mockRejectedValue(Error('source_reactivated'));
   if (mode === 'components') checks.successor.mockResolvedValue({ components: [], hashes: [] });
-  if (mode === 'first-manifest') f.state.rows = [f.publish(1, [...f.plan.components.slice(0, 9), a(99)])];
+  if (mode === 'first-manifest') f.state.rows = [f.publish(1, [...f.plan.components.slice(0, 12), a(99)])];
   if (mode === 'current-manifest') f.state.currentManifest = h(99);
   if (mode === 'pointer-runtime') f.state.code = '0x6003';
   if (mode === 'retirement-runtime') { const old = f.inputs.port.code; f.inputs.port.code = async address => address === a(1) ? '0x6004' : old(address); }

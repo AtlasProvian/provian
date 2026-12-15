@@ -3,9 +3,11 @@ pragma solidity ^0.8.24;
 import {SlhTestSigner} from "./helpers/SlhTestSigner.sol";
 import {ProvianOwnershipRegistry} from "../src/ProvianOwnershipRegistry.sol";
 import {ProvianHashAccount} from "../src/ProvianHashAccount.sol";
-import {ProvianProtocolPointer} from "../src/ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "../src/ProvianProtocolPointerV2.sol";
 import {ProvianRestorationAuthorization} from "../src/ProvianRestorationAuthorization.sol";
 import {RecourseOwnerAuthorization} from "../src/RecourseOwnerAuthorization.sol";
+import {ProvianKernelOwnerGuard} from "../src/ProvianKernelOwnerGuard.sol";
+import {ProvianOwnerProofVerifier} from "../src/crypto/ProvianOwnerProofVerifier.sol";
 
 // Real registry, authorization and hash signatures; adapters isolate their
 // binding/restoration boundary from unrelated monetary history imports.
@@ -13,14 +15,18 @@ contract SnapshotBindingKernel {
     address public registryOperator;
     address public restorationAuthority;
     ProvianRestorationAuthorization public ownerAuthorization;
-    ProvianProtocolPointer public protocolPointer;
+    ProvianKernelOwnerGuard public ownerGuard;
+    ProvianProtocolPointerV2 public protocolPointer;
+    address public predecessorHistory;
     mapping(address => uint256) public balanceOf;
-    constructor(address registry, ProvianProtocolPointer p, address authority) {
-        registryOperator = registry; protocolPointer = p; restorationAuthority = authority;
+    constructor(address registry, ProvianProtocolPointerV2 p, address authority, address history_) {
+        registryOperator = registry; protocolPointer = p; restorationAuthority = authority; predecessorHistory = history_;
     }
-    function setAuthorization(ProvianRestorationAuthorization auth) external { require(address(ownerAuthorization) == address(0)); ownerAuthorization = auth; }
+    function setAuthorization(ProvianRestorationAuthorization auth, ProvianKernelOwnerGuard guard) external {
+        require(address(ownerAuthorization) == address(0)); ownerAuthorization = auth; ownerGuard = guard;
+    }
     function bindRestorationOwner(bytes32 id, bytes32 commitment, bytes32 root) external {
-        require(msg.sender == registryOperator); ownerAuthorization.bind(id, commitment, root);
+        require(msg.sender == registryOperator); ownerGuard.bindOwner(id, commitment, root);
     }
     function importAuthorizedBalance(address destination, uint256 amount) external {
         require(msg.sender == address(ownerAuthorization)); balanceOf[destination] += amount;
@@ -34,7 +40,10 @@ contract SnapshotBindingPool {
     function bind(bytes32, address) external view { require(msg.sender == registryOperator); }
 }
 contract ProvianOwnershipRegistrySnapshotTest is SlhTestSigner {
-    ProvianProtocolPointer pointer;
+    ProvianProtocolPointerV2 pointer;
+    ProvianOwnerProofVerifier proofVerifier;
+    ProvianKernelOwnerGuard ownerGuard;
+    address historyMock;
     ProvianHashAccount oldAccount;
     ProvianHashAccount lateAccount;
     ProvianHashAccount attestor;
@@ -49,10 +58,12 @@ contract ProvianOwnershipRegistrySnapshotTest is SlhTestSigner {
     bytes32 commitment;
     uint256 revision;
     function _publish() private {
-        address[10] memory targets; bytes32[10] memory hashes;
-        for (uint256 i; i < 10; ++i) { targets[i] = address(uint160(100 + i)); vm.etch(targets[i], hex"00"); hashes[i] = targets[i].codehash; }
+        address[13] memory targets; bytes32[13] memory hashes;
+        for (uint256 i; i < 13; ++i) { targets[i] = address(uint160(100 + i)); vm.etch(targets[i], hex"00"); hashes[i] = targets[i].codehash; }
         targets[0] = address(kernel); hashes[0] = address(kernel).codehash;
         targets[8] = address(pool); hashes[8] = address(pool).codehash;
+        targets[10] = address(authorization); hashes[10] = address(authorization).codehash;
+        targets[11] = address(registry); hashes[11] = address(registry).codehash;
         vm.prank(pointer.authority()); pointer.publish(revision++, targets, hashes);
     }
     function _bind(ProvianHashAccount account, uint8 spendingSeed, bytes32 recovery) private {
@@ -69,23 +80,32 @@ contract ProvianOwnershipRegistrySnapshotTest is SlhTestSigner {
     }
     function _succeed(bool broken, uint256 cutoff) private {
         address previous = address(kernel);
-        registry = new ProvianOwnershipRegistry(pointer, address(attestor), broken);
-        kernel = new SnapshotBindingKernel(address(registry), pointer, address(authority)); pool = new SnapshotBindingPool(address(registry));
+        historyMock = address(uint160(historyMock) + 1);
+        vm.etch(historyMock, hex"00");
+        vm.mockCall(historyMock, abi.encodeWithSignature("afterCryptographicBreak()"), abi.encode(broken));
+        registry = new ProvianOwnershipRegistry(pointer, address(attestor), broken, address(0));
+        kernel = new SnapshotBindingKernel(address(registry), pointer, address(authority), historyMock); pool = new SnapshotBindingPool(address(registry));
         bytes32 root = broken ? sha256(abi.encode("Provian restoration", previous, cutoff, identity, uint256(123 ether), commitment)) : sha256("ordinary snapshot TEST ONLY");
+        ownerGuard = new ProvianKernelOwnerGuard(address(kernel), previous, pointer, proofVerifier, keccak256(type(ProvianHashAccount).runtimeCode));
         authorization = new ProvianRestorationAuthorization(address(kernel), root, previous, cutoff, broken,
-            keccak256(type(ProvianHashAccount).runtimeCode), broken ? 0 : 123 ether);
-        kernel.setAuthorization(authorization); _publish();
+            keccak256(type(ProvianHashAccount).runtimeCode), broken ? 0 : 123 ether, address(0));
+        kernel.setAuthorization(authorization, ownerGuard); _publish();
     }
     function setUp() public {
         vm.chainId(8453); vm.warp(1000); vm.roll(100);
+        proofVerifier = new ProvianOwnerProofVerifier();
+        historyMock = address(0x5555); vm.etch(historyMock, hex"00");
+        vm.mockCall(historyMock, abi.encodeWithSignature("afterCryptographicBreak()"), abi.encode(false));
         oldAccount = new ProvianHashAccount(sha256(slhPublic(1))); lateAccount = new ProvianHashAccount(sha256(slhPublic(7)));
         attestor = new ProvianHashAccount(sha256(slhPublic(2))); authority = new ProvianHashAccount(sha256(slhPublic(6)));
-        pointer = new ProvianProtocolPointer(address(new ProvianHashAccount(sha256("pointer TEST ONLY"))));
-        registry = new ProvianOwnershipRegistry(pointer, address(attestor), false);
-        kernel = new SnapshotBindingKernel(address(registry), pointer, address(authority)); pool = new SnapshotBindingPool(address(registry));
-        authorization = new ProvianRestorationAuthorization(address(kernel), sha256("initial root TEST ONLY"), address(0x1234), 25, false,
-            keccak256(type(ProvianHashAccount).runtimeCode), 0);
-        kernel.setAuthorization(authorization); _publish();
+        pointer = new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("pointer TEST ONLY"))));
+        registry = new ProvianOwnershipRegistry(pointer, address(attestor), false, address(0));
+        kernel = new SnapshotBindingKernel(address(registry), pointer, address(authority), historyMock); pool = new SnapshotBindingPool(address(registry));
+        address priorKernel = address(0x1234);
+        ownerGuard = new ProvianKernelOwnerGuard(address(kernel), priorKernel, pointer, proofVerifier, keccak256(type(ProvianHashAccount).runtimeCode));
+        authorization = new ProvianRestorationAuthorization(address(kernel), sha256("initial root TEST ONLY"), priorKernel, 25, false,
+            keccak256(type(ProvianHashAccount).runtimeCode), 0, address(0));
+        kernel.setAuthorization(authorization, ownerGuard); _publish();
         secret = sha256("independent recovery secret TEST ONLY"); ownerRoot = sha256(slhPublic(4));
         commitment = sha256(abi.encodePacked(secret, ownerRoot)); identity = registry.addressBinding(address(oldAccount));
         _bind(oldAccount, 1, commitment);
@@ -107,9 +127,12 @@ contract ProvianOwnershipRegistrySnapshotTest is SlhTestSigner {
         proof.recoverySecret = secret; proof.signingRoot = ownerRoot;
         proof.nextSigningRoot = sha256(slhPublic(5)); proof.nextCommitment = sha256(abi.encodePacked(sha256("next secret TEST ONLY"), proof.nextSigningRoot));
         (proof.publicKey, proof.signature) = slhSign(4, authorization.ownerAuthorizationDigest(identity, operation, proof.nextCommitment, proof.nextSigningRoot));
+        bytes32 destNonce = sha256("dest nonce TEST ONLY");
+        uint256 destExpires = 1_200_000;
+        (bytes memory destPk, bytes memory destSig) = slhSign(3, destination.signatureDigest(registry.recoveredBindingDigest(identity, address(destination), address(kernel), destNonce, destExpires)));
         ProvianRestorationAuthorization.BreakRestoration memory restoration = ProvianRestorationAuthorization.BreakRestoration(
-            identity, 123 ether, commitment, destination, destination.keyCommitment(), new bytes32[](0));
-        vm.prank(address(authority)); authorization.execute(identity, operation, proof, abi.encode(uint8(1), abi.encode(restoration)));
+            identity, 123 ether, commitment, destination, destination.keyCommitment(), new bytes32[](0), destNonce, destExpires, abi.encodePacked(destPk, destSig));
+        vm.prank(address(authority)); ownerGuard.executeRestoration(abi.encodeCall(authorization.execute, (identity, operation, proof, abi.encode(uint8(1), abi.encode(restoration)))));
         assertTrue(authorization.restoredIdentity(identity)); assertEq(kernel.balanceOf(address(destination)), 123 ether);
         assertEq(registry.ownerOf(address(destination)), identity);
     }

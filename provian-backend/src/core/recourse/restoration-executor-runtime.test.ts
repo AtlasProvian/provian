@@ -10,7 +10,7 @@ type Name = keyof typeof template.immutables;
 function runtime(overrides: Partial<Record<Name, string>> = {}): string {
   const values: Record<Name, string> = { kernel: word(a(1)), predecessor: word(a(10)), lastGoodBlock: word(100),
     cryptographicBreak: word(1), pendingBreakAmount: word(0), restorationRoot: h(20), hashAccountCodeHash: template.hashAccountCodeHash,
-    hashAccountFactory: word(a(4)), previousAuthorization: word(a(0)), proofVerifier: word(a(3)), ...overrides };
+    hashAccountFactory: word(a(4)), previousAuthorization: word(a(0)), ...overrides };
   let output = template.runtime;
   for (const name of Object.keys(template.immutables) as Name[]) for (const slot of template.immutables[name]) {
     const offset = 2 + slot.start * 2; output = output.slice(0, offset) + values[name].slice(2) + output.slice(offset + 64);
@@ -20,7 +20,7 @@ function runtime(overrides: Partial<Record<Name, string>> = {}): string {
 // These cases authenticate against the compiled contracts in contracts/out, which a
 // local `forge build --root contracts` produces and the local gate requires. The nightly
 // CI runner does not compile the contracts, so there, and only there, they are skipped.
-const COMPILED = ['ProvianRestorationAuthorization', 'ProvianHashAccountFactory', 'ProvianOwnerProofVerifier'];
+const COMPILED = ['ProvianRestorationAuthorization', 'ProvianHashAccountFactory'];
 const compiledPresent = COMPILED.every(name => existsSync(resolve(__dirname, `../../../../contracts/out/${name}.sol/${name}.json`)));
 const skipCompiled = !compiledPresent && process.env.CI === 'true';
 if (skipCompiled) console.warn('SKIPPED in CI: restoration executor cases need compiled contracts (contracts/out absent). '
@@ -36,7 +36,7 @@ function compiled(name: string): string {
  * different variant of the helpers it embeds, so the helper hashes are checked against the
  * held bytes, never against whatever a local build last wrote to contracts/out.
  */
-const HELD_EXECUTOR_CREATION_HASH = '0x6f5170165130eee1f613c0f7b6ba00cd48db8fa9f4ab666fb79226a68194065e';
+const HELD_EXECUTOR_CREATION_HASH = '0x4659d43f9bb6b298c985904589524ec18ce5f2ee22fa81683c721a5bf8a84d7b';
 function embeddedFactory(creation: string = held.creation): string {
   expect(keccak256(creation)).toBe(HELD_EXECUTOR_CREATION_HASH);
   // The held executor is this exact implementation.
@@ -55,16 +55,16 @@ function embeddedFactory(creation: string = held.creation): string {
   return matches[0];
 }
 function fixture() {
-  const codes = new Map([[a(2), runtime()], [a(3), compiled('ProvianOwnerProofVerifier')], [a(4), embeddedFactory()]]);
+  const codes = new Map([[a(2), runtime()], [a(4), embeddedFactory()]]);
   const port: RestorationExecutorRuntimePort = { code: jest.fn(async (account, pin) => {
     if (pin !== h(30)) throw Error('not pinned'); return codes.get(account) ?? '0x';
   }), kernelExecutor: jest.fn(async () => a(2)) };
   return { codes, port };
 }
-compiledTest('compiled runtime and actual proof/factory helpers authenticate with repeated immutable sites', async () => {
+compiledTest('compiled runtime and actual factory helpers authenticate with repeated immutable sites', async () => {
   expect(template.runtime).toBe(compiled('ProvianRestorationAuthorization'));
   const { port } = fixture(); await authenticateRestorationExecutor(a(2), a(1), h(30), port);
-  expect(port.code).toHaveBeenCalledWith(a(3), h(30)); expect(port.code).toHaveBeenCalledWith(a(4), h(30));
+  expect(port.code).toHaveBeenCalledWith(a(4), h(30));
 });
 test.each(['opcode', 'short', 'inconsistent-immutable'])('%s implementation fails before its getters can be trusted', mode => {
   let code = runtime();
@@ -73,9 +73,8 @@ test.each(['opcode', 'short', 'inconsistent-immutable'])('%s implementation fail
   if (mode === 'inconsistent-immutable') { const offset = 2 + template.immutables.kernel[0].start * 2; code = code.slice(0, offset) + word(a(99)).slice(2) + code.slice(offset + 64); }
   expect(() => decodeRestorationExecutorRuntime(code)).toThrow();
 });
-compiledTest.each(['private-verifier', 'factory', 'wrong-kernel', 'wrong-account-code', 'fake-break-mode', 'break-inherits', 'ordinary-factory'])('%s substitution refuses', async mode => {
+compiledTest.each(['factory', 'wrong-kernel', 'wrong-account-code', 'fake-break-mode', 'break-inherits', 'ordinary-factory'])('%s substitution refuses', async mode => {
   const { codes, port } = fixture();
-  if (mode === 'private-verifier') codes.set(a(3), '0x60006000f3');
   if (mode === 'factory') codes.set(a(4), '0x60006000f3');
   if (mode === 'wrong-kernel') codes.set(a(2), runtime({ kernel: word(a(99)) }));
   if (mode === 'wrong-account-code') codes.set(a(2), runtime({ hashAccountCodeHash: h(99) }));

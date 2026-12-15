@@ -2021,7 +2021,7 @@ describe('the welcome names the protocol pointer and the current kernel, never t
   const runtime = jest.requireMock('../core/protocol/runtime') as { currentProtocolDeployment: jest.Mock<() => Promise<unknown>> };
   const fixture = (jest.requireActual('../__test-helpers__/protocol-fixture') as typeof import('../__test-helpers__/protocol-fixture')).protocolDeploymentFixture;
   const KERNEL = '0x2Af3A065dc3c0c51b054Cb8C6BAEE7Df76189e0e';
-  const POINTER = '0x619eAe740CE56C5a8edbB2B047E58369281ddAD7';
+  const POINTER = '0xF641C227b328b10A9da4ddB1F12B698914C4CF7D';
   const PREDECESSOR = '0x8811441914381143b9408c5C32247367F86F173A';
   beforeEach(() => {
     verifyPop.mockClear();

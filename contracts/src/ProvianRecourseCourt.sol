@@ -508,13 +508,13 @@ contract ProvianRecourseCourt {
             _syncOutsideSettlement(id);
             Dispute storage d = disputes[id];
             arb = d.panel[seat];
-            terminal = d.status != DisputeStatus.Pending || _assemblyFailed(p);
+            terminal = d.status != DisputeStatus.Pending || _assemblyFailed(p) || escrowRewardSwept[caseKey];
             voted = d.hasVoted[arb];
         } else if (family == CASE_BOND) {
             if (!bondDisputeExists[id]) revert DisputeNotFound();
             BondDispute storage d = bondDisputes[id];
             arb = d.panel[seat];
-            terminal = d.status != DisputeStatus.Pending || _assemblyFailed(p);
+            terminal = d.status != DisputeStatus.Pending || _assemblyFailed(p) || escrowRewardSwept[caseKey];
             voted = d.hasVoted[arb];
         } else {
             revert InvalidSeat();
@@ -757,7 +757,7 @@ contract ProvianRecourseCourt {
             if (block.timestamp <= d.votingDeadline) revert VotingNotExpired();
             resolvedByDeadline[caseKey] = true;
         } else {
-            if (!_assemblyFailed(p)) revert PanelStillAssemblable();
+            if (!_assemblyFailed(p) && !escrowRewardSwept[caseKey]) revert PanelStillAssemblable();
             emit PanelAssemblyFailed(caseKey, p.round);
         }
 

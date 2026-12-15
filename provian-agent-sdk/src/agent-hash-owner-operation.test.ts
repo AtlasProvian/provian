@@ -29,7 +29,7 @@ vi.mock('./hash-account-deployment',()=>{
 });
 vi.mock('./recourse-binding-chain',()=>({readAddressRecoveryBinding:async()=>identity}));
 vi.mock('./hash-account-chain',()=>({readHashAccountState:async()=>({root:f.accountRoot,nonce:'0',manifestHash:h(10)})}));
-vi.mock('./hash-account',()=>({signHashAccountMessage:async()=> '0x1234'}));
+vi.mock('./hash-account',()=>({signHashAccountMessage:async()=> concat([h(9), `0x${'aa'.repeat(7856)}`])}));
 vi.mock('./durable-private-file',async actual=>{
  const mod=await actual<typeof import('./durable-private-file')>();return{...mod,atomicReplacePrivateFile:(file:string,data:string)=>{if(f.loseCredentials&&file.endsWith('agent-credentials.json')){f.loseCredentials=false;throw Error('credential install interrupted');}if(f.losePersist&&file.includes('break-recoveries')){f.losePersist=false;throw Error('persist failed');}return mod.atomicReplacePrivateFile(file,data);}};
 });
@@ -69,7 +69,7 @@ test('requires the current independent recovery authority and an unused deployed
 test('refreshes only the protocol revision or kernel domain while preserving consequences and consumed operations',async()=>{
  const plan=await ready(),op=await prepareAgentHashOwnerOperation({...input(),plan});f.revision=2;
  const refreshed=await prepareAgentHashOwnerOperation({...input(),plan});expect(refreshed).toEqual({...op,revision:'2'});expect(f.signs).toBe(1);
- f.kernel=9;const migrated=await prepareAgentHashOwnerOperation({...input(),plan});expect(migrated).toEqual({...refreshed,kernel:a(9)});expect(f.signs).toBe(2);
+ f.kernel=9;const migrated=await prepareAgentHashOwnerOperation({...input(),plan});expect(migrated).toEqual({...refreshed,kernel:a(9),holderConsent:migrated.holderConsent});expect(migrated.holderConsent.nonce).not.toBe(refreshed.holderConsent.nonce);expect(f.signs).toBe(2);
  Object.assign(f,{nonce:2,commitment:migrated.proof.nextCommitment,signingRoot:migrated.proof.nextSigningRoot});
  // The destination check must reject an otherwise matching consumed operation.
  await expect(prepareAgentHashOwnerOperation({...input(),plan})).rejects.toThrow('authority_changed');

@@ -8,12 +8,12 @@ export function configure(legs: readonly EconomicStateRpcLeg[]): void {
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
 const h = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
 const pointer = a(1), code = '0x6000', runtimeHash = keccak256(code), tx = h(10), blockHash = h(100);
-const old = Array.from({ length: 10 }, (_, i) => a(100 + i)), next = Array.from({ length: 10 }, (_, i) => a(200 + i));
+const old = Array.from({ length: 13 }, (_, i) => a(100 + i)), next = Array.from({ length: 13 }, (_, i) => a(200 + i));
 const hashes = old.map(() => runtimeHash);
-const p = new Interface(['function revision() view returns(uint256)', 'function current() view returns(uint256,bytes32,address[10],bytes32[10])',
-  'event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[10] components,bytes32[10] runtimeHashes)']);
+const p = new Interface(['function revision() view returns(uint256)', 'function current() view returns(uint256,bytes32,address[13],bytes32[13])',
+  'event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[13] components,bytes32[13] runtimeHashes)']);
 const manifest = (revision: number, targets: string[]) => keccak256(AbiCoder.defaultAbiCoder().encode(
-  ['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'], [8453, pointer, revision, targets, hashes]));
+  ['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'], [8453, pointer, revision, targets, hashes]));
 export function fixture() {
   const meta = { blockNumber: '0x64', blockHash, removed: false, transactionHash: tx };
   const publication = (index: number, revision: number, targets: string[]) => ({ ...meta, address: pointer,
@@ -56,12 +56,15 @@ export function fixture() {
         const revision = prior ? state.priorRevision : state.endRevision, targets = prior ? old : state.endTargets;
         return p.encodeFunctionResult('current', [revision, manifest(revision, targets), targets, hashes]);
       }
-      for (const getter of ['protocolPointer', 'pointer', 'token', 'pvt', 'epochClock', 'KERNEL', 'kernel', 'settlement', 'pool']) {
+      for (const getter of ['protocolPointer', 'pointer', 'token', 'pvt', 'epochClock', 'KERNEL', 'kernel', 'settlement', 'pool',
+        'ownerAuthorization', 'registryOperator', 'claimValidation']) {
         const abi = new Interface([`function ${getter}() view returns(address)`]);
         if (call.data !== abi.encodeFunctionData(getter)) continue;
         const targets = next.includes(call.to.toLowerCase()) ? next : old;
         const target = state.wrongBinding ? a(999) : getter === 'pointer' || getter === 'protocolPointer' ? pointer
-          : getter === 'settlement' ? targets[9] : getter === 'pool' ? targets[8] : targets[0];
+          : getter === 'settlement' ? targets[9] : getter === 'pool' ? targets[8]
+          : getter === 'ownerAuthorization' ? targets[10] : getter === 'registryOperator' ? targets[11]
+          : getter === 'claimValidation' ? targets[12] : targets[0];
         return abi.encodeFunctionResult(getter, [target]);
       }
       return '0x';

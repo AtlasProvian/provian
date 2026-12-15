@@ -1,10 +1,12 @@
-import { hexlify } from 'ethers';
+import { randomBytes } from 'node:crypto';
+import { hashMessage, hexlify } from 'ethers';
 import { readOwnerChainState, verifyOwnerOperationReceipt } from './recourse-owner-chain';
 import { recoveryCommitment, recoverySigningRoot, signRecoveryIntent } from './recourse-hash-authorization';
-import { ownerOperationIntent, parseRestorationScope, type RecoveryOwnerOperation } from './recourse-owner-operation';
+import { ownerOperationIntent, recoveredBindingMessage, parseRestorationScope, type HolderConsent, type RecoveryOwnerOperation } from './recourse-owner-operation';
 import { readBreakRecoveryContext } from './break-recovery';
 import { withAgentHashRecoveryRecord, withAgentRecoveryMaterial } from './break-recovery-store';
 import { discoverHashAccount } from './hash-account-deployment';
+import { signHashAccountMessage } from './hash-account';
 import type { AgentHashReplacementInput, AgentHashReplacementPlan, AgentHashRestoration } from './agent-hash-replacement';
 
 /** The one-use loss scope is retained before signing. A retry preserves that
@@ -23,42 +25,56 @@ export async function prepareAgentHashOwnerOperation(supplied: AgentHashReplacem
       || JSON.stringify(state.loss.scope) !== JSON.stringify(loss.scope))) throw Error('hash_replacement_loss_changed');
     if (await readBreakRecoveryContext(input.network) !== plan.context) throw Error('hash_replacement_context_changed');
     const owner = await readOwnerChainState(plan.identity, input.network);
-    if (state.operation) {
-      if (loss && (!state.loss || state.loss.transactionHash !== loss.transactionHash || state.loss.block !== loss.block
-        || JSON.stringify(state.loss.scope) !== JSON.stringify(loss.scope))) throw Error('hash_replacement_loss_changed');
-      const previous = state.operation;
-      if (owner.nonce === previous.nonce + 1 && owner.destination === previous.destination
-        && owner.commitment === previous.proof.nextCommitment && owner.signingRoot === previous.proof.nextSigningRoot) return previous;
-      if (owner.nonce !== previous.nonce || owner.commitment !== plan.commitment || owner.signingRoot !== previous.proof.signingRoot) throw Error('hash_replacement_authority_changed');
-      if (previous.kernel === owner.deployment.addresses.kernel.toLowerCase()) {
-        if (previous.revision !== String(owner.deployment.revision)) { state.operation = { ...previous, revision: String(owner.deployment.revision) }; persist(); }
-        return state.operation;
-      }
-      // The pointer now selects another kernel, while the old authorization is
-      // still unconsumed. Preserve all economic fields in the new signed domain.
-      delete state.operation; delete state.ownerIntent; delete state.ownerKernel; persist();
-    } else if (loss && !state.loss) {
-      if (state.ownerIntent) throw Error('hash_replacement_loss_changed');
-      if (loss.kernel !== owner.deployment.addresses.kernel.toLowerCase()) throw Error('hash_replacement_loss_kernel_changed');
-      state.loss = loss; persist();
-    }
-    if (owner.nonce !== plan.nonce || owner.commitment !== plan.commitment) throw Error('hash_replacement_authority_changed');
-    if (state.ownerIntent && state.ownerKernel !== owner.deployment.addresses.kernel.toLowerCase()) {
-      if (!state.ownerKernel) throw Error('hash_replacement_intent_changed');
-      delete state.ownerIntent; delete state.ownerKernel; persist();
-    }
     const spendingSeed = Buffer.from(record.destinationSigningSeed.slice(2), 'hex'), nextSecret = Buffer.from(record.nextRecoverySecret.slice(2), 'hex'), nextSeed = Buffer.from(record.nextRecoverySigningSeed.slice(2), 'hex');
+    const signHolderConsent = async (kernel: string, expiresAtMs = Date.now() + 300_000): Promise<HolderConsent> => {
+      const consentNonce = `0x${randomBytes(32).toString('hex')}`;
+      const message = recoveredBindingMessage(kernel, plan.identity, plan.account, consentNonce, expiresAtMs);
+      const signature = (await signHashAccountMessage(plan.account, hashMessage(message), spendingSeed)).toLowerCase();
+      return { nonce: consentNonce, expiresAtMs, signature };
+    };
     try {
+      if (state.operation) {
+        if (loss && (!state.loss || state.loss.transactionHash !== loss.transactionHash || state.loss.block !== loss.block
+          || JSON.stringify(state.loss.scope) !== JSON.stringify(loss.scope))) throw Error('hash_replacement_loss_changed');
+        const previous = state.operation;
+        if (owner.nonce === previous.nonce + 1 && owner.destination === previous.destination
+          && owner.commitment === previous.proof.nextCommitment && owner.signingRoot === previous.proof.nextSigningRoot) return previous;
+        if (owner.nonce !== previous.nonce || owner.commitment !== plan.commitment || owner.signingRoot !== previous.proof.signingRoot) throw Error('hash_replacement_authority_changed');
+        if (previous.kernel === owner.deployment.addresses.kernel.toLowerCase()) {
+          if (previous.revision !== String(owner.deployment.revision) || previous.holderConsent.expiresAtMs <= Date.now() + 60_000) {
+            const holderConsent = previous.holderConsent.expiresAtMs <= Date.now() + 60_000
+              ? await signHolderConsent(previous.kernel)
+              : previous.holderConsent;
+            state.operation = { ...previous, revision: String(owner.deployment.revision), holderConsent }; persist();
+          }
+          return state.operation;
+        }
+        // The pointer now selects another kernel, while the old authorization is
+        // still unconsumed. Preserve all economic fields in the new signed domain.
+        delete state.operation; delete state.ownerIntent; delete state.ownerKernel; persist();
+      } else if (loss && !state.loss) {
+        if (state.ownerIntent) throw Error('hash_replacement_loss_changed');
+        if (loss.kernel !== owner.deployment.addresses.kernel.toLowerCase()) throw Error('hash_replacement_loss_kernel_changed');
+        state.loss = loss; persist();
+      }
+      if (owner.nonce !== plan.nonce || owner.commitment !== plan.commitment) throw Error('hash_replacement_authority_changed');
+      if (state.ownerIntent && state.ownerKernel !== owner.deployment.addresses.kernel.toLowerCase()) {
+        if (!state.ownerKernel) throw Error('hash_replacement_intent_changed');
+        delete state.ownerIntent; delete state.ownerKernel; persist();
+      }
       const initialRoot = await recoverySigningRoot(spendingSeed), nextSigningRoot = await recoverySigningRoot(nextSeed);
       if (initialRoot !== plan.initialRoot) throw Error('hash_replacement_plan_changed');
       const account = await discoverHashAccount(initialRoot, input.network, plan.context);
       if (!account.deployed || account.account !== plan.account || account.currentRoot !== initialRoot || account.nonce !== '0'
         || account.manifestHash !== owner.deployment.manifestHash) throw Error('hash_replacement_destination_changed');
+      const kernelAddress = owner.deployment.addresses.kernel.toLowerCase();
+      const holderConsent = await signHolderConsent(kernelAddress);
       const operation = await withAgentRecoveryMaterial({ ...input, ...plan }, async (secret, seed) => {
         const signingRoot = await recoverySigningRoot(seed);
         if (signingRoot !== owner.signingRoot || recoveryCommitment(secret, signingRoot) !== owner.commitment) throw Error('hash_replacement_authority_changed');
-        const value: RecoveryOwnerOperation = { kernel: owner.deployment.addresses.kernel.toLowerCase(), revision: String(owner.deployment.revision),
+        const value: RecoveryOwnerOperation = { kernel: kernelAddress, revision: String(owner.deployment.revision),
           identity: plan.identity, destination: plan.account, nonce: plan.nonce,
+          holderConsent,
           ...(state.loss ? { restoration: state.loss.scope } : {}),
           proof: { recoverySecret: hexlify(secret), signingRoot, nextCommitment: recoveryCommitment(nextSecret, nextSigningRoot), nextSigningRoot,
             publicKey: `0x${'00'.repeat(32)}`, signature: '0x' } };

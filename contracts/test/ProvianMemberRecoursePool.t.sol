@@ -8,8 +8,9 @@ import {RecourseIssuanceTickets} from "../src/RecourseIssuanceTickets.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {RecoursePoolHistory} from "../src/RecoursePoolHistory.sol";
 import {ProvianMemberRecoursePool} from "../src/ProvianMemberRecoursePool.sol";
+import {ProvianMemberSettlement} from "../src/ProvianMemberSettlement.sol";
 import {ProvianHashAccount} from "../src/ProvianHashAccount.sol";
-import {ProvianProtocolPointer} from "../src/ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "../src/ProvianProtocolPointerV2.sol";
 import {ProvianPVT9} from "../src/ProvianPVT9.sol";
 contract MemberAuthorizationMock {
     bool public cryptographicBreak;
@@ -55,8 +56,14 @@ contract MemberTokenMock {
     function transferFrom(address from, address to, uint256 amount) external returns (bool) { allowance[from][msg.sender] -= amount; balanceOf[from] -= amount; balanceOf[to] += amount; return true; }
     function burnFrom(address from, uint256 amount) external { allowance[from][msg.sender] -= amount; balanceOf[from] -= amount; if (!dishonestBurn) totalSupply -= amount; }
 }
+contract MemberRegistryFixture {
+    address public immutable identityAttestor;
+    constructor(address attestor_) { identityAttestor = attestor_; }
+    function bind(ProvianMemberRecoursePool pool, bytes32 identity, address account) external { pool.bind(identity, account); }
+}
 contract ProvianMemberRecoursePoolTest is Test {
-    MemberTokenMock token; ProvianMemberRecoursePool pool; ProvianProtocolPointer pointer;
+    MemberTokenMock token; ProvianMemberRecoursePool pool; ProvianMemberSettlement settlement; ProvianProtocolPointerV2 pointer;
+    MemberRegistryFixture registry;
     bytes32 constant ID = bytes32(uint256(1));
     uint256 constant OWNER_KEY = 0x112233; uint256 constant ATTESTOR_KEY = 0x334455;
     address private ownerSigner; address private attestorSigner; uint256 private nextBatch;
@@ -67,16 +74,18 @@ contract ProvianMemberRecoursePoolTest is Test {
     function setUp() public {
         vm.warp(1705276800); vm.roll(100);
         ownerSigner = vm.addr(OWNER_KEY); attestorSigner = vm.addr(ATTESTOR_KEY);
-        token = new MemberTokenMock(); pointer = new ProvianProtocolPointer(address(new ProvianHashAccount(sha256("pointer signing root TEST ONLY"))));
-        pool = new ProvianMemberRecoursePool(ProvianPVT9(address(token)), address(this), address(this), pointer,
+        token = new MemberTokenMock(); pointer = new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("pointer signing root TEST ONLY"))));
+        registry = new MemberRegistryFixture(attestorSigner);
+        settlement = new ProvianMemberSettlement(address(this), pointer);
+        pool = new ProvianMemberRecoursePool(ProvianPVT9(address(token)), pointer,
             RecourseMembershipRules.MonthlyRule(0, 100 ether, 100 ether, 100, sha256("signed test rule")),
             RecoursePoolHistory.PoolSnapshot(address(0), 0, bytes32(0), 0, false));
-        address[10] memory addresses; bytes32[10] memory hashes;
-        for (uint256 i; i < 10; ++i) { addresses[i] = address(uint160(1000+i)); vm.etch(addresses[i], hex"00"); }
-        addresses[0] = address(token); addresses[8] = address(pool); addresses[9] = address(pool.settlement());
-        for (uint256 i; i < 10; ++i) hashes[i] = addresses[i].codehash;
+        address[13] memory addresses; bytes32[13] memory hashes;
+        for (uint256 i; i < 13; ++i) { addresses[i] = address(uint160(1000+i)); vm.etch(addresses[i], hex"00"); }
+        addresses[0] = address(token); addresses[8] = address(pool); addresses[9] = address(settlement); addresses[11] = address(registry);
+        for (uint256 i; i < 13; ++i) hashes[i] = addresses[i].codehash;
         vm.prank(pointer.authority()); pointer.publish(0, addresses, hashes);
-        pool.bind(ID, address(this)); token.approve(address(pool), type(uint256).max);
+        registry.bind(pool, ID, address(this)); token.approve(address(pool), type(uint256).max);
     }
     function sign(uint256 key, bytes32 digest) private returns (bytes memory) {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest); return abi.encodePacked(r, s, v);
@@ -122,9 +131,9 @@ contract ProvianMemberRecoursePoolTest is Test {
         (uint256 nonce,,) = pool.addressConsent(pool.ownerOf(account));
         tickets[0] = RecourseIssuanceTickets.IssuanceTicket(account, gross, net, contribution, nonce, protectedMember);
         bytes memory signature = sign(ATTESTOR_KEY, pool.issuanceDigest(c, tickets));
-        vm.prank(address(pool.settlement())); pool.installIssuanceTickets(c, tickets, signature);
+        vm.prank(address(settlement)); pool.installIssuanceTickets(c, tickets, signature);
         token.mintWork(pool, account, gross, net); token.finishBatch(batch, digest);
-        vm.prank(address(pool.settlement())); pool.finishIssuanceTickets(batch);
+        vm.prank(address(settlement)); pool.finishIssuanceTickets(batch);
     }
     function determination(uint256 amount) private view returns (ProvianMemberRecoursePool.Determination memory) {
         return ProvianMemberRecoursePool.Determination(bytes32(uint256(10)), ID, bytes32(uint256(11)), amount,
@@ -169,7 +178,7 @@ contract ProvianMemberRecoursePoolTest is Test {
     }
     function testRecoveredAddressContributesOnFirstIssuanceWithExistingConsent() public {
         join(ID, address(this), OWNER_KEY); address destination = address(0xBEEF);
-        token.ownerAuthorization().recover(ID, destination); pool.bind(ID, destination);
+        token.ownerAuthorization().recover(ID, destination); registry.bind(pool, ID, destination);
         mintWork(destination, 1000 ether, 990 ether, 10 ether, true);
         assertEq(token.balanceOf(destination), 980 ether); assertEq(pool.availableReserve(), 10 ether);
     }
@@ -180,7 +189,7 @@ contract ProvianMemberRecoursePoolTest is Test {
     }
     function testSeparateBindingsNeedSeparateConsentWithoutExposingPrivateOwner() public {
         uint256 secondKey = 0x556677; address second = vm.addr(secondKey); bytes32 binding = bytes32(uint256(2));
-        join(ID, address(this), OWNER_KEY); pool.bind(binding, second); join(binding, second, secondKey);
+        join(ID, address(this), OWNER_KEY); registry.bind(pool, binding, second); join(binding, second, secondKey);
         mintWork(second, 100 ether, 99 ether, 1 ether, true);
         assertEq(pool.ownerOf(second), binding); assertEq(pool.ownerOf(address(this)), ID);
         assertEq(token.balanceOf(second), 98 ether); assertEq(token.balanceOf(address(this)), 0);

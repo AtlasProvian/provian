@@ -2,7 +2,8 @@ import { ZeroAddress } from 'ethers';
 
 /** Component order in the permanent protocol pointer. */
 export const POINTER_SLOTS = Object.freeze({ token: 0, eligibilityVerifier: 1, beneficiaryVerifier: 2, escrow: 3, promises: 4,
-  projectPool: 5, bonds: 6, court: 7, recoursePool: 8, settlementAdapter: 9 });
+  projectPool: 5, bonds: 6, court: 7, recoursePool: 8, settlementAdapter: 9,
+  ownerAuthorization: 10, ownershipRegistry: 11, claimValidation: 12 });
 const ensure = (value, reason) => { if (!value) throw Error('pointer_manifest_' + reason); };
 const lower = value => String(value).toLowerCase();
 const isAddress = value => typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value);
@@ -26,8 +27,8 @@ const isAddress = value => typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.te
  */
 export function assertManifestSuccession({ revision, current, next }) {
   ensure(typeof revision === 'bigint' && revision >= 0n, 'revision_invalid');
-  ensure(Array.isArray(current) && current.length === 10 && current.every(isAddress), 'current_invalid');
-  ensure(Array.isArray(next) && next.length === 10 && next.every(isAddress), 'next_invalid');
+  ensure(Array.isArray(current) && current.length === 13 && current.every(isAddress), 'current_invalid');
+  ensure(Array.isArray(next) && next.length === 13 && next.every(isAddress), 'next_invalid');
   const now = current.map(lower), then = next.map(lower);
   if (revision === 0n) {
     ensure(now.every(address => address === ZeroAddress), 'unpublished_set_not_empty');

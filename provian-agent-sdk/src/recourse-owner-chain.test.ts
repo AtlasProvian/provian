@@ -1,11 +1,21 @@
 import { expect, it } from 'vitest';
-import { Interface, sha256 } from 'ethers';
+import { Interface, Wallet, sha256 } from 'ethers';
 import { readOwnerChainState, verifyOwnerOperationReceipt, type OwnerChainNetwork } from './recourse-owner-chain';
-import { OWNER_EXECUTOR_ABI, OWNER_KERNEL_ABI, ownerOperationIntent, type RecoveryOwnerOperation } from './recourse-owner-operation';
+import { OWNER_EXECUTOR_ABI, OWNER_KERNEL_ABI, ownerOperationIntent, recoveredBindingMessage, type RecoveryOwnerOperation } from './recourse-owner-operation';
 import type { ProtocolDeployment, PointerRpc } from './protocol-pointer';
 const address = (byte: string) => `0x${byte.repeat(20)}`;
 const hash = (byte: string) => `0x${byte.repeat(32)}`;
-const operation: RecoveryOwnerOperation = { kernel: address('11'), destination: address('22'), identity: hash('33'), revision: '1', nonce: 0,
+const destWallet = new Wallet(hash('22'));
+const destination = destWallet.address.toLowerCase();
+const consentExpiresAtMs = Date.now() + 300_000;
+const consentNonce = hash('91');
+const holderConsent = {
+  nonce: consentNonce,
+  expiresAtMs: consentExpiresAtMs,
+  signature: destWallet.signMessageSync(recoveredBindingMessage(address('11'), hash('33'), destination, consentNonce, consentExpiresAtMs)).toLowerCase(),
+};
+const operation: RecoveryOwnerOperation = { kernel: address('11'), destination, identity: hash('33'), revision: '1', nonce: 0,
+  holderConsent,
   proof: { recoverySecret: hash('44'), signingRoot: sha256(hash('55')), publicKey: hash('55'), signature: `0x${'66'.repeat(7856)}`,
     nextCommitment: hash('77'), nextSigningRoot: hash('88') } };
 const transactionHash = hash('dd'), blockHash = hash('bb'), executor = address('cc');

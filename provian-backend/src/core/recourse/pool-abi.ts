@@ -49,6 +49,7 @@ export const RECOURSE_POOL_ABI = new Interface([
   "function installIssuanceTickets((bytes32 batchId, uint8 lane, uint64 epoch, bytes32 policyHash, bytes32 settlementDigest, uint256 revision, uint256 month, bytes32 membershipRuleHash) context, (address account, uint256 gross, uint256 contributor, uint256 contribution, uint256 consentNonce, bool protectedMember)[] tickets, bytes attestorSignature)",
   "function issuanceDigest((bytes32 batchId, uint8 lane, uint64 epoch, bytes32 policyHash, bytes32 settlementDigest, uint256 revision, uint256 month, bytes32 membershipRuleHash) context, (address account, uint256 gross, uint256 contributor, uint256 contribution, uint256 consentNonce, bool protectedMember)[] tickets) view returns (bytes32)",
   "function lossEligibilityDigest(((bytes32 request, bytes32 identity, bytes32 occurrence, uint256 shortfall, bytes32 evidenceHash, uint256 expectedRevision, uint256 membershipGeneration, uint256 lossBlock, uint256 lossMonth) determination, bytes32 ruleHash, uint256 admissionLogIndex, uint256 lossLogIndex, uint256 closureLogIndex) evidence) view returns (bytes32)",
+  "function migrateRetiredReserve()",
   "function monthlyRule(uint256 month) view returns ((uint256 firstMonth, uint256 participationBurn, uint256 noEarningsContribution, uint16 earningsBps, bytes32 signedRuleHash))",
   "function monthlyRuleAt(uint256 index) view returns ((uint256 firstMonth, uint256 participationBurn, uint256 noEarningsContribution, uint16 earningsBps, bytes32 signedRuleHash))",
   "function monthlyRuleCount() view returns (uint256)",

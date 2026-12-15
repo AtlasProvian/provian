@@ -18,9 +18,9 @@ function unpack(value: unknown): ProtocolDeployment {
   if (!value || typeof value !== 'object') throw Error('protocol_cache_invalid');
   const saved = value as SavedDeployment;
   if (!/^[1-9][0-9]*$/.test(saved.revision) || saved.pointer.toLowerCase() !== PROTOCOL_POINTER_PIN.address?.toLowerCase()
-    || !/^0x[0-9a-f]{64}$/.test(saved.blockHash) || saved.runtimeHashes.length !== 10) throw Error('protocol_cache_invalid');
+    || !/^0x[0-9a-f]{64}$/.test(saved.blockHash) || saved.runtimeHashes.length !== PROTOCOL_COMPONENTS.length) throw Error('protocol_cache_invalid');
   const revision = BigInt(saved.revision);
-  const hash = keccak256(AbiCoder.defaultAbiCoder().encode(['uint256','address','uint256','address[10]','bytes32[10]'],
+  const hash = keccak256(AbiCoder.defaultAbiCoder().encode(['uint256','address','uint256','address[13]','bytes32[13]'],
     [8453, saved.pointer, revision, PROTOCOL_COMPONENTS.map(key => saved.addresses[key]), saved.runtimeHashes]));
   if (hash !== saved.manifestHash || revision < minimumRevision) throw Error('protocol_cache_invalid');
   return { ...saved, revision };

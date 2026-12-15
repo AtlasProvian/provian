@@ -929,7 +929,10 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
 
     function isBondHealthy(address agent) external view returns (bool) {
         Bond storage bond = bonds[agent];
-        return bond.status == BondStatus.Active && block.timestamp <= bond.renewalDeadline;
+        return bond.status == BondStatus.Active
+            && block.timestamp <= bond.renewalDeadline
+            && bond.amount > 0
+            && bond.amount >= requiredAtPost[agent];
     }
 
     function setCourtContract(address _court) external onlyAdmin whenCustodyReady {

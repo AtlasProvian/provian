@@ -11,15 +11,15 @@ const hash = /^0x[0-9a-f]{64}$/;
 const pointerAbi = new Interface([
   'function revision() view returns(uint256)', 'function authority() view returns(address)',
   'function retired(address) view returns(bool)',
-  'function current() view returns(uint256,bytes32,address[10],bytes32[10])',
-  'event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[10] components,bytes32[10] runtimeHashes)',
+  'function current() view returns(uint256,bytes32,address[13],bytes32[13])',
+  'event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[13] components,bytes32[13] runtimeHashes)',
   'event LegacyContractRetired(address indexed target,bytes32 runtimeHash)',
 ]);
 const tokenAbi = new Interface(['event Transfer(address indexed from,address indexed to,uint256 value)']);
 const position = log => [Number(BigInt(log.blockNumber)), Number(BigInt(log.transactionIndex)), Number(BigInt(log.logIndex))];
 const compare = (a, b) => { const x = position(a), y = position(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 const manifest = (pointer, revision, components, hashes) => keccak256(AbiCoder.defaultAbiCoder().encode(
-  ['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'], [8453, pointer, revision, components, hashes]));
+  ['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'], [8453, pointer, revision, components, hashes]));
 /** Identity only; callers must independently authenticate the plan first. */
 export const publicationGoal = (plan, inputs) => ({ pointer: inputs.pin.address, authority: inputs.successor.pointerAuthority, revision: '1',
   componentsDigest: sha256(toUtf8Bytes(JSON.stringify({ components: plan.components, hashes: plan.componentHashes }))) });

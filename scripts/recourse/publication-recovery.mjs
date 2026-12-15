@@ -7,7 +7,7 @@ import { hashAuthorityCancellationPlan } from './hash-authority-cancellation.mjs
 const ensure = (value, reason) => { if (!value) throw Error('publication_recovery_' + reason); };
 const digest = value => sha256(toUtf8Bytes(JSON.stringify(value)));
 const abi = new Interface(['function nonce() view returns(uint256)', 'function keyCommitment() view returns(bytes32)',
-  'function registerLegacyRetirements(address[],bytes32[])', 'function publish(uint256,address[10],bytes32[10])']);
+  'function registerLegacyRetirements(address[],bytes32[])', 'function publish(uint256,address[13],bytes32[13])']);
 export const publicationOperationSlot = (account, nonce, cancel = false) => digest({ chainId: '8453', account,
   nonce: String(nonce), ...(cancel ? { purpose: 'cancel' } : {}) });
 

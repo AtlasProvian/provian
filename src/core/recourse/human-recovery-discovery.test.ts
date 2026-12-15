@@ -12,7 +12,7 @@ const key=(p:'recovery-secret'|'recovery-signing',n:number)=>humanBreakKey(phras
 const root=(n:number)=>sha256(sha256(key('recovery-signing',n)));
 const commitment=(n:number)=>sha256(concat([key('recovery-secret',n),root(n)]));
 function evidence(){return JSON.stringify({snapshot:{identity:h(1),occurrence:h(55),transactionHash:h(56),block:123,lossAtomic:'20'},membership:{active:true}});}
-function operation(){const nonce=f.nonce-1;return {kernel:a(4),revision:'2',identity:h(1),destination:a(3),nonce,...(f.restoration?{restoration:{request:h(55),lossHash:sha256(toUtf8Bytes(evidence())),maximumLoss:'20'}}:{}),
+function operation(){const nonce=f.nonce-1;return {kernel:a(4),revision:'2',identity:h(1),destination:a(3),nonce,holderConsent:{nonce:h(91),expiresAtMs:Date.now()+300_000,signature:`0x${'22'.repeat(7888)}`},...(f.restoration?{restoration:{request:h(55),lossHash:sha256(toUtf8Bytes(evidence())),maximumLoss:'20'}}:{}),
  proof:{recoverySecret:hexlify(key('recovery-secret',nonce)),publicKey:sha256(key('recovery-signing',nonce)),signingRoot:root(nonce),
  nextSigningRoot:root(f.nonce),nextCommitment:f.wrongProof?h(99):commitment(f.nonce),signature:`0x${'11'.repeat(7856)}`}};}
 vi.mock('./human-break-history',()=>({discoverHumanIdentityHistory:async()=>({identity:h(1),points:[{breakOrigin:a(2)}]}),discoverHistoricalCurveGeneration:async()=>4}));

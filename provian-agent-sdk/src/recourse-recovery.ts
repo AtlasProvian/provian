@@ -16,9 +16,10 @@ import { carryOperatorPassphraseRecord } from './operator-passphrase-marker';
 import { signEip191Message } from './link-signing';
 import { ownerChainNetwork } from './protocol-runtime';
 import { readOwnerChainState, verifyOwnerOperationReceipt } from './recourse-owner-chain';
-import { ownerOperationIntent, recoveryOperationId, parseRestorationScope, type RestorationScope, type RecoveryOwnerOperation } from './recourse-owner-operation';
+import { ownerOperationIntent, recoveredBindingMessage, recoveryOperationId, parseRestorationScope, type HolderConsent, type RestorationScope, type RecoveryOwnerOperation } from './recourse-owner-operation';
 import { readBreakRecoveryContext } from './break-recovery';
 import { recoverHashRecourseAgent } from './agent-hash-recovery';
+import { Wallet } from 'ethers';
 
 interface RecoveryJournal {
   version: 1; relayUrl: string; requestId: string; identity: string;
@@ -224,6 +225,14 @@ export async function recoverRecourseAgent(input: {
         return { nextSigningRoot, nextCommitment: recoveryCommitment(secret, nextSigningRoot) };
       });
       const state = journal;
+      const buildHolderConsent = async (kernel: string, expiresAtMs = Date.now() + 300_000): Promise<HolderConsent> => {
+        const consentNonce = `0x${randomBytes(32).toString('hex')}`;
+        const destination = state.nextKeystore.address.toLowerCase();
+        const message = recoveredBindingMessage(kernel, state.identity, destination, consentNonce, expiresAtMs);
+        const signature = await withDecryptedKey(state.nextKeystore, input.passphrase, async nextKey =>
+          (await new Wallet(nextKey.privateKey).signMessage(message)).toLowerCase());
+        return { nonce: consentNonce, expiresAtMs, signature };
+      };
       if (state.operation && !state.authorizationTxHash) {
         const chain = await readOwnerChainState(state.identity, ownerChainNetwork());
         const old = state.operation;
@@ -234,7 +243,10 @@ export async function recoverRecourseAgent(input: {
           // longer execute. A new payload retains the same destination and
           // credentials; a changed kernel also requires a new signed domain.
           if (chain.deployment.addresses.kernel.toLowerCase() === old.kernel) {
-            state.operation = { ...old, revision: chain.deployment.revision.toString() };
+            const holderConsent = old.holderConsent.expiresAtMs <= Date.now() + 60_000
+              ? await buildHolderConsent(old.kernel)
+              : old.holderConsent;
+            state.operation = { ...old, revision: chain.deployment.revision.toString(), holderConsent };
           } else {
             state.previousExecutionKernel = old.kernel;
             delete state.operation; delete state.ownerIntent;
@@ -245,14 +257,17 @@ export async function recoverRecourseAgent(input: {
       if (!state.operation) {
         const chain = await readOwnerChainState(state.identity, ownerChainNetwork());
         if (state.restoration && !state.previousExecutionKernel && state.restoration.kernel !== chain.deployment.addresses.kernel.toLowerCase()) throw new Error('Restoration snapshot kernel changed');
+        const kernel = chain.deployment.addresses.kernel.toLowerCase();
+        const holderConsent = await buildHolderConsent(kernel);
         state.operation = await withBoundRecoveryMaterial(state.oldKeystore, input.passphrase, state.identity, async (secret, seed) => {
           const signingRoot = await recoverySigningRoot(seed);
           if (chain.commitment !== recoveryCommitment(secret, signingRoot) || chain.signingRoot !== signingRoot) {
             throw new Error('Recovery backup does not match the current owner commitment');
           }
           const operation: RecoveryOwnerOperation = {
-            kernel: chain.deployment.addresses.kernel.toLowerCase(), revision: chain.deployment.revision.toString(),
+            kernel, revision: chain.deployment.revision.toString(),
             identity: state.identity, destination: state.nextKeystore.address.toLowerCase(), nonce: chain.nonce,
+            holderConsent,
             ...(state.restoration ? { restoration: state.restoration.scope } : {}),
             proof: { recoverySecret: `0x${Buffer.from(secret).toString('hex')}`, signingRoot, nextCommitment, nextSigningRoot,
               publicKey: `0x${'00'.repeat(32)}`, signature: '0x' },
@@ -263,6 +278,9 @@ export async function recoverRecourseAgent(input: {
           } });
           return { ...operation, proof: { ...operation.proof, ...signed } };
         });
+        saveJournal(file, state, input.passphrase);
+      } else if (!state.authorizationTxHash && state.operation.holderConsent.expiresAtMs <= Date.now() + 60_000) {
+        state.operation = { ...state.operation, holderConsent: await buildHolderConsent(state.operation.kernel) };
         saveJournal(file, state, input.passphrase);
       }
       if (!state.authorizationTxHash) {

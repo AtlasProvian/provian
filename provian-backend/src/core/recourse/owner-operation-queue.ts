@@ -42,6 +42,7 @@ export function assertCheckedOwnerOperation(value: CheckedOwnerOperation): void 
  * hash verifier and nonce/commitment transition at one independently agreed block. */
 export async function checkOwnerOperation(value: unknown, port = chainPort(), sponsor: string = recourseLaneAddress()): Promise<CheckedOwnerOperation> {
   const operation = parseRecoveryOwnerOperation(value);
+  if (operation.holderConsent.expiresAtMs <= Date.now()) throw new Error('recourse_owner_operation_stale');
   const deployment = await port.deployment();
   if (operation.kernel !== deployment.addresses.kernel.toLowerCase() || operation.revision !== deployment.revision.toString()) throw new Error('recourse_owner_operation_retired');
   if (Object.values(deployment.addresses).some(addr => typeof addr === 'string' && addr.toLowerCase() === operation.destination)) {

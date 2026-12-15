@@ -1,15 +1,18 @@
 import { encodePrivateRecord, decodePrivateRecord, privateStorageId } from '../provenance/private-store';
 import { RESTORATION_REQUESTS } from './restoration-request';
 import type { Firestore } from 'firebase-admin/firestore';
-import { concat, sha256, toUtf8Bytes } from 'ethers';
+import { concat, sha256, toUtf8Bytes, Wallet } from 'ethers';
 import { discoverOwnerRecovery } from './owner-recovery-discovery';
-import { recoveryOperationId } from './owner-operation';
+import { recoveredBindingMessage, recoveryOperationId } from './owner-operation';
 import { OWNER_OPERATIONS } from './owner-operation-queue';
 import { RECOURSE_COLLECTIONS } from './ownership';
 import { createFakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 const h=(n:number)=>`0x${n.toString(16).padStart(64,'0')}`,a=(n:number)=>`0x${n.toString(16).padStart(40,'0')}`;
-const operation={identity:h(1),kernel:a(1),revision:'1',destination:a(2),nonce:2,proof:{recoverySecret:h(3),publicKey:h(4),
- signingRoot:sha256(h(4)),nextCommitment:h(5),nextSigningRoot:h(6),signature:`0x${'11'.repeat(7856)}`}};
+const destWallet=new Wallet(h(2)),consentNonce=h(91),consentExpiry=Date.now()+300_000;
+const operation={identity:h(1),kernel:a(1),revision:'1',destination:destWallet.address.toLowerCase(),nonce:2,
+ holderConsent:{nonce:consentNonce,expiresAtMs:consentExpiry,signature:destWallet.signMessageSync(recoveredBindingMessage(a(1),h(1),destWallet.address.toLowerCase(),consentNonce,consentExpiry)).toLowerCase()},
+ proof:{recoverySecret:h(3),publicKey:h(4),
+  signingRoot:sha256(h(4)),nextCommitment:h(5),nextSigningRoot:h(6),signature:`0x${'11'.repeat(7856)}`}};
 function fixture(){const fake=createFakeFirestore(),id=recoveryOperationId(operation);
  fake.store.set(`${RECOURSE_COLLECTIONS.identities}/${h(1)}`,{identity:h(1),recoveryCommitment:h(7)});
  fake.store.set(`${OWNER_OPERATIONS}/${id}`,{identity:h(1),operation,status:'confirmed',transactionHash:h(8),executor:a(9),queuedAtBlockHash:h(10)});
@@ -32,7 +35,8 @@ test('a lost worker receipt is discovered read-only while superseded or unexecut
  executed.mockRejectedValue(Error('rpc_disagreement'));await expect(discoverOwnerRecovery(db,h(1),'2',executed)).rejects.toThrow('disagreement');
 });
 test('corrupt identities, operation IDs, receipt hashes and invalid nonces fail closed',async()=>{
- for(const change of [{identity:h(2)},{destination:a(99)}]){
+ const dest2=new Wallet(h(99)),mkConsent=(id2:string,w:Wallet)=>({nonce:consentNonce,expiresAtMs:consentExpiry,signature:w.signMessageSync(recoveredBindingMessage(a(1),id2,w.address.toLowerCase(),consentNonce,consentExpiry)).toLowerCase()});
+ for(const change of [{identity:h(2),holderConsent:mkConsent(h(2),destWallet)},{destination:dest2.address.toLowerCase(),holderConsent:mkConsent(h(1),dest2)}]){
   const {fake,db,id}=fixture();fake.store.get(`${OWNER_OPERATIONS}/${id}`)!.operation={...operation,...change};
   await expect(discoverOwnerRecovery(db,h(1),'2')).rejects.toThrow('record_changed');
  }

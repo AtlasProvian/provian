@@ -10,8 +10,9 @@ function fixture(options: { amount?: bigint; withdrawn?: boolean; absent?: boole
   return {
     deployment: async () => ({ pointer: a('1'), revision: 1n, manifestHash: options.retired && reads++ > 0 ? h('9') : h('1'), blockHash: h('2'),
       addresses: { recoursePool: a('3'), kernel: a('4'), eligibilityVerifier: a('7'), beneficiaryVerifier: a('7'),
-        escrow: a('7'), promises: a('7'), projectPool: a('7'), bonds: a('7'), court: a('7'), settlement: a('7') },
-      runtimeHashes: Array.from({ length: 10 }, () => keccak256('0x00')) }),
+        escrow: a('7'), promises: a('7'), projectPool: a('7'), bonds: a('7'), court: a('7'), settlement: a('7'),
+        ownerAuthorization: a('7'), ownershipRegistry: a('7'), claimValidation: a('7') },
+      runtimeHashes: Array.from({ length: 13 }, () => keccak256('0x00')) }),
     rpcs: [0, 1].map(leg => ({ request: async (method: string, params: readonly unknown[]): Promise<unknown> => {
       if (method === 'eth_getCode') return options.wrongRuntime ? '0x01' : '0x00';
       if (method === 'eth_getBlockByHash') return { number: '0x10' };

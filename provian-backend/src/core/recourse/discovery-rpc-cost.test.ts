@@ -3,12 +3,12 @@ import { AbiCoder, Interface, keccak256, toQuantity } from 'ethers';
 import { createFakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 const a=(n:number)=>`0x${n.toString(16).padStart(40,'0')}`,h=(n:number)=>`0x${n.toString(16).padStart(64,'0')}`;
 const pointer=a(1), runtime='0x60006000f3', runtimeHash=keccak256(runtime);
-const addresses=Array.from({length:10},(_,i)=>a(100+i)), hashes=addresses.map(()=>runtimeHash);
-const abi=new Interface(['function current() view returns(uint256,bytes32,address[10],bytes32[10])',
+const addresses=Array.from({length:13},(_,i)=>a(100+i)), hashes=addresses.map(()=>runtimeHash);
+const abi=new Interface(['function current() view returns(uint256,bytes32,address[13],bytes32[13])',
  'function poolSnapshot() view returns(address,uint256,bytes32,uint256,bool)',
  'function balanceOf(address) view returns(uint256)',
  'function availableReserve() view returns(uint256)', 'function allocatedRestorations() view returns(uint256)']);
-const manifestHash=keccak256(AbiCoder.defaultAbiCoder().encode(['uint256','address','uint256','address[10]','bytes32[10]'],[8453,pointer,1,addresses,hashes]));
+const manifestHash=keccak256(AbiCoder.defaultAbiCoder().encode(['uint256','address','uint256','address[13]','bytes32[13]'],[8453,pointer,1,addresses,hashes]));
 /** Real discovery readers and their real range chunking; only transports and
  * durable storage are doubles. Thirty-day-old pool, one quiet registered wallet,
  * no pending operations/membership obligations, 1,500 newly finalized blocks. */
@@ -39,9 +39,9 @@ test('records requests per provider for the idle recourse discovery pass', async
    if(call.data===abi.encodeFunctionData('current'))return abi.encodeFunctionResult('current',[1,manifestHash,addresses,hashes]);
    if(call.data===abi.encodeFunctionData('poolSnapshot'))return abi.encodeFunctionResult('poolSnapshot',[a(0),0,h(0),0,false]);
    for(const getter of ['availableReserve','allocatedRestorations'])if(call.data===abi.encodeFunctionData(getter))return abi.encodeFunctionResult(getter,[0]);
-   for(const getter of ['KERNEL','pvt','epochClock','token','kernel','settlement','pool','protocolPointer','pointer','registryOperator','ownerAuthorization']){
+   for(const getter of ['KERNEL','pvt','epochClock','token','kernel','settlement','pool','protocolPointer','pointer','registryOperator','ownerAuthorization','claimValidation']){
     const binding=new Interface([`function ${getter}() view returns(address)`]);
-    if(call.data===binding.encodeFunctionData(getter))return binding.encodeFunctionResult(getter,[getter==='settlement'?addresses[9]:getter==='pool'?addresses[8]:['protocolPointer','pointer'].includes(getter)?pointer:getter==='registryOperator'?a(200):getter==='ownerAuthorization'?a(201):addresses[0]]);
+    if(call.data===binding.encodeFunctionData(getter))return binding.encodeFunctionResult(getter,[getter==='settlement'?addresses[9]:getter==='pool'?addresses[8]:['protocolPointer','pointer'].includes(getter)?pointer:getter==='registryOperator'?addresses[11]:getter==='ownerAuthorization'?addresses[10]:getter==='claimValidation'?addresses[12]:addresses[0]]);
    }
    return '0x';
   }
@@ -55,7 +55,7 @@ test('records requests per provider for the idle recourse discovery pass', async
    openingBalanceAtomic:'100',identity:h(600),bindingDigest:h(700),recoveryGeneration:0});
  fake.store.set(`recourse_ledger_cursors/${addresses[0]}`,{block:head,blockHash:h(head)});
  fake.store.set(`recourse_shared_ledger_cursors_v1/${addresses[0]}`,{fromBlock:100,block:head,blockHash:h(head)});
- for(const [address,kind]of[[addresses[8],'pool'],[a(200),'registry'],[a(201),'restoration']])
+ for(const [address,kind]of[[addresses[8],'pool'],[addresses[11],'registry'],[addresses[10],'restoration']])
   fake.store.set(`recourse_lifecycle_cursors_v1/${kind}:${address}`,{block:head,blockHash:h(head)});
  const {runOwnershipLedgerWatcher}=await import('./ledger-watcher');
  const {runRecourseLifecycleWatcher}=await import('./lifecycle-records');
@@ -89,6 +89,6 @@ test('records requests per provider for the idle recourse discovery pass', async
  expect(payoutCounts[0]).toBeLessThanOrEqual(40);
  expect(payoutCounts[0]).toBe(payoutCounts[1]);
  expect(fake.store.get(`recourse_shared_ledger_cursors_v1/${addresses[0]}`)?.block).toBe(head);
- for(const [address,kind]of[[addresses[8],'pool'],[a(200),'registry'],[a(201),'restoration']])
+ for(const [address,kind]of[[addresses[8],'pool'],[addresses[11],'registry'],[addresses[10],'restoration']])
    expect(fake.store.get(`recourse_lifecycle_cursors_v1/${kind}:${address}`)?.block).toBe(discoveryHead);
 });

@@ -4,7 +4,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { createFakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 import type { ProtocolDeployment } from '../protocol/pointer';
 import { OWNER_EXECUTOR_ABI, OWNER_KERNEL_ABI, ownerOperationIntent, parseRecoveryOwnerOperation,
-  recoveryOperationCall, recoveryOperationId, type RecoveryOwnerOperation } from './owner-operation';
+  recoveredBindingMessage, recoveryOperationCall, recoveryOperationId, type RecoveryOwnerOperation } from './owner-operation';
 import { queueOwnerOperation, checkOwnerOperation, assertCheckedOwnerOperation, OWNER_OPERATIONS, OWNER_SPONSOR_ABI, type OwnerOperationChain } from './owner-operation-queue';
 import { RECOURSE_COLLECTIONS } from './ownership';
 import { ownerOperationLaneKind, type OwnerLanePorts } from './transaction-lane-kinds';
@@ -16,14 +16,25 @@ process.env[RECOURSE_GAS_KEY_ENV] = LANE_TEST_KEY;
 const LANE = laneTestWallet().address.toLowerCase();
 const address = (byte: string) => `0x${byte.repeat(20)}`;
 const hash = (byte: string) => `0x${byte.repeat(32)}`;
-function operation(): RecoveryOwnerOperation {
-  return { kernel: address('11'), destination: address('22'), identity: hash('33'), nonce: 0, revision: '1',
+const DEST_WALLET = new Wallet(hash('22'));
+function makeHolderConsent(kernel: string, identity: string, destination: string, expiresAtMs = Date.now() + 300_000, signer = DEST_WALLET) {
+  const nonce = hash('91');
+  const signature = signer.signMessageSync(recoveredBindingMessage(kernel, identity, destination, nonce, expiresAtMs)).toLowerCase();
+  return { nonce, expiresAtMs, signature };
+}
+function operation(overrides: { kernel?: string; destination?: string; expiresAtMs?: number; signer?: Wallet } = {}): RecoveryOwnerOperation {
+  const kernel = overrides.kernel ?? address('11');
+  const identity = hash('33');
+  const destination = overrides.destination ?? DEST_WALLET.address.toLowerCase();
+  return { kernel, destination, identity, nonce: 0, revision: '1',
+    holderConsent: makeHolderConsent(kernel, identity, destination, overrides.expiresAtMs, overrides.signer),
     proof: { recoverySecret: hash('44'), signingRoot: sha256(hash('55')), publicKey: hash('55'),
       signature: `0x${'66'.repeat(7856)}`, nextCommitment: hash('77'), nextSigningRoot: hash('88') } };
 }
-function fixture(options: { stale?: boolean; denied?: boolean; revision?: bigint; gasPayer?: string; restoration?: RecoveryOwnerOperation['restoration']; operationRevision?: string; kernel?: string } = {}) {
-  const op = { ...operation(), ...(options.operationRevision ? { revision: options.operationRevision } : {}), ...(options.kernel ? { kernel: options.kernel } : {}), ...(options.restoration ? { restoration: options.restoration } : {}) };
-  const deployment = { addresses: { kernel: op.kernel, settlement:address('ee'),recoursePool:address('ff') }, revision: options.revision ?? 1n,
+function fixture(options: { stale?: boolean; denied?: boolean; revision?: bigint; gasPayer?: string; restoration?: RecoveryOwnerOperation['restoration']; operationRevision?: string; kernel?: string; recoursePool?: string } = {}) {
+  const base = operation({ kernel: options.kernel });
+  const op = { ...base, ...(options.operationRevision ? { revision: options.operationRevision } : {}), ...(options.restoration ? { restoration: options.restoration } : {}) };
+  const deployment = { addresses: { kernel: op.kernel, settlement:address('ee'),recoursePool:options.recoursePool ?? address('ff') }, revision: options.revision ?? 1n,
     blockHash: hash('aa'), manifestHash: hash('bb') } as ProtocolDeployment;
   const port: OwnerOperationChain = { deployment: async () => deployment, agree: jest.fn(async (_method, args) => {
     const call = args[0] as { to: string; data: string; from?: string };
@@ -68,9 +79,18 @@ test('arbitrary payloads, amounts, unknown fields and substituted roots are stru
   const op = operation();
   for (const change of [{ kind: 0 }, { payload: '0x' }, { sources: [address('aa')] }, { amount: '1' },
     { nonce: -1 }, { revision: '0' }, { proof: { ...op.proof, signingRoot: hash('aa') } },
-    { proof: { ...op.proof, signature: '0x1234' } }]) {
+    { proof: { ...op.proof, signature: '0x1234' } },
+    { holderConsent: { ...op.holderConsent, nonce: hash('00') } },
+    { holderConsent: { ...op.holderConsent, signature: '0x1234' } },
+    { holderConsent: makeHolderConsent(op.kernel, op.identity, op.destination, op.holderConsent.expiresAtMs, new Wallet(hash('99'))) }]) {
     expect(() => parseRecoveryOwnerOperation({ ...op, ...change })).toThrow('recourse_owner_operation_invalid');
   }
+});
+
+test('C-1: expired holder consent cannot pass checkOwnerOperation', async () => {
+  const f = fixture();
+  const expired = operation({ kernel: f.op.kernel, expiresAtMs: Date.now() - 1000 });
+  await expect(checkOwnerOperation(expired, f.port)).rejects.toThrow('recourse_owner_operation_stale');
 });
 test('a deserialized checked result has no gasPayer capability', async () => {
   const { op, port } = fixture();
@@ -100,8 +120,8 @@ test('C-1: destination already occupied in protocol, native, proven, recourse, o
     await expect(queueOwnerOperation(db, op, port)).rejects.toThrow('destination_occupied');
     expect([...fake.store.keys()].filter(key => key.startsWith(OWNER_OPERATIONS))).toHaveLength(0);
   }
-  const { op, port, db } = fixture();
-  await expect(queueOwnerOperation(db, { ...op, destination: address('ff') }, port)).rejects.toThrow('destination_occupied');
+  const { op: blockedOp, port: blockedPort, db: blockedDb } = fixture({ recoursePool: DEST_WALLET.address.toLowerCase() });
+  await expect(queueOwnerOperation(blockedDb, blockedOp, blockedPort)).rejects.toThrow('destination_occupied');
 });
 
 test('the lane key may not be the settlement submitter', async () => {

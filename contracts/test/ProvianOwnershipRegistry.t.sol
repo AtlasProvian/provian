@@ -6,7 +6,7 @@ import {RecourseAddressConsent} from "../src/RecourseAddressConsent.sol";
 import {SlhTestSigner} from "./helpers/SlhTestSigner.sol";
 import {ProvianOwnershipRegistry} from "../src/ProvianOwnershipRegistry.sol";
 import {ProvianHashAccount} from "../src/ProvianHashAccount.sol";
-import {ProvianProtocolPointer} from "../src/ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "../src/ProvianProtocolPointerV2.sol";
 
 contract RegistryKernelFixture {
     address public registryOperator;
@@ -31,7 +31,7 @@ contract RegistryPoolFixture is RecourseAddressConsent {
     constructor(address registry) { registryOperator = registry; standingMembership = new RecourseStandingConsent(); }
     function requiresSnapshotRecovery(bytes32) external pure returns(bool) { return false; }
     function poolHistoryReady() external pure returns(bool) { return true; }
-    function pointer() external view returns(ProvianProtocolPointer) { return ProvianOwnershipRegistry(registryOperator).pointer(); }
+    function pointer() external view returns(ProvianProtocolPointerV2) { return ProvianOwnershipRegistry(registryOperator).pointer(); }
     function pvt() external view returns(address) { return ProvianOwnershipRegistry(registryOperator).pointer().component(0); }
     function consentAccount(bytes32 id) external view returns(address) { return accounts[id]; }
     function calendarMonth(uint256) external pure returns(uint256) { return 100; }
@@ -45,7 +45,7 @@ contract RegistryPoolFixture is RecourseAddressConsent {
     function _consentOwner(bytes32 id) internal view override returns(address) { return accounts[id]; }
     function _consentAttestor() internal view override returns(address) { return ProvianOwnershipRegistry(registryOperator).identityAttestor(); }
     function _consentDomain() internal view override returns(address, address) {
-        ProvianProtocolPointer p = ProvianOwnershipRegistry(registryOperator).pointer(); return (address(p), p.component(0));
+        ProvianProtocolPointerV2 p = ProvianOwnershipRegistry(registryOperator).pointer(); return (address(p), p.component(0));
     }
     function _consentCurrent(uint256 revision) internal view override {
         ProvianOwnershipRegistry(registryOperator).pointer().requireCurrent(revision, 8, address(this));
@@ -65,7 +65,7 @@ contract RegistryContractWalletFixture {
 contract ProvianOwnershipRegistryTest is SlhTestSigner {
     uint256 constant OWNER_KEY = 0x123456;
     uint256 constant EVIDENCE_KEY = 0x654321;
-    ProvianProtocolPointer pointer;
+    ProvianProtocolPointerV2 pointer;
     ProvianOwnershipRegistry registry;
     RegistryKernelFixture kernel;
     RegistryPoolFixture pool;
@@ -73,12 +73,12 @@ contract ProvianOwnershipRegistryTest is SlhTestSigner {
     function setUp() public {
         vm.chainId(8453); vm.warp(1000); vm.roll(100);
         vm.mockCall(address(0xB), abi.encodeWithSignature("breakOrigin()"), abi.encode(address(0)));
-        pointer = new ProvianProtocolPointer(address(new ProvianHashAccount(sha256("pointer signing root TEST ONLY"))));
-        registry = new ProvianOwnershipRegistry(pointer, vm.addr(EVIDENCE_KEY), false);
+        pointer = new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("pointer signing root TEST ONLY"))));
+        registry = new ProvianOwnershipRegistry(pointer, vm.addr(EVIDENCE_KEY), false, address(0));
         kernel = new RegistryKernelFixture(address(registry), address(0xA), address(0xB));
         pool = new RegistryPoolFixture(address(registry));
-        address[10] memory addresses; bytes32[10] memory hashes;
-        for (uint256 i; i < 10; ++i) { addresses[i] = address(uint160(100+i)); vm.etch(addresses[i], hex"00"); hashes[i] = addresses[i].codehash; }
+        address[13] memory addresses; bytes32[13] memory hashes;
+        for (uint256 i; i < 13; ++i) { addresses[i] = address(uint160(100+i)); vm.etch(addresses[i], hex"00"); hashes[i] = addresses[i].codehash; }
         addresses[0] = address(kernel); hashes[0] = address(kernel).codehash;
         addresses[8] = address(pool); hashes[8] = address(pool).codehash;
         vm.prank(pointer.authority()); pointer.publish(0, addresses, hashes);
@@ -90,10 +90,10 @@ contract ProvianOwnershipRegistryTest is SlhTestSigner {
         bytes memory attestorPublic = slhPublic(2);
         ProvianHashAccount owner = new ProvianHashAccount(sha256(ownerPublic));
         ProvianHashAccount attestor = new ProvianHashAccount(sha256(attestorPublic));
-        registry = new ProvianOwnershipRegistry(pointer, address(attestor), true);
+        registry = new ProvianOwnershipRegistry(pointer, address(attestor), true, address(0));
         kernel = new RegistryKernelFixture(address(registry), address(0xA), address(0xB));
         pool = new RegistryPoolFixture(address(registry));
-        (,, address[10] memory targets, bytes32[10] memory hashes) = pointer.current();
+        (,, address[13] memory targets, bytes32[13] memory hashes) = pointer.current();
         targets[0] = address(kernel); hashes[0] = address(kernel).codehash;
         targets[8] = address(pool); hashes[8] = address(pool).codehash;
         vm.prank(pointer.authority()); pointer.publish(1, targets, hashes);
@@ -212,21 +212,35 @@ contract ProvianOwnershipRegistryTest is SlhTestSigner {
             vm.parseJsonAddress(json, ".kernel"), vm.parseJsonBytes32(json, ".nonce"), vm.parseJsonUint(json, ".expiresAtMs"));
         assertEq(registry.bindingDigest(b), vm.parseJsonBytes32(json, ".digest"));
     }
-    function testRecoveredDestinationBindingRequiresCurrentExecutorAndExactOwnerProofOutput() public {
-        address destination = address(0xC);
+    function testRecoveredDestinationBindingRequiresCurrentExecutorHolderSignatureAndProofOutput() public {
+        uint256 recoveredKey = 0x778899;
+        address destination = vm.addr(recoveredKey);
+        bytes32 nonce = sha256("recovered nonce TEST ONLY");
+        uint256 expiresAtMs = 1_200_000;
+        bytes32 digest = registry.recoveredBindingDigest(binding.identity, destination, address(kernel), nonce, expiresAtMs);
+        bytes memory holderSig = sig(recoveredKey, digest);
         vm.mockCall(address(0xB), abi.encodeWithSignature("recoveredDestination(bytes32)", binding.identity), abi.encode(destination));
         vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
-        registry.bindRecovered(binding.identity, destination);
+        registry.bindRecovered(binding.identity, destination, nonce, expiresAtMs, holderSig);
         vm.prank(address(0xB)); vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
-        registry.bindRecovered(binding.identity, address(0xD));
-        vm.prank(address(0xB)); registry.bindRecovered(binding.identity, destination);
+        registry.bindRecovered(binding.identity, address(0xD), nonce, expiresAtMs, holderSig);
+        vm.prank(address(0xB)); vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
+        registry.bindRecovered(binding.identity, destination, nonce, expiresAtMs, "");
+        vm.prank(address(0xB)); vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
+        registry.bindRecovered(binding.identity, destination, nonce, block.timestamp * 1000 - 1, holderSig);
+        vm.prank(address(0xB)); vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
+        registry.bindRecovered(binding.identity, destination, nonce, expiresAtMs, sig(OWNER_KEY, digest));
+        vm.prank(address(0xB)); registry.bindRecovered(binding.identity, destination, nonce, expiresAtMs, holderSig);
         assertEq(registry.ownerOf(destination), binding.identity);
         assertEq(pool.owners(destination), binding.identity);
         assertEq(registry.boundBlock(destination), block.number);
+        vm.mockCall(address(0xB), abi.encodeWithSignature("recoveredDestination(bytes32)", binding.identity), abi.encode(address(pool)));
+        vm.prank(address(0xB)); vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
+        registry.bindRecovered(binding.identity, address(pool), nonce, expiresAtMs, holderSig);
         bytes32 other = bytes32(uint256(999));
         vm.mockCall(address(0xB), abi.encodeWithSignature("recoveredDestination(bytes32)", other), abi.encode(destination));
         vm.prank(address(0xB)); vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
-        registry.bindRecovered(other, destination);
+        registry.bindRecovered(other, destination, nonce, expiresAtMs, holderSig);
     }
     function testBothSignaturesBindKernelAndPoolAtomicallyAndReplayCannotChangeOwner() public {
         bind();
@@ -276,7 +290,7 @@ contract ProvianOwnershipRegistryTest is SlhTestSigner {
         vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
         registry.bind(binding, hex"1234", sig(EVIDENCE_KEY, digest), 1);
         binding.expiresAtMs = 1_200_000;
-        vm.expectRevert(ProvianProtocolPointer.StaleRevision.selector);
+        vm.expectRevert(ProvianProtocolPointerV2.StaleRevision.selector);
         registry.bind(binding, hex"1234", sig(EVIDENCE_KEY, digest), 0);
     }
     function testEvidenceNeedsIndependentSignerBoundLossOwnerAndExactCheckpoint() public {
@@ -312,13 +326,13 @@ contract ProvianOwnershipRegistryTest is SlhTestSigner {
     function testOrdinarySuccessionRetainsBindingBlockAndCannotReassignOldAddress() public {
         bind();
         address prior=address(registry);uint256 originalBlock=registry.boundBlock(binding.account);
-        registry=new ProvianOwnershipRegistry(pointer,vm.addr(EVIDENCE_KEY),false);
+        registry=new ProvianOwnershipRegistry(pointer,vm.addr(EVIDENCE_KEY),false,address(0));
         assertEq(registry.previousRegistry(),prior);
         assertEq(registry.ownerOf(binding.account),binding.identity);
         assertEq(registry.boundBlock(binding.account),originalBlock);
         kernel=new RegistryKernelFixture(address(registry),address(0xA),address(0xB));
         pool=new RegistryPoolFixture(address(registry));
-        (,,address[10] memory targets,bytes32[10] memory hashes)=pointer.current();
+        (,,address[13] memory targets,bytes32[13] memory hashes)=pointer.current();
         targets[0]=address(kernel);hashes[0]=address(kernel).codehash;
         targets[8]=address(pool);hashes[8]=address(pool).codehash;
         vm.prank(pointer.authority());pointer.publish(1,targets,hashes);
@@ -332,7 +346,7 @@ contract ProvianOwnershipRegistryTest is SlhTestSigner {
     function testHashSuccessionDoesNotTrustPreBreakCurveBindings() public {
         bind();
         ProvianHashAccount attestor=new ProvianHashAccount(sha256("new hash attestor TEST ONLY"));
-        ProvianOwnershipRegistry next=new ProvianOwnershipRegistry(pointer,address(attestor),true);
+        ProvianOwnershipRegistry next=new ProvianOwnershipRegistry(pointer,address(attestor),true,address(0));
         assertEq(next.previousRegistry(),address(0));assertEq(next.ownerOf(binding.account),bytes32(0));
     }
 

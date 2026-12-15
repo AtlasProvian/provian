@@ -2,9 +2,9 @@
 pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {ProvianPVT9} from "../src/ProvianPVT9.sol";
-import {ProvianProtocolPointer} from "../src/ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "../src/ProvianProtocolPointerV2.sol";
 import {ProvianHashAccount} from "../src/ProvianHashAccount.sol";
-import {ProvianMemberSettlement, IMemberContributionCollector} from "../src/ProvianMemberSettlement.sol";
+import {ProvianMemberSettlement} from "../src/ProvianMemberSettlement.sol";
 import {RecourseIssuanceTickets} from "../src/RecourseIssuanceTickets.sol";
 
 contract EnvelopeKernelMock {
@@ -62,10 +62,10 @@ contract EnvelopeKernelMock {
     }
     function arbitraryTransfer(address to, uint256 amount) external { balanceOf[to] += amount; totalSupply += amount; }
 }
-contract EnvelopePoolMock is RecourseIssuanceTickets, IMemberContributionCollector {
-    EnvelopeKernelMock public immutable kernel; ProvianProtocolPointer public immutable pointer;
+contract EnvelopePoolMock is RecourseIssuanceTickets {
+    EnvelopeKernelMock public immutable kernel; ProvianProtocolPointerV2 public immutable pointer;
     address public immutable attestor; ProvianMemberSettlement public adapter; uint256 public contributions;
-    constructor(EnvelopeKernelMock k, ProvianProtocolPointer p, address signer) { kernel = k; pointer = p; attestor = signer; }
+    constructor(EnvelopeKernelMock k, ProvianProtocolPointerV2 p, address signer) { kernel = k; pointer = p; attestor = signer; }
     function configure(ProvianMemberSettlement a) external { require(address(adapter) == address(0)); adapter = a; }
     function divertIssuance(address a, uint256 g, uint256 c) external returns (uint256) { return _consumeIssuanceTicket(a, g, c); }
     function collectMintContribution(address, uint256, uint256, uint64) external pure { revert("legacy disabled"); }
@@ -82,17 +82,17 @@ contract EnvelopePoolMock is RecourseIssuanceTickets, IMemberContributionCollect
 }
 contract ProvianMemberSettlementTicketsTest is Test {
     uint256 constant ATTESTOR = 0x123456; address constant MEMBER = address(0xa11ce);
-    EnvelopeKernelMock kernel; EnvelopePoolMock pool; ProvianMemberSettlement adapter; ProvianProtocolPointer pointer;
+    EnvelopeKernelMock kernel; EnvelopePoolMock pool; ProvianMemberSettlement adapter; ProvianProtocolPointerV2 pointer;
     function setUp() public {
         kernel = new EnvelopeKernelMock();
-        pointer = new ProvianProtocolPointer(address(new ProvianHashAccount(sha256("test pointer root"))));
+        pointer = new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("test pointer root"))));
         pool = new EnvelopePoolMock(kernel, pointer, vm.addr(ATTESTOR));
-        adapter = new ProvianMemberSettlement(ProvianPVT9(address(kernel)), address(this), pool, pointer);
+        adapter = new ProvianMemberSettlement(address(this), pointer);
         kernel.configure(pool, address(adapter)); pool.configure(adapter);
-        address[10] memory components; bytes32[10] memory hashes;
-        for (uint256 i; i < 10; ++i) { components[i] = address(uint160(1000 + i)); vm.etch(components[i], hex"00"); }
+        address[13] memory components; bytes32[13] memory hashes;
+        for (uint256 i; i < 13; ++i) { components[i] = address(uint160(1000 + i)); vm.etch(components[i], hex"00"); }
         components[0] = address(kernel); components[8] = address(pool); components[9] = address(adapter);
-        for (uint256 i; i < 10; ++i) hashes[i] = components[i].codehash;
+        for (uint256 i; i < 13; ++i) hashes[i] = components[i].codehash;
         vm.prank(pointer.authority()); pointer.publish(0, components, hashes);
     }
     function callFor(bool genesis, bytes32 batch) private pure returns (bytes memory) {

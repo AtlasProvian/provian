@@ -18,7 +18,7 @@ import { deriveHumanAccount, humanAccountPaths, installHumanAccountSelection, in
 import { humanBreakKey, humanRecoverySecret, humanRecoverySigningSeed } from './human-secret';
 import { recoveryCommitment, recoverySigningRoot, signRecoveryIntent } from './hash-authorization';
 import { readOwnerChainState, verifyOwnerOperationReceipt, type OwnerChainNetwork } from './owner-chain';
-import { ownerOperationIntent, recoveryOperationId, parseRestorationScope, type RestorationScope, type RecoveryOwnerOperation } from './owner-operation';
+import { ownerOperationIntent, recoveredBindingMessage, recoveryOperationId, parseRestorationScope, type HolderConsent, type RestorationScope, type RecoveryOwnerOperation } from './owner-operation';
 import { discoverPendingHumanRecovery, discoverHumanRestorationHistory, type ContinuedHumanLoss } from './human-recovery-discovery';
 import { discoverHumanAccount } from './human-discovery';
 import { auxiliaryAccountKey } from './auxiliary-account';
@@ -28,6 +28,7 @@ interface Journal {
   version: 1; rootAddress: string; identity: string; requestId: string; authSecret: string; deviceId: string;
   kernel: string; revision: string; nonce: number; accountGeneration: number;
   intent?: string; authorizationTxHash?: string; userId?: string; installed?: boolean;
+  holderConsent?: HolderConsent;
   lossTransaction?: string; lossBlock?: number; restoration?: RestorationScope; continuedRestoration?: RestorationScope; continuedLosses?: readonly ContinuedHumanLoss[];
   auxiliary?: true; replacement?: HumanReplacementAccount; legacyGeneration?: number;
 }
@@ -271,11 +272,36 @@ Promise<{ destination: string; requestId: string; restoration?: RestorationScope
         state.kernel = current.deployment.addresses.kernel.toLowerCase();
         state.revision = current.deployment.revision.toString();
         delete state.intent;
+        delete state.holderConsent;
         await save(state);
       }
     }
+    let holderConsent = state.holderConsent;
+    if (!holderConsent || (!state.authorizationTxHash && holderConsent.expiresAtMs <= Date.now() + 60_000)) {
+      const consentNonce = hex32();
+      const consentExpiresAtMs = Date.now() + 300_000;
+      const bindingMessage = recoveredBindingMessage(state.kernel, state.identity, next.evm, consentNonce, consentExpiresAtMs);
+      let consentSignature: string;
+      if (state.replacement) {
+        consentSignature = (await signHumanReplacementDestination(mnemonic, state.replacement, bindingMessage, action, network)).toLowerCase();
+      } else if (state.auxiliary) {
+        const key = await auxiliaryAccountKey(mnemonic, state.identity, state.accountGeneration);
+        try { consentSignature = (await new ActionWallet(`0x${bytesToHex(key)}`, action).signMessage(bindingMessage)).toLowerCase(); }
+        finally { key.fill(0); }
+      } else {
+        const bipSeed = await mnemonicToSeedPaced(mnemonic), hd = HDKey.fromMasterSeed(bipSeed);
+        const child = hd.derive(humanAccountPaths(state.accountGeneration).evm);
+        try {
+          if (!child.privateKey) throw new Error('recourse_account_derivation_failed');
+          consentSignature = (await new ActionWallet(`0x${bytesToHex(child.privateKey)}`, action).signMessage(bindingMessage)).toLowerCase();
+        } finally { bipSeed.fill(0); child.wipePrivateData(); hd.wipePrivateData(); }
+      }
+      holderConsent = { nonce: consentNonce, expiresAtMs: consentExpiresAtMs, signature: consentSignature };
+      state.holderConsent = holderConsent;
+      await save(state);
+    }
     const unsigned: RecoveryOwnerOperation = { kernel: state.kernel, revision: state.revision, identity: state.identity,
-      destination: next.evm, nonce: state.nonce, ...(state.restoration ? { restoration: state.restoration } : {}), proof: { recoverySecret: `0x${bytesToHex(secret)}`, signingRoot,
+      destination: next.evm, nonce: state.nonce, holderConsent, ...(state.restoration ? { restoration: state.restoration } : {}), proof: { recoverySecret: `0x${bytesToHex(secret)}`, signingRoot,
         nextCommitment, nextSigningRoot, publicKey: `0x${'00'.repeat(32)}`, signature: '0x' } };
     const signed = await signRecoveryIntent(seed, ownerOperationIntent(unsigned), { async reserve(_root, intent) {
       assertBiometricAction(action);
@@ -381,7 +407,7 @@ Promise<{ destination: string; requestId: string; restoration?: RestorationScope
     const next: Journal = { ...state, requestId: hex32(), authSecret: hex32().slice(2), nonce: replacement.nonce,
       accountGeneration: replacement.nonce + 1, replacement, kernel: current.deployment.addresses.kernel.toLowerCase(),
       revision: current.deployment.revision.toString(), ...(state.restoration ? { continuedRestoration: state.restoration } : {}) };
-    delete next.restoration; delete next.intent; delete next.authorizationTxHash; delete next.userId; delete next.installed;
+    delete next.restoration; delete next.intent; delete next.holderConsent; delete next.authorizationTxHash; delete next.userId; delete next.installed;
     await save(next);
     return performHumanRecovery(action, { auxiliaryBinding: state.auxiliary ? state.identity : undefined }, mnemonic, network);
   } finally { secret.fill(0); seed.fill(0); nextSecret.fill(0); nextSeed.fill(0); }

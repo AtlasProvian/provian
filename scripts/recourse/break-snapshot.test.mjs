@@ -11,7 +11,7 @@ const abi=new Interface(['function protocolPointer() view returns(address)','fun
  'function boundBlock(address) view returns(uint256)','function ownerRecoveryCommitment(bytes32) view returns(bytes32)',
  'function ownerSigningRoot(bytes32) view returns(bytes32)','function balanceOf(address) view returns(uint256)',
  'function kernel() view returns(address)','function previousAuthorization() view returns(address)','function totalSupply() view returns(uint256)','function pvt() view returns(address)',
- 'function current() view returns(uint256,bytes32,address[10],bytes32[10])',
+ 'function current() view returns(uint256,bytes32,address[13],bytes32[13])',
  'function reversalExecuted(bytes32) view returns(bool)',
  'function restorationIntent(bytes32) view returns(tuple(bytes32 request,bytes32 identity,address destination,bytes32 lossHash,uint256 maximumLoss))',
  'event RestorationIntentAuthorized(bytes32 indexed request,bytes32 indexed identity,address indexed destination,bytes32 lossHash,uint256 maximumLoss,bytes32 intentHash)',
@@ -31,7 +31,7 @@ function fixture(){
  case 'ownerRecoveryCommitment':value=state.commitment;break;case 'ownerSigningRoot':value=h('root');break;
  case 'reversalExecuted':value=false;break;case 'restorationIntent':value=state.intent;break;
  case 'balanceOf':value=balances.get(f.args[0].toLowerCase())??0n;break;case 'totalSupply':value=state.supply;break;
- case 'pvt':value=kernel;break;case 'current':return abi.encodeFunctionResult('current',[1,h('manifest'),[kernel,addr(11),addr(12),...manifestInstitutions,addr(13)],Array(10).fill(h('code'))]);
+ case 'pvt':value=kernel;break;case 'current':return abi.encodeFunctionResult('current',[1,h('manifest'),[kernel,addr(11),addr(12),...manifestInstitutions,addr(13),addr(14),addr(15),addr(16)],Array(13).fill(h('code'))]);
  default:throw Error('unexpected call '+f.name);}
  return abi.encodeFunctionResult(f.name,[value]);}};
  return {input:{port,predecessor:kernel,block:10,blockHash,expectedKernelRuntimeHash:keccak256('0x6000'),registryDeploymentBlock:1,

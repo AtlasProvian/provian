@@ -27,7 +27,8 @@ const appRecoveryModules = recoveryModules.map(name => [`src/core/recourse/${nam
     .replaceAll("'./recourse-owner-chain'", "'./owner-chain'")
     .replaceAll("'./recourse-owner-operation'", "'./owner-operation'")
     .replaceAll("'./recourse-hash-authorization'", "'./hash-authorization'")
-    .replaceAll("'./protocol-transaction'", "'../protocol/transaction'")]);
+    .replaceAll("'./protocol-transaction'", "'../protocol/transaction'")
+    .replaceAll("'./builder-code'", "'../protocol/builder-code'")]);
 const addressBinding = readFileSync(resolve(root, 'provian-agent-sdk/src/recourse-address-binding.ts'), 'utf8');
 const outputs = new Map([
   ['src/core/protocol/balance.ts', readFileSync(resolve(root, 'provian-agent-sdk/src/protocol-balance.ts'), 'utf8').replaceAll("'./protocol-pointer'", "'./pointer'")],

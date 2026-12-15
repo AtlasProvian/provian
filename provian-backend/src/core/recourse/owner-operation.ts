@@ -1,14 +1,18 @@
-import { AbiCoder, Interface, concat, sha256 } from 'ethers';
+import { AbiCoder, Interface, concat, sha256, verifyMessage } from 'ethers';
 
 /** Public, exact-intent authorization. Only the recovery preimage is disclosed;
  * the independent hash-signature seed and wallet key never enter this object. */
 export interface RestorationScope {
   readonly request: string; readonly lossHash: string; readonly maximumLoss: string;
 }
+export interface HolderConsent {
+  readonly nonce: string; readonly expiresAtMs: number; readonly signature: string;
+}
 export interface RecoveryOwnerOperation {
   readonly restoration?: RestorationScope;
   readonly kernel: string; readonly revision: string; readonly identity: string;
   readonly destination: string; readonly nonce: number;
+  readonly holderConsent: HolderConsent;
   readonly proof: {
     readonly recoverySecret: string; readonly signingRoot: string;
     readonly nextCommitment: string; readonly nextSigningRoot: string;
@@ -29,6 +33,29 @@ export const OWNER_EXECUTOR_ABI = new Interface([
 export const OWNER_KERNEL_ABI = new Interface([
   'function ownerAuthorization() view returns(address)', 'function restorationAuthority() view returns(address)', 'function operationalMinter() view returns(address)',
 ]);
+export function recoveredBindingMessage(
+  kernel: string,
+  identity: string,
+  account: string,
+  nonce: string,
+  expiresAtMs: number,
+  chainId = 8453,
+): string {
+  if (!address.test(kernel) || zero.test(kernel) || !hash.test(identity) || zero.test(identity)
+    || !address.test(account) || zero.test(account) || !hash.test(nonce) || zero.test(nonce)
+    || !Number.isSafeInteger(expiresAtMs) || expiresAtMs <= 0) {
+    throw new Error('recourse_owner_operation_invalid');
+  }
+  return [
+    'Provian recovered address binding',
+    `chain:${chainId}`,
+    `kernel:${kernel}`,
+    `identity:${identity}`,
+    `address:${account}`,
+    `nonce:${nonce}`,
+    `expires:${expiresAtMs}`,
+  ].join('\n');
+}
 export function recoveryOperationHash(identity: string, destination: string, restoration?: RestorationScope): string {
   if (!hash.test(identity) || zero.test(identity) || !address.test(destination) || zero.test(destination)) throw new Error('recourse_owner_operation_invalid');
   if (restoration) {
@@ -58,19 +85,38 @@ export function parseRestorationScope(value: unknown): RestorationScope {
 export function parseRecoveryOwnerOperation(value: unknown): RecoveryOwnerOperation {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('recourse_owner_operation_invalid');
   const fields = value as Record<string, unknown>;
-  if (Object.keys(fields).sort().join(',') !== (fields.restoration === undefined ? 'destination,identity,kernel,nonce,proof,revision' : 'destination,identity,kernel,nonce,proof,restoration,revision')
+  if (Object.keys(fields).sort().join(',') !== (fields.restoration === undefined
+    ? 'destination,holderConsent,identity,kernel,nonce,proof,revision'
+    : 'destination,holderConsent,identity,kernel,nonce,proof,restoration,revision')
     || typeof fields.kernel !== 'string' || !address.test(fields.kernel) || zero.test(fields.kernel)
     || typeof fields.destination !== 'string' || !address.test(fields.destination) || zero.test(fields.destination)
     || typeof fields.identity !== 'string' || !hash.test(fields.identity) || zero.test(fields.identity)
     || typeof fields.revision !== 'string' || !/^[1-9][0-9]*$/.test(fields.revision) || BigInt(fields.revision) >= 2n ** 256n
     || typeof fields.nonce !== 'number' || !Number.isSafeInteger(fields.nonce) || fields.nonce < 0 || fields.nonce >= Number.MAX_SAFE_INTEGER
+    || !fields.holderConsent || typeof fields.holderConsent !== 'object' || Array.isArray(fields.holderConsent)
     || !fields.proof || typeof fields.proof !== 'object' || Array.isArray(fields.proof)) throw new Error('recourse_owner_operation_invalid');
   if (fields.restoration !== undefined) parseRestorationScope(fields.restoration);
+  const consent = fields.holderConsent as Record<string, unknown>;
+  if (Object.keys(consent).sort().join(',') !== 'expiresAtMs,nonce,signature'
+    || typeof consent.nonce !== 'string' || !hash.test(consent.nonce) || zero.test(consent.nonce)
+    || typeof consent.expiresAtMs !== 'number' || !Number.isSafeInteger(consent.expiresAtMs) || consent.expiresAtMs <= 0
+    || typeof consent.signature !== 'string'
+    || (!/^0x[0-9a-f]{130}$/.test(consent.signature) && !/^0x[0-9a-f]{15776}$/.test(consent.signature))) {
+    throw new Error('recourse_owner_operation_invalid');
+  }
   const proof = fields.proof as Record<string, unknown>;
   if (Object.keys(proof).sort().join(',') !== 'nextCommitment,nextSigningRoot,publicKey,recoverySecret,signature,signingRoot'
     || !['recoverySecret', 'signingRoot', 'nextCommitment', 'nextSigningRoot', 'publicKey'].every(key => typeof proof[key] === 'string' && hash.test(proof[key] as string))
     || typeof proof.signature !== 'string' || !/^0x[0-9a-f]{15712}$/.test(proof.signature)) throw new Error('recourse_owner_operation_invalid');
   const operation = value as RecoveryOwnerOperation;
+  if (/^0x[0-9a-f]{130}$/.test(operation.holderConsent.signature)) {
+    const bindingMsg = recoveredBindingMessage(operation.kernel, operation.identity, operation.destination,
+      operation.holderConsent.nonce, operation.holderConsent.expiresAtMs);
+    let recovered: string;
+    try { recovered = verifyMessage(bindingMsg, operation.holderConsent.signature).toLowerCase(); }
+    catch { throw new Error('recourse_owner_operation_invalid'); }
+    if (recovered !== operation.destination) throw new Error('recourse_owner_operation_invalid');
+  }
   if (sha256(operation.proof.publicKey) !== operation.proof.signingRoot
     || zero.test(operation.proof.nextCommitment) || zero.test(operation.proof.nextSigningRoot)
     || operation.proof.nextSigningRoot === operation.proof.signingRoot
@@ -83,9 +129,14 @@ export function recoveryOperationCall(operation: RecoveryOwnerOperation): string
   parseRecoveryOwnerOperation(operation);
   const coder = AbiCoder.defaultAbiCoder();
   const payload = operation.restoration
-    ? coder.encode(['uint8', 'bytes'], [3, coder.encode(['tuple(bytes32 request,bytes32 identity,address destination,bytes32 lossHash,uint256 maximumLoss)', 'uint256'],
-      [{ ...operation.restoration, identity: operation.identity, destination: operation.destination }, operation.revision])])
-    : coder.encode(['uint8', 'bytes'], [2, coder.encode(['bytes32', 'address', 'uint256'], [operation.identity, operation.destination, operation.revision])]);
+    ? coder.encode(['uint8', 'bytes'], [3, coder.encode(
+      ['tuple(bytes32 request,bytes32 identity,address destination,bytes32 lossHash,uint256 maximumLoss)', 'uint256', 'bytes32', 'uint256', 'bytes'],
+      [{ ...operation.restoration, identity: operation.identity, destination: operation.destination },
+        operation.revision, operation.holderConsent.nonce, operation.holderConsent.expiresAtMs, operation.holderConsent.signature])])
+    : coder.encode(['uint8', 'bytes'], [2, coder.encode(
+      ['bytes32', 'address', 'uint256', 'bytes32', 'uint256', 'bytes'],
+      [operation.identity, operation.destination, operation.revision,
+        operation.holderConsent.nonce, operation.holderConsent.expiresAtMs, operation.holderConsent.signature])]);
   return OWNER_EXECUTOR_ABI.encodeFunctionData('execute', [operation.identity,
     recoveryOperationHash(operation.identity, operation.destination, operation.restoration), operation.proof, payload]);
 }

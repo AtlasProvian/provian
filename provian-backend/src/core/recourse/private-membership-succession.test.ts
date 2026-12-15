@@ -31,7 +31,7 @@ const jan = Date.UTC(2026,0,1) / 1000, month = utcCalendarMonth(jan);
 const stamp = (block: number) => jan + ({ 20: 0, 50: 30, 70: 35, 80: 36, 90: 39, 95: 39, 100: 40, 110: 41, 120: 42, 150: 45, 190: 59, 200: 60, 201: 61 }[block] ?? 40) * 86400;
 const rules: PrivateCalendarRules = () => ({ ruleHash: h(1), rule: { schema: 'provian-recourse-membership/v1', chainId: 8453,
   pointer: a(9), firstMonth: 0, participationBurnAtomic: '100', noEarningsContributionAtomic: '100', earningsBps: 100 } });
-const publicationAbi = new Interface(['event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[10] components,bytes32[10] runtimeHashes)']);
+const publicationAbi = new Interface(['event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[13] components,bytes32[13] runtimeHashes)']);
 const authority = new Interface(['function ownerAuthorization() view returns(address)', 'function predecessor() view returns(address)',
   'function lastGoodBlock() view returns(uint256)', 'function cryptographicBreak() view returns(bool)', 'function kernel() view returns(address)',
   'function retired(address) view returns(bool)',
@@ -49,9 +49,9 @@ function setup(joinBlock = 20) {
   (readPrivateCalendarRules as jest.Mock).mockResolvedValue(rules);
   (createRecourseChainPort as jest.Mock).mockReturnValue({ finalizedBlock: async () => state.block, blockHash: async (n: number) => h(n) });
   const manifest = (next: boolean, override?: bigint) => {
-    const components = Array.from({ length: 10 }, (_, i) => a(50+i)); components[0] = next ? state.kernel : state.priorKernel; components[8] = next ? state.pool : state.priorPool;
-    const hashes = Array.from({ length: 10 }, (_, i) => h(i+100)), revision = override ?? (next ? state.revision : state.revision - (state.republish ? 2n : 1n));
-    const digest = keccak256(AbiCoder.defaultAbiCoder().encode(['uint256','address','uint256','address[10]','bytes32[10]'], [8453,a(9),revision,components,hashes]));
+    const components = Array.from({ length: 13 }, (_, i) => a(50+i)); components[0] = next ? state.kernel : state.priorKernel; components[8] = next ? state.pool : state.priorPool;
+    const hashes = Array.from({ length: 13 }, (_, i) => h(i+100)), revision = override ?? (next ? state.revision : state.revision - (state.republish ? 2n : 1n));
+    const digest = keccak256(AbiCoder.defaultAbiCoder().encode(['uint256','address','uint256','address[13]','bytes32[13]'], [8453,a(9),revision,components,hashes]));
     return { components, hashes, revision, digest };
   };
   (resolveHistoricalProtocolDeployment as jest.Mock).mockImplementation(async (_r,_p,_h,n: number) => {

@@ -4,13 +4,13 @@ import { resolveHistoricalProtocolDeployment, resetHistoricalProtocolVerificatio
 const pointer = `0x${'01'.repeat(20)}`;
 const runtime = '0x60006000f3';
 const runtimeHash = keccak256(runtime);
-const addresses = Array.from({ length: 10 }, (_, i) => `0x${(i + 100).toString(16).padStart(40, '0')}`);
+const addresses = Array.from({ length: 13 }, (_, i) => `0x${(i + 100).toString(16).padStart(40, '0')}`);
 const hashes = addresses.map(() => runtimeHash);
-const abi = new Interface(['function current() view returns (uint256,bytes32,address[10],bytes32[10])']);
+const abi = new Interface(['function current() view returns (uint256,bytes32,address[13],bytes32[13])']);
 const hashOf = (height: number) => `0x${height.toString(16).padStart(64, '0')}`;
 
 function manifest(revision: bigint): string {
-  const digest = keccak256(AbiCoder.defaultAbiCoder().encode(['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'],
+  const digest = keccak256(AbiCoder.defaultAbiCoder().encode(['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'],
     [8453, pointer, revision, addresses, hashes]));
   return abi.encodeFunctionResult('current', [revision, digest, addresses, hashes]);
 }
@@ -36,12 +36,14 @@ function rpc(options: { revisionAt?: (height: number) => bigint; count?: (method
     if (method === 'eth_call') {
       const call = params[0] as { data: string };
       if (call.data === abi.encodeFunctionData('current')) return manifest(revisionAt(heightOf(params[1])));
-      const getters = ['KERNEL', 'pvt', 'epochClock', 'token', 'kernel', 'settlement', 'pool', 'protocolPointer', 'pointer'];
+      const getters = ['KERNEL', 'pvt', 'epochClock', 'token', 'kernel', 'settlement', 'pool', 'protocolPointer', 'pointer',
+        'ownerAuthorization', 'registryOperator', 'claimValidation'];
       for (const getter of getters) {
         const binding = new Interface([`function ${getter}() view returns(address)`]);
         if (call.data === binding.encodeFunctionData(getter)) {
           const target = getter === 'settlement' ? addresses[9] : getter === 'pool' ? addresses[8]
-            : getter === 'protocolPointer' || getter === 'pointer' ? pointer : addresses[0];
+            : getter === 'ownerAuthorization' ? addresses[10] : getter === 'registryOperator' ? addresses[11]
+            : getter === 'claimValidation' ? addresses[12] : getter === 'protocolPointer' || getter === 'pointer' ? pointer : addresses[0];
           return binding.encodeFunctionResult(getter, [target]);
         }
       }

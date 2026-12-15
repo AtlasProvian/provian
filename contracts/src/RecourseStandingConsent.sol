@@ -4,10 +4,10 @@ import {RecourseAddressConsent, RecourseAddressConsentState} from "./RecourseAdd
 import {RecourseMembershipRules} from "./RecourseMembershipRules.sol";
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
-import {ProvianProtocolPointer} from "./ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "./ProvianProtocolPointerV2.sol";
 
 interface IStandingMembershipHost {
-    function pointer() external view returns (ProvianProtocolPointer);
+    function pointer() external view returns (ProvianProtocolPointerV2);
     function pvt() external view returns (address);
     function registryOperator() external view returns (address);
     function poolHistoryReady() external view returns (bool);
@@ -53,7 +53,7 @@ contract RecourseStandingConsent {
     constructor() { pool = IStandingMembershipHost(msg.sender); }
     function _current(uint256 revision) private view {
         if (!pool.poolHistoryReady()) revert InvalidStandingConsent();
-        ProvianProtocolPointer pointer = pool.pointer();
+        ProvianProtocolPointerV2 pointer = pool.pointer();
         pointer.requireCurrent(revision, 8, address(pool)); pointer.requireCurrent(revision, 0, pool.pvt());
     }
     function _expiry(uint256 expiresAt) private view {

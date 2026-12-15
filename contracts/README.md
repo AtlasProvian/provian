@@ -4,10 +4,10 @@ A **Provenance Envelope (PE)** is signed proof owned by the contributor whose ac
 
 ## Base contract registry
 
-PVT10 is the current successor token (`ProvianRecourseKernel`), with on-chain
-version label `v10` and unchanged name and symbol. Resolve the current kernel,
-eligibility verifier and institutions through the permanent protocol pointer
-`0x619eae740ce56c5a8edbb2b047e58369281ddad7` and verify `../config/protocol-pointer.json`.
+PVT11 is the current successor token (`ProvianRecourseKernel`), with on-chain
+version label `v11` and unchanged name and symbol. Resolve the current kernel,
+eligibility verifier, Recourse modules, and institutions through the permanent protocol pointer
+`0xf641c227b328b10a9da4ddb1f12b698914c4cf7d` and verify `../config/protocol-pointer.json`.
 
 `deployments/base-pvt9-institutions.json` and `../config/pvt9-base.json` preserve
 predecessor records and compatible ABI bindings. `ProvianPVT9` at
@@ -26,7 +26,7 @@ Supply expands as work enters the network, with no fixed total-supply cap. Read 
 
 Genesis admits qualifying acts through December 31, 2026: 75 PVT gross for human wallet creation, 75 for each agent’s wallet creation, and 25 for each device link, with a 500-PVT gross lifetime ceiling per wallet. Grants are exact inputs independent of the standard mint rate.
 
-Provian Technologies, LLC administers the kernel through its bootstrap wallet, `0xCa37a15A64213b2ACD1784ae3f8e6Cbd4600D9D3`. `BOOTSTRAP_ADMIN` is a compile-time constant. Operational minter and verifier roles are bounded and revocable. Policy schedules take effect prospectively by epoch. There is no owner, proxy, admin transfer or renunciation path, or governance controller in the kernel’s authority path.
+Provian Technologies, LLC administers the kernel through its bootstrap wallet, `0xCa37a15A64213b2ACD1784ae3f8e6Cbd4600D9D3`. Operational minter and verifier roles are bounded and revocable. Policy schedules take effect prospectively by epoch. Kernel collaborator modules and custody contracts are resolved through the 13-slot protocol pointer `ProvianProtocolPointerV2` (`0xf641c227b328b10a9da4ddb1f12b698914c4cf7d`), and swaps or bootstrap-admin rotation require an on-chain 7-day notice. Retired custody contracts stay protected from reversals, while the kernel's supply-conservation, owner-proof reversal, and treasury-floor invariants remain immutable in the kernel.
 
 ## Institutions and custody
 

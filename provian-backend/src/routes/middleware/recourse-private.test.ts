@@ -1,12 +1,12 @@
 import express, { type Request } from 'express';
 import http from 'supertest';
 import { execFileSync } from 'child_process';
-import { AbiCoder, concat, sha256 } from 'ethers';
+import { AbiCoder, concat, sha256, Wallet } from 'ethers';
 import type { Firestore } from 'firebase-admin/firestore';
 import { createFakeFirestore } from '../../core/pvt/__test-helpers__/fake-firestore';
 import { RECOURSE_COLLECTIONS } from '../../core/recourse/ownership';
 import { privateRecourseIntent } from '../../core/recourse/private-access';
-import { OWNER_EXECUTOR_ABI } from '../../core/recourse/owner-operation';
+import { OWNER_EXECUTOR_ABI, recoveredBindingMessage } from '../../core/recourse/owner-operation';
 import { OWNER_OPERATIONS } from '../../core/recourse/owner-operation-queue';
 import { BREAK_DEPLOYMENTS } from '../../core/recourse/break-deployment-queue';
 import * as deploymentQueue from '../../core/recourse/break-deployment-queue';
@@ -49,10 +49,15 @@ function envelope(path: string, request: unknown = null) {
   }
   return { authorization: { ...credential, signature }, request };
 }
+const destWallet = new Wallet(h(22));
+const consentNonce = h(91), consentExpiry = nowMs + 300_000;
 function inputs(owner: string) {
   const proof = { recoverySecret: h(4), signingRoot: sha256(publicKey), nextCommitment: h(5),
     nextSigningRoot: h(6), publicKey, signature: `0x${'11'.repeat(7856)}` };
-  const operation = { kernel: a(1), revision: '1', identity: owner, destination: a(2), nonce: 0, proof };
+  const destination = destWallet.address.toLowerCase();
+  const holderConsent = { nonce: consentNonce, expiresAtMs: consentExpiry,
+    signature: destWallet.signMessageSync(recoveredBindingMessage(a(1), owner, destination, consentNonce, consentExpiry)).toLowerCase() };
+  const operation = { kernel: a(1), revision: '1', identity: owner, destination, nonce: 0, holderConsent, proof };
   const deployment = { kind: 'deploy', breakOrigin: a(1), factory: a(2), account: a(3), initialRoot: h(5), identity: owner,
     amount: '50', commitment: credential.commitment, proof: [], recoverySecret: h(4), signingRoot: proof.signingRoot, publicKey, signature: proof.signature };
   const registration = { deployment, kernel: a(1) };

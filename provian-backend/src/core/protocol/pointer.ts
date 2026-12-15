@@ -1,7 +1,8 @@
 import { AbiCoder, Interface, getAddress, keccak256 } from 'ethers';
 
 export const PROTOCOL_COMPONENTS = ['kernel', 'eligibilityVerifier', 'beneficiaryVerifier', 'escrow',
-  'promises', 'projectPool', 'bonds', 'court', 'recoursePool', 'settlement'] as const;
+  'promises', 'projectPool', 'bonds', 'court', 'recoursePool', 'settlement',
+  'ownerAuthorization', 'ownershipRegistry', 'claimValidation'] as const;
 export type ProtocolComponent = typeof PROTOCOL_COMPONENTS[number];
 export interface PointerRpc {
   request(method: string, params: readonly unknown[]): Promise<unknown>;
@@ -15,7 +16,7 @@ export interface ProtocolDeployment {
   readonly runtimeHashes: readonly string[];
 }
 const iface = new Interface([
-  'function current() view returns (uint256,bytes32,address[10],bytes32[10])',
+  'function current() view returns (uint256,bytes32,address[13],bytes32[13])',
   'function requireCurrent(uint256,uint256,address) view',
   'function retired(address) view returns(bool)',
 ]);
@@ -125,7 +126,7 @@ async function resolveDeployment(rpcs: readonly [PointerRpc, PointerRpc], pointe
   const hashes = Array.from(decoded[3]) as string[];
   if (new Set(addresses).size !== PROTOCOL_COMPONENTS.length) throw new Error('protocol_pointer_duplicate_component');
   const manifestHash = keccak256(AbiCoder.defaultAbiCoder().encode(
-    ['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'], [8453, pointer, revision, addresses, hashes]));
+    ['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'], [8453, pointer, revision, addresses, hashes]));
   if (manifestHash !== decoded[1]) throw new Error('protocol_pointer_manifest_mismatch');
   await Promise.all(addresses.map(async (address, index) => {
     if (index === 2 && address === '0x0000000000000000000000000000000000000000' && hashes[index] === `0x${'00'.repeat(32)}`) return;
@@ -140,6 +141,8 @@ async function resolveDeployment(rpcs: readonly [PointerRpc, PointerRpc], pointe
     [3, 'epochClock', 0], [4, 'epochClock', 0], [5, 'epochClock', 0], [6, 'epochClock', 0], [7, 'epochClock', 0],
     [8, 'token', 0], [8, 'settlement', 9], [9, 'kernel', 0], [9, 'pool', 8],
     [0, 'protocolPointer', pointer], [8, 'pointer', pointer], [9, 'pointer', pointer],
+    [0, 'ownerAuthorization', 10], [0, 'registryOperator', 11], [0, 'claimValidation', 12],
+    [10, 'kernel', 0], [11, 'pointer', pointer],
   ];
   await Promise.all(links.map(async ([source, getter, expected]) => {
     const binding = new Interface([`function ${getter}() view returns(address)`]);

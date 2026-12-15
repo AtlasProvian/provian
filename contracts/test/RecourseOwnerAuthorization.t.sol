@@ -2,9 +2,10 @@
 pragma solidity ^0.8.24;
 import {SlhTestSigner} from "./helpers/SlhTestSigner.sol";
 import {RecourseOwnerAuthorization} from "../src/RecourseOwnerAuthorization.sol";
+import {ProvianOwnerProofVerifier} from "../src/crypto/ProvianOwnerProofVerifier.sol";
 contract OwnerAuthorizationHarness is RecourseOwnerAuthorization {
     address immutable authority;
-    constructor() { authority = msg.sender; }
+    constructor(ProvianOwnerProofVerifier verifier_) RecourseOwnerAuthorization(verifier_) { authority = msg.sender; }
     function bind(bytes32 id, bytes32 commitment, bytes32 root) external { require(msg.sender == authority); _bindOwnerAuthorization(id, commitment, root); }
     function execute(bytes32 id, bytes32 operation, OwnerProof calldata proof) external {
         require(msg.sender == authority, "not_authority"); _consumeOwnerAuthorization(id, operation, proof);
@@ -12,16 +13,18 @@ contract OwnerAuthorizationHarness is RecourseOwnerAuthorization {
 }
 contract SuccessorOwnerAuthorizationHarness is OwnerAuthorizationHarness {
     address immutable prior;
-    constructor(address prior_) { prior = prior_; }
+    constructor(address prior_, ProvianOwnerProofVerifier verifier_) OwnerAuthorizationHarness(verifier_) { prior = prior_; }
     function _priorAuthorization() internal view override returns (address) { return prior; }
 }
 contract RecourseOwnerAuthorizationTest is SlhTestSigner {
     OwnerAuthorizationHarness auth;
+    ProvianOwnerProofVerifier proofVerifier;
     RecourseOwnerAuthorization.OwnerProof proof;
     bytes32 constant ID = bytes32(uint256(1));
     bytes32 constant OPERATION = keccak256("exact sources amounts destination and remainder TEST ONLY");
     function setUp() public {
-        auth = new OwnerAuthorizationHarness();
+        proofVerifier = new ProvianOwnerProofVerifier();
+        auth = new OwnerAuthorizationHarness(proofVerifier);
         proof.publicKey = slhPublic(1);
         proof.recoverySecret = sha256("independent recovery seed TEST ONLY");
         proof.signingRoot = sha256(proof.publicKey);
@@ -47,7 +50,7 @@ contract RecourseOwnerAuthorizationTest is SlhTestSigner {
         bytes32 initialCommitment = auth.ownerRecoveryCommitment(ID);
         bytes32 initialRoot = proof.signingRoot;
         auth.execute(ID, OPERATION, proof);
-        SuccessorOwnerAuthorizationHarness next = new SuccessorOwnerAuthorizationHarness(address(auth));
+        SuccessorOwnerAuthorizationHarness next = new SuccessorOwnerAuthorizationHarness(address(auth), proofVerifier);
         assertEq(next.ownerAuthorizationNonce(ID), 1);
         assertEq(next.ownerRecoveryCommitment(ID), proof.nextCommitment);
         assertEq(next.ownerSigningRoot(ID), proof.nextSigningRoot);

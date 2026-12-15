@@ -80,6 +80,8 @@ contract ProvianRecoveryHistory {
     uint256 public importedCount;
     bool public immutable readPredecessor;
     bytes internal encodedState;
+    bytes32 private constant EMPTY_HASH = keccak256("");
+    mapping(uint256 => bytes32) private economicEntrySourceHashes;
     mapping(bytes32 => bool) public imported;
     mapping(bytes32 => bool) private _claimSettled;
     mapping(bytes32 => bool) private _genesisAnchorUsed;
@@ -128,15 +130,7 @@ contract ProvianRecoveryHistory {
     }
     function baseState() external view virtual returns (State memory) { return abi.decode(encodedState, (State)); }
     function state() external view virtual returns (State memory result) {
-        result = abi.decode(encodedState, (State));
-        if (economicRoot == bytes32(0)) return result;
-        if (importedEconomicEntries != economicEntryCount) revert InvalidHistory();
-        result.epochs = new HistoricalEpoch[](historicalEpochCount);
-        result.schedules = new EconomicSchedule[](economicEntryCount - historicalEpochCount);
-        for (uint256 i; i < economicEntryCount; ++i) {
-            if (i < historicalEpochCount) result.epochs[i] = abi.decode(economicEntries[i], (HistoricalEpoch));
-            else result.schedules[i - historicalEpochCount] = abi.decode(economicEntries[i], (EconomicSchedule));
-        }
+        return _populateStreamedState(abi.decode(encodedState, (State)));
     }
     function economicEntry(uint256 index) external view returns (bytes memory data, bool isEpoch) {
         if (index >= importedEconomicEntries) revert InvalidHistory();
@@ -168,6 +162,10 @@ contract ProvianRecoveryHistory {
         }
         ++appliedEconomicEntries[kernel];
     }
+    function _beforeStoreEconomicSchedule(EconomicSchedule memory schedule) internal virtual returns (EconomicSchedule memory) {
+        return schedule;
+    }
+
     /// @notice Serial proof imports preserve epoch identity and schedule order.
     /// The root binds exact scalar history and cannot be amended by any caller.
     function importEconomicEntry(uint256 index, bytes calldata data, bytes32[] calldata proof) external {
@@ -178,8 +176,9 @@ contract ProvianRecoveryHistory {
             digest = digest < sibling ? sha256(abi.encodePacked(digest, sibling)) : sha256(abi.encodePacked(sibling, digest));
         }
         if (digest != economicRoot) revert InvalidHistory();
+        bytes32 dataHash = keccak256(data);
         if (index < importedEconomicEntries) {
-            if (keccak256(economicEntries[index]) != keccak256(data)) revert InvalidHistory();
+            if (economicEntrySourceHashes[index] != dataHash) revert InvalidHistory();
             return;
         }
         State memory prior = abi.decode(encodedState, (State));
@@ -189,18 +188,33 @@ contract ProvianRecoveryHistory {
                 || epoch.policy.startsAt != prior.epochZeroStartsAt + index * 7 days
                 || epoch.genesisIssued > epoch.policy.genesisCap || epoch.genesisIssued > epoch.totalIssued
                 || epoch.totalIssued > epoch.policy.combinedCap) revert InvalidHistory();
+            economicEntries[index] = data;
         } else {
             EconomicSchedule memory next = abi.decode(data, (EconomicSchedule));
             if (next.epoch <= lastImportedSchedule || (next.mintRateSet && next.mintRate == 0)
                 || (next.foundationRateSet && (next.foundationRate < 50 || next.foundationRate > 9950))
                 || (next.treasuriesSet && (next.provianTreasury == address(0) || next.foundationTreasury == address(0)))) revert InvalidHistory();
             lastImportedSchedule = next.epoch;
+            next = _beforeStoreEconomicSchedule(next);
+            economicEntries[index] = abi.encode(next);
         }
-        economicEntries[index] = data;
+        economicEntrySourceHashes[index] = dataHash;
         ++importedEconomicEntries;
     }
+
+    function _populateStreamedState(State memory result) internal view returns (State memory) {
+        if (economicRoot == bytes32(0)) return result;
+        if (importedEconomicEntries != economicEntryCount) revert InvalidHistory();
+        result.epochs = new HistoricalEpoch[](historicalEpochCount);
+        result.schedules = new EconomicSchedule[](economicEntryCount - historicalEpochCount);
+        for (uint256 i; i < economicEntryCount; ++i) {
+            if (i < historicalEpochCount) result.epochs[i] = abi.decode(economicEntries[i], (HistoricalEpoch));
+            else result.schedules[i - historicalEpochCount] = abi.decode(economicEntries[i], (EconomicSchedule));
+        }
+        return result;
+    }
     function afterCryptographicBreak() external pure virtual returns (bool) { return false; }
-    function complete() external view returns (bool) {
+    function complete() external view virtual returns (bool) {
         return (readPredecessor || importedCount == entryCount) && importedEconomicEntries == economicEntryCount;
     }
     /// @notice Migration changes verifier deployments, never their bound rule

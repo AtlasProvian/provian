@@ -25,7 +25,7 @@ for (const [id, slots] of Object.entries(artifact.deployedBytecode.immutableRefe
   immutables[name] = slots;
 }
 const expected = ['kernel','restorationRoot','predecessor','lastGoodBlock','cryptographicBreak','pendingBreakAmount',
-  'hashAccountCodeHash','hashAccountFactory','previousAuthorization','proofVerifier'].sort();
+  'hashAccountCodeHash','hashAccountFactory','previousAuthorization'].sort();
 if (JSON.stringify(Object.keys(immutables).sort()) !== JSON.stringify(expected)) throw Error('executor_template_layout_changed');
 const helper = name => {
   const a = read(name);
@@ -33,10 +33,10 @@ const helper = name => {
   return keccak256(a.deployedBytecode.object);
 };
 const output = JSON.stringify({ runtime: artifact.deployedBytecode.object, immutables,
-  proofVerifierHash: helper('ProvianOwnerProofVerifier'), hashAccountCodeHash: helper('ProvianHashAccount'),
+  hashAccountCodeHash: helper('ProvianHashAccount'),
   hashAccountFactoryHash: helper('ProvianHashAccountFactory') }, null, 2) + '\n';
 const target = resolve(root, 'provian-backend/src/core/recourse/restoration-executor-runtime.generated.json');
 if (process.argv.includes('--check')) {
   if (readFileSync(target, 'utf8') !== output) throw Error('executor_template_generated_drift');
 } else writeFileSync(target, output);
-console.log('executor runtime template: exact implementation, ten immutable bindings, three helper hashes');
+console.log('executor runtime template: exact implementation, nine immutable bindings, two helper hashes');

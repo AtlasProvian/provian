@@ -1,21 +1,46 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 import {ProvianRecourseKernel} from "./ProvianRecourseKernel.sol";
-/// @notice Fixed validation code deployed by its kernel. It can read claims,
-/// never change policy, balances or the result of settlement.
+
+/// @notice Swappable claim-validation helper bound through pointer slot 12.
+/// Stateless validator invoked by the active kernel; never holds funds or mutates policy.
 contract RecourseClaimValidation {
-    ProvianRecourseKernel private immutable kernel;
-    error EmptyBatch(); error RecipientsNotStrictlyOrdered(); error ClaimRangeMismatch();
-    error BeneficiaryClassificationInvalid(); error BeneficiaryClassificationRequired();
-    error InvalidClaim(); error ClaimAlreadySettled(); error GenesisQualificationOutsideWindow();
-    error InvalidGenesisGrant(); error GenesisAnchorAlreadyUsed(); error GenesisWalletCeilingExceeded();
-    constructor() { kernel = ProvianRecourseKernel(msg.sender); }
+    bytes32 private constant STANDARD_CLAIMS_DOMAIN = keccak256("provian.pvt9.standard-claims.v1");
+    bytes32 private constant GENESIS_CLAIMS_DOMAIN = keccak256("provian.pvt9.genesis-claims.v1");
+
+    error EmptyBatch();
+    error RecipientsNotStrictlyOrdered();
+    error ClaimRangeMismatch();
+    error BeneficiaryClassificationInvalid();
+    error BeneficiaryClassificationRequired();
+    error InvalidClaim();
+    error ClaimAlreadySettled();
+    error GenesisQualificationOutsideWindow();
+    error InvalidGenesisGrant();
+    error GenesisAnchorAlreadyUsed();
+    error GenesisWalletCeilingExceeded();
+
+    function hashStandardClaims(
+        ProvianRecourseKernel.StandardRecipient[] calldata recipients,
+        ProvianRecourseKernel.StandardPEClaim[] calldata claims
+    ) public pure returns (bytes32) {
+        return keccak256(abi.encode(STANDARD_CLAIMS_DOMAIN, recipients, claims));
+    }
+
+    function hashGenesisClaims(
+        ProvianRecourseKernel.GenesisRecipient[] calldata recipients,
+        ProvianRecourseKernel.GenesisPEClaim[] calldata claims
+    ) public pure returns (bytes32) {
+        return keccak256(abi.encode(GENESIS_CLAIMS_DOMAIN, recipients, claims));
+    }
+
     function validateStandard(
         bool differential,
         ProvianRecourseKernel.StandardRecipient[] calldata recipients,
         ProvianRecourseKernel.StandardPEClaim[] calldata claims
-    ) external view {
+    ) external view returns (bytes32) {
         if (claims.length == 0) revert EmptyBatch();
+        ProvianRecourseKernel kernel = ProvianRecourseKernel(msg.sender);
         uint256 expectedClaims;
         address previous;
         for (uint256 i = 0; i < recipients.length; ++i) {
@@ -38,13 +63,15 @@ contract RecourseClaimValidation {
             if (claims[i].claimId == bytes32(0) || claims[i].recordPointsAtomic == 0) revert InvalidClaim();
             if (kernel.claimSettled(claims[i].claimId)) revert ClaimAlreadySettled();
         }
+        return hashStandardClaims(recipients, claims);
     }
 
-    function validateGenesis(ProvianRecourseKernel.GenesisRecipient[] calldata recipients, ProvianRecourseKernel.GenesisPEClaim[] calldata claims)
-        external
-        view
-    {
+    function validateGenesis(
+        ProvianRecourseKernel.GenesisRecipient[] calldata recipients,
+        ProvianRecourseKernel.GenesisPEClaim[] calldata claims
+    ) external view returns (bytes32) {
         if (claims.length == 0) revert EmptyBatch();
+        ProvianRecourseKernel kernel = ProvianRecourseKernel(msg.sender);
         uint256 expectedClaims;
         address previous;
         uint64 lastQualifyingAt = kernel.genesisAdmissionClosed() ? kernel.genesisAdmissionCutoff() : kernel.genesisEndsAt();
@@ -78,10 +105,12 @@ contract RecourseClaimValidation {
                 revert GenesisWalletCeilingExceeded();
             }
         }
+        return hashGenesisClaims(recipients, claims);
     }
 
     function trailingAverageForEpoch(uint64 epoch) external view returns (uint256 average) {
         if (epoch < 12) return 0;
+        ProvianRecourseKernel kernel = ProvianRecourseKernel(msg.sender);
         uint256 quotientTotal;
         uint256 remainderTotal;
         uint64 first = epoch - 12;
@@ -92,5 +121,4 @@ contract RecourseClaimValidation {
         }
         average = quotientTotal + remainderTotal / 12;
     }
-
 }

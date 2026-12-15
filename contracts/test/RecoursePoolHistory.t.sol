@@ -9,15 +9,16 @@ import {RecourseReserveAccounting} from "../src/RecourseReserveAccounting.sol";
 import {RecoursePoolHistory} from "../src/RecoursePoolHistory.sol";
 import {ProvianMemberRecoursePool} from "../src/ProvianMemberRecoursePool.sol";
 import {ProvianHashAccount} from "../src/ProvianHashAccount.sol";
-import {ProvianProtocolPointer} from "../src/ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "../src/ProvianProtocolPointerV2.sol";
 import {ProvianPVT9} from "../src/ProvianPVT9.sol";
 contract RecoursePoolHistoryTest is Test {
     bytes32 constant ID=bytes32(uint256(1));
     bytes32 constant REQUEST=bytes32(uint256(2));
     bytes32 constant OCCURRENCE=bytes32(uint256(3));
     address constant PREVIOUS=address(0x1234);
+    address constant REGISTRY=address(0x7100);
     MemberTokenMock token;
-    ProvianProtocolPointer pointer;
+    ProvianProtocolPointerV2 pointer;
     ProvianMemberRecoursePool pool;
     uint8[] kinds;
     bytes[] records;
@@ -27,7 +28,7 @@ contract RecoursePoolHistoryTest is Test {
     function setUp() public {
         vm.warp(1705276800);vm.roll(101);
         token=new MemberTokenMock();
-        pointer=new ProvianProtocolPointer(address(new ProvianHashAccount(sha256("TEST ONLY pointer"))));
+        pointer=new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("TEST ONLY pointer"))));
         month=2024*12;
     }
     function add(uint8 kind,bytes memory data) private {
@@ -62,9 +63,14 @@ contract RecoursePoolHistoryTest is Test {
         root=level[0];token.ownerAuthorization().setBreak(afterBreak);
         vm.mockCall(address(pointer),abi.encodeWithSignature("component(uint256)",uint256(8)),abi.encode(PREVIOUS));
         vm.mockCall(PREVIOUS,abi.encodeWithSignature("pvt()"),abi.encode(address(0x5555)));
-        pool=new ProvianMemberRecoursePool(ProvianPVT9(address(token)),address(this),address(this),pointer,
+        pool=new ProvianMemberRecoursePool(ProvianPVT9(address(token)),pointer,
             RecourseMembershipRules.MonthlyRule(0,0,0,0,bytes32(0)),
             RecoursePoolHistory.PoolSnapshot(PREVIOUS,100,root,leaves.length,afterBreak));
+        address[13] memory targets; bytes32[13] memory hashes;
+        for(uint256 i;i<13;++i){targets[i]=address(uint160(1000+i));vm.etch(targets[i],hex"00");}
+        targets[0]=address(token);targets[8]=address(pool);targets[11]=REGISTRY;vm.etch(REGISTRY,hex"00");
+        for(uint256 i;i<13;++i)hashes[i]=targets[i].codehash;
+        vm.prank(pointer.authority());pointer.publish(0,targets,hashes);
     }
     function importAt(uint256 index) private {pool.importPoolState(kinds[index],records[index],proof(index));}
     function importExternally(uint256 index) external { importAt(index); }
@@ -90,7 +96,7 @@ contract RecoursePoolHistoryTest is Test {
         recordsFor(40 ether);deploy(false);
         vm.expectRevert(RecoursePoolHistory.InvalidPoolHistory.selector);this.importExternally(1);
         importAt(0);
-        vm.expectRevert(RecoursePoolHistory.InvalidPoolHistory.selector);pool.bind(ID,address(this));
+        vm.prank(REGISTRY);vm.expectRevert(RecoursePoolHistory.InvalidPoolHistory.selector);pool.bind(ID,address(this));
         RecourseAddressConsent.ConsentAuthorization memory consent;
         vm.expectRevert(ProvianMemberRecoursePool.InvalidInput.selector);pool.setAddressConsent(consent,"","");
         vm.expectRevert(ProvianMemberRecoursePool.InvalidInput.selector);pool.cancelMembershipDebit(ID,0);
@@ -162,10 +168,10 @@ contract RecoursePoolHistoryTest is Test {
         recordsFor(40 ether);deploy(true);importAll();token.mint(address(pool),100 ether);pool.activatePoolHistory();
         assertEq(pool.primaryAddress(ID),address(0));assertTrue(pool.requiresSnapshotRecovery(ID));
         (,,,,,,,,bool active)=pool.standingMembership().standingMandate(ID);assertFalse(active);
-        vm.expectRevert(ProvianMemberRecoursePool.InvalidInput.selector);pool.bind(ID,address(this));
+        vm.prank(REGISTRY);vm.expectRevert(ProvianMemberRecoursePool.InvalidInput.selector);pool.bind(ID,address(this));
         token.ownerAuthorization().recover(ID,address(this)); // A prospective recovery is insufficient.
         vm.expectRevert(ProvianMemberRecoursePool.InvalidInput.selector);pool.withdrawRestoration(REQUEST,ID);
-        address fresh=address(0xBEEF);token.ownerAuthorization().restore(ID,fresh);pool.bind(ID,fresh);
+        address fresh=address(0xBEEF);token.ownerAuthorization().restore(ID,fresh);vm.prank(REGISTRY);pool.bind(ID,fresh);
         assertFalse(pool.requiresSnapshotRecovery(ID));assertEq(pool.primaryAddress(ID),fresh);
         vm.expectRevert(ProvianMemberRecoursePool.Unauthorized.selector);pool.withdrawRestoration(REQUEST,ID);
         vm.prank(fresh);assertEq(pool.withdrawRestoration(REQUEST,ID),40 ether);

@@ -13,7 +13,7 @@ const abi = new Interface(['function retired(address) view returns(bool)', 'func
   'function kernel() view returns(address)', 'function predecessor() view returns(address)', 'function lastGoodBlock() view returns(uint256)',
   'function cryptographicBreak() view returns(bool)',
   'function getBatchRecord(bytes32) view returns((bool settled,uint8 lane,uint64 epoch,uint256 finalizedCursorStart,uint256 finalizedCursorEnd,bytes32 policyHash,bytes32 claimsHash,bytes32 settlementDigest,uint256 grossInput,uint256 totalMinted,uint256 contributorTotal,uint256 provianTotal,uint256 foundationTotal,uint256 recipientCount,uint256 claimCount))']);
-const publicationAbi = new Interface(['event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[10] components,bytes32[10] runtimeHashes)']);
+const publicationAbi = new Interface(['event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[13] components,bytes32[13] runtimeHashes)']);
 const verified = new WeakSet<object>();
 const fail = (reason: string): never => { throw Error(`recourse_issuance_succession_${reason}`); };
 export interface VerifiedIssuanceSuccession {
@@ -83,7 +83,7 @@ export async function readIssuanceSuccession(source: { readonly kernel: string; 
           activation = { block:log.blockNumber,logIndex:log.logIndex };
         } else {
           if (event.args.revision !== ++revision || keccak256(AbiCoder.defaultAbiCoder().encode(
-            ['uint256','address','uint256','address[10]','bytes32[10]'],[8453,pointer,revision,event.args.components,event.args.runtimeHashes])) !== event.args.manifestHash) return fail('publication');
+            ['uint256','address','uint256','address[13]','bytes32[13]'],[8453,pointer,revision,event.args.components,event.args.runtimeHashes])) !== event.args.manifestHash) return fail('publication');
           manifest = String(event.args.manifestHash);
           if (String(event.args.components[0]).toLowerCase() === successor.kernel && String(event.args.components[8]).toLowerCase() === successor.pool) {
             publication ??= { block:log.blockNumber,logIndex:log.logIndex };

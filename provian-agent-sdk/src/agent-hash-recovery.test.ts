@@ -47,7 +47,7 @@ vi.mock('./hash-account-deployment',()=>{
 });
 vi.mock('./recourse-binding-chain',()=>({readAddressRecoveryBinding:async()=>identity}));
 vi.mock('./hash-account-chain',()=>({readHashAccountState:async()=>({root:f.accountRoot,nonce:'0',manifestHash:h(10)})}));
-vi.mock('./hash-account',()=>({signHashAccountMessage:async()=> '0x1234'}));
+vi.mock('./hash-account',()=>({signHashAccountMessage:async()=> concat([h(9),`0x${'aa'.repeat(7856)}`])}));
 vi.mock('./durable-private-file',async actual=>{
  const mod=await actual<typeof import('./durable-private-file')>();return{...mod,atomicReplacePrivateFile:(file:string,data:string)=>{if(f.loseCredentials&&file.endsWith('agent-credentials.json')){f.loseCredentials=false;throw Error('credential install interrupted');}if(f.losePersist&&file.includes('break-recoveries')){f.losePersist=false;throw Error('persist failed');}return mod.atomicReplacePrivateFile(file,data);}};
 });

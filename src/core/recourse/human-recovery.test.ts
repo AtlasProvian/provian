@@ -229,8 +229,9 @@ it('replaces a stolen hash account with independent recovery keys, retains inter
   expect(requests).toHaveLength(2);
   expect(requests[0]).toMatchObject({ destinationKind: 'hash', authorizationNonce: 2, requestId: retained.requestId, authSecret: retained.authSecret });
   expect(requests[0]).not.toHaveProperty('breakDestinationRoot');
-  expect(state.calls.filter(call => call.path === 'destination-proof').every(call =>
-    (call.body as { message: string }).message.endsWith('destination-signature:hash'))).toBe(true);
+  const proofMsgs = state.calls.filter(call => call.path === 'destination-proof').map(call => (call.body as { message: string }).message);
+  expect(proofMsgs.some(msg => msg.endsWith('destination-signature:hash'))).toBe(true);
+  expect(proofMsgs.every(msg => msg.endsWith('destination-signature:hash') || msg.startsWith('Provian recovered address binding'))).toBe(true);
   expect(state.installed).toEqual([[mnemonic, h('91'), retained.requestId, action, {}, 4]]);
   expect(state.credentials).toHaveLength(1);
   expect(await recoverHumanAccount(action)).toEqual(result);

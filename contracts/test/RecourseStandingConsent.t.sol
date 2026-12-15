@@ -4,12 +4,12 @@ import {Test} from "forge-std/Test.sol";
 import {RecourseStandingConsent} from "../src/RecourseStandingConsent.sol";
 import {RecourseAddressConsent, RecourseAddressConsentState} from "../src/RecourseAddressConsent.sol";
 import {RecourseMembershipRules} from "../src/RecourseMembershipRules.sol";
-import {ProvianProtocolPointer} from "../src/ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "../src/ProvianProtocolPointerV2.sol";
 import {ProvianHashAccount} from "../src/ProvianHashAccount.sol";
 
 contract StandingHost is RecourseAddressConsentState {
     RecourseStandingConsent public immutable standingMembership;
-    ProvianProtocolPointer public pointer;
+    ProvianProtocolPointerV2 public pointer;
     address public identityAttestor;
     address public restorationAuthority = address(0xAAAA);
     bool public poolHistoryReady = true;
@@ -21,7 +21,7 @@ contract StandingHost is RecourseAddressConsentState {
     mapping(address => uint256) public balances;
     uint256 public burned;
     uint256 public reserve;
-    constructor(address attestor, ProvianProtocolPointer pointer_) {
+    constructor(address attestor, ProvianProtocolPointerV2 pointer_) {
         identityAttestor = attestor; pointer = pointer_; standingMembership = new RecourseStandingConsent();
         rule = RecourseMembershipRules.MonthlyRule(0, 100, 100, 100, sha256("rule"));
     }
@@ -52,15 +52,15 @@ contract StandingHost is RecourseAddressConsentState {
 contract RecourseStandingConsentTest is Test {
     uint256 constant OWNER = 0x112233; uint256 constant ATTESTOR = 0x334455; uint256 constant OTHER = 0x556677;
     bytes32 constant ID = bytes32(uint256(1)); bytes32 constant EXIT = bytes32(uint256(1001));
-    StandingHost host; RecourseStandingConsent consent; ProvianProtocolPointer pointer;
+    StandingHost host; RecourseStandingConsent consent; ProvianProtocolPointerV2 pointer;
     function setUp() public {
         vm.chainId(8453); vm.warp(1000);
-        pointer = new ProvianProtocolPointer(address(new ProvianHashAccount(sha256("TEST ONLY pointer"))));
+        pointer = new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("TEST ONLY pointer"))));
         host = new StandingHost(vm.addr(ATTESTOR), pointer); consent = host.standingMembership();
-        address[10] memory targets; bytes32[10] memory hashes;
-        for(uint256 i; i<10; ++i) { targets[i] = address(uint160(100+i)); vm.etch(targets[i],hex"00"); }
+        address[13] memory targets; bytes32[13] memory hashes;
+        for(uint256 i; i<13; ++i) { targets[i] = address(uint160(100+i)); vm.etch(targets[i],hex"00"); }
         targets[0] = address(0x777); vm.etch(targets[0],hex"00"); targets[8] = address(host);
-        for(uint256 i; i<10; ++i) hashes[i] = targets[i].codehash;
+        for(uint256 i; i<13; ++i) hashes[i] = targets[i].codehash;
         vm.mockCall(address(0x777),abi.encodeWithSignature("restorationAuthority()"),abi.encode(address(0xAAAA)));
         vm.prank(pointer.authority()); pointer.publish(0, targets, hashes);
         host.bind(ID, vm.addr(OWNER)); host.fund(vm.addr(OWNER), 1000);

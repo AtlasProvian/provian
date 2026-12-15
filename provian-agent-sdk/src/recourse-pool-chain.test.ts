@@ -28,8 +28,9 @@ function network(options: { disagree?: boolean; wrongToken?: boolean; reorg?: bo
   } });
   const deployment: ProtocolDeployment = { pointer: pool, revision: 1n, blockHash,
     addresses: { kernel, recoursePool: pool, eligibilityVerifier: pool, beneficiaryVerifier: pool,
-      escrow: pool, promises: pool, projectPool: pool, bonds: pool, court: pool, settlement: pool },
-    runtimeHashes: Array<string>(10).fill(keccak256(code)), manifestHash: 'current' };
+      escrow: pool, promises: pool, projectPool: pool, bonds: pool, court: pool, settlement: pool,
+      ownerAuthorization: pool, ownershipRegistry: pool, claimValidation: pool },
+    runtimeHashes: Array<string>(13).fill(keccak256(code)), manifestHash: 'current' };
   return { deployment: async () => ({ ...deployment,
     manifestHash: options.changed && deployments++ > 0 ? 'changed' : 'current' }), rpcs: [rpc(0), rpc(1)] };
 }

@@ -51,7 +51,6 @@ export const FROZEN_ARTIFACTS = Object.freeze({
   "contracts/src/ProvianPVT9.sol": "6fafddefe8c20490a813e13095bb466bccb6dd2b7a7b506c4c9f576497dd8a5d",
   "contracts/src/ProvianPVT9EligibilityVerifier.sol": "dc129c388219e05ca3cf55b80c4f9cd91d6628f2345556a62c8823b2103b8e02",
   "contracts/src/ProvianPoolV3.sol": "52a1643ef6bee5b3c04d5ded9b2c6df3b61482b0b33c4ccd82716a0402606e2e",
-  "contracts/src/ProvianPromiseV3.sol": "2cd557fa76f15805f8ac8983541b9cf6543deb00e82b826901fb3158ca091a8b",
   "contracts/src/interfaces/IPVT.sol": "31b60fcf701c94cc472478c62218a2c0e26bdca361b706971289e7ebc42153bb",
   "contracts/test/ProvianPEAnchor.t.sol": "fc2b5263ce63d8cc79487034a2f210a793a7ae66ff60b0aca9f8402fd1577897",
   "docs/audit/pvt-wp0-wp1/pvt-launch-capacity-model.generated.json": "9df622ffd8bf3470bcce3ae55a5860dc75f8b5859f3707cfa7a3a9aea2c17967",

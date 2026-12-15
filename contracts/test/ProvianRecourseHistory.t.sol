@@ -8,7 +8,11 @@ import {Test} from "forge-std/Test.sol";
 import {ProvianRecourseKernel} from "../src/ProvianRecourseKernel.sol";
 import {ProvianRecoveryHistory} from "../src/ProvianRecoveryHistory.sol";
 import {ProvianHashAccount} from "../src/ProvianHashAccount.sol";
-import {ProvianProtocolPointer} from "../src/ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "../src/ProvianProtocolPointerV2.sol";
+import {ProvianKernelOwnerGuard} from "../src/ProvianKernelOwnerGuard.sol";
+import {ProvianOwnerProofVerifier} from "../src/crypto/ProvianOwnerProofVerifier.sol";
+import {RecourseClaimValidation} from "../src/RecourseClaimValidation.sol";
+import {ProvianMemberSettlement} from "../src/ProvianMemberSettlement.sol";
 import {RecourseMonthlyAccounting} from "../src/RecourseMonthlyAccounting.sol";
 import {RecoursePoolHistory} from "../src/RecoursePoolHistory.sol";
 import {ProvianMemberRecoursePool} from "../src/ProvianMemberRecoursePool.sol";
@@ -18,17 +22,26 @@ contract ProvianRecourseHistoryTest is Test {
     address constant ADMIN = 0xCa37a15A64213b2ACD1784ae3f8e6Cbd4600D9D3;
     ProvianRecourseKernel kernel;
     ProvianRecoveryHistory history;
-    ProvianProtocolPointer pointer;
+    ProvianProtocolPointerV2 pointer;
+    ProvianOwnerProofVerifier proofVerifier;
+    RecourseClaimValidation claimValidationModule;
+    ProvianMemberSettlement settlement;
     function deployKernel(ProvianRecourseKernel.SuccessionConfig memory config) external returns (ProvianRecourseKernel) {
         vm.mockCall(config.registry, abi.encodeWithSignature("afterCryptographicBreak()"), abi.encode(config.afterCryptographicBreak));
         if (config.previousKernel == address(0x1234) || config.previousKernel == address(0x4567)) vm.mockCall(config.previousKernel, abi.encodeWithSignature("BOOTSTRAP_ADMIN()"), abi.encode(ADMIN));
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
+        vm.mockCall(config.previousKernel, abi.encodeWithSignature("ownerAuthorization()"), abi.encode(address(0)));
+        bytes32 accountHash = keccak256(type(ProvianHashAccount).runtimeCode);
+        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 2);
+        config.claimValidation = address(claimValidationModule);
+        config.ownerGuard = new ProvianKernelOwnerGuard(predicted, config.previousKernel, config.pointer, proofVerifier, accountHash);
         config.authorization = new ProvianRestorationAuthorization(predicted, config.root, config.previousKernel,
-            config.snapshotBlock, config.afterCryptographicBreak, keccak256(type(ProvianHashAccount).runtimeCode), 0);
+            config.snapshotBlock, config.afterCryptographicBreak, accountHash, 0, address(0));
         return new ProvianRecourseKernel(config);
     }
     function setUp() public {
-        pointer = new ProvianProtocolPointer(address(new ProvianHashAccount(sha256("pointer signing root TEST ONLY"))));
+        proofVerifier = new ProvianOwnerProofVerifier();
+        claimValidationModule = new RecourseClaimValidation();
+        pointer = new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("pointer signing root TEST ONLY"))));
         ProvianRecoveryHistory.State memory prior;
         prior.provianTreasury = address(0xA001); prior.foundationTreasury = address(0xA002);
         prior.eligibilityVerifier = ProvianPVT9.VerifierConfig(address(0xB001), keccak256("verifier TEST ONLY"), 1);
@@ -65,12 +78,14 @@ contract ProvianRecourseHistoryTest is Test {
         }
         bytes32 root = sha256(abi.encode("Provian monetary history", address(0x1234), uint256(100), uint8(0), bytes32(uint256(42)), uint256(1)));
         history = new ProvianRecoveryHistory(address(0x1234), 100, root, 1, prior, false);
-        kernel = this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN, bytes32(uint256(1)), address(0x1234), 100, 0, history, pointer, address(this), false, ProvianRestorationAuthorization(address(0))));
-        ProvianMemberRecoursePool pool = new ProvianMemberRecoursePool(ProvianPVT9(address(kernel)), address(this), address(this), pointer, RecourseMembershipRules.MonthlyRule(0, 100 ether, 100 ether, 100, sha256("signed rule TEST ONLY")), RecoursePoolHistory.PoolSnapshot(address(0), 0, bytes32(0), 0, false));
-        address[10] memory targets; bytes32[10] memory hashes;
-        for (uint256 i; i < 10; ++i) { targets[i] = address(uint160(100+i)); vm.etch(targets[i], hex"00"); }
-        targets[0] = address(kernel); targets[8] = address(pool); targets[9] = address(pool.settlement());
-        for (uint256 i; i < 10; ++i) hashes[i] = targets[i].codehash;
+        kernel = this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN, bytes32(uint256(1)), address(0x1234), 100, 0, history, pointer, address(this), false, ProvianRestorationAuthorization(address(0)), address(0), ProvianKernelOwnerGuard(address(0))));
+        settlement = new ProvianMemberSettlement(address(this), pointer);
+        ProvianMemberRecoursePool pool = new ProvianMemberRecoursePool(ProvianPVT9(address(kernel)), pointer, RecourseMembershipRules.MonthlyRule(0, 100 ether, 100 ether, 100, sha256("signed rule TEST ONLY")), RecoursePoolHistory.PoolSnapshot(address(0), 0, bytes32(0), 0, false));
+        address[13] memory targets; bytes32[13] memory hashes;
+        for (uint256 i; i < 13; ++i) { targets[i] = address(uint160(100+i)); vm.etch(targets[i], hex"00"); }
+        targets[0] = address(kernel); targets[8] = address(pool); targets[9] = address(settlement);
+        targets[10] = address(kernel.ownerAuthorization()); targets[11] = address(this); targets[12] = address(claimValidationModule);
+        for (uint256 i; i < 13; ++i) hashes[i] = targets[i].codehash;
         vm.prank(pointer.authority()); pointer.publish(0, targets, hashes);
     }
     function testHistoryImportsOnceAndPreservesClockUsageAndSchedules() public {
@@ -126,7 +141,7 @@ contract ProvianRecourseHistoryTest is Test {
         assertEq(kernel.totalSupply(), 0);
         claims[0].claimId = bytes32(uint256(43));
         ProvianMemberRecoursePool pool = ProvianMemberRecoursePool(pointer.component(8));
-        address adapter=address(pool.settlement());
+        address adapter=address(settlement);
         vm.prank(ADMIN);kernel.appointOperationalMinter(adapter);
         vm.mockCall(address(this),abi.encodeWithSignature("identityAttestor()"),abi.encode(vm.addr(2)));
         (ProvianPVT9.StandardRecipient[] memory typedRecipients,ProvianPVT9.StandardPEClaim[] memory typedClaims)=
@@ -140,18 +155,18 @@ contract ProvianRecourseHistoryTest is Test {
         RecourseIssuanceTickets.IssuanceTicket[] memory tickets=new RecourseIssuanceTickets.IssuanceTicket[](1);
         tickets[0]=RecourseIssuanceTickets.IssuanceTicket(address(0x9876),1 ether,0.985 ether,0,0,false);
         (uint8 v,bytes32 r,bytes32 s)=vm.sign(2,pool.issuanceDigest(context,tickets));
-        pool.settlement().settleMemberBatch(abi.encodeCall(ProvianPVT9.settleStandardPEBatch,
+        settlement.settleMemberBatch(abi.encodeCall(ProvianPVT9.settleStandardPEBatch,
             (bytes32(uint256(1)),3,policyHash,45,46,typedRecipients,typedClaims)),context,tickets,abi.encodePacked(r,s,v));
         assertEq(kernel.balanceOf(address(0x9876)), 0.985 ether);
         assertEq(kernel.epochTotalIssued(3), 1001 ether); assertEq(kernel.epochGenesisIssued(3), 500 ether);
     }
     function testSnapshotAndPredecessorCannotBeSubstituted() public {
         vm.expectRevert(ProvianRecourseKernel.InvalidRestoration.selector);
-        this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN, bytes32(uint256(1)), address(0x1234), 101, 0, history, pointer, address(this), false, ProvianRestorationAuthorization(address(0))));
+        this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN, bytes32(uint256(1)), address(0x1234), 101, 0, history, pointer, address(this), false, ProvianRestorationAuthorization(address(0)), address(0), ProvianKernelOwnerGuard(address(0))));
         vm.expectRevert(ProvianRecourseKernel.InvalidRestoration.selector);
-        this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN, bytes32(uint256(1)), address(0x4567), 100, 0, history, pointer, address(this), false, ProvianRestorationAuthorization(address(0))));
+        this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN, bytes32(uint256(1)), address(0x4567), 100, 0, history, pointer, address(this), false, ProvianRestorationAuthorization(address(0)), address(0), ProvianKernelOwnerGuard(address(0))));
         vm.expectRevert(ProvianRecourseKernel.InvalidRestoration.selector);
-        this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN, bytes32(uint256(1)), address(0x1234), 100, 0, history, pointer, address(this), true, ProvianRestorationAuthorization(address(0))));
+        this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN, bytes32(uint256(1)), address(0x1234), 100, 0, history, pointer, address(this), true, ProvianRestorationAuthorization(address(0)), address(0), ProvianKernelOwnerGuard(address(0))));
     }
     function testArmingRefusesChangedEconomicsDestinationsOrLivePredecessor() public {
         ProvianPVT9.VerifierConfig memory verifier = ProvianPVT9.VerifierConfig(address(0xB003), keccak256("verifier TEST ONLY"), 1);
@@ -190,7 +205,7 @@ contract ProvianRecourseHistoryTest is Test {
         bytes32 root = sha256(abi.encode("Provian settlement history", address(0x1234), uint256(100), id, sha256(abi.encode(record))));
         ProvianRecoveryHistory copy = new ProvianRecoveryHistory(address(0x1234), 100, root, 1, history.state(), false);
         ProvianRecourseKernel next = this.deployKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN,
-            bytes32(uint256(1)), address(0x1234), 100, 0, copy, pointer, address(this), false, ProvianRestorationAuthorization(address(0))));
+            bytes32(uint256(1)), address(0x1234), 100, 0, copy, pointer, address(this), false, ProvianRestorationAuthorization(address(0)), address(0), ProvianKernelOwnerGuard(address(0))));
         assertFalse(next.getBatchRecord(id).settled);
         record.settlementDigest = bytes32(uint256(1));
         vm.expectRevert(ProvianRecoveryHistory.InvalidHistory.selector); copy.importBatch(id, record, new bytes32[](0));

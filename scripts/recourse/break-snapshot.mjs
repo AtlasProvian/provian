@@ -15,7 +15,7 @@ const ownerAbi = new Interface(['function ownerRecoveryCommitment(bytes32) view 
   'event RestorationIntentImported(bytes32 indexed request,bytes32 indexed identity,address indexed destination,bytes32 lossHash,uint256 maximumLoss)',
   'event TheftReversed(bytes32 indexed request,bytes32 indexed identity,address indexed destination,uint256 amount,bytes32 evidenceHash)',
   'event ReversalHistoryImported(bytes32 indexed request,bytes32 indexed identity,uint256 shortfall,bytes32 evidenceHash)']);
-const pointerAbi = new Interface(['function current() view returns(uint256,bytes32,address[10],bytes32[10])']);
+const pointerAbi = new Interface(['function current() view returns(uint256,bytes32,address[13],bytes32[13])']);
 const pvtAbi = new Interface(['function pvt() view returns(address)']);
 const hash = /^0x[0-9a-f]{64}$/;
 function ensure(ok, reason) { if (!ok) throw Error(reason); }

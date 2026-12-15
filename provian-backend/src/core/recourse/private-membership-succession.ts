@@ -23,7 +23,7 @@ const abi = new Interface(['function ownerAuthorization() view returns(address)'
   'function lastGoodBlock() view returns(uint256)', 'function cryptographicBreak() view returns(bool)',
   'function kernel() view returns(address)', 'function retired(address) view returns(bool)',
   'function getBatchRecord(bytes32) view returns((bool settled,uint8 lane,uint64 epoch,uint256 finalizedCursorStart,uint256 finalizedCursorEnd,bytes32 policyHash,bytes32 claimsHash,bytes32 settlementDigest,uint256 grossInput,uint256 totalMinted,uint256 contributorTotal,uint256 provianTotal,uint256 foundationTotal,uint256 recipientCount,uint256 claimCount))']);
-const publicationAbi = new Interface(['event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[10] components,bytes32[10] runtimeHashes)']);
+const publicationAbi = new Interface(['event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[13] components,bytes32[13] runtimeHashes)']);
 const verified = new WeakSet<object>();
 const fail = (reason: string): never => { throw Error(`recourse_membership_succession_${reason}`); };
 const number = (v: unknown): number => { const n = typeof v === 'bigint' || typeof v === 'string' ? Number(v) : NaN;
@@ -215,7 +215,7 @@ export async function readPrivateMembershipSuccession(db: Firestore, ownerIdenti
       lastBlock = log.blockNumber; lastIndex = log.logIndex;
       const changed = publicationAbi.parseLog({ topics: [...log.topics], data: log.data });
       if (!changed || changed.args.revision !== ++revision || keccak256(AbiCoder.defaultAbiCoder().encode(
-        ['uint256','address','uint256','address[10]','bytes32[10]'], [8453,pointer,revision,changed.args.components,changed.args.runtimeHashes])) !== changed.args.manifestHash) return fail('publication');
+        ['uint256','address','uint256','address[13]','bytes32[13]'], [8453,pointer,revision,changed.args.components,changed.args.runtimeHashes])) !== changed.args.manifestHash) return fail('publication');
       lastManifest = String(changed.args.manifestHash);
       if (String(changed.args.components[8]).toLowerCase() === pool
         && String(changed.args.components[0]).toLowerCase() === kernel) {

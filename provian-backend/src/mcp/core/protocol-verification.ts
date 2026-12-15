@@ -41,7 +41,7 @@ export function unpackProtocolProof(text: string, options: ProtocolVerificationO
   });
   const revision = BigInt(saved.revision);
   const manifestHash = keccak256(AbiCoder.defaultAbiCoder().encode(
-    ['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'],
+    ['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'],
     [8453, options.pointer, revision, addresses, saved.runtimeHashes]));
   if (manifestHash !== saved.manifestHash || new Set(addresses).size !== addresses.length)
     throw Error('protocol_cache_invalid');

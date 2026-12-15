@@ -7,12 +7,12 @@ vi.mock('./successor-verification.mjs', () => ({ verifySuccessorPlan: checks.suc
 vi.mock('./successor-preflight.mjs', () => ({ verifySuccessorSourceInterval: checks.interval, reconstructSuccessorPlan: checks.reconstruct }));
 const a = n => `0x${n.toString(16).padStart(40, '0')}`, h = n => `0x${n.toString(16).padStart(64, '0')}`;
 const abi = new Interface(['function authority() view returns(address)', 'function revision() view returns(uint256)', 'function retired(address) view returns(bool)',
-  'function registerLegacyRetirements(address[],bytes32[])', 'function publish(uint256,address[10],bytes32[10])',
+  'function registerLegacyRetirements(address[],bytes32[])', 'function publish(uint256,address[13],bytes32[13])',
   'function keyCommitment() view returns(bytes32)', 'function nonce() view returns(uint256)']);
 beforeEach(() => { checks.successor.mockReset(); checks.interval.mockReset(); checks.reconstruct.mockReset(); });
 function fixture() {
   const pointer = a(20), authority = a(21), pointerCode = '0x6001', authorityCode = '0x6002';
-  const components = Array.from({ length: 10 }, (_, i) => a(30 + i)), hashes = components.map(() => keccak256('0x6003'));
+  const components = Array.from({ length: 13 }, (_, i) => a(30 + i)), hashes = components.map(() => keccak256('0x6003'));
   const successor = { pointer, pointerAuthority: authority, predecessor: a(1), admin: a(2), cutoff: { number: 100, hash: h(100) },
     snapshot: { state: { eligibilityVerifier: { verifier: a(3) } } }, retireAfterImport: [a(4)], components, digest: h(5) };
   const deployment = { wiring: { pvt: a(1), admin: a(2) }, contracts: Object.fromEntries(['escrowV4', 'promiseV3', 'poolV3', 'bondPool', 'courtV2'].map((key, i) => [key, { address: a(10 + i) }])) };

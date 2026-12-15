@@ -10,7 +10,7 @@ const abi = new Interface(['function retired(address) view returns(bool)', 'func
   'function kernel() view returns(address)', 'function predecessor() view returns(address)', 'function lastGoodBlock() view returns(uint256)',
   'function cryptographicBreak() view returns(bool)',
   'function getBatchRecord(bytes32) view returns((bool settled,uint8 lane,uint64 epoch,uint256 finalizedCursorStart,uint256 finalizedCursorEnd,bytes32 policyHash,bytes32 claimsHash,bytes32 settlementDigest,uint256 grossInput,uint256 totalMinted,uint256 contributorTotal,uint256 provianTotal,uint256 foundationTotal,uint256 recipientCount,uint256 claimCount))']);
-const publicationAbi = new Interface(['event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[10] components,bytes32[10] runtimeHashes)']);
+const publicationAbi = new Interface(['event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[13] components,bytes32[13] runtimeHashes)']);
 export function issuanceSuccessionFixture() {
   const state = { retired:true, settled:false, cancelled:false, lateSettlement:false, afterBreak:true, current:false, reorg:false,
     publication:true, activation:true, premature:false, disagreement:false, cutoff:100, final:120,

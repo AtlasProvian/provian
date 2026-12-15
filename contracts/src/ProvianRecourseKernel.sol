@@ -4,8 +4,8 @@ pragma solidity ^0.8.24;
 import {RecourseClaimValidation} from "./RecourseClaimValidation.sol";
 import {ProvianRecoveryHistory} from "./ProvianRecoveryHistory.sol";
 import {ProvianRestorationAuthorization} from "./ProvianRestorationAuthorization.sol";
-import {RecourseOwnerAuthorization} from "./RecourseOwnerAuthorization.sol";
-import {ProvianProtocolPointer} from "./ProvianProtocolPointer.sol";
+import {ProvianKernelOwnerGuard} from "./ProvianKernelOwnerGuard.sol";
+import {ProvianProtocolPointerV2} from "./ProvianProtocolPointerV2.sol";
 import {ProvianHashAccount} from "./ProvianHashAccount.sol";
 
 import {FullPrecisionMath} from "./libraries/FullPrecisionMath.sol";
@@ -18,16 +18,19 @@ interface IKernelMemberContribution {
 }
 
 /// @title ProvianRecourseKernel
-/// @notice Fresh, non-upgradeable PVT token and bounded PE settlement kernel.
+/// @notice PVT v11 ledger and bounded PE settlement kernel. Collaborators resolve dynamically
+/// from the pointer; supply conservation, split floors, custody obligations, and curve-independent
+/// owner-proof + restorationAuthority gates remain immutable on this kernel and its pinned ownerGuard.
 contract ProvianRecourseKernel {
     using FullPrecisionMath for uint256;
 
     string public constant name = "Provian Value Token";
     string public constant symbol = "PVT";
-    string internal constant VERSION = "v10";
+    string internal constant VERSION = "v11";
     uint8 public constant decimals = 18;
 
-    address public immutable BOOTSTRAP_ADMIN;
+    address private _bootstrapAdmin;
+
     bytes32 private immutable _kernelRulesHash;
     ProvianRecoveryHistory public immutable predecessorHistory;
     uint256 public immutable snapshotBalance;
@@ -35,14 +38,24 @@ contract ProvianRecourseKernel {
     event IdentityRestored(bytes32 indexed identity, address indexed account, uint256 amount);
     error InvalidRestoration();
 
-    ProvianRestorationAuthorization public immutable ownerAuthorization;
-    ProvianProtocolPointer public immutable protocolPointer;
-    address public immutable registryOperator;
+    ProvianKernelOwnerGuard public immutable ownerGuard;
+    ProvianProtocolPointerV2 public immutable protocolPointer;
+    address private immutable _initialAuthorization;
+    address private immutable _initialRegistry;
+    address private immutable _initialClaimValidation;
     address public restorationAuthority;
     mapping(address => uint256) public outgoingSequence;
+
     event RestorationAuthorityChanged(address indexed authority);
     event BalanceMigrated(address indexed previousOwner, address indexed destination, uint256 amount);
-    event TheftReversed(bytes32 indexed request, bytes32 indexed identity, address indexed destination, uint256 amount, bytes32 evidenceHash);
+    event TheftReversed(
+        bytes32 indexed request,
+        bytes32 indexed identity,
+        address indexed destination,
+        uint256 amount,
+        bytes32 evidenceHash
+    );
+
     struct SuccessionConfig {
         address authority;
         bytes32 root;
@@ -50,41 +63,57 @@ contract ProvianRecourseKernel {
         uint256 snapshotBlock;
         uint256 snapshotTotal;
         ProvianRecoveryHistory history;
-        ProvianProtocolPointer pointer;
+        ProvianProtocolPointerV2 pointer;
         address registry;
         bool afterCryptographicBreak;
         ProvianRestorationAuthorization authorization;
+        address claimValidation;
+        ProvianKernelOwnerGuard ownerGuard;
     }
-    RecourseClaimValidation private immutable claimValidation;
+
     constructor(SuccessionConfig memory config) {
-        claimValidation = new RecourseClaimValidation();
         bytes32 accountCodeHash = keccak256(type(ProvianHashAccount).runtimeCode);
-        // Deployed first at the predicted kernel address; keeping the executor's
-        // creation code outside this constructor preserves the chain init-code limit.
-        ownerAuthorization = config.authorization;
-        if (address(ownerAuthorization).code.length == 0 || ownerAuthorization.kernel() != address(this)
-            || ownerAuthorization.predecessor() != config.previousKernel || ownerAuthorization.restorationRoot() != config.root
-            || ownerAuthorization.lastGoodBlock() != config.snapshotBlock
-            || ownerAuthorization.hashAccountCodeHash() != accountCodeHash
-            || ownerAuthorization.cryptographicBreak() != config.afterCryptographicBreak
-            || ownerAuthorization.pendingBreakAmount() > config.snapshotTotal) revert InvalidRestoration();
+        _initialAuthorization = address(config.authorization);
+        _initialRegistry = config.registry;
+        _initialClaimValidation = config.claimValidation;
+        ownerGuard = config.ownerGuard;
+        if (
+            address(ownerGuard).code.length == 0 || ownerGuard.kernel() != address(this)
+                || address(ownerGuard.protocolPointer()) != address(config.pointer)
+                || ownerGuard.hashAccountCodeHash() != accountCodeHash
+                || address(config.authorization).code.length == 0 || config.authorization.kernel() != address(this)
+                || config.authorization.predecessor() != config.previousKernel
+                || config.authorization.restorationRoot() != config.root
+                || config.authorization.lastGoodBlock() != config.snapshotBlock
+                || config.authorization.hashAccountCodeHash() != accountCodeHash
+                || config.authorization.cryptographicBreak() != config.afterCryptographicBreak
+                || config.authorization.pendingBreakAmount() > config.snapshotTotal
+                || config.claimValidation.code.length == 0
+        ) revert InvalidRestoration();
+
         address authority = config.authority;
         bytes32 root = config.root;
         address previousKernel = config.previousKernel;
         uint256 snapshotBlock = config.snapshotBlock;
         uint256 snapshotTotal = config.snapshotTotal;
         ProvianRecoveryHistory history_ = config.history;
-        if (address(config.pointer).code.length == 0 || config.registry.code.length == 0
-            || IKernelRegistryMode(config.registry).afterCryptographicBreak() != config.afterCryptographicBreak) revert InvalidRestoration();
+        if (
+            address(config.pointer).code.length == 0 || config.registry.code.length == 0
+                || IKernelRegistryMode(config.registry).afterCryptographicBreak() != config.afterCryptographicBreak
+        ) revert InvalidRestoration();
         protocolPointer = config.pointer;
-        registryOperator = config.registry;
         restorationAuthority = authority;
-        if ((config.afterCryptographicBreak ? authority.codehash != accountCodeHash
-                : authority != IPredecessorAuthority(previousKernel).BOOTSTRAP_ADMIN())
-            || root == bytes32(0) || previousKernel == address(0)
-            || history_.predecessor() != previousKernel || history_.lastGoodBlock() != snapshotBlock
-            || history_.afterCryptographicBreak() != config.afterCryptographicBreak) revert InvalidRestoration();
-        BOOTSTRAP_ADMIN = address(authority);
+        if (
+            (
+                config.afterCryptographicBreak
+                    ? authority.codehash != accountCodeHash
+                    : authority != IPredecessorAuthority(previousKernel).BOOTSTRAP_ADMIN()
+            ) || root == bytes32(0) || previousKernel == address(0) || history_.predecessor() != previousKernel
+                || history_.lastGoodBlock() != snapshotBlock
+                || history_.afterCryptographicBreak() != config.afterCryptographicBreak
+        ) revert InvalidRestoration();
+
+        _bootstrapAdmin = authority;
         _kernelRulesHash = _computeKernelRulesHash();
         snapshotBalance = snapshotTotal;
         predecessorHistory = history_;
@@ -107,8 +136,6 @@ contract ProvianRecourseKernel {
         _inheritedEpochCount = history_.economicRoot() == bytes32(0) ? 0 : prior.lastOpenedEpoch;
         for (uint256 i; i < prior.epochs.length; ++i) {
             ProvianRecoveryHistory.HistoricalEpoch memory epoch = prior.epochs[i];
-            // Identical ABI; preserve historical hashes rather than recomputing
-            // them in the successor's settlement domain.
             EpochPolicy memory policy = abi.decode(abi.encode(epoch.policy), (EpochPolicy));
             _epochPolicies[policy.epoch] = policy;
             _epochGenesisIssued[policy.epoch] = epoch.genesisIssued;
@@ -120,58 +147,112 @@ contract ProvianRecourseKernel {
             if (schedule.mintRateSet) scheduledMintRates[schedule.epoch] = ScheduledUint256(true, schedule.mintRate);
             if (schedule.foundationRateSet) {
                 scheduledAgentFoundationRates[schedule.epoch] = ScheduledUint256(true, schedule.foundationRate);
-                _agentFoundationRateScheduleEpochs.push(schedule.epoch);
+                if (!ownerGuard.onScheduleAgentRate(true, schedule.epoch, prior.lastOpenedEpoch, address(0), bytes32(0), 0, false)) revert VerifierStateInvalid();
             }
-            if (schedule.capsSet) scheduledCapPolicies[schedule.epoch] = ScheduledCapPolicy(true, CombinedCapMode.Fixed, schedule.genesisCap, schedule.combinedCap);
-            if (schedule.treasuriesSet) scheduledTreasuries[schedule.epoch] = ScheduledTreasuries(true, schedule.provianTreasury, schedule.foundationTreasury);
+            if (schedule.capsSet) {
+                scheduledCapPolicies[schedule.epoch] =
+                    ScheduledCapPolicy(true, CombinedCapMode.Fixed, schedule.genesisCap, schedule.combinedCap);
+            }
+            if (schedule.treasuriesSet) {
+                scheduledTreasuries[schedule.epoch] =
+                    ScheduledTreasuries(true, schedule.provianTreasury, schedule.foundationTreasury);
+            }
             if (schedule.beneficiaryVerifierSet) {
-                _scheduledBeneficiaryVerifiers[schedule.epoch] = ScheduledVerifier(true,
-                    abi.decode(abi.encode(schedule.beneficiaryVerifier), (VerifierConfig)));
-                _beneficiaryVerifierScheduleEpochs.push(schedule.epoch);
+                _scheduledBeneficiaryVerifiers[schedule.epoch] =
+                    ScheduledVerifier(true, abi.decode(abi.encode(schedule.beneficiaryVerifier), (VerifierConfig)));
+                if (!ownerGuard.onScheduleBeneficiaryVerifier(true, schedule.epoch, prior.lastOpenedEpoch, 0, false)) revert VerifierStateInvalid();
             }
-            if (schedule.eligibilityVerifierSet) _scheduledEligibilityVerifiers[schedule.epoch] = ScheduledVerifier(true,
-                abi.decode(abi.encode(schedule.eligibilityVerifier), (VerifierConfig)));
+            if (schedule.eligibilityVerifierSet) {
+                _scheduledEligibilityVerifiers[schedule.epoch] =
+                    ScheduledVerifier(true, abi.decode(abi.encode(schedule.eligibilityVerifier), (VerifierConfig)));
+            }
         }
     }
 
+    function BOOTSTRAP_ADMIN() public view returns (address) { return _bootstrapAdmin; }
+
+    function _resolveModule(uint256 slot, address fallbackAddr) private view returns (address) {
+        return epochZeroArmed ? protocolPointer.componentForKernel(address(this), slot) : fallbackAddr;
+    }
+
+    function ownerAuthorization() public view returns (ProvianRestorationAuthorization) {
+        return ProvianRestorationAuthorization(_resolveModule(10, _initialAuthorization));
+    }
+
+    function registryOperator() public view returns (address) {
+        return _resolveModule(11, _initialRegistry);
+    }
+
+    function claimValidation() public view returns (RecourseClaimValidation) {
+        return RecourseClaimValidation(_resolveModule(12, _initialClaimValidation));
+    }
+
+    function applyBootstrapAdminRotation(address nextAdmin) external {
+        if (msg.sender != address(ownerGuard) || nextAdmin == address(0)) revert InvalidRestoration();
+        _bootstrapAdmin = nextAdmin;
+    }
 
     function bindRestorationOwner(bytes32 identity, bytes32 commitment, bytes32 signingRoot) external {
-        if (msg.sender != registryOperator) revert InvalidRestoration();
-        ownerAuthorization.bind(identity, commitment, signingRoot);
+        if (msg.sender != registryOperator()) revert InvalidRestoration();
+        ownerAuthorization().validateBind(identity);
+        ownerGuard.bindOwner(identity, commitment, signingRoot);
     }
+
     function appointRestorationAuthority(address next) external onlyBootstrapAdmin {
         if (next == address(0)) revert InvalidRestoration();
         restorationAuthority = next;
         emit RestorationAuthorityChanged(next);
     }
+
     function importAuthorizedBalance(address destination, uint256 amount) external {
-        if (msg.sender != address(ownerAuthorization) || destination == address(0)
-            || amount == 0 || restoredBalance + amount > snapshotBalance) revert InvalidRestoration();
+        if (
+            msg.sender != address(ownerAuthorization()) || restoredBalance + amount > snapshotBalance
+                || destination == address(0) || amount == 0
+        ) revert InvalidRestoration();
+        if (epochZeroArmed) ownerGuard.verifyAndConsumeBreakRestore(destination, amount);
         restoredBalance += amount;
         _mint(destination, amount);
     }
-    function applyAuthorizedReversal(address[] calldata sources, uint256[] calldata amounts,
-        address destination, uint256 expectedRevision) external returns (uint256 reversed) {
-        if (msg.sender != address(ownerAuthorization) || destination == address(0)
-            || sources.length == 0 || sources.length != amounts.length) revert InvalidRestoration();
+
+    function applyAuthorizedReversal(
+        bytes32 request,
+        bytes32 identity,
+        address[] calldata sources,
+        uint256[] calldata amounts,
+        address destination,
+        uint256 poolShortfall,
+        uint256 expectedRevision
+    ) external returns (uint256 reversed) {
+        if (
+            msg.sender != address(ownerAuthorization()) || destination == address(0)
+                || sources.length != amounts.length
+        ) revert InvalidRestoration();
         protocolPointer.requireCurrent(expectedRevision, 0, address(this));
         uint256 supply = totalSupply;
         for (uint256 i; i < sources.length; ++i) {
-            if (sources[i] == address(0) || sources[i] == destination || amounts[i] == 0) revert InvalidRestoration();
-            _burn(sources[i], amounts[i]);
+            address src = sources[i];
+            if (src == address(0) || src == destination || amounts[i] == 0) revert InvalidRestoration();
+            _burn(src, amounts[i]);
             reversed += amounts[i];
+            ownerGuard.checkProtectedCustody(src, balanceOf[src]);
         }
+        ownerGuard.verifyAndConsumeReversal(
+            request,
+            identity,
+            destination,
+            sha256(abi.encode(request, identity, destination, sources, amounts)),
+            reversed + poolShortfall
+        );
         _mint(destination, reversed);
-        assert(totalSupply == supply);
+        if (totalSupply != supply) revert InvalidRestoration();
     }
 
-    /// @notice Release-forward clients bind their transaction to discovery at execution.
-    /// Ordinary ERC-20 transfers remain permissionless.
     function transferCurrent(address to, uint256 amount, uint256 expectedRevision) external returns (bool) {
         protocolPointer.requireCurrent(expectedRevision, 0, address(this));
         _transfer(msg.sender, to, amount);
         return true;
     }
+
     function approveCurrent(address spender, uint256 amount, uint256 expectedRevision) external returns (bool) {
         protocolPointer.requireCurrent(expectedRevision, 0, address(this));
         if (protocolPointer.retired(spender)) revert InvalidAddress();
@@ -202,8 +283,6 @@ contract ProvianRecourseKernel {
 
     bytes32 private constant KERNEL_RULES_DOMAIN = keccak256("provian.pvt9.kernel-rules.v1");
     bytes32 private constant EPOCH_POLICY_DOMAIN = keccak256("provian.pvt9.epoch-policy.v1");
-    bytes32 private constant STANDARD_CLAIMS_DOMAIN = keccak256("provian.pvt9.standard-claims.v1");
-    bytes32 private constant GENESIS_CLAIMS_DOMAIN = keccak256("provian.pvt9.genesis-claims.v1");
     bytes32 private constant SETTLEMENT_DOMAIN = keccak256("provian.pvt9.settlement.v1");
     bytes32 private constant GENESIS_ANCHOR_DOMAIN = keccak256("provian.pvt9.genesis-anchor.v1");
 
@@ -211,27 +290,11 @@ contract ProvianRecourseKernel {
     uint8 internal constant GENESIS_AGENT_SIGNUP = 1;
     uint8 public constant GENESIS_DEVICE_LINK = 2;
 
-    enum SettlementLane {
-        StandardPE,
-        GenesisPE
-    }
+    enum SettlementLane { StandardPE, GenesisPE }
+    enum BeneficiaryClass { Unknown, HumanResolving, AutonomousAgent }
+    enum CombinedCapMode { Automatic, Fixed }
 
-    enum BeneficiaryClass {
-        Unknown,
-        HumanResolving,
-        AutonomousAgent
-    }
-
-    enum CombinedCapMode {
-        Automatic,
-        Fixed
-    }
-
-    struct VerifierConfig {
-        address verifier;
-        bytes32 configurationId;
-        uint64 version;
-    }
+    struct VerifierConfig { address verifier; bytes32 configurationId; uint64 version; }
 
     /// @dev Carries the original epoch clock and Genesis window.
     struct EpochZeroConfig {
@@ -264,22 +327,9 @@ contract ProvianRecourseKernel {
         bytes32 policyHash;
     }
 
-    struct StandardRecipient {
-        address contributor;
-        BeneficiaryClass beneficiaryClass;
-        uint256 claimCount;
-    }
-
-    struct StandardPEClaim {
-        bytes32 claimId;
-        uint256 recordPointsAtomic;
-    }
-
-    struct GenesisRecipient {
-        address contributor;
-        uint256 claimCount;
-    }
-
+    struct StandardRecipient { address contributor; BeneficiaryClass beneficiaryClass; uint256 claimCount; }
+    struct StandardPEClaim { bytes32 claimId; uint256 recordPointsAtomic; }
+    struct GenesisRecipient { address contributor; uint256 claimCount; }
     struct GenesisPEClaim {
         bytes32 claimId;
         bytes32 walletId;
@@ -308,28 +358,10 @@ contract ProvianRecourseKernel {
     }
 
     struct RecipientMint { address account; uint256 amount; uint256 gross; }
-    struct ScheduledUint256 {
-        bool exists;
-        uint256 value;
-    }
-
-    struct ScheduledTreasuries {
-        bool exists;
-        address provianTreasury;
-        address foundationTreasury;
-    }
-
-    struct ScheduledVerifier {
-        bool exists;
-        VerifierConfig config;
-    }
-
-    struct ScheduledCapPolicy {
-        bool exists;
-        CombinedCapMode mode;
-        uint256 genesisCap;
-        uint256 fixedCombinedCap;
-    }
+    struct ScheduledUint256 { bool exists; uint256 value; }
+    struct ScheduledTreasuries { bool exists; address provianTreasury; address foundationTreasury; }
+    struct ScheduledVerifier { bool exists; VerifierConfig config; }
+    struct ScheduledCapPolicy { bool exists; CombinedCapMode mode; uint256 genesisCap; uint256 fixedCombinedCap; }
 
     uint256 public totalSupply;
     mapping(address => uint256) public balanceOf;
@@ -362,9 +394,6 @@ contract ProvianRecourseKernel {
     mapping(uint64 => ScheduledVerifier) private _scheduledBeneficiaryVerifiers;
     mapping(uint64 => ScheduledVerifier) private _scheduledEligibilityVerifiers;
     mapping(uint64 => ScheduledCapPolicy) public scheduledCapPolicies;
-
-    uint64[] private _agentFoundationRateScheduleEpochs;
-    uint64[] private _beneficiaryVerifierScheduleEpochs;
 
     uint256 private _activeMintRate;
     uint256 private _activeGenesisCap;
@@ -478,13 +507,17 @@ contract ProvianRecourseKernel {
     error InsufficientBalance();
     error InsufficientAllowance();
 
-    function _economicImport() private view returns (bool) { return msg.sender == address(predecessorHistory) && !epochZeroArmed; }
+    function _economicImport() private view returns (bool) {
+        return msg.sender == address(predecessorHistory) && !epochZeroArmed;
+    }
+
     modifier onlyPolicySetter() {
-        if (msg.sender != BOOTSTRAP_ADMIN && !_economicImport()) revert OnlyBootstrapAdmin();
+        if (msg.sender != _bootstrapAdmin && !_economicImport()) revert OnlyBootstrapAdmin();
         _;
     }
+
     modifier onlyBootstrapAdmin() {
-        if (msg.sender != BOOTSTRAP_ADMIN) revert OnlyBootstrapAdmin();
+        if (msg.sender != _bootstrapAdmin) revert OnlyBootstrapAdmin();
         _;
     }
 
@@ -498,19 +531,9 @@ contract ProvianRecourseKernel {
         _;
     }
 
-    function version() external pure returns (string memory) {
-        return VERSION;
-    }
-
-    function transfer(address to, uint256 amount) external returns (bool) {
-        _transfer(msg.sender, to, amount);
-        return true;
-    }
-
-    function approve(address spender, uint256 amount) external returns (bool) {
-        _approve(spender, amount);
-        return true;
-    }
+    function version() external pure returns (string memory) { return VERSION; }
+    function transfer(address to, uint256 amount) external returns (bool) { _transfer(msg.sender, to, amount); return true; }
+    function approve(address spender, uint256 amount) external returns (bool) { _approve(spender, amount); return true; }
 
     function _approve(address spender, uint256 amount) private {
         if (spender == address(0)) revert InvalidAddress();
@@ -523,22 +546,20 @@ contract ProvianRecourseKernel {
         _transfer(from, to, amount);
         return true;
     }
+
     function burn(uint256 amount) external { _burn(msg.sender, amount); }
     function burnFrom(address holder, uint256 amount) external {
         _spendAllowance(holder, amount);
         _burn(holder, amount);
     }
-    /// @dev The current pool verifies signed consent and bounded monthly usage
-    /// before collection. Its only transferFrom destination is its own reserve.
-    /// Other callers retain ordinary ERC-20 allowance semantics.
+
     function _spendAllowance(address holder, uint256 amount) private {
         uint256 available = allowance[holder][msg.sender];
         if (available < amount) {
-            // component authenticates both runtime and non-retirement. These
-            // two current addresses are the complete collection authority.
-            if (msg.sender != protocolPointer.component(8) || address(this) != protocolPointer.component(0)) revert InsufficientAllowance();
+            if (msg.sender != protocolPointer.component(8) || address(this) != protocolPointer.component(0)) {
+                revert InsufficientAllowance();
+            }
         } else if (available != type(uint256).max) {
-            // This branch already established available >= amount.
             unchecked { available -= amount; }
             allowance[holder][msg.sender] = available;
             emit Approval(holder, msg.sender, available);
@@ -573,9 +594,11 @@ contract ProvianRecourseKernel {
     function claimSettled(bytes32 key) public view returns (bool) {
         return _claimSettled[key] || predecessorHistory.claimSettled(key);
     }
+
     function genesisAnchorUsed(bytes32 key) public view returns (bool) {
         return _genesisAnchorUsed[key] || predecessorHistory.genesisAnchorUsed(key);
     }
+
     function genesisWalletGrossIssued(bytes32 key) public view returns (uint256) {
         return _genesisWalletGrossIssued[key] + predecessorHistory.genesisWalletGrossIssued(key);
     }
@@ -586,13 +609,16 @@ contract ProvianRecourseKernel {
         _activeBeneficiaryVerifier = config;
     }
 
-    /// @notice Installs secure successor authorities without resetting predecessor economics.
     function armEpochZero(EpochZeroConfig calldata config) external onlyBootstrapAdmin {
         if (epochZeroArmed) revert EpochZeroAlreadyArmed();
-        if (predecessorHistory.appliedEconomicEntries(address(this)) != predecessorHistory.economicEntryCount()) revert InvalidRestoration();
-        if (!ownerAuthorization.successionReady()) revert InvalidRestoration();
+        if (predecessorHistory.appliedEconomicEntries(address(this)) != predecessorHistory.economicEntryCount()) {
+            revert InvalidRestoration();
+        }
+        if (!ownerAuthorization().successionReady()) revert InvalidRestoration();
         if (operationalMinter == address(0)) revert OperationalMinterUnconfigured();
-        if (!IRecourseBatchHistory(address(predecessorHistory)).validArming(config, _activeBeneficiaryVerifier)) revert InvalidRestoration();
+        if (!IRecourseBatchHistory(address(predecessorHistory)).validArming(config, _activeBeneficiaryVerifier)) {
+            revert InvalidRestoration();
+        }
         _requireConfiguredVerifier(config.eligibilityVerifier);
         _activeProvianTreasury = config.provianTreasury;
         _activeFoundationTreasury = config.foundationTreasury;
@@ -630,9 +656,18 @@ contract ProvianRecourseKernel {
             revert AgentFoundationRateOutOfDomain();
         }
         if (scheduledAgentFoundationRates[effectiveEpoch].exists) revert PolicyAlreadyScheduled();
-        _requireBeneficiaryVerifierForDifferentialSchedule(effectiveEpoch, foundationBps);
+        if (
+            !ownerGuard.onScheduleAgentRate(
+                _economicImport(),
+                effectiveEpoch,
+                lastOpenedEpoch,
+                _activeBeneficiaryVerifier.verifier,
+                _activeBeneficiaryVerifier.configurationId,
+                _activeBeneficiaryVerifier.version,
+                foundationBps != HUMAN_FOUNDATION_BPS
+            )
+        ) revert VerifierStateInvalid();
         scheduledAgentFoundationRates[effectiveEpoch] = ScheduledUint256({exists: true, value: foundationBps});
-        _agentFoundationRateScheduleEpochs.push(effectiveEpoch);
         emit AgentFoundationRateScheduled(effectiveEpoch, foundationBps);
     }
 
@@ -656,9 +691,16 @@ contract ProvianRecourseKernel {
         _requireScheduleEpoch(effectiveEpoch);
         _requireOptionalVerifier(config);
         if (_scheduledBeneficiaryVerifiers[effectiveEpoch].exists) revert PolicyAlreadyScheduled();
-        _requireDefaultAgentRateForNullVerifierSchedule(effectiveEpoch, config);
+        if (
+            !ownerGuard.onScheduleBeneficiaryVerifier(
+                _economicImport(),
+                effectiveEpoch,
+                lastOpenedEpoch,
+                _activeAgentFoundationBps,
+                config.verifier == address(0)
+            )
+        ) revert VerifierStateInvalid();
         _scheduledBeneficiaryVerifiers[effectiveEpoch] = ScheduledVerifier({exists: true, config: config});
-        _beneficiaryVerifierScheduleEpochs.push(effectiveEpoch);
         emit BeneficiaryVerifierScheduled(effectiveEpoch, config.verifier, config.configurationId, config.version);
     }
 
@@ -695,7 +737,6 @@ contract ProvianRecourseKernel {
         uint256 startsAt;
         unchecked { startsAt = uint256(epochZeroStartsAt) + uint256(nextEpoch) * EPOCH_DURATION; }
         if (block.timestamp < startsAt) revert EpochNotReady();
-
         _applySchedules(nextEpoch);
         EpochPolicy memory policy = _writeEpochPolicy(nextEpoch);
         return policy.policyHash;
@@ -710,78 +751,46 @@ contract ProvianRecourseKernel {
         StandardRecipient[] calldata recipients,
         StandardPEClaim[] calldata claims
     ) external whenNotHeld onlyOperationalMinter {
-        EpochPolicy memory policy = _requireSettlementPolicy(epoch, expectedPolicyHash);
-        _validateBatchHeader(batchId, finalizedCursorStart, finalizedCursorEnd, recipients.length, claims.length);
-        claimValidation.validateStandard(policy.agentFoundationBps != HUMAN_FOUNDATION_BPS, recipients, claims);
-
-        bytes32 claimsHash = hashStandardClaims(recipients, claims);
-        bytes32 digest = computeSettlementDigest(
-            SettlementLane.StandardPE,
-            batchId,
-            epoch,
-            expectedPolicyHash,
-            finalizedCursorStart,
-            finalizedCursorEnd,
-            claimsHash
+        EpochPolicy memory policy = _requireSettlementBatch(
+            epoch, expectedPolicyHash, batchId, finalizedCursorStart, finalizedCursorEnd, recipients.length, claims.length
         );
-        _verifyEligibility(policy.eligibilityVerifier, SettlementLane.StandardPE, digest);
-        if (policy.agentFoundationBps != HUMAN_FOUNDATION_BPS) {
-            _verifyBeneficiaries(policy.beneficiaryVerifier, digest);
-        }
+        bytes32 claimsHash =
+            claimValidation().validateStandard(policy.agentFoundationBps != HUMAN_FOUNDATION_BPS, recipients, claims);
+        bytes32 digest = _prepareSettlementDigest(
+            SettlementLane.StandardPE, batchId, epoch, expectedPolicyHash, finalizedCursorStart, finalizedCursorEnd, claimsHash, policy.eligibilityVerifier
+        );
+        if (policy.agentFoundationBps != HUMAN_FOUNDATION_BPS) _verifyBeneficiaries(policy.beneficiaryVerifier, digest);
 
         RecipientMint[] memory contributorMints = new RecipientMint[](recipients.length);
         uint256 claimIndex;
         uint256 grossInput;
         uint256 contributorTotal;
         uint256 foundationTotal;
-
         for (uint256 i = 0; i < recipients.length; ++i) {
             uint256 points;
             uint256 recipientClaimCount = recipients[i].claimCount;
             for (uint256 j = 0; j < recipientClaimCount; ++j) {
                 StandardPEClaim calldata claim = claims[claimIndex++];
-                if (claimSettled(claim.claimId)) revert ClaimAlreadySettled();
-                _claimSettled[claim.claimId] = true;
+                _markClaimSettled(claim.claimId);
                 points += claim.recordPointsAtomic;
             }
-
             uint256 gross = points.mulDiv(policy.mintRate, 1 ether);
             uint256 foundationBps = policy.agentFoundationBps == HUMAN_FOUNDATION_BPS
                 || recipients[i].beneficiaryClass == BeneficiaryClass.HumanResolving
                 ? HUMAN_FOUNDATION_BPS
                 : policy.agentFoundationBps;
-            uint256 contributorBps = BPS_DENOMINATOR - PROVIAN_BPS - foundationBps;
-            uint256 contributorShare = gross.mulDiv(contributorBps, BPS_DENOMINATOR);
+            uint256 contributorShare = gross.mulDiv(BPS_DENOMINATOR - PROVIAN_BPS - foundationBps, BPS_DENOMINATOR);
             uint256 foundationShare = gross.mulDiv(foundationBps, BPS_DENOMINATOR);
-
-            contributorMints[i] = RecipientMint(recipients[i].contributor,contributorShare,gross);
+            contributorMints[i] = RecipientMint(recipients[i].contributor, contributorShare, gross);
             grossInput += gross;
             contributorTotal += contributorShare;
             foundationTotal += foundationShare;
         }
-
-        uint256 provianTotal = grossInput.mulDiv(PROVIAN_BPS, BPS_DENOMINATOR);
-        uint256 totalMinted = contributorTotal + foundationTotal + provianTotal;
-        _finalizeBatch(
-            batchId,
-            SettlementLane.StandardPE,
-            policy,
-            finalizedCursorStart,
-            finalizedCursorEnd,
-            claimsHash,
-            digest,
-            grossInput,
-            totalMinted,
-            contributorTotal,
-            provianTotal,
-            foundationTotal,
-            recipients.length,
-            claims.length,
-            0
+        _finishSettlement(
+            batchId, SettlementLane.StandardPE, policy, finalizedCursorStart, finalizedCursorEnd,
+            claimsHash, digest, grossInput, contributorTotal, foundationTotal,
+            recipients.length, claims.length, false, contributorMints
         );
-        _mintRecipients(contributorMints);
-        _mint(policy.provianTreasury, provianTotal);
-        _mint(policy.foundationTreasury, foundationTotal);
     }
 
     function settleGenesisPEBatch(
@@ -793,117 +802,141 @@ contract ProvianRecourseKernel {
         GenesisRecipient[] calldata recipients,
         GenesisPEClaim[] calldata claims
     ) external whenNotHeld onlyOperationalMinter {
-        EpochPolicy memory policy = _requireSettlementPolicy(epoch, expectedPolicyHash);
-        _validateBatchHeader(batchId, finalizedCursorStart, finalizedCursorEnd, recipients.length, claims.length);
-        claimValidation.validateGenesis(recipients, claims);
-
-        bytes32 claimsHash = hashGenesisClaims(recipients, claims);
-        bytes32 digest = computeSettlementDigest(
-            SettlementLane.GenesisPE,
-            batchId,
-            epoch,
-            expectedPolicyHash,
-            finalizedCursorStart,
-            finalizedCursorEnd,
-            claimsHash
+        EpochPolicy memory policy = _requireSettlementBatch(
+            epoch, expectedPolicyHash, batchId, finalizedCursorStart, finalizedCursorEnd, recipients.length, claims.length
         );
-        _verifyEligibility(policy.eligibilityVerifier, SettlementLane.GenesisPE, digest);
+        bytes32 claimsHash = claimValidation().validateGenesis(recipients, claims);
+        bytes32 digest = _prepareSettlementDigest(
+            SettlementLane.GenesisPE, batchId, epoch, expectedPolicyHash, finalizedCursorStart, finalizedCursorEnd, claimsHash, policy.eligibilityVerifier
+        );
 
         RecipientMint[] memory contributorMints = new RecipientMint[](recipients.length);
         uint256 claimIndex;
         uint256 grossInput;
         uint256 contributorTotal;
         uint256 foundationTotal;
-
         for (uint256 i = 0; i < recipients.length; ++i) {
             uint256 recipientGross;
             uint256 recipientClaimCount = recipients[i].claimCount;
             for (uint256 j = 0; j < recipientClaimCount; ++j) {
                 GenesisPEClaim calldata claim = claims[claimIndex++];
-                if (claimSettled(claim.claimId)) revert ClaimAlreadySettled();
-                _claimSettled[claim.claimId] = true;
-
+                _markClaimSettled(claim.claimId);
                 bytes32 anchorKey = genesisAnchorKey(claim.grantType, claim.oneTimeAnchor);
                 if (genesisAnchorUsed(anchorKey)) revert GenesisAnchorAlreadyUsed();
                 _genesisAnchorUsed[anchorKey] = true;
-
                 uint256 walletGross = genesisWalletGrossIssued(claim.walletId) + claim.reservedGrossAtomic;
                 if (walletGross > GENESIS_WALLET_GROSS_CEILING) revert GenesisWalletCeilingExceeded();
                 _genesisWalletGrossIssued[claim.walletId] += claim.reservedGrossAtomic;
                 recipientGross += claim.reservedGrossAtomic;
             }
-
             uint256 contributorShare = recipientGross.mulDiv(HUMAN_CONTRIBUTOR_BPS, BPS_DENOMINATOR);
             uint256 foundationShare = recipientGross.mulDiv(HUMAN_FOUNDATION_BPS, BPS_DENOMINATOR);
-            contributorMints[i] = RecipientMint(recipients[i].contributor,contributorShare,recipientGross);
+            contributorMints[i] = RecipientMint(recipients[i].contributor, contributorShare, recipientGross);
             grossInput += recipientGross;
             contributorTotal += contributorShare;
             foundationTotal += foundationShare;
         }
+        _finishSettlement(
+            batchId, SettlementLane.GenesisPE, policy, finalizedCursorStart, finalizedCursorEnd,
+            claimsHash, digest, grossInput, contributorTotal, foundationTotal,
+            recipients.length, claims.length, true, contributorMints
+        );
+    }
 
+    function _prepareSettlementDigest(
+        SettlementLane lane,
+        bytes32 batchId,
+        uint64 epoch,
+        bytes32 expectedPolicyHash,
+        uint256 cursorStart,
+        uint256 cursorEnd,
+        bytes32 claimsHash,
+        VerifierConfig memory verifier
+    ) private view returns (bytes32 digest) {
+        digest = computeSettlementDigest(lane, batchId, epoch, expectedPolicyHash, cursorStart, cursorEnd, claimsHash);
+        _verifyEligibility(verifier, lane, digest);
+    }
+
+    function _finishSettlement(
+        bytes32 batchId,
+        SettlementLane lane,
+        EpochPolicy memory policy,
+        uint256 cursorStart,
+        uint256 cursorEnd,
+        bytes32 claimsHash,
+        bytes32 digest,
+        uint256 grossInput,
+        uint256 contributorTotal,
+        uint256 foundationTotal,
+        uint256 recipientCount,
+        uint256 claimCount,
+        bool isGenesis,
+        RecipientMint[] memory contributorMints
+    ) private {
         uint256 provianTotal = grossInput.mulDiv(PROVIAN_BPS, BPS_DENOMINATOR);
         uint256 totalMinted = contributorTotal + foundationTotal + provianTotal;
-        _finalizeBatch(
-            batchId,
-            SettlementLane.GenesisPE,
-            policy,
-            finalizedCursorStart,
-            finalizedCursorEnd,
-            claimsHash,
-            digest,
-            grossInput,
-            totalMinted,
-            contributorTotal,
-            provianTotal,
-            foundationTotal,
-            recipients.length,
-            claims.length,
-            totalMinted
+        uint256 genesisIssued = isGenesis ? totalMinted : 0;
+        uint256 nextGenesisIssued = _epochGenesisIssued[policy.epoch] + genesisIssued;
+        if (nextGenesisIssued > policy.genesisCap) revert GenesisEpochCapExceeded();
+        uint256 nextTotalIssued = _epochTotalIssued[policy.epoch] + totalMinted;
+        if (nextTotalIssued > policy.combinedCap) revert CombinedEpochCapExceeded();
+        unchecked { if (totalSupply > type(uint256).max - totalMinted) revert ArithmeticDomainExceeded(); }
+        _epochGenesisIssued[policy.epoch] = nextGenesisIssued;
+        _epochTotalIssued[policy.epoch] = nextTotalIssued;
+        nextFinalizedCursor = cursorEnd;
+        _batchRecords[batchId] = BatchRecord({
+            settled: true,
+            lane: lane,
+            epoch: policy.epoch,
+            finalizedCursorStart: cursorStart,
+            finalizedCursorEnd: cursorEnd,
+            policyHash: policy.policyHash,
+            claimsHash: claimsHash,
+            settlementDigest: digest,
+            grossInput: grossInput,
+            totalMinted: totalMinted,
+            contributorTotal: contributorTotal,
+            provianTotal: provianTotal,
+            foundationTotal: foundationTotal,
+            recipientCount: recipientCount,
+            claimCount: claimCount
+        });
+        emit SettlementBatchBound(
+            batchId, lane, policy.epoch, policy.policyHash, cursorStart, cursorEnd, claimsHash, digest
         );
-        _mintRecipients(contributorMints);
-        _mint(policy.provianTreasury, provianTotal);
-        _mint(policy.foundationTreasury, foundationTotal);
+        emit SettlementBatchMinted(
+            batchId, grossInput, totalMinted, contributorTotal, provianTotal, foundationTotal, recipientCount, claimCount
+        );
+        _mintBatchOutputs(policy, contributorMints, provianTotal, foundationTotal);
     }
 
     function getEpochPolicy(uint64 epoch) external view returns (EpochPolicy memory) {
-        if (epoch < _inheritedEpochCount) {
-            // The immutable history returns the identical fixed policy ABI.
-            // Forward that value without a second struct decode/re-encode.
-            address history = address(predecessorHistory);
-            bytes4 selector = ProvianRecoveryHistory.historicalPolicy.selector;
-            assembly ("memory-safe") {
-                let ptr := mload(0x40)
-                mstore(ptr,selector)
-                mstore(add(ptr,4),epoch)
-                let ok := staticcall(gas(),history,ptr,36,ptr,544)
-                if and(ok,eq(returndatasize(),544)) { return(ptr,544) }
-            }
-            revert InvalidRestoration();
-        }
+        if (epoch < _inheritedEpochCount) _forwardHistory(ProvianRecoveryHistory.historicalPolicy.selector, epoch, 544);
         return _epochPolicies[epoch];
     }
-    function epochGenesisIssued(uint64 epoch) external view returns (uint256) { return _issuedAt(epoch,true); }
-    function epochTotalIssued(uint64 epoch) public view returns (uint256) { return _issuedAt(epoch,false); }
-    function _issuedAt(uint64 epoch,bool genesis) private view returns (uint256) {
-        if (epoch < _inheritedEpochCount) return predecessorHistory.historicalIssued(epoch,genesis);
+
+    function epochGenesisIssued(uint64 epoch) external view returns (uint256) { return _issuedAt(epoch, true); }
+    function epochTotalIssued(uint64 epoch) public view returns (uint256) { return _issuedAt(epoch, false); }
+    function _issuedAt(uint64 epoch, bool genesis) private view returns (uint256) {
+        if (epoch < _inheritedEpochCount) return predecessorHistory.historicalIssued(epoch, genesis);
         return genesis ? _epochGenesisIssued[epoch] : _epochTotalIssued[epoch];
     }
 
     function getBatchRecord(bytes32 batchId) external view returns (BatchRecord memory) {
-        if (!_batchRecords[batchId].settled) {
-            // The immutable history validates and returns the identical 15-word ABI.
-            address history = address(predecessorHistory);
-            bytes4 selector = IRecourseBatchHistory.getBatchRecord.selector;
-            assembly ("memory-safe") {
-                let ptr := mload(0x40)
-                mstore(ptr,selector)
-                mstore(add(ptr,4),batchId)
-                let ok := staticcall(gas(),history,ptr,36,ptr,480)
-                if and(ok,eq(returndatasize(),480)) { return(ptr,480) }
-            }
-            revert InvalidRestoration();
-        }
+        if (!_batchRecords[batchId].settled) _forwardHistory(IRecourseBatchHistory.getBatchRecord.selector, uint256(batchId), 480);
         return _batchRecords[batchId];
+    }
+
+    function _forwardHistory(bytes4 selector, uint256 arg, uint256 size) private view {
+        address history = address(predecessorHistory);
+        assembly ("memory-safe") {
+            let ptr := mload(0x40)
+            mstore(ptr, selector)
+            mstore(add(ptr, 4), arg)
+            let ok := staticcall(gas(), history, ptr, 36, ptr, size)
+            if and(ok, eq(returndatasize(), size)) { return(ptr, size) }
+        }
+        revert InvalidRestoration();
     }
 
     function getScheduledBeneficiaryVerifier(uint64 epoch) external view returns (ScheduledVerifier memory) {
@@ -921,7 +954,6 @@ contract ProvianRecourseKernel {
             uint256 timeEpoch;
             unchecked { timeEpoch = (block.timestamp - epochZeroStartsAt) / EPOCH_DURATION; }
             if (timeEpoch > type(uint64).max) revert ArithmeticDomainExceeded();
-            // forge-lint: disable-next-line(unsafe-typecast)
             uint64 activeTimeEpoch = uint64(timeEpoch);
             if (activeTimeEpoch > boundary) boundary = activeTimeEpoch;
         }
@@ -929,13 +961,12 @@ contract ProvianRecourseKernel {
         unchecked { return boundary + 1; }
     }
 
-    function currentEpoch() external view returns (uint64) {
+    function currentEpoch() public view returns (uint64) {
         if (!epochZeroArmed) revert EpochZeroNotArmed();
         if (block.timestamp < epochZeroStartsAt) revert EpochNotStarted();
         uint256 epoch;
         unchecked { epoch = (block.timestamp - epochZeroStartsAt) / EPOCH_DURATION; }
         if (epoch > type(uint64).max) revert ArithmeticDomainExceeded();
-        // forge-lint: disable-next-line(unsafe-typecast)
         return uint64(epoch);
     }
 
@@ -945,7 +976,7 @@ contract ProvianRecourseKernel {
         return keccak256(
             abi.encode(
                 KERNEL_RULES_DOMAIN,
-                BOOTSTRAP_ADMIN,
+                _bootstrapAdmin,
                 PROVIAN_BPS,
                 HUMAN_FOUNDATION_BPS,
                 HUMAN_CONTRIBUTOR_BPS,
@@ -967,20 +998,31 @@ contract ProvianRecourseKernel {
         );
     }
 
-    function hashStandardClaims(StandardRecipient[] calldata recipients, StandardPEClaim[] calldata claims)
+    function hashStandardClaims(StandardRecipient[] calldata, StandardPEClaim[] calldata)
         public
-        pure
+        view
         returns (bytes32)
     {
-        return keccak256(abi.encode(STANDARD_CLAIMS_DOMAIN, recipients, claims));
+        return _forwardClaimValidation();
     }
 
-    function hashGenesisClaims(GenesisRecipient[] calldata recipients, GenesisPEClaim[] calldata claims)
+    function hashGenesisClaims(GenesisRecipient[] calldata, GenesisPEClaim[] calldata)
         public
-        pure
+        view
         returns (bytes32)
     {
-        return keccak256(abi.encode(GENESIS_CLAIMS_DOMAIN, recipients, claims));
+        return _forwardClaimValidation();
+    }
+
+    function _forwardClaimValidation() private view returns (bytes32) {
+        address target = address(claimValidation());
+        assembly ("memory-safe") {
+            let ptr := mload(0x40)
+            calldatacopy(ptr, 0, calldatasize())
+            let ok := staticcall(gas(), target, ptr, calldatasize(), ptr, 32)
+            if and(ok, eq(returndatasize(), 32)) { return(ptr, 32) }
+        }
+        revert InvalidRestoration();
     }
 
     function computeSettlementDigest(
@@ -1020,24 +1062,19 @@ contract ProvianRecourseKernel {
     }
 
     function trailingAverageForEpoch(uint64 epoch) public view returns (uint256) {
-        return claimValidation.trailingAverageForEpoch(epoch);
+        return claimValidation().trailingAverageForEpoch(epoch);
     }
 
     function _writeEpochPolicy(uint64 epoch) private returns (EpochPolicy memory policy) {
         _requireConfiguredVerifier(_activeEligibilityVerifier);
-        if (_activeAgentFoundationBps != HUMAN_FOUNDATION_BPS) {
-            _requireConfiguredVerifier(_activeBeneficiaryVerifier);
-        }
-
+        if (_activeAgentFoundationBps != HUMAN_FOUNDATION_BPS) _requireConfiguredVerifier(_activeBeneficiaryVerifier);
         uint256 startsAt;
-        // Both input clocks are uint64; this expression is below 2**84.
         unchecked { startsAt = uint256(epochZeroStartsAt) + uint256(epoch) * EPOCH_DURATION; }
         if (startsAt > type(uint64).max) revert ArithmeticDomainExceeded();
         uint256 combinedCap = _effectiveCombinedCap(epoch);
         policy = EpochPolicy({
             opened: true,
             epoch: epoch,
-            // forge-lint: disable-next-line(unsafe-typecast)
             startsAt: uint64(startsAt),
             combinedCapMode: _activeCombinedCapMode,
             mintRate: _activeMintRate,
@@ -1053,9 +1090,7 @@ contract ProvianRecourseKernel {
         policy.policyHash = _hashEpochPolicy(policy);
         _epochPolicies[epoch] = policy;
         lastOpenedEpoch = epoch;
-        emit EpochOpened(
-            epoch, policy.startsAt, policy.policyHash, policy.mintRate, policy.genesisCap, policy.combinedCap
-        );
+        emit EpochOpened(epoch, policy.startsAt, policy.policyHash, policy.mintRate, policy.genesisCap, policy.combinedCap);
     }
 
     function _hashEpochPolicy(EpochPolicy memory policy) private view returns (bytes32) {
@@ -1064,7 +1099,7 @@ contract ProvianRecourseKernel {
                 EPOCH_POLICY_DOMAIN,
                 block.chainid,
                 address(this),
-                kernelRulesHash(),
+                _kernelRulesHash,
                 genesisStartsAt,
                 genesisEndsAt,
                 policy.epoch,
@@ -1086,31 +1121,24 @@ contract ProvianRecourseKernel {
         if (_activeCombinedCapMode == CombinedCapMode.Fixed) return _activeFixedCombinedCap;
         if (epoch < FLAT_LAUNCH_EPOCHS) return INITIAL_COMBINED_EPOCH_CAP;
         uint256 average = trailingAverageForEpoch(epoch);
-        if (average > type(uint256).max / TRAILING_AVERAGE_MULTIPLIER) {
-            revert ArithmeticDomainExceeded();
-        }
+        if (average > type(uint256).max / TRAILING_AVERAGE_MULTIPLIER) revert ArithmeticDomainExceeded();
         return average * TRAILING_AVERAGE_MULTIPLIER;
     }
 
     function _applySchedules(uint64 epoch) private {
         ScheduledUint256 storage mintRateSchedule = scheduledMintRates[epoch];
         if (mintRateSchedule.exists) _activeMintRate = mintRateSchedule.value;
-
         ScheduledUint256 storage agentRateSchedule = scheduledAgentFoundationRates[epoch];
         if (agentRateSchedule.exists) _activeAgentFoundationBps = agentRateSchedule.value;
-
         ScheduledTreasuries storage treasurySchedule = scheduledTreasuries[epoch];
         if (treasurySchedule.exists) {
             _activeProvianTreasury = treasurySchedule.provianTreasury;
             _activeFoundationTreasury = treasurySchedule.foundationTreasury;
         }
-
         ScheduledVerifier storage beneficiarySchedule = _scheduledBeneficiaryVerifiers[epoch];
         if (beneficiarySchedule.exists) _activeBeneficiaryVerifier = beneficiarySchedule.config;
-
         ScheduledVerifier storage eligibilitySchedule = _scheduledEligibilityVerifiers[epoch];
         if (eligibilitySchedule.exists) _activeEligibilityVerifier = eligibilitySchedule.config;
-
         ScheduledCapPolicy storage capSchedule = scheduledCapPolicies[epoch];
         if (capSchedule.exists) {
             _activeCombinedCapMode = capSchedule.mode;
@@ -1119,31 +1147,19 @@ contract ProvianRecourseKernel {
         }
     }
 
-    function _requireSettlementPolicy(uint64 epoch, bytes32 expectedPolicyHash)
-        private
-        view
-        returns (EpochPolicy memory policy)
-    {
-        if (!epochZeroArmed) revert EpochZeroNotArmed();
-        if (block.timestamp < epochZeroStartsAt) revert EpochNotStarted();
-        uint256 activeEpoch;
-        unchecked { activeEpoch = (block.timestamp - epochZeroStartsAt) / EPOCH_DURATION; }
-        // forge-lint: disable-next-line(unsafe-typecast)
-        if (activeEpoch > type(uint64).max || uint64(activeEpoch) != epoch) revert EpochMismatch();
-        policy = _epochPolicies[epoch];
-        if (!policy.opened || lastOpenedEpoch != epoch) revert EpochNotOpen();
-        if (policy.policyHash == bytes32(0) || expectedPolicyHash != policy.policyHash) {
-            revert PolicyHashMismatch();
-        }
-    }
-
-    function _validateBatchHeader(
+    function _requireSettlementBatch(
+        uint64 epoch,
+        bytes32 expectedPolicyHash,
         bytes32 batchId,
         uint256 cursorStart,
         uint256 cursorEnd,
         uint256 recipientCount,
         uint256 claimCount
-    ) private view {
+    ) private view returns (EpochPolicy memory policy) {
+        if (currentEpoch() != epoch) revert EpochMismatch();
+        policy = _epochPolicies[epoch];
+        if (!policy.opened || lastOpenedEpoch != epoch) revert EpochNotOpen();
+        if (policy.policyHash == bytes32(0) || expectedPolicyHash != policy.policyHash) revert PolicyHashMismatch();
         if (batchId == bytes32(0)) revert InvalidIdentifier();
         if (_batchRecords[batchId].settled || predecessorHistory.batchUsed(batchId)) revert BatchAlreadySettled();
         if (recipientCount == 0) revert EmptyBatch();
@@ -1154,23 +1170,23 @@ contract ProvianRecourseKernel {
     }
 
     function _verifyEligibility(VerifierConfig memory config, SettlementLane lane, bytes32 digest) private view {
-        bytes memory callData = lane == SettlementLane.StandardPE
-            ? abi.encodeCall(
-                IPVT9EligibilityVerifier.verifyStandardBatch, (digest, config.configurationId, config.version)
+        _requireTrueVerifierResult(
+            config.verifier,
+            abi.encodeWithSelector(
+                lane == SettlementLane.StandardPE
+                    ? IPVT9EligibilityVerifier.verifyStandardBatch.selector
+                    : IPVT9EligibilityVerifier.verifyGenesisBatch.selector,
+                digest,
+                config.configurationId,
+                config.version
             )
-            : abi.encodeCall(
-                IPVT9EligibilityVerifier.verifyGenesisBatch, (digest, config.configurationId, config.version)
-            );
-        _requireTrueVerifierResult(config.verifier, callData);
+        );
     }
 
     function _verifyBeneficiaries(VerifierConfig memory config, bytes32 digest) private view {
         _requireTrueVerifierResult(
             config.verifier,
-            abi.encodeCall(
-                IPVT9BeneficiaryVerifier.verifyBeneficiaryClassifications,
-                (digest, config.configurationId, config.version)
-            )
+            abi.encodeCall(IPVT9BeneficiaryVerifier.verifyBeneficiaryClassifications, (digest, config.configurationId, config.version))
         );
     }
 
@@ -1179,81 +1195,33 @@ contract ProvianRecourseKernel {
         bool valid;
         assembly ("memory-safe") {
             let ptr := mload(0x40)
-            let success := staticcall(gas(),verifier,add(callData,32),mload(callData),ptr,32)
-            valid := and(and(success,eq(returndatasize(),32)),eq(mload(ptr),1))
+            let success := staticcall(gas(), verifier, add(callData, 32), mload(callData), ptr, 32)
+            valid := and(and(success, eq(returndatasize(), 32)), eq(mload(ptr), 1))
         }
         if (!valid) revert VerificationFailed();
     }
 
-    function _finalizeBatch(
-        bytes32 batchId,
-        SettlementLane lane,
+    function _markClaimSettled(bytes32 claimId) private {
+        if (claimSettled(claimId)) revert ClaimAlreadySettled();
+        _claimSettled[claimId] = true;
+    }
+
+    function _mintBatchOutputs(
         EpochPolicy memory policy,
-        uint256 cursorStart,
-        uint256 cursorEnd,
-        bytes32 claimsHash,
-        bytes32 digest,
-        uint256 grossInput,
-        uint256 totalMinted,
-        uint256 contributorTotal,
+        RecipientMint[] memory mints,
         uint256 provianTotal,
-        uint256 foundationTotal,
-        uint256 recipientCount,
-        uint256 claimCount,
-        uint256 genesisIssued
+        uint256 foundationTotal
     ) private {
-        uint256 nextGenesisIssued = _epochGenesisIssued[policy.epoch] + genesisIssued;
-        if (nextGenesisIssued > policy.genesisCap) revert GenesisEpochCapExceeded();
-        uint256 nextTotalIssued = _epochTotalIssued[policy.epoch] + totalMinted;
-        if (nextTotalIssued > policy.combinedCap) revert CombinedEpochCapExceeded();
-        // Any uint256 is at most its type maximum; this subtraction cannot underflow.
-        unchecked { if (totalSupply > type(uint256).max - totalMinted) revert ArithmeticDomainExceeded(); }
-
-        _epochGenesisIssued[policy.epoch] = nextGenesisIssued;
-        _epochTotalIssued[policy.epoch] = nextTotalIssued;
-        nextFinalizedCursor = cursorEnd;
-        _batchRecords[batchId] = BatchRecord({
-            settled: true,
-            lane: lane,
-            epoch: policy.epoch,
-            finalizedCursorStart: cursorStart,
-            finalizedCursorEnd: cursorEnd,
-            policyHash: policy.policyHash,
-            claimsHash: claimsHash,
-            settlementDigest: digest,
-            grossInput: grossInput,
-            totalMinted: totalMinted,
-            contributorTotal: contributorTotal,
-            provianTotal: provianTotal,
-            foundationTotal: foundationTotal,
-            recipientCount: recipientCount,
-            claimCount: claimCount
-        });
-
-        emit SettlementBatchBound(
-            batchId, lane, policy.epoch, policy.policyHash, cursorStart, cursorEnd, claimsHash, digest
-        );
-        emit SettlementBatchMinted(
-            batchId,
-            grossInput,
-            totalMinted,
-            contributorTotal,
-            provianTotal,
-            foundationTotal,
-            recipientCount,
-            claimCount
-        );
-    }
-
-    function _mintContributor(address account, uint256 amount, uint256 gross) private {
         address pool = protocolPointer.component(8);
-        uint256 contribution = IKernelMemberContribution(pool).divertIssuance(account, gross, amount);
-        if (contribution > amount) revert InvalidConfiguration();
-        unchecked { _mint(account, amount - contribution); }
-        _mint(pool, contribution);
-    }
-    function _mintRecipients(RecipientMint[] memory mints) private {
-        for (uint256 i; i < mints.length; ++i) _mintContributor(mints[i].account, mints[i].amount, mints[i].gross);
+        for (uint256 i; i < mints.length; ++i) {
+            uint256 amount = mints[i].amount;
+            uint256 contribution = IKernelMemberContribution(pool).divertIssuance(mints[i].account, mints[i].gross, amount);
+            if (contribution > amount) revert InvalidConfiguration();
+            unchecked { _mint(mints[i].account, amount - contribution); }
+            _mint(pool, contribution);
+        }
+        _mint(policy.provianTreasury, provianTotal);
+        _mint(policy.foundationTreasury, foundationTotal);
     }
 
     function _mint(address to, uint256 amount) private {
@@ -1292,8 +1260,8 @@ contract ProvianRecourseKernel {
 
     function _requireConfiguredVerifier(VerifierConfig memory config) private view {
         if (
-            config.verifier == address(0) || config.verifier.code.length == 0 || config.configurationId == bytes32(0)
-                || config.version == 0
+            config.verifier == address(0) || config.verifier.code.length == 0
+                || config.configurationId == bytes32(0) || config.version == 0
         ) revert VerifierStateInvalid();
     }
 
@@ -1304,87 +1272,12 @@ contract ProvianRecourseKernel {
         }
         _requireConfiguredVerifier(config);
     }
-
-    function _requireBeneficiaryVerifierForDifferentialSchedule(uint64 effectiveEpoch, uint256 foundationBps)
-        private
-        view
-    {
-        if (_economicImport()) return;
-        if (foundationBps == HUMAN_FOUNDATION_BPS) return;
-        _requireConfiguredVerifier(_effectiveBeneficiaryVerifierAt(effectiveEpoch));
-
-        (bool hasNextRate, uint64 nextRateEpoch) = _nextScheduleAfter(_agentFoundationRateScheduleEpochs,effectiveEpoch);
-        for (uint256 i = 0; i < _beneficiaryVerifierScheduleEpochs.length; ++i) {
-            uint64 verifierEpoch = _beneficiaryVerifierScheduleEpochs[i];
-            if (verifierEpoch > effectiveEpoch && (!hasNextRate || verifierEpoch < nextRateEpoch)) {
-                _requireConfiguredVerifier(_scheduledBeneficiaryVerifiers[verifierEpoch].config);
-            }
-        }
-    }
-
-    function _requireDefaultAgentRateForNullVerifierSchedule(uint64 effectiveEpoch, VerifierConfig memory config)
-        private
-        view
-    {
-        if (_economicImport()) return;
-        if (config.verifier != address(0)) return;
-        if (_effectiveAgentFoundationRateAt(effectiveEpoch) != HUMAN_FOUNDATION_BPS) {
-            revert VerifierStateInvalid();
-        }
-
-        (bool hasNextVerifier, uint64 nextVerifierEpoch) = _nextScheduleAfter(_beneficiaryVerifierScheduleEpochs,effectiveEpoch);
-        for (uint256 i = 0; i < _agentFoundationRateScheduleEpochs.length; ++i) {
-            uint64 rateEpoch = _agentFoundationRateScheduleEpochs[i];
-            if (rateEpoch > effectiveEpoch && (!hasNextVerifier || rateEpoch < nextVerifierEpoch)) {
-                if (scheduledAgentFoundationRates[rateEpoch].value != HUMAN_FOUNDATION_BPS) {
-                    revert VerifierStateInvalid();
-                }
-            }
-        }
-    }
-
-    function _effectiveAgentFoundationRateAt(uint64 effectiveEpoch) private view returns (uint256 foundationBps) {
-        foundationBps = _activeAgentFoundationBps;
-        uint64 latestEpoch = lastOpenedEpoch;
-        for (uint256 i = 0; i < _agentFoundationRateScheduleEpochs.length; ++i) {
-            uint64 rateEpoch = _agentFoundationRateScheduleEpochs[i];
-            if (rateEpoch > latestEpoch && rateEpoch <= effectiveEpoch) {
-                latestEpoch = rateEpoch;
-                foundationBps = scheduledAgentFoundationRates[rateEpoch].value;
-            }
-        }
-    }
-
-    function _effectiveBeneficiaryVerifierAt(uint64 effectiveEpoch)
-        private
-        view
-        returns (VerifierConfig memory config)
-    {
-        config = _activeBeneficiaryVerifier;
-        uint64 latestEpoch = lastOpenedEpoch;
-        for (uint256 i = 0; i < _beneficiaryVerifierScheduleEpochs.length; ++i) {
-            uint64 verifierEpoch = _beneficiaryVerifierScheduleEpochs[i];
-            if (verifierEpoch > latestEpoch && verifierEpoch <= effectiveEpoch) {
-                latestEpoch = verifierEpoch;
-                config = _scheduledBeneficiaryVerifiers[verifierEpoch].config;
-            }
-        }
-    }
-
-    function _nextScheduleAfter(uint64[] storage epochs,uint64 effectiveEpoch)
-        private view returns (bool exists,uint64 nextEpoch) {
-        for (uint256 i; i < epochs.length; ++i) {
-            uint64 epoch = epochs[i];
-            if (epoch > effectiveEpoch && (!exists || epoch < nextEpoch)) {
-                exists = true; nextEpoch = epoch;
-            }
-        }
-    }
-
 }
 
 interface IRecourseBatchHistory {
     function getBatchRecord(bytes32 key) external view returns (ProvianRecourseKernel.BatchRecord memory);
     function validArming(ProvianRecourseKernel.EpochZeroConfig calldata config, ProvianRecourseKernel.VerifierConfig calldata beneficiary)
-        external view returns (bool);
+        external
+        view
+        returns (bool);
 }

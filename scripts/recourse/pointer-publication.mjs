@@ -8,7 +8,7 @@ const digest = value => sha256(toUtf8Bytes(JSON.stringify(value)));
 const lower = value => String(value).toLowerCase();
 const abi = new Interface(['function authority() view returns(address)', 'function revision() view returns(uint256)',
   'function retired(address) view returns(bool)', 'function registerLegacyRetirements(address[],bytes32[])',
-  'function publish(uint256,address[10],bytes32[10])', 'function keyCommitment() view returns(bytes32)', 'function nonce() view returns(uint256)']);
+  'function publish(uint256,address[13],bytes32[13])', 'function keyCommitment() view returns(bytes32)', 'function nonce() view returns(uint256)']);
 /** The caller obtains deployment/legacy token facts from canonical repository
  * configuration and verifies the signed membership rule before this boundary.
  * This module returns unsigned calls only: it does not access a recovery seed
@@ -36,7 +36,7 @@ export async function preparePointerPublication({ stage, successor, institutions
   ensure(await call(successor.pointer, 'revision') === 0n, 'already_published');
   // This tool publishes the first manifest only. The succession rule still runs here so every
   // publish call this repository encodes passes through the one check.
-  assertManifestSuccession({ revision: 0n, current: Array(10).fill(ZeroAddress), next: reconciled.components });
+  assertManifestSuccession({ revision: 0n, current: Array(13).fill(ZeroAddress), next: reconciled.components });
   // The client forbidden-address inventory spans chains. Only contracts present
   // on this chain can be retired; retain absent entries as verified plan facts.
   // Required source contracts and import helpers may never be absent.

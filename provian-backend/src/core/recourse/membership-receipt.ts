@@ -9,8 +9,8 @@ import { MEMBERSHIP_AUTHORIZATION_ABI } from './membership-authorization';
 import { MEMBERSHIP_ISSUANCE_ABI } from './issuance-ticket';
 
 const POINTER = new Interface(['function revision() view returns(uint256)',
-  'function current() view returns(uint256,bytes32,address[10],bytes32[10])',
-  'event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[10] components,bytes32[10] runtimeHashes)']);
+  'function current() view returns(uint256,bytes32,address[13],bytes32[13])',
+  'event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[13] components,bytes32[13] runtimeHashes)']);
 export const MEMBERSHIP_BATCH_ABI = new Interface(['function getBatchRecord(bytes32) view returns((bool settled,uint8 lane,uint64 epoch,uint256 finalizedCursorStart,uint256 finalizedCursorEnd,bytes32 policyHash,bytes32 claimsHash,bytes32 settlementDigest,uint256 grossInput,uint256 totalMinted,uint256 contributorTotal,uint256 provianTotal,uint256 foundationTotal,uint256 recipientCount,uint256 claimCount))']);
 export const MEMBERSHIP_RECEIPT_ABI = new Interface([
   ...MEMBERSHIP_AUTHORIZATION_ABI.fragments.filter(f => f.type === 'event'),
@@ -125,14 +125,14 @@ export async function readMembershipReceipt(transactionHash: string, poolAddress
   for (const publication of publications) {
     const changed = POINTER.parseLog(publication); if (!changed) return invalid('publication');
     if (BigInt(changed.args.revision) !== ++expectedRevision || keccak256(AbiCoder.defaultAbiCoder().encode(
-      ['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'],
+      ['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'],
       [8453, pointer, expectedRevision, changed.args.components, changed.args.runtimeHashes])) !== changed.args.manifestHash) return invalid('publication_gap');
   }
   if (BigInt(end[0]) !== expectedRevision) return invalid('publication_gap');
   const last = publications.at(-1);
   const expectedEnd = last ? POINTER.parseLog(last)!.args : await pointerRead('current', priorPin);
-  if (AbiCoder.defaultAbiCoder().encode(['uint256', 'bytes32', 'address[10]', 'bytes32[10]'], Array.from(end))
-    !== AbiCoder.defaultAbiCoder().encode(['uint256', 'bytes32', 'address[10]', 'bytes32[10]'], Array.from(expectedEnd))) return invalid('publication_gap');
+  if (AbiCoder.defaultAbiCoder().encode(['uint256', 'bytes32', 'address[13]', 'bytes32[13]'], Array.from(end))
+    !== AbiCoder.defaultAbiCoder().encode(['uint256', 'bytes32', 'address[13]', 'bytes32[13]'], Array.from(expectedEnd))) return invalid('publication_gap');
   for (const l of logs.filter(l => l.address === pointer.toLowerCase() && l.topics[0] === POINTER.getEvent('DeploymentChanged')!.topicHash)) {
     if (!publications.some(p => JSON.stringify(p) === JSON.stringify(l))) return invalid('publication_gap');
   }
@@ -161,8 +161,8 @@ export async function readMembershipReceipt(transactionHash: string, poolAddress
         const changed = POINTER.parseLog(publication); if (!changed) return invalid('publication');
         const targets = Array.from(changed.args.components, address), hashes = Array.from(changed.args.runtimeHashes, hash);
         const revision = BigInt(changed.args.revision), manifestHash = hash(changed.args.manifestHash);
-        if (revision === 0n || new Set(targets).size !== 10 || keccak256(AbiCoder.defaultAbiCoder().encode(
-          ['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'], [8453, pointer, revision, targets, hashes])) !== manifestHash) return invalid('manifest');
+        if (revision === 0n || new Set(targets).size !== 13 || keccak256(AbiCoder.defaultAbiCoder().encode(
+          ['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'], [8453, pointer, revision, targets, hashes])) !== manifestHash) return invalid('manifest');
         // The authentic pointer event pins all runtime bytes. Validate the money
         // path's immutable wiring at this canonical block as well.
         for (const slot of [0, 8, 9]) {

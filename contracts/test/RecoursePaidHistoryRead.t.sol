@@ -6,7 +6,10 @@ import {ProvianRecourseKernel} from "../src/ProvianRecourseKernel.sol";
 import {ProvianRecoveryHistory} from "../src/ProvianRecoveryHistory.sol";
 import {ProvianRestorationAuthorization} from "../src/ProvianRestorationAuthorization.sol";
 import {ProvianSuccessionImporter} from "../src/ProvianSuccessionImporter.sol";
-import {ProvianProtocolPointer} from "../src/ProvianProtocolPointer.sol";
+import {ProvianProtocolPointerV2} from "../src/ProvianProtocolPointerV2.sol";
+import {ProvianKernelOwnerGuard} from "../src/ProvianKernelOwnerGuard.sol";
+import {ProvianOwnerProofVerifier} from "../src/crypto/ProvianOwnerProofVerifier.sol";
+import {RecourseClaimValidation} from "../src/RecourseClaimValidation.sol";
 import {ProvianHashAccount} from "../src/ProvianHashAccount.sol";
 
 contract RecoursePaidHistoryReadTest is ProvianPVT9TestBase {
@@ -37,16 +40,28 @@ contract RecoursePaidHistoryReadTest is ProvianPVT9TestBase {
         s.eligibilityVerifier=policy.eligibilityVerifier;s.beneficiaryVerifier=policy.beneficiaryVerifier;
         // This fixture tests monetary reads, not enumeration. No paid entry is imported.
         history=new ProvianRecoveryHistory(address(old),block.number,sha256("inventory commitment TEST ONLY"),99,s,true);
-        ProvianProtocolPointer pointer=new ProvianProtocolPointer(address(new ProvianHashAccount(sha256("pointer TEST ONLY"))));
+        ProvianProtocolPointerV2 pointer=new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("pointer TEST ONLY"))));
         vm.mockCall(address(this),abi.encodeWithSignature("afterCryptographicBreak()"),abi.encode(false));
-        address predicted=vm.computeCreateAddress(address(this),vm.getNonce(address(this))+1);
+        RecourseClaimValidation claimValidationModule = new RecourseClaimValidation();
+        ProvianOwnerProofVerifier proofVerifier = new ProvianOwnerProofVerifier();
+        vm.mockCall(address(old), abi.encodeWithSignature("ownerAuthorization()"), abi.encode(address(0)));
+        bytes32 accountHash = keccak256(type(ProvianHashAccount).runtimeCode);
+        address predicted=vm.computeCreateAddress(address(this),vm.getNonce(address(this))+2);
+        ProvianKernelOwnerGuard ownerGuard = new ProvianKernelOwnerGuard(predicted, address(old), pointer, proofVerifier, accountHash);
         authorization=new ProvianRestorationAuthorization(predicted,bytes32(uint256(1)),address(old),block.number,false,
-            keccak256(type(ProvianHashAccount).runtimeCode),0);
+            accountHash,0,address(0));
         next=new ProvianRecourseKernel(ProvianRecourseKernel.SuccessionConfig(ADMIN,bytes32(uint256(1)),address(old),
-            block.number,0,history,pointer,address(this),false,authorization));
+            block.number,0,history,pointer,address(this),false,authorization,address(claimValidationModule),ownerGuard));
         // Pool diversion is isolated from these kernel replay tests. All predecessor
         // and successor settlement calls and paid-history reads execute real code.
         vm.mockCall(address(pointer),abi.encodeWithSignature("component(uint256)",uint256(8)),abi.encode(address(this)));
+        vm.mockCall(address(pointer),abi.encodeWithSignature("component(uint256)",uint256(10)),abi.encode(address(authorization)));
+        vm.mockCall(address(pointer),abi.encodeWithSignature("component(uint256)",uint256(11)),abi.encode(address(this)));
+        vm.mockCall(address(pointer),abi.encodeWithSignature("component(uint256)",uint256(12)),abi.encode(address(claimValidationModule)));
+        vm.mockCall(address(pointer),abi.encodeWithSignature("componentForKernel(address,uint256)",address(next),uint256(8)),abi.encode(address(this)));
+        vm.mockCall(address(pointer),abi.encodeWithSignature("componentForKernel(address,uint256)",address(next),uint256(10)),abi.encode(address(authorization)));
+        vm.mockCall(address(pointer),abi.encodeWithSignature("componentForKernel(address,uint256)",address(next),uint256(11)),abi.encode(address(this)));
+        vm.mockCall(address(pointer),abi.encodeWithSignature("componentForKernel(address,uint256)",address(next),uint256(12)),abi.encode(address(claimValidationModule)));
         vm.mockCall(address(this),abi.encodeWithSignature("divertIssuance(address,uint256,uint256)"),abi.encode(uint256(0)));
         vm.mockCall(address(verifier),abi.encodeWithSignature("administrativeHold()"),abi.encode(true));
         vm.mockCall(address(verifier),abi.encodeWithSignature("batchApprover()"),abi.encode(address(0)));

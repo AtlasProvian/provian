@@ -23,8 +23,8 @@ import {IEpochClock} from "./interfaces/IEpochClock.sol";
  *      canonical. Human-resolving and Genesis mints use the immutable 99% contributor /
  *      0.5% Provian / 0.5% Foundation treatment. Agent-side mints without a verified
  *      human beneficiary use the applicable prospective Foundation rate and contributor
- *      residual. On live Base the admin is Frank's EOA; no transferAdmin or authority
- *      handoff is authorized without separate explicit approval.
+ *      residual. On live Base the admin is the bootstrap admin; no transferAdmin or
+ *      authority handoff is authorized without separate explicit approval.
  */
 contract ProvianPromiseV3 {
 
@@ -62,7 +62,7 @@ contract ProvianPromiseV3 {
         address lender;
         uint256 principal;
         uint256 repayAmount;
-        uint256 fee;            // gross fee snapshot: unset -> (repayAmount*25)/10000 (0.25%); WP5-overridable
+        uint256 fee;            // gross fee snapshot: unset -> (repayAmount*25)/10000 (0.25%); overridable
         uint256 deadline;
         Status status;
         Currency currency;
@@ -92,14 +92,14 @@ contract ProvianPromiseV3 {
     IERC20 public usdc;
     IPVTBurnable public pvt;
     // =========================================================================
-    // WP13 — `pvtUsdcRate` / `setPVTRate` / the 50%-PVT-fee discount branch: RETIRED.
+    // Retired `pvtUsdcRate` / `setPVTRate` / 50%-PVT-fee discount branch.
     //
     // Two independent reasons, either sufficient. (1) It ORIGINATED A PRICE: a
     // Provian-set PVT/USDC rate used to size a fee, and Provian originates no price.
     // (2) It was a LIVE SILENT-FALLBACK BUG: gated on `payFeeInPVT && pvtUsdcRate > 0`
     // with the rate reading 0 on every live deployment, so `payFeeInPVT = true` fell
     // through to the USDC branch with no revert, no event and no burn — the caller's
-    // instruction was discarded silently. Proven by the D-062 pre-change control.
+    // instruction was discarded silently. Proven by the pre-change control.
     //
     // A PVT-denominated PROPORTIONAL fee is NOT re-implemented: USDC is 6-dp and PVT
     // 18-dp, so charging bps-of-principal in PVT needs a x1e12 normalisation that
@@ -129,10 +129,10 @@ contract ProvianPromiseV3 {
     uint256 public constant DEFAULT_GRACE_PERIOD = 24 hours;
 
     // =========================================================================
-    // WP5 — Promise-native cost parameters (conversion-free, PVT-native)
+    // Promise-native cost parameters (conversion-free, PVT-native)
     //
     // On-chain home for the four Promise-rooted rows of the PVT cost catalog. Each
-    // parameter has its own bounded, admin-only (Frank's EOA on live Base),
+    // parameter has its own bounded, admin-only (bootstrap admin on live Base),
     // prospective-epoch scheduler; scheduled values apply only when their epoch
     // opens, mirroring the ProvianPVT9 kernel's schedule/apply/prospectivity shape
     // (ScheduledUint256 + _requireScheduleEpoch + PolicyAlreadyScheduled +
@@ -144,10 +144,10 @@ contract ProvianPromiseV3 {
     //     override active -> the existing literal stands", holding the baseline
     //     byte-for-byte;
     //   - principal cap / maximum deadline have no historical on-chain gate, so
-    //     "inert" means "no gate", which is exactly the current-master behavior.
+    //     "inert" means "no gate", which is exactly the baseline behavior.
     // With every parameter unset (the shipped state), createPromise / markDefault
-    // behave identically to the pre-WP5 contract. No economic value is set here; a
-    // value is Frank's separate approval.
+    // behave identically to the baseline contract. No override value is set here;
+    // an override requires explicit approval.
     // =========================================================================
 
     // The activation clock is the immutable ProvianPVT9 kernel epoch (see
@@ -176,7 +176,7 @@ contract ProvianPromiseV3 {
     uint256 public constant PRINCIPAL_CAP_MAX = 1_000_000e18;
     mapping(uint64 => ScheduledUint256) public scheduledPrincipalCap;
     /// @notice Epochs at which a PVT-principal-cap override was scheduled. Empty → no
-    ///         cap is enforced on-chain (pre-WP5 behavior — the backend caps principal).
+    ///         cap is enforced on-chain (baseline behavior — the backend caps principal).
     uint64[] public principalCapEpochs;
 
     // --- promise.maximum_deadline — max (deadline - creation) window, 1h–90d ---
@@ -187,7 +187,7 @@ contract ProvianPromiseV3 {
     uint256 public constant MAXIMUM_DEADLINE_MAX = 90 days; // 7,776,000
     mapping(uint64 => ScheduledUint256) public scheduledMaximumDeadline;
     /// @notice Epochs at which a maximum-deadline override was scheduled. Empty → no
-    ///         on-chain bound (pre-WP5: the contract accepts any future timestamp).
+    ///         on-chain bound (baseline behavior: the contract accepts any future timestamp).
     uint64[] public maximumDeadlineEpochs;
 
     // --- promise.default_grace_period — markDefault grace window, 0–30d ---
@@ -209,7 +209,7 @@ contract ProvianPromiseV3 {
     event PromiseFunded(bytes32 indexed promiseId, address indexed lender, uint256 principal);
     event PromiseSettled(bytes32 indexed promiseId, address indexed lender, uint256 netAmount, uint256 fee);
     event PromiseDefaulted(bytes32 indexed promiseId, address indexed borrower, address indexed lender, uint256 principal);
-    // WP13: `FeePaidInPVT` is RETIRED with the discount branch that emitted it.
+    // `FeePaidInPVT` is RETIRED with the discount branch that emitted it.
 
     // =========================================================================
     // Events - PVT-principal. Distinct event types for indexer ergonomics.
@@ -225,11 +225,11 @@ contract ProvianPromiseV3 {
     // =========================================================================
 
     event PromiseCancelled(bytes32 indexed promiseId);
-    // WP13: `PVTRateUpdated` is RETIRED with `setPVTRate`.
+    // `PVTRateUpdated` is RETIRED with `setPVTRate`.
     event AdminTransferred(address indexed oldAdmin, address indexed newAdmin);
 
     // =========================================================================
-    // Events - WP5 cost-parameter machinery
+    // Events - Cost-parameter machinery
     // =========================================================================
 
     event SettlementFeeBpsScheduled(uint64 indexed effectiveEpoch, uint256 bps);
@@ -250,14 +250,15 @@ contract ProvianPromiseV3 {
     error OnlyBorrower();
     error OnlyAdmin();
     error InvalidStatus(Status expected, Status actual);
+    error DeadlinePassed();
     error DeadlineNotReached();
     error TransferFailed();
-    /// @notice WP13: raised when a caller asks to pay the fee in PVT. The discount
+    /// @notice Raised when a caller asks to pay the fee in PVT. The discount
     ///         branch is retired, so the request is REFUSED LOUDLY rather than
     ///         silently downgraded to a USDC charge, which is what it used to do.
     error PVTFeeDiscountRetired();
     error PVTPrincipalRejectsDiscount();
-    // WP5 cost-parameter machinery
+    // Cost-parameter machinery
     error PolicyNotProspective();
     error PolicyAlreadyScheduled();
     error CostOutOfDomain();
@@ -285,7 +286,7 @@ contract ProvianPromiseV3 {
         _;
     }
 
-    // WP13: `setPVTRate` is RETIRED — see the retirement block in State.
+    // `setPVTRate` is RETIRED — see the retirement block in State.
 
     /// @notice Legacy admin-transfer capability; no use is authorized without
     ///         separate explicit approval.
@@ -297,7 +298,7 @@ contract ProvianPromiseV3 {
     }
 
     // =========================================================================
-    // WP5 — Cost-parameter epoch machinery (kernel-clock-bound; WP-CLK)
+    // Cost-parameter epoch machinery (kernel-clock-bound)
     //
     // The activation clock is ProvianPVT9.currentEpoch() via `epochClock`. A
     // scheduled value for epoch E is resolved lazily at read time as "the value at
@@ -360,7 +361,7 @@ contract ProvianPromiseV3 {
 
     /// @notice The settlement-fee override active at the current kernel epoch, as
     ///         (exists, value). exists == false → the 0.25% literal stands. The
-    ///         (bool,uint256) shape matches the pre-WP-CLK public-variable getter.
+    ///         (bool,uint256) shape matches the legacy public-variable getter.
     function activeSettlementFeeBps() public view returns (bool exists, uint256 value) {
         ScheduledUint256 memory a = _resolveActive(scheduledSettlementFeeBps, settlementFeeBpsEpochs);
         return (a.exists, a.value);
@@ -388,7 +389,7 @@ contract ProvianPromiseV3 {
     }
 
     /// @notice Schedule the settlement-fee rate (basis points of gross repayment) to
-    ///         take effect when `effectiveEpoch` opens. Admin-only (Frank's EOA on
+    ///         take effect when `effectiveEpoch` opens. Admin-only (bootstrap admin on
     ///         live Base), bounded to the immutable 0–1000 bps band, and prospective.
     ///         One value per epoch; re-scheduling a taken epoch reverts. Until an
     ///         override is scheduled AND its epoch opens, the historical 0.25% literal
@@ -406,7 +407,7 @@ contract ProvianPromiseV3 {
     ///         promise, to take effect when `effectiveEpoch` opens. Admin-only,
     ///         bounded to the immutable [1 PVT, 1,000,000 PVT] band, prospective, one
     ///         value per epoch. Until an override is scheduled AND its epoch opens, no
-    ///         on-chain principal cap is enforced (pre-WP5 behavior).
+    ///         on-chain principal cap is enforced (baseline behavior).
     function schedulePrincipalCap(uint64 effectiveEpoch, uint256 capAtomic) external onlyAdmin {
         _requireScheduleEpoch(effectiveEpoch);
         if (capAtomic < PRINCIPAL_CAP_MIN || capAtomic > PRINCIPAL_CAP_MAX) revert CostOutOfDomain();
@@ -420,7 +421,7 @@ contract ProvianPromiseV3 {
     ///         `deadline - creation` — to take effect when `effectiveEpoch` opens.
     ///         Admin-only, bounded to the immutable [1 hour, 90 days] band,
     ///         prospective, one value per epoch. Until an override is scheduled AND
-    ///         its epoch opens, no on-chain bound applies (pre-WP5: the contract
+    ///         its epoch opens, no on-chain bound applies (baseline: the contract
     ///         accepts any future timestamp).
     function scheduleMaximumDeadline(uint64 effectiveEpoch, uint256 windowSeconds) external onlyAdmin {
         _requireScheduleEpoch(effectiveEpoch);
@@ -469,18 +470,18 @@ contract ProvianPromiseV3 {
     ) external {
         if (principal == 0) revert InvalidAmount();
         if (repayAmount < principal) revert RepayMustExceedPrincipal();
-        // WP5 promise.pvt_principal_cap — gates PVT-principal promises only (the cap
+        // promise.pvt_principal_cap — gates PVT-principal promises only (the cap
         // is PVT-denominated). Unset (the shipped default) → no on-chain cap, matching
-        // pre-WP5 (principal was capped in the backend, not here).
+        // baseline behavior (the backend caps principal).
         (bool capExists, uint256 capValue) = activePrincipalCap();
         if (currencyType == Currency.PVT && capExists && principal > capValue) {
             revert PrincipalCapExceeded();
         }
         if (deadline <= block.timestamp) revert InvalidDeadline();
-        // WP5 promise.maximum_deadline — bounds the deadline window (deadline - now);
+        // promise.maximum_deadline — bounds the deadline window (deadline - now);
         // the check above guarantees deadline > block.timestamp, so `deadlineWindow`
         // cannot underflow. Unset (the shipped default) → any future timestamp is
-        // accepted, matching pre-WP5 (the backend bounded the window). Currency-
+        // accepted, matching baseline behavior (the backend bounded the window). Currency-
         // agnostic: it bounds the promise timeline, not the currency.
         uint256 deadlineWindow = deadline - block.timestamp;
         (bool maxDeadlineExists, uint256 maxDeadlineValue) = activeMaximumDeadline();
@@ -489,7 +490,7 @@ contract ProvianPromiseV3 {
         }
         if (promises[promiseId].borrower != address(0)) revert PromiseAlreadyExists();
 
-        // WP5 promise.pvt_settlement_fee — override-else-literal. Unset (the shipped
+        // promise.pvt_settlement_fee — override-else-literal. Unset (the shipped
         // default) preserves the historical 0.25% (25 bps) literal byte-for-byte;
         // once an override is scheduled and its epoch opens it replaces the rate
         // within the immutable 0–1000 bps band. Denominated in the same currency as
@@ -527,6 +528,9 @@ contract ProvianPromiseV3 {
         Promise storage p = promises[promiseId];
         if (p.status != Status.Open) {
             revert InvalidStatus(Status.Open, p.status);
+        }
+        if (block.timestamp >= p.deadline) {
+            revert DeadlinePassed();
         }
 
         p.lender = msg.sender;
@@ -584,7 +588,7 @@ contract ProvianPromiseV3 {
             return;
         }
 
-        // USDC-principal. WP13: the PVT-fee discount branch is RETIRED, so a caller
+        // USDC-principal. The PVT-fee discount branch is RETIRED, so a caller
         // asking for it gets a LOUD refusal instead of the old silent fallback that
         // charged them in USDC without saying so.
         if (payFeeInPVT) revert PVTFeeDiscountRetired();
@@ -610,7 +614,7 @@ contract ProvianPromiseV3 {
         }
         if (block.timestamp < p.deadline) revert DeadlineNotReached();
 
-        // WP5 promise.default_grace_period — override-else-literal. Unset (the shipped
+        // promise.default_grace_period — override-else-literal. Unset (the shipped
         // default) keeps the historical DEFAULT_GRACE_PERIOD (24 h) byte-for-byte; a
         // scheduled, epoch-activated override replaces the window within [0, 30 days].
         // A grace of 0 means anyone may mark default immediately at the deadline.

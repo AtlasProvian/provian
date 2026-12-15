@@ -42,14 +42,13 @@ export async function authenticateRestorationExecutor(executor: string, kernel: 
     seen.add(executor);
     if ((await port.kernelExecutor(kernel, pin)).toLowerCase() !== executor) throw Error('recourse_executor_binding_invalid');
     const words = decodeRestorationExecutorRuntime((await port.code(executor, pin)).toLowerCase());
-    const proof = account(words.proofVerifier), factory = account(words.hashAccountFactory);
+    const factory = account(words.hashAccountFactory);
     const afterBreak = BigInt(words.cryptographicBreak);
-    if (account(words.kernel) !== kernel || proof === zero || afterBreak > 1n
+    if (account(words.kernel) !== kernel || afterBreak > 1n
       || words.hashAccountCodeHash !== template.hashAccountCodeHash || BigInt(words.lastGoodBlock) === 0n
       || /^0x0+$/.test(words.restorationRoot) || account(words.predecessor) === zero
       || afterBreak === 1n && (account(words.previousAuthorization) !== zero || BigInt(words.pendingBreakAmount) !== 0n)
       || (afterBreak === 1n ? factory === zero : factory !== zero)) throw Error('recourse_executor_binding_invalid');
-    if (keccak256(await port.code(proof, pin)) !== template.proofVerifierHash) throw Error('recourse_executor_proof_runtime_mismatch');
     if (factory !== zero && keccak256(await port.code(factory, pin)) !== template.hashAccountFactoryHash) throw Error('recourse_executor_factory_runtime_mismatch');
     kernel = account(words.predecessor); executor = account(words.previousAuthorization);
   }

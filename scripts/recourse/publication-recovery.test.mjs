@@ -8,7 +8,7 @@ vi.mock('./publication-outcome.mjs', () => ({ inspectPublicationOutcome: checks.
 vi.mock('./hash-authority-durable.mjs', () => ({ verifyDurableHashAuthority: checks.verify }));
 const a = n => `0x${n.toString(16).padStart(40, '0')}`, h = n => `0x${n.toString(16).padStart(64, '0')}`;
 const abi = new Interface(['function nonce() view returns(uint256)', 'function keyCommitment() view returns(bytes32)',
-  'function registerLegacyRetirements(address[],bytes32[])', 'function publish(uint256,address[10],bytes32[10])']);
+  'function registerLegacyRetirements(address[],bytes32[])', 'function publish(uint256,address[13],bytes32[13])']);
 beforeEach(() => { for (const check of Object.values(checks)) check.mockReset(); });
 function fixture() {
   const state = { nonce: 2n, root: h(102), height: 120, changed: new Map(), calls: [], code: '0x6001', outcomeHeight: 121 };
@@ -16,7 +16,7 @@ function fixture() {
   for (let index = 0; index < 3; index++) {
     const operation = { account: a(21), nonce: String(index), signingRoot: h(100 + index), nextCommitment: h(101 + index),
       target: a(20), callGas: '2000000', data: abi.encodeFunctionData(index === 0 ? 'registerLegacyRetirements' : 'publish',
-        index === 0 ? [[a(1)], [h(1)]] : [0, Array.from({ length: 10 }, (_, i) => a(i + 30)), Array(10).fill(h(5))]) };
+        index === 0 ? [[a(1)], [h(1)]] : [0, Array.from({ length: 13 }, (_, i) => a(i + 30)), Array(13).fill(h(5))]) };
     const plan = { stage: index === 0 ? 'retire' : 'publish', hashAuthorityPlan: {
       account: operation.account, nonce: operation.nonce, currentRoot: operation.signingRoot, data: operation.data } };
     plans.push(plan);

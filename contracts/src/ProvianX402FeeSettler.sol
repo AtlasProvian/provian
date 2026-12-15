@@ -113,6 +113,7 @@ contract ProvianX402FeeSettler {
     error ZeroAddress();
     error FeeOutOfRange();
     error FeeNotBelowValue();
+    error ZeroPaymentAmount();
     error PaymentNotReceived();
     /// @dev The seller -> feeRecipient USDC pull returned false or non-bool data.
     error FeeTransferFailed();
@@ -183,6 +184,7 @@ contract ProvianX402FeeSettler {
         address token = permit.permitted.token;
         if (token != pvt && token != usdc) revert TokenNotAccepted();
         uint256 amount = permit.permitted.amount;
+        if (amount == 0) revert ZeroPaymentAmount();
         if (token == usdc && fee >= amount) revert FeeNotBelowValue();
 
         address seller = witness.to;

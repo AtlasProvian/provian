@@ -1,17 +1,20 @@
-import { Interface,concat,sha256 } from 'ethers';
+import { Interface, Wallet, concat, sha256 } from 'ethers';
 import { findExecutedOwnerOperation } from './owner-operation-executed';
-import { ownerOperationIntent,type RecoveryOwnerOperation } from './owner-operation';
+import { ownerOperationIntent, recoveredBindingMessage, type RecoveryOwnerOperation } from './owner-operation';
 import { RECOVERY_AUTH_ABI } from './recovery-authorization';
 import { recoveryAuthorizationFixture } from './__test-helpers__/recovery-authorization-fixture';
 import { getOperatorBoundRpcLegs } from '../onchain/rpc-provider';
-import { getAgreedBaseLogs,readAgreedBaseHead,readAgreedBaseBlockHash } from '../onchain/economic-discovery';
+import { getAgreedBaseLogs, readAgreedBaseHead, readAgreedBaseBlockHash } from '../onchain/economic-discovery';
 import { currentProtocolDeployment } from '../protocol/runtime';
 jest.mock('../onchain/rpc-provider',()=>({getOperatorBoundRpcLegs:jest.fn()}));
 jest.mock('../onchain/economic-discovery',()=>({getAgreedBaseLogs:jest.fn(),readAgreedBaseHead:jest.fn(),readAgreedBaseBlockHash:jest.fn()}));
 jest.mock('../protocol/runtime',()=>({currentProtocolDeployment:jest.fn()}));
 const h=(b:string)=>`0x${b.repeat(32)}`,a=(b:string)=>`0x${b.repeat(20)}`,executor=a('18'),txHash=h('21'),queuedHash=h('aa');
-const operation:RecoveryOwnerOperation={kernel:a('11'),identity:h('22'),destination:a('33'),nonce:0,revision:'1',proof:{
- recoverySecret:h('44'),signingRoot:h('55'),nextCommitment:h('66'),nextSigningRoot:h('77'),publicKey:h('88'),signature:'0x99'}};
+const destWallet = new Wallet(h('33')), destAddr = destWallet.address.toLowerCase(), consentNonce = h('91'), consentExpiresAtMs = Date.now() + 300_000;
+const operation:RecoveryOwnerOperation={kernel:a('11'),identity:h('22'),destination:destAddr,nonce:0,revision:'1',
+ holderConsent:{nonce:consentNonce,expiresAtMs:consentExpiresAtMs,signature:destWallet.signMessageSync(recoveredBindingMessage(a('11'),h('22'),destAddr,consentNonce,consentExpiresAtMs)).toLowerCase()},
+ proof:{
+  recoverySecret:h('44'),signingRoot:h('55'),nextCommitment:h('66'),nextSigningRoot:h('77'),publicKey:h('88'),signature:'0x99'}};
 let notFinal=false,superseded=false,orphan=false;
 let orphanHeaders:readonly unknown[]=[null,null];
 beforeEach(()=>{

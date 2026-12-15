@@ -1,8 +1,8 @@
 # Current chain configuration
 
-PVT10 is the current successor token on Base; its on-chain version label is `v10`.
-Its name and symbol remain Provian Value Token and PVT. Resolve the live kernel
-and institutions from the permanent protocol pointer `0x619eae740ce56c5a8edbb2b047e58369281ddad7` using the
+PVT11 is the current successor token on Base; its on-chain version label is `v11`.
+Its name and symbol remain Provian Value Token and PVT. Resolve the live kernel,
+Recourse modules, and institutions from the permanent protocol pointer `0xf641c227b328b10a9da4ddb1f12b698914c4cf7d` using the
 runtime pin in `config/protocol-pointer.json` and independent RPC agreement.
 Never substitute a predecessor address when discovery fails.
 

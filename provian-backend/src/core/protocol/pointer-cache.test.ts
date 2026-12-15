@@ -6,11 +6,11 @@ const pointer = `0x${'01'.repeat(20)}`;
 const runtime = '0x60006000f3';
 const runtimeHash = keccak256(runtime);
 const blockHash = `0x${'ab'.repeat(32)}`;
-const addresses = Array.from({ length: 10 }, (_, i) => `0x${(i + 100).toString(16).padStart(40, '0')}`);
+const addresses = Array.from({ length: 13 }, (_, i) => `0x${(i + 100).toString(16).padStart(40, '0')}`);
 const hashes = addresses.map(() => runtimeHash);
-const abi = new Interface(['function current() view returns (uint256,bytes32,address[10],bytes32[10])']);
+const abi = new Interface(['function current() view returns (uint256,bytes32,address[13],bytes32[13])']);
 function manifest(revision: bigint, corrupt = false): string {
-  const digest = keccak256(AbiCoder.defaultAbiCoder().encode(['uint256', 'address', 'uint256', 'address[10]', 'bytes32[10]'],
+  const digest = keccak256(AbiCoder.defaultAbiCoder().encode(['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'],
     [8453, pointer, revision, addresses, hashes]));
   return abi.encodeFunctionResult('current', [revision, corrupt ? blockHash : digest, addresses, hashes]);
 }
@@ -25,12 +25,15 @@ function rpc(options: { chain?: string; code?: string; corrupt?: boolean; newer?
     if (method === 'eth_call') {
       const call = params[0] as { data: string };
       if (call.data === abi.encodeFunctionData('current')) return manifest(params[1] === 'latest' && options.newer ? 2n : (options.revision ?? 1n), options.corrupt);
-      const getters = ['KERNEL', 'pvt', 'epochClock', 'token', 'kernel', 'settlement', 'pool', 'protocolPointer', 'pointer'];
+      const getters = ['KERNEL', 'pvt', 'epochClock', 'token', 'kernel', 'settlement', 'pool', 'protocolPointer', 'pointer',
+        'ownerAuthorization', 'registryOperator', 'claimValidation'];
       for (const getter of getters) {
         const binding = new Interface([`function ${getter}() view returns(address)`]);
         if (call.data === binding.encodeFunctionData(getter)) {
           const target = options.wrongBinding ? addresses[4] : getter === 'settlement' ? addresses[9]
-            : getter === 'pool' ? addresses[8] : getter === 'protocolPointer' || getter === 'pointer' ? pointer : addresses[0];
+            : getter === 'pool' ? addresses[8] : getter === 'ownerAuthorization' ? addresses[10]
+            : getter === 'registryOperator' ? addresses[11] : getter === 'claimValidation' ? addresses[12]
+            : getter === 'protocolPointer' || getter === 'pointer' ? pointer : addresses[0];
           return binding.encodeFunctionResult(getter, [target]);
         }
       }
@@ -43,10 +46,10 @@ function rpc(options: { chain?: string; code?: string; corrupt?: boolean; newer?
 test('counts full verification and cheap two-provider revision confirmation', async () => {
  const counts=[0,0]; const legs=[rpc({count:()=>++counts[0]}),rpc({count:()=>++counts[1]})] as const;
  const verified=await resolveProtocolDeployment(legs,pointer,runtimeHash);
- expect(counts).toEqual([45,45]); counts.fill(0);
+ expect(counts).toEqual([56,56]); counts.fill(0);
  expect((await confirmProtocolDeployment(legs,verified,runtimeHash))?.manifestHash).toBe(verified.manifestHash);
  expect(counts).toEqual([8,8]);
- console.info('RECOURSE_POINTER_RPC_COUNTS',JSON.stringify({full:[45,45],unchanged:counts}));
+ console.info('RECOURSE_POINTER_RPC_COUNTS',JSON.stringify({full:[56,56],unchanged:counts}));
  await expect(confirmProtocolDeployment([rpc(),rpc({revision:2n})],verified,runtimeHash)).rejects.toThrow('disagreement');
  expect(await confirmProtocolDeployment([rpc({revision:2n}),rpc({revision:2n})],verified,runtimeHash)).toBeNull();
  await expect(confirmProtocolDeployment([rpc({newer:true}),rpc({newer:true})],verified,runtimeHash)).rejects.toThrow('changed');
@@ -67,7 +70,7 @@ test('requests share verification, restart reuses durable proof, signing always 
  };
  let current=await load();
  await Promise.all(Array.from({length:8},()=>current()));
- expect(counts).toEqual([45,45]);
+ expect(counts).toEqual([56,56]);
  counts.fill(0);
  await Promise.all(Array.from({length:100},()=>current()));
  expect(counts).toEqual([0,0]);
@@ -75,7 +78,7 @@ test('requests share verification, restart reuses durable proof, signing always 
  await current({fresh:true}); expect(counts).toEqual([8,8]);
  counts.fill(0); revisions.fill(2n);
  expect((await current({fresh:true})).revision).toBe(2n);
- expect(counts).toEqual([50,50]);
+ expect(counts).toEqual([61,61]);
  counts.fill(0); await current({fresh:true}); expect(counts).toEqual([8,8]);
  revisions[1]=3n;
  await expect(current({fresh:true})).rejects.toThrow('disagreement');
@@ -105,7 +108,7 @@ test('metadata reads answer at once while one confirmation runs behind them; sig
  const settle=async()=>{ for(let i=0;i<50;i++) await new Promise(r=>setImmediate(r)); };
  try {
   let current=await load();
-  await current(); expect(counts).toEqual([45,45]); counts.fill(0);
+  await current(); expect(counts).toEqual([56,56]); counts.fill(0);
   // Past the confirmation interval: the read answers before any provider call.
   now+=90_000;
   const answered=await current(); expect(answered.revision).toBe(1n); expect(counts).toEqual([0,0]);
