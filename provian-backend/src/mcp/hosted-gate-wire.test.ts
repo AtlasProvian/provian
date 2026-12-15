@@ -118,11 +118,11 @@ describe('hosted MCP: outcomes, contests and device binding', () => {
     expect(urls).toHaveLength(1);
   });
 
-  it('the present tool tells hosted callers they supply the device statement, and names both schemes', () => {
+  it('the present tool tells hosted callers to attach a device statement and notes unbound fallback when optional', () => {
     const present = PROVIAN_TOOLS.find((t) => t.name === 'present');
     const ds = JSON.stringify((present?.inputSchema as { properties?: Record<string, unknown> }).properties?.device_statement);
-    expect(ds).toMatch(/callers supply the statement/);
-    expect(ds).toMatch(/Secure Enclave/);
-    expect(ds).toMatch(/TPM/);
+    expect(ds).toMatch(/Hosted callers attach a statement made on the calling device/);
+    expect(ds).toMatch(/Local stdio attempts it automatically/);
+    expect(ds).toMatch(/binding is optional.*unbound/);
   });
 });
