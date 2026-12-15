@@ -272,7 +272,8 @@
     "strongConfirmRequired": "इस अनुरोध को मंज़ूरी देने से पहले आपको {{phrase}} टाइप करना होगा और कूलिंग-ऑफ़ अवधि पूरी होने तक प्रतीक्षा करनी होगी।",
     "provianReservedBlocked": "अवरुद्ध: इस ऐप ने आपके वॉलेट से एक Provian खाता संदेश पर हस्ताक्षर करने को कहा। Provian आपसे कभी किसी दूसरे ऐप के ज़रिए ऐसे संदेशों पर हस्ताक्षर करने को नहीं कहता।",
     "connectionFailed": "कनेक्शन विफल रहा",
-    "requestFailed": "अनुरोध विफल रहा"
+    "requestFailed": "अनुरोध विफल रहा",
+    "networkSupportNote": "WalletConnect केवल EVM dApps से जुड़ता है (Solana dApps नहीं)। लेनदेन केवल Base, Arbitrum और Optimism पर भेजे जाते हैं; Ethereum mainnet साइन-इन और संदेश साइन करने के लिए है।"
   },
   "swap": {
     "title": "टोकन स्वैप करें",
@@ -788,7 +789,9 @@
     "maxFeeTooHighTitle": "शुल्क के लिए पर्याप्त नहीं",
     "maxFeeTooHigh": "आपका {{symbol}} बैलेंस नेटवर्क शुल्क को कवर नहीं करता।",
     "maxNoBalance": "आपके पास भेजने के लिए कोई {{symbol}} नहीं है।",
-    "maxFeeUnavailable": "नेटवर्क शुल्क का अनुमान नहीं लगाया जा सका। इसके बजाय राशि दर्ज करें।"
+    "maxFeeUnavailable": "नेटवर्क शुल्क का अनुमान नहीं लगाया जा सका। इसके बजाय राशि दर्ज करें।",
+    "unsupportedNetworkTitle": "असमर्थित नेटवर्क",
+    "unsupportedNetworkQr": "यह QR कोड {{network}} के लिए है। Provian केवल Base, Arbitrum, Optimism और Solana पर भेजता है।"
   },
   "profile": {
     "editProfile": "प्रोफाइल संपादित करें",
@@ -852,7 +855,7 @@
       "isProvianFree": "क्या Provian मुफ्त है?",
       "isProvianFreeA": "आपके वॉलेट और प्रमाणों के लिए कोई सदस्यता नहीं है, और प्रमाण बनाना मुफ़्त है। हर स्वैप पर, चाहे वह एक ही चेन पर हो या क्रॉस-चेन, 0.25% Provian फ़ीस और नेटवर्क गैस लगती है; उसे रूट करने वाला एग्रीगेटर या ब्रिज अपनी फ़ीस ले सकता है, जो पुष्टि करने से पहले अलग से दिखाई जाती है। Commons में पोस्ट करने और संदेश भेजने के लिए 15 PVT लगते हैं, जो 7 दिन तक पोस्ट करने और संदेश भेजने के लिए मान्य हैं; ये PVT नष्ट होते हैं और किसी को नहीं जाते। जिनसे आपकी पहले से बातचीत या काम चल रहा है उन्हें संदेश भेजना मुफ़्त है, और संस्थाओं की फ़ीस उनके संचालन के लिए दिखाई जाती है। कमाई Provian के तय समय पर, फ़िलहाल हर प्राप्तकर्ता के लिए 30 दिन में मुफ़्त में निपटती है; अभी निपटाने पर $1 USDC का तय सेवा शुल्क लगता है।",
       "supportedChains": "कौन सी चेन समर्थित हैं?",
-      "supportedChainsA": "Base, Arbitrum, और Optimism (EVM-संगत Layer 2 नेटवर्क), साथ ही Solana। सभी कम शुल्क वाले, तेज़ नेटवर्क हैं। Solana पर SOL और USDC रखें और भेजें, और Solana तथा EVM चेन के बीच स्वैप करें।",
+      "supportedChainsA": "Base, Arbitrum, और Optimism (EVM-संगत Layer 2 नेटवर्क), साथ ही Solana। सभी कम शुल्क वाले, तेज़ नेटवर्क हैं। Solana पर SOL, USDC, PYUSD, BONK, JUP और WIF रखें और भेजें, और Solana तथा EVM चेन के बीच स्वैप करें।",
       "pvtAndProvenance": "PVT और प्रमाणन",
       "whatArePEs": "Provenance Envelopes (PE) क्या हैं?",
       "whatArePEsA": "एक PE पर हस्ताक्षर किया गया है, किसी कार्रवाई और उसके सबूत का हैश-चेन सबूत - सबूत आपके पास है। साक्ष्य ग्रेड बताते हैं कि कार्रवाई कैसे देखी गई; वे स्वयं सत्यता या सामाजिक लाभ सिद्ध नहीं करते। कार्य का प्रत्येक कार्य एक बार अपने सर्वोत्तम-समर्थित मूल्य पर पहुंचता है।",
@@ -3021,8 +3024,8 @@
   },
   "receiveScreen": {
     "headerTitle": "प्राप्त करें",
-    "evmNote": "Base, Arbitrum और Optimism पर ETH और ERC-20 संपत्तियों (USDC, USDT, DAI, WETH, PVT) के लिए इस 0x पते का उपयोग करें।",
-    "solanaNote": "Solana पर SOL और USDC के लिए इस Solana पते का उपयोग करें। यहाँ EVM संपत्तियाँ न भेजें।",
+    "evmNote": "Base, Arbitrum और Optimism पर ETH और ERC-20 संपत्तियों (USDC, Arbitrum और Optimism पर USDC.e, USDT, DAI, WETH, PVT) के लिए इस 0x पते का उपयोग करें।",
+    "solanaNote": "Solana पर SOL, USDC, PYUSD, BONK, JUP और WIF के लिए इस Solana पते का उपयोग करें। यहाँ EVM संपत्तियाँ न भेजें।",
     "errorLoadAddresses": "वॉलेट पते लोड नहीं हो सके",
     "shareMessage": "मेरा Provian {{chain}} पता:\n{{address}}",
     "noAddress": "कोई पता उपलब्ध नहीं",
@@ -3967,7 +3970,7 @@
     "errorRateLimited": "बहुत अधिक प्रयास। थोड़ी देर बाद फिर कोशिश करें।",
     "errorInvalidAddress": "मान्य पता डालें: 0x के बाद 40 अक्षर।",
     "errorWalletRejected": "वॉलेट ने अनुरोध अस्वीकार कर दिया।",
-    "errorWalletNoAccount": "वॉलेट ने कोई Ethereum पता साझा नहीं किया। फिर कोशिश करें और कोई खाता चुनें।",
+    "errorWalletNoAccount": "वॉलेट ने कोई EVM/Base पता साझा नहीं किया। फिर कोशिश करें और कोई खाता चुनें।",
     "errorUnavailable": "Provian अभी Base पर इसकी पुष्टि नहीं कर सका। एक मिनट में फिर कोशिश करें।",
     "errorGeneric": "कुछ गलत हो गया। फिर कोशिश करें।"
   },
@@ -4546,8 +4549,9 @@
       "consequences": "इस टोकन से संपर्क करें तो:\n• इसका वास्तविक मूल्य नहीं है, यह असली {{assetSymbol}} नहीं है\n• इसे स्वीकृत या स्थानांतरित करने से वॉलेट खाली करने वाले कॉन्ट्रैक्ट का खतरा हो सकता है\n• इस चेन पर असली {{assetSymbol}} कॉन्ट्रैक्ट {{expectedAddress}} है",
       "recommendation": "इस टोकन से संपर्क न करें। इसे शेष राशि में अनदेखा करें। असली {{assetSymbol}} हमेशा मानक कॉन्ट्रैक्ट पते से आएगा।"
     },
-    "evmNetwork": "एक EVM नेटवर्क (Ethereum, Polygon आदि)",
-    "network": "नेटवर्क {{id}}"
+    "evmNetwork": "एक EVM नेटवर्क (Base, Arbitrum या Optimism)",
+    "network": "नेटवर्क {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {

@@ -23,7 +23,9 @@ import WalletConnectService, {
     WCSession,
     WCRequest,
     WCTransactionDetails,
+    extractProposalChains,
 } from '../../core/walletconnect/WalletConnectService';
+import { formatCaip2ChainName } from '../../core/chains/ChainConstants';
 import { decodeTypedData } from '../../core/walletconnect/decodeTypedData';
 import type { DecodedCall } from '../../core/walletconnect/decodeCalldata';
 import { makeFailClosedVerdict, type WalletConnectVerdict } from '../../core/walletconnect/WalletConnectGovernance';
@@ -100,14 +102,21 @@ const WalletConnectScreen = ({ navigation }: { navigation: { goBack: () => void 
             }
 
             const presentProposal = (rawProposal: unknown) => {
-                const p = rawProposal as { id: number; params: { proposer: { metadata: { name: string; description?: string; url: string; icons: string[] } }; requiredNamespaces?: Record<string, { chains?: string[] }> } };
+                const p = rawProposal as {
+                    id: number;
+                    params: {
+                        proposer: { metadata: { name: string; description?: string; url: string; icons: string[] } };
+                        requiredNamespaces?: Record<string, { chains?: string[] }>;
+                        optionalNamespaces?: Record<string, { chains?: string[] }>;
+                    };
+                };
                 setProposal({
                     id: p.id,
                     name: p.params.proposer.metadata.name,
                     description: p.params.proposer.metadata.description,
                     url: p.params.proposer.metadata.url,
                     icons: p.params.proposer.metadata.icons,
-                    chains: p.params.requiredNamespaces?.eip155?.chains || ['eip155:1'],
+                    chains: extractProposalChains(p.params),
                 });
                 setScreenState('proposal');
             };
@@ -913,14 +922,21 @@ const WalletConnectScreen = ({ navigation }: { navigation: { goBack: () => void 
                             <View style={styles.chainsContainer}>
                                 <Text style={styles.chainsLabel}>{t('walletConnect.requestedChains')}</Text>
                                 <View style={styles.chainsList}>
-                                    {proposal.chains.map((chain) => (
-                                        <View key={chain} style={styles.chainChip}>
-                                            <Text style={styles.chainChipText}>{chain}</Text>
+                                    {Array.from(new Set(proposal.chains.map(formatCaip2ChainName))).map((chainLabel) => (
+                                        <View key={chainLabel} style={styles.chainChip}>
+                                            <Text style={styles.chainChipText}>{chainLabel}</Text>
                                         </View>
                                     ))}
                                 </View>
                             </View>
                         )}
+
+                        <View style={styles.networkSupportBanner}>
+                            <Ionicons name="information-circle-outline" size={16} color={COLORS.primary} />
+                            <Text style={styles.networkSupportText}>
+                                {t('walletConnect.networkSupportNote')}
+                            </Text>
+                        </View>
 
                         <View style={styles.permissionsContainer}>
                             <Text style={styles.chainsLabel}>{t('walletConnect.permissions')}</Text>
@@ -1381,6 +1397,22 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontWeight: '500',
         color: COLORS.primary,
+    },
+    networkSupportBanner: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: SPACING.xs,
+        width: '100%',
+        backgroundColor: COLORS.surfaceHighlight,
+        borderRadius: BORDER_RADIUS.m,
+        padding: SPACING.s,
+        marginBottom: SPACING.s,
+    },
+    networkSupportText: {
+        flex: 1,
+        fontSize: 12,
+        color: COLORS.textSecondary,
+        lineHeight: 17,
     },
     permissionsContainer: {
         width: '100%',

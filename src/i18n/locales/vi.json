@@ -272,7 +272,8 @@
     "strongConfirmRequired": "Yêu cầu này cần bạn nhập {{phrase}} và chờ hết thời gian hạ nhiệt trước khi phê duyệt.",
     "provianReservedBlocked": "Đã chặn: ứng dụng này yêu cầu ví của bạn ký một tin nhắn tài khoản Provian. Provian không bao giờ yêu cầu bạn ký những tin nhắn đó qua ứng dụng khác.",
     "connectionFailed": "Kết nối thất bại",
-    "requestFailed": "Yêu cầu thất bại"
+    "requestFailed": "Yêu cầu thất bại",
+    "networkSupportNote": "WalletConnect chỉ kết nối dApp EVM (không hỗ trợ dApp Solana). Giao dịch chỉ gửi trên Base, Arbitrum và Optimism; mạng chính Ethereum dùng để đăng nhập và ký tin nhắn."
   },
   "swap": {
     "title": "Đổi token",
@@ -788,7 +789,9 @@
     "maxFeeTooHighTitle": "Không đủ trả phí",
     "maxFeeTooHigh": "Số dư {{symbol}} của bạn không đủ trả phí mạng.",
     "maxNoBalance": "Bạn không có {{symbol}} để gửi.",
-    "maxFeeUnavailable": "Không thể ước tính phí mạng. Hãy nhập số tiền."
+    "maxFeeUnavailable": "Không thể ước tính phí mạng. Hãy nhập số tiền.",
+    "unsupportedNetworkTitle": "Mạng không được hỗ trợ",
+    "unsupportedNetworkQr": "Mã QR này dành cho {{network}}. Provian chỉ gửi trên Base, Arbitrum, Optimism và Solana."
   },
   "profile": {
     "editProfile": "Chỉnh sửa hồ sơ",
@@ -852,7 +855,7 @@
       "isProvianFree": "Provian có miễn phí không?",
       "isProvianFreeA": "Ví và bằng chứng của bạn không có phí đăng ký, và việc tạo bằng chứng là miễn phí. Mỗi lần hoán đổi, dù cùng chuỗi hay xuyên chuỗi, đều tính phí Provian 0.25% cộng phí gas của mạng; bộ tổng hợp hoặc cầu nối định tuyến giao dịch có thể tính phí riêng, được hiển thị tách biệt trước khi bạn xác nhận. Đăng bài và nhắn tin trong Commons cần 15 PVT, bao gồm 7 ngày đăng bài và nhắn tin; số PVT này bị hủy, không trả cho ai. Tin nhắn gửi cho người bạn đã có cuộc trò chuyện hoặc công việc chung là miễn phí, và phí của các tổ chức được hiển thị cho từng thao tác của chúng. Thu nhập được quyết toán miễn phí theo lịch của Provian, hiện là 30 ngày một lần cho từng người nhận; quyết toán ngay tốn phí dịch vụ cố định $1 USDC.",
       "supportedChains": "Những chuỗi nào được hỗ trợ?",
-      "supportedChainsA": "Base, Arbitrum và Optimism (mạng Layer 2 tương thích EVM), cùng với Solana. Tất cả đều là mạng nhanh, phí thấp. Giữ và gửi SOL và USDC trên Solana, và hoán đổi giữa Solana và các chuỗi EVM.",
+      "supportedChainsA": "Base, Arbitrum và Optimism (mạng Layer 2 tương thích EVM), cùng với Solana. Tất cả đều là mạng nhanh, phí thấp. Giữ và gửi SOL, USDC, PYUSD, BONK, JUP và WIF trên Solana, và hoán đổi giữa Solana và các chuỗi EVM.",
       "pvtAndProvenance": "PVT & Xuất xứ",
       "whatArePEs": "Provenance Envelope (PE) là gì?",
       "whatArePEsA": "PE là bằng chứng có chữ ký, được nối chuỗi bằng hàm băm, về một hành động và bằng chứng đi kèm: bằng chứng mà bạn sở hữu. Cấp độ bằng chứng mô tả hành động được chứng kiến như thế nào; bản thân chúng không chứng minh được tính đúng đắn hay lợi ích xã hội. Mỗi hành động làm việc đều đúc PVT một lần theo giá trị được hỗ trợ tốt nhất.",
@@ -3021,8 +3024,8 @@
   },
   "receiveScreen": {
     "headerTitle": "Nhận",
-    "evmNote": "Dùng địa chỉ 0x này cho ETH và các tài sản ERC-20 (USDC, USDT, DAI, WETH, PVT) trên Base, Arbitrum, và Optimism.",
-    "solanaNote": "Dùng địa chỉ Solana này cho SOL và USDC trên Solana. Không gửi tài sản EVM đến đây.",
+    "evmNote": "Dùng địa chỉ 0x này cho ETH và các tài sản ERC-20 (USDC, USDC.e trên Arbitrum và Optimism, USDT, DAI, WETH, PVT) trên Base, Arbitrum, và Optimism.",
+    "solanaNote": "Dùng địa chỉ Solana này cho SOL, USDC, PYUSD, BONK, JUP và WIF trên Solana. Không gửi tài sản EVM đến đây.",
     "errorLoadAddresses": "Không thể tải địa chỉ ví",
     "shareMessage": "Địa chỉ Provian {{chain}} của tôi:\n{{address}}",
     "noAddress": "Không có địa chỉ khả dụng",
@@ -3967,7 +3970,7 @@
     "errorRateLimited": "Quá nhiều lần thử. Hãy thử lại sau ít phút.",
     "errorInvalidAddress": "Nhập địa chỉ hợp lệ: 0x theo sau là 40 ký tự.",
     "errorWalletRejected": "Ví đã từ chối yêu cầu.",
-    "errorWalletNoAccount": "Ví không chia sẻ địa chỉ Ethereum. Hãy thử lại và chọn một tài khoản.",
+    "errorWalletNoAccount": "Ví không chia sẻ địa chỉ EVM/Base. Hãy thử lại và chọn một tài khoản.",
     "errorUnavailable": "Provian chưa thể xác nhận điều này trên Base lúc này. Hãy thử lại sau một phút.",
     "errorGeneric": "Đã xảy ra lỗi. Hãy thử lại."
   },
@@ -4546,8 +4549,9 @@
       "consequences": "Nếu tương tác với token này:\n• Nó không có giá trị thật, không phải {{assetSymbol}} chính hãng\n• Phê duyệt hoặc chuyển nó có thể khiến ví bị hợp đồng rút sạch\n• Hợp đồng {{assetSymbol}} thật trên chuỗi này là {{expectedAddress}}",
       "recommendation": "Không tương tác với token này. Bỏ qua nó trong số dư. {{assetSymbol}} thật luôn đến từ địa chỉ hợp đồng chuẩn."
     },
-    "evmNetwork": "mạng EVM (Ethereum, Polygon, v.v.)",
-    "network": "Mạng {{id}}"
+    "evmNetwork": "mạng EVM (Base, Arbitrum hoặc Optimism)",
+    "network": "Mạng {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {

@@ -34,12 +34,14 @@ import {
     CHAINS,
     CHAIN_IDS,
     SOLANA_CHAIN_INFO,
+    formatEvmChainName,
     getChainIdFromAssetChain,
     getMultiChainToken,
     isMultiChainToken,
     getTokenChainsSortedByFee,
     formatFeeEstimate,
 } from '../../core/chains/ChainConstants';
+import { getActiveChains } from '../../core/chains/evm/config';
 
 import { useWalletStore } from '../../store/walletStore';
 import type { Asset } from '../../store/walletStore';
@@ -59,6 +61,7 @@ import {
     getSendableAssets,
     isSolanaTokenSend,
     offersEvmNetworkPicker,
+    resolveScannedQrAction,
     initialSendAsset, defaultSendChainId } from './sendAssetSelection';
 import BackButton, { BACK_BUTTON_SIZE } from '../../components/BackButton';
 import { assetUsdValue, formatUsd, hasKnownPrice } from '../../utils/fiatDisplay';
@@ -306,20 +309,31 @@ const SendScreen = ({ navigation, route }: any) => {
             Alert.alert(t('send.invalidAddress'), t('send.invalidAddressQr'));
             return;
         }
-        setRecipient(scanned.address);
-        setSelectedContactName('');
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        if (scanned.chain !== 'evm' || scanned.chainId === undefined || !selectedAsset || selectedAsset.chain === 'Solana') return;
-        const chainId = scanned.chainId;
-        if (isMultiChain && availableChains.some(c => c.chainId === chainId)) {
-            setSelectedChainId(chainId);
+        const action = resolveScannedQrAction(scanned, {
+            selectedAsset,
+            sendableAssets,
+            supportedEvmChainIds: getActiveChains().map(c => c.chainId),
+            isMultiChain,
+            availableChainIds: availableChains.map(c => c.chainId),
+        });
+        if (action.kind === 'unsupported_network') {
+            Alert.alert(
+                t('send.unsupportedNetworkTitle'),
+                t('send.unsupportedNetworkQr', { network: formatEvmChainName(action.chainId) }),
+            );
             return;
         }
-        // The same asset on the named network, when the wallet holds it there.
-        const sameAssetThere = sendableAssets.find(a => a.symbol === selectedAsset.symbol && a.chainId === chainId);
-        if (sameAssetThere && sameAssetThere !== selectedAsset) {
-            requestedChainIdRef.current = chainId;
-            setSelectedAsset(sameAssetThere);
+        setRecipient(action.address);
+        setSelectedContactName('');
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        if (action.nextAsset) {
+            requestedChainIdRef.current = action.requestedChainId ?? null;
+            setSelectedAsset(action.nextAsset);
+            if (action.nextAsset.chain === 'Solana') {
+                setSelectedChainId(null);
+            }
+        } else if (action.nextChainId !== undefined) {
+            setSelectedChainId(action.nextChainId);
         }
     };
 

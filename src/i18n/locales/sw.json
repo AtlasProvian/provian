@@ -272,7 +272,8 @@
     "strongConfirmRequired": "Ombi hili linakuhitaji uandike {{phrase}} na usubiri muda wa kutafakari kabla ya kuidhinisha.",
     "provianReservedBlocked": "Imezuiwa: programu hii iliomba pochi yako itie saini ujumbe wa akaunti ya Provian. Provian kamwe haikuombi utie saini ujumbe huo kupitia programu nyingine.",
     "connectionFailed": "Muunganisho umeshindwa",
-    "requestFailed": "Ombi limeshindwa"
+    "requestFailed": "Ombi limeshindwa",
+    "networkSupportNote": "WalletConnect huunganisha EVM dApps pekee (hakuna Solana dApps). Miamala hutumwa kwenye Base, Arbitrum, na Optimism pekee; Ethereum mainnet ni kwa kuingia na kusaini ujumbe."
   },
   "swap": {
     "title": "Badilisha Tokeni",
@@ -788,7 +789,9 @@
     "maxFeeTooHighTitle": "Haitoshi kwa ada",
     "maxFeeTooHigh": "Salio lako la {{symbol}} halitoshi kulipa ada ya mtandao.",
     "maxNoBalance": "Huna {{symbol}} ya kutuma.",
-    "maxFeeUnavailable": "Ada ya mtandao haikuweza kukadiriwa. Weka kiasi badala yake."
+    "maxFeeUnavailable": "Ada ya mtandao haikuweza kukadiriwa. Weka kiasi badala yake.",
+    "unsupportedNetworkTitle": "Mtandao Hautumiki",
+    "unsupportedNetworkQr": "Msimbo huu wa QR ni wa {{network}}. Provian hutuma kwenye Base, Arbitrum, Optimism, na Solana pekee."
   },
   "profile": {
     "editProfile": "Hariri Wasifu",
@@ -852,7 +855,7 @@
       "isProvianFree": "Je, Provian ni bure?",
       "isProvianFreeA": "Pochi na ushahidi wako havina usajili wa kulipia, na kuunda ushahidi ni bure. Kila ubadilishaji, ndani ya mnyororo mmoja au kati ya minyororo, hutoza ada ya Provian ya 0.25% pamoja na gesi ya mtandao; kijumlishi au daraja linalouelekeza linaweza kutoza ada yake, inayoonyeshwa kando kabla hujathibitisha. Kuchapisha na kutuma ujumbe kwenye Commons kunahitaji PVT 15, zinazojumuisha siku 7 za kuchapisha na kutuma ujumbe; PVT hizo zinaharibiwa, hazilipwi kwa mtu yeyote. Ujumbe kwa mtu ambaye tayari mna mazungumzo au kazi pamoja ni bure, na ada za taasisi huonyeshwa kwa shughuli zake. Mapato hulipwa kwa ratiba ya Provian, kwa sasa kila baada ya siku 30 kwa kila mpokeaji bila malipo; kuyalipa sasa kunagharimu ada ya huduma isiyobadilika ya $1 USDC.",
       "supportedChains": "Ni minyororo gani inayoungwa mkono?",
-      "supportedChainsA": "Base, Arbitrum, na Optimism (mitandao ya Layer 2 inayooana na EVM), pamoja na Solana. Yote ni mitandao ya haraka yenye ada za chini. Shikilia na tuma SOL na USDC kwenye Solana, na ubadilishe kati ya Solana na minyororo ya EVM.",
+      "supportedChainsA": "Base, Arbitrum, na Optimism (mitandao ya Layer 2 inayooana na EVM), pamoja na Solana. Yote ni mitandao ya haraka yenye ada za chini. Shikilia na tuma SOL, USDC, PYUSD, BONK, JUP, na WIF kwenye Solana, na ubadilishe kati ya Solana na minyororo ya EVM.",
       "pvtAndProvenance": "PVT na Provenance",
       "whatArePEs": "Provenance Envelopes (PE) ni nini?",
       "whatArePEsA": "PE imetiwa saini, uthibitisho wa hatua na ushahidi wake - uthibitisho unaomiliki. Madaraja ya ushahidi yanaeleza jinsi kitendo kilivyoshuhudiwa; wao wenyewe hawathibitishi usahihi au manufaa ya kijamii. Kila tendo la kazi huzalisha PVT mara moja kwa thamani inayoungwa mkono vyema zaidi.",
@@ -3021,8 +3024,8 @@
   },
   "receiveScreen": {
     "headerTitle": "Pokea",
-    "evmNote": "Tumia anwani hii ya 0x kwa ETH na mali za ERC-20 (USDC, USDT, DAI, WETH, PVT) kwenye Base, Arbitrum, na Optimism.",
-    "solanaNote": "Tumia anwani hii ya Solana kwa SOL na USDC kwenye Solana. Usitume mali za EVM hapa.",
+    "evmNote": "Tumia anwani hii ya 0x kwa ETH na mali za ERC-20 (USDC, USDC.e kwenye Arbitrum na Optimism, USDT, DAI, WETH, PVT) kwenye Base, Arbitrum, na Optimism.",
+    "solanaNote": "Tumia anwani hii ya Solana kwa SOL, USDC, PYUSD, BONK, JUP, na WIF kwenye Solana. Usitume mali za EVM hapa.",
     "errorLoadAddresses": "Imeshindwa kupakia anwani za pochi",
     "shareMessage": "Anwani yangu ya Provian ya {{chain}}:\n{{address}}",
     "noAddress": "Hakuna anwani inayopatikana",
@@ -3967,7 +3970,7 @@
     "errorRateLimited": "Majaribio mengi mno. Jaribu tena baada ya muda mfupi.",
     "errorInvalidAddress": "Weka anwani halali: 0x ikifuatwa na herufi 40.",
     "errorWalletRejected": "Pochi imekataa ombi.",
-    "errorWalletNoAccount": "Pochi haikushiriki anwani ya Ethereum. Jaribu tena na uchague akaunti.",
+    "errorWalletNoAccount": "Pochi haikushiriki anwani ya EVM/Base. Jaribu tena na uchague akaunti.",
     "errorUnavailable": "Provian haikuweza kuthibitisha hili kwenye Base kwa sasa. Jaribu tena baada ya dakika moja.",
     "errorGeneric": "Hitilafu imetokea. Jaribu tena."
   },
@@ -4546,8 +4549,9 @@
       "consequences": "Ukitumia tokeni hii:\n• Haina thamani halisi, si {{assetSymbol}} halisi\n• Kuiidhinisha au kuihamisha kunaweza kuhatarisha pochi yako kwa mkataba wa kuiba salio\n• Mkataba halisi wa {{assetSymbol}} kwenye mnyororo huu ni {{expectedAddress}}",
       "recommendation": "Usitumie tokeni hii. Ipuuze kwenye salio lako. {{assetSymbol}} halisi daima hutoka kwenye anwani kanoni ya mkataba."
     },
-    "evmNetwork": "mtandao wa EVM (Ethereum, Polygon, n.k.)",
-    "network": "Mtandao {{id}}"
+    "evmNetwork": "mtandao wa EVM (Base, Arbitrum, au Optimism)",
+    "network": "Mtandao {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {

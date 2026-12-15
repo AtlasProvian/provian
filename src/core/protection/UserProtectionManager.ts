@@ -5,6 +5,8 @@ import AddressHistoryService from './AddressHistoryService';
 import { KNOWN_SCAM_CONTRACTS, KNOWN_SCAM_DEPLOYERS } from '../../data/scam-contracts';
 import { resolveRelayBaseUrl } from '../relay/DevHostDiscovery';
 import { verifyTokenAddress, isVerifiableToken } from './TokenVerifier';
+import { SOLANA_CHAIN_ID_SENTINEL } from '../chains/ChainConstants';
+import { isValidSolanaAddress } from '../chains/AddressValidator';
 
 export interface TransactionWarning {
     id: string; // Unique identifier for tracking acknowledgment
@@ -269,12 +271,16 @@ If unsure, don't sign.`),
 
     // Helper methods
     private detectNetworkMismatch(address: string, networkId: number): string | null {
-        // Basic heuristics - in production, use proper address validation
-        if (address.startsWith('0x') && address.length === 42) {
-            // EVM address - check if we're on an EVM network
-            const evmNetworks = [1, 137, 56, 8453, 42161, 10]; // ETH, Polygon, BSC, Base, Arbitrum, Optimism
+        const trimmed = address.trim();
+        if (trimmed.startsWith('0x') && trimmed.length === 42) {
+            // Supported EVM send networks: Base, Arbitrum, Optimism (mainnet + Sepolia)
+            const evmNetworks = [8453, 42161, 10, 84532, 421614, 11155420];
             if (!evmNetworks.includes(networkId)) {
-                return translate('userProtection.evmNetwork', 'an EVM network (Ethereum, Polygon, etc.)');
+                return translate('userProtection.evmNetwork', 'an EVM network (Base, Arbitrum, or Optimism)');
+            }
+        } else if (isValidSolanaAddress(trimmed)) {
+            if (networkId !== SOLANA_CHAIN_ID_SENTINEL) {
+                return translate('userProtection.solanaNetwork', 'Solana');
             }
         }
 
@@ -282,13 +288,16 @@ If unsure, don't sign.`),
     }
 
     private getNetworkName(networkId: number): string {
+        if (networkId === SOLANA_CHAIN_ID_SENTINEL) {
+            return 'Solana';
+        }
         const names: Record<number, string> = {
-            1: 'Ethereum',
-            137: 'Polygon',
-            56: 'BNB Chain',
             8453: 'Base',
             42161: 'Arbitrum',
-            10: 'Optimism'
+            10: 'Optimism',
+            84532: 'Base Sepolia',
+            421614: 'Arbitrum Sepolia',
+            11155420: 'Optimism Sepolia',
         };
         return names[networkId] || translate('userProtection.network', `Network ${networkId}`, { id: networkId });
     }

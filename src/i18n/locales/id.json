@@ -272,7 +272,8 @@
     "strongConfirmRequired": "Permintaan ini mengharuskan Anda mengetik {{phrase}} dan menunggu masa tunggu selesai sebelum menyetujui.",
     "provianReservedBlocked": "Diblokir: aplikasi ini meminta dompet Anda menandatangani pesan akun Provian. Provian tidak pernah meminta Anda menandatangani pesan seperti itu melalui aplikasi lain.",
     "connectionFailed": "Koneksi gagal",
-    "requestFailed": "Permintaan gagal"
+    "requestFailed": "Permintaan gagal",
+    "networkSupportNote": "WalletConnect hanya menghubungkan dApp EVM (tidak mendukung dApp Solana). Transaksi hanya dikirim di Base, Arbitrum, dan Optimism; Ethereum mainnet hanya untuk masuk dan menandatangani pesan."
   },
   "swap": {
     "title": "Tukar Token",
@@ -788,7 +789,9 @@
     "maxFeeTooHighTitle": "Tidak cukup untuk biaya",
     "maxFeeTooHigh": "Saldo {{symbol}} Anda tidak cukup untuk biaya jaringan.",
     "maxNoBalance": "Anda tidak punya {{symbol}} untuk dikirim.",
-    "maxFeeUnavailable": "Biaya jaringan tidak dapat diperkirakan. Masukkan jumlah secara manual."
+    "maxFeeUnavailable": "Biaya jaringan tidak dapat diperkirakan. Masukkan jumlah secara manual.",
+    "unsupportedNetworkTitle": "Jaringan Tidak Didukung",
+    "unsupportedNetworkQr": "Kode QR ini untuk {{network}}. Provian hanya mengirim di Base, Arbitrum, Optimism, dan Solana."
   },
   "profile": {
     "editProfile": "Edit Profil",
@@ -852,7 +855,7 @@
       "isProvianFree": "Apakah Provian gratis?",
       "isProvianFreeA": "Dompet dan bukti Anda tanpa langganan, dan membuat bukti itu gratis. Setiap swap, dalam satu chain maupun lintas chain, dikenai biaya Provian 0,25% ditambah gas jaringan; agregator atau bridge yang merutekannya dapat mengenakan biayanya sendiri, yang ditampilkan terpisah sebelum Anda mengonfirmasi. Posting dan kirim pesan di Commons memerlukan 15 PVT, yang mencakup 7 hari posting dan kirim pesan; PVT itu dimusnahkan, tidak diberikan kepada siapa pun. Pesan ke orang yang sudah punya percakapan atau pekerjaan dengan Anda gratis, dan biaya institusi ditampilkan untuk operasinya. Penghasilan diselesaikan sesuai jadwal Provian, saat ini setiap 30 hari per penerima tanpa biaya; menyelesaikan sekarang dikenai biaya layanan tetap $1 USDC.",
       "supportedChains": "Jaringan apa yang didukung?",
-      "supportedChainsA": "Base, Arbitrum, dan Optimism (jaringan Layer 2 yang kompatibel dengan EVM), ditambah Solana. Semua jaringan cepat dengan biaya rendah. Simpan dan kirim SOL dan USDC di Solana, serta tukar antara Solana dan jaringan EVM.",
+      "supportedChainsA": "Base, Arbitrum, dan Optimism (jaringan Layer 2 yang kompatibel dengan EVM), ditambah Solana. Semua jaringan cepat dengan biaya rendah. Simpan dan kirim SOL, USDC, PYUSD, BONK, JUP, dan WIF di Solana, serta tukar antara Solana dan jaringan EVM.",
       "pvtAndProvenance": "PVT & Asal-Usul",
       "whatArePEs": "Apa itu Provenance Envelopes (PE)?",
       "whatArePEsA": "PE adalah bukti bertanda tangan dan berantai hash atas suatu tindakan beserta bukti pendukungnya: bukti milik Anda. Tingkat bukti menggambarkan bagaimana tindakan tersebut disaksikan; tingkat ini tidak dengan sendirinya membuktikan kebenaran atau manfaat sosial. Setiap tindakan kerja mencetak satu kali pada nilai terbaik yang didukungnya.",
@@ -3021,8 +3024,8 @@
   },
   "receiveScreen": {
     "headerTitle": "Terima",
-    "evmNote": "Gunakan alamat 0x ini untuk ETH dan aset ERC-20 (USDC, USDT, DAI, WETH, PVT) di Base, Arbitrum, dan Optimism.",
-    "solanaNote": "Gunakan alamat Solana ini untuk SOL dan USDC di Solana. Jangan kirim aset EVM ke sini.",
+    "evmNote": "Gunakan alamat 0x ini untuk ETH dan aset ERC-20 (USDC, USDC.e di Arbitrum dan Optimism, USDT, DAI, WETH, PVT) di Base, Arbitrum, dan Optimism.",
+    "solanaNote": "Gunakan alamat Solana ini untuk SOL, USDC, PYUSD, BONK, JUP, dan WIF di Solana. Jangan kirim aset EVM ke sini.",
     "errorLoadAddresses": "Tidak dapat memuat alamat dompet",
     "shareMessage": "Alamat {{chain}} Provian saya:\n{{address}}",
     "noAddress": "Tidak ada alamat tersedia",
@@ -3967,7 +3970,7 @@
     "errorRateLimited": "Terlalu banyak percobaan. Coba lagi sebentar lagi.",
     "errorInvalidAddress": "Masukkan alamat yang valid: 0x diikuti 40 karakter.",
     "errorWalletRejected": "Dompet menolak permintaan.",
-    "errorWalletNoAccount": "Dompet tidak membagikan alamat Ethereum. Coba lagi dan pilih akun.",
+    "errorWalletNoAccount": "Dompet tidak membagikan alamat EVM/Base. Coba lagi dan pilih akun.",
     "errorUnavailable": "Provian belum bisa mengonfirmasi ini di Base sekarang. Coba lagi dalam satu menit.",
     "errorGeneric": "Terjadi kesalahan. Coba lagi."
   },
@@ -4546,8 +4549,9 @@
       "consequences": "Jika berinteraksi dengan token ini:\n• Tidak bernilai nyata dan bukan {{assetSymbol}} asli\n• Menyetujui atau memindahkannya dapat mengekspos dompet ke kontrak penguras\n• Kontrak {{assetSymbol}} asli di rantai ini adalah {{expectedAddress}}",
       "recommendation": "Jangan berinteraksi dengan token ini. Abaikan dalam saldo. {{assetSymbol}} asli selalu berasal dari alamat kontrak kanonis."
     },
-    "evmNetwork": "jaringan EVM (Ethereum, Polygon, dan lainnya)",
-    "network": "Jaringan {{id}}"
+    "evmNetwork": "jaringan EVM (Base, Arbitrum, atau Optimism)",
+    "network": "Jaringan {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {

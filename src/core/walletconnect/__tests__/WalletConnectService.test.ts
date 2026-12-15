@@ -304,7 +304,10 @@ vi.mock('@walletconnect/web3wallet', () => ({
 // IMPORT SERVICE (after all mocks)
 // =============================================================================
 
-import WalletConnectService from '../WalletConnectService';
+import WalletConnectService, {
+    extractProposalChains,
+    resolveConnectedSessionChainId,
+} from '../WalletConnectService';
 import ProvenanceEnvelopeManager from '../../provenance/ProvenanceEnvelopeManager';
 import { ProvianReservedMessageError, PROVIAN_RESERVED_USER_MESSAGE } from '../provianReserved';
 import { ALLOWED_VECTORS, RESERVED_VECTORS } from './provianReservedVectors';
@@ -595,6 +598,70 @@ describe('WalletConnectService', () => {
                     originBinding: 'https://test-dapp.com',
                 }), expect.toSatisfy((value: unknown) => value === undefined || (typeof value === 'object' && value !== null && 'nativeId' in value))
             );
+        });
+
+        it('extractProposalChains reads required and optional namespaces without defaulting to eip155:1', () => {
+            expect(extractProposalChains({})).toEqual([]);
+            expect(extractProposalChains({
+                optionalNamespaces: { eip155: { chains: ['eip155:8453', 'eip155:42161'] } },
+            })).toEqual(['eip155:8453', 'eip155:42161']);
+            expect(extractProposalChains({
+                requiredNamespaces: { eip155: { chains: ['eip155:8453'] } },
+                optionalNamespaces: {
+                    eip155: { chains: ['eip155:8453', 'eip155:10', 'eip155:1'] },
+                    solana: { chains: ['solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'] },
+                },
+            })).toEqual([
+                'eip155:8453',
+                'eip155:10',
+                'eip155:1',
+                'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+            ]);
+        });
+
+        it('approveSession records the connected session chain instead of hardcoding chainId 1', async () => {
+            // 1. Required Base (8453)
+            capturedHandlers.sessionProposal?.(makeSessionProposal(PROPOSAL_ID));
+            await WalletConnectService.approveSession(PROPOSAL_ID, TEST_ADDRESS);
+            expect(ProvenanceEnvelopeManager.createEnvelope).toHaveBeenLastCalledWith(
+                expect.objectContaining({ chainId: 8453 }),
+                undefined,
+            );
+
+            // 2. Optional Arbitrum (42161) when requiredNamespaces is absent
+            capturedHandlers.sessionProposal?.({
+                id: PROPOSAL_ID + 1,
+                params: {
+                    proposer: {
+                        metadata: { name: 'Test dApp', url: 'https://test-dapp.com', icons: [] },
+                    },
+                    optionalNamespaces: { eip155: { chains: ['eip155:42161', 'eip155:1'] } },
+                },
+            });
+            await WalletConnectService.approveSession(PROPOSAL_ID + 1, TEST_ADDRESS);
+            expect(ProvenanceEnvelopeManager.createEnvelope).toHaveBeenLastCalledWith(
+                expect.objectContaining({ chainId: 42161 }),
+                undefined,
+            );
+
+            // 3. Mainnet-only required proposal still records chainId 1
+            capturedHandlers.sessionProposal?.({
+                id: PROPOSAL_ID + 2,
+                params: {
+                    proposer: {
+                        metadata: { name: 'SIWE dApp', url: 'https://siwe.example', icons: [] },
+                    },
+                    requiredNamespaces: { eip155: { chains: ['eip155:1'] } },
+                },
+            });
+            await WalletConnectService.approveSession(PROPOSAL_ID + 2, TEST_ADDRESS);
+            expect(ProvenanceEnvelopeManager.createEnvelope).toHaveBeenLastCalledWith(
+                expect.objectContaining({ chainId: 1 }),
+                undefined,
+            );
+
+            // 4. Fallback when no proposal chains exist prefers active L2 over mainnet
+            expect(resolveConnectedSessionChainId(undefined, [`eip155:8453`, `eip155:1`], [8453, 42161])).toBe(8453);
         });
 
         it('approveSession passes correct namespaces with accounts for all active chains + ETH mainnet', async () => {

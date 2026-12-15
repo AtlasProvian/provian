@@ -170,11 +170,23 @@ export const MULTI_CHAIN_TOKENS: MultiChainToken[] = [
         isStablecoin: true,
         chains: [
             {
+                chainId: CHAIN_IDS.BASE,
+                address: requireTokenAddress(CHAIN_IDS.BASE, 'USDT'),
+                decimals: 6,
+                feeEstimateUsd: 0.01,
+                isPreferred: true,
+            },
+            {
                 chainId: CHAIN_IDS.ARBITRUM,
                 address: requireTokenAddress(CHAIN_IDS.ARBITRUM, 'USDT'),
                 decimals: 6,
                 feeEstimateUsd: 0.02,
-                isPreferred: true,
+            },
+            {
+                chainId: CHAIN_IDS.OPTIMISM,
+                address: requireTokenAddress(CHAIN_IDS.OPTIMISM, 'USDT'),
+                decimals: 6,
+                feeEstimateUsd: 0.02,
             },
         ],
     },
@@ -254,4 +266,46 @@ export function formatFeeEstimate(feeUsd: number): string {
         return `~$${feeUsd.toFixed(2)}`;
     }
     return `~$${feeUsd.toFixed(0)}+`;
+}
+
+const KNOWN_EVM_CHAIN_NAMES: Record<number, string> = {
+    [CHAIN_IDS.BASE]: 'Base',
+    [CHAIN_IDS.ARBITRUM]: 'Arbitrum',
+    [CHAIN_IDS.OPTIMISM]: 'Optimism',
+    84532: 'Base Sepolia',
+    421614: 'Arbitrum Sepolia',
+    11155420: 'Optimism Sepolia',
+    1: 'Ethereum',
+    137: 'Polygon',
+    56: 'BNB Chain',
+    43114: 'Avalanche',
+    324: 'zkSync Era',
+    59144: 'Linea',
+    534352: 'Scroll',
+    100: 'Gnosis',
+    250: 'Fantom',
+    42220: 'Celo',
+};
+
+/**
+ * Format a numeric EVM chain ID into a human-readable network name.
+ */
+export function formatEvmChainName(chainId: number): string {
+    return KNOWN_EVM_CHAIN_NAMES[chainId] ?? `Chain ${chainId}`;
+}
+
+/**
+ * Format a CAIP-2 chain identifier (e.g. `eip155:8453`, `solana:...`) into a human-readable name.
+ */
+export function formatCaip2ChainName(caip2: string): string {
+    if (caip2.startsWith('eip155:')) {
+        const parsed = Number(caip2.slice('eip155:'.length));
+        if (Number.isSafeInteger(parsed) && parsed > 0) {
+            return formatEvmChainName(parsed);
+        }
+    }
+    if (caip2.startsWith('solana:')) {
+        return 'Solana';
+    }
+    return caip2;
 }

@@ -7,9 +7,9 @@
 // the rest of the stack pointed at the live one (see audit doc
 // `docs/audit/doc_code_reconciliation_2026_05.md`, V-1/V-2/V-3).
 //
-// Provian also supports Solana (SOL native + USDC on Solana) as a wallet
+// Provian also supports Solana (SOL, USDC, PYUSD, BONK, JUP, WIF) as a wallet
 // asset for hold/send/receive/swap, but this allow-list is EVM-scoped:
-// it verifies EVM ERC-20 contract addresses only. Solana USDC mint
+// it verifies EVM ERC-20 contract addresses only. Solana token mint
 // verification is handled separately in the Solana history parser, not
 // here. (PVT remains a Base-only ERC-20; there is no PVT on Solana.)
 //
@@ -27,41 +27,30 @@ interface TokenInfo {
     issuer: string;
 }
 
-// Per-symbol metadata for tokens whose address is sourced from EVMConfig.
+// Per-symbol metadata for tokens whose address is sourced from TOKEN_ADDRESSES.
 // Decimals/name/issuer are stable per-symbol; per-chain "issuer" variations
 // for WETH (e.g. "Base" vs "Arbitrum") were stylistic-only and were
 // collapsed to a single canonical string here.
 const EVM_TOKEN_META: Record<string, Omit<TokenInfo, 'address'>> = {
     USDC: { decimals: 6, name: 'USD Coin', issuer: 'Circle' },
+    'USDC.e': { decimals: 6, name: 'Bridged USD Coin', issuer: 'Circle' },
     USDT: { decimals: 6, name: 'Tether USD', issuer: 'Tether' },
     DAI: { decimals: 18, name: 'Dai Stablecoin', issuer: 'MakerDAO' },
     WETH: { decimals: 18, name: 'Wrapped Ether', issuer: 'WETH' },
 };
 
-// Symbols this allow-list publishes per Provian chain. Restricting to an
-// explicit set keeps backward compatibility - symbols not previously
-// surfaced (e.g. DAI on Base, USDC.e on Arb/Op) stay out unless we
-// deliberately add them.
-const EVM_CHAIN_SYMBOLS: Record<number, readonly string[]> = {
-    8453: ['USDC', 'WETH'],                 // Base mainnet
-    42161: ['USDC', 'USDT', 'WETH'],        // Arbitrum One
-    10: ['USDC', 'USDT', 'WETH'],           // Optimism
-    84532: ['USDC', 'WETH'],                // Base Sepolia
-    421614: ['USDC', 'WETH'],               // Arbitrum Sepolia
-    11155420: ['USDC', 'WETH'],             // Optimism Sepolia
-};
-
+// Publish every canonical token configured in TOKEN_ADDRESSES so RiskEngine /
+// TokenVerifier never flags a real supported token as unverified.
 function buildEvmEntries(): Record<number, Record<string, TokenInfo>> {
     const out: Record<number, Record<string, TokenInfo>> = {};
-    for (const [chainIdStr, symbols] of Object.entries(EVM_CHAIN_SYMBOLS)) {
+    for (const [chainIdStr, chainAddresses] of Object.entries(TOKEN_ADDRESSES)) {
         const chainId = Number(chainIdStr);
-        const chainAddresses = TOKEN_ADDRESSES[chainId];
-        if (!chainAddresses) continue;
         const entry: Record<string, TokenInfo> = {};
-        for (const symbol of symbols) {
-            const address = chainAddresses[symbol];
+        for (const [symbol, address] of Object.entries(chainAddresses)) {
             const meta = EVM_TOKEN_META[symbol];
-            if (!address || !meta) continue;
+            if (!meta) {
+                throw new Error(`[verified-tokens] Missing metadata for canonical token ${symbol} on chain ${chainId}`);
+            }
             entry[symbol] = { address, ...meta };
         }
         if (Object.keys(entry).length > 0) {
@@ -188,6 +177,7 @@ export const HIGH_RISK_SYMBOLS = [
 // Expected decimals for stablecoins (most common attack vector)
 export const EXPECTED_DECIMALS: Record<string, number> = {
     USDC: 6,
+    'USDC.e': 6,
     USDT: 6,
     DAI: 18,
     BUSD: 18,

@@ -272,7 +272,8 @@
     "strongConfirmRequired": "This request needs you to type {{phrase}} and wait for the cooling-off before approving.",
     "provianReservedBlocked": "Blocked: this app asked your wallet to sign a Provian account message. Provian never asks you to sign those through another app.",
     "connectionFailed": "Connection failed",
-    "requestFailed": "Request failed"
+    "requestFailed": "Request failed",
+    "networkSupportNote": "WalletConnect connects EVM dApps only (no Solana dApps). Transactions send on Base, Arbitrum, and Optimism only; Ethereum mainnet is for sign-in and message signing."
   },
   "swap": {
     "title": "Exchange Tokens",
@@ -788,7 +789,9 @@
     "maxFeeTooHighTitle": "Not enough for the fee",
     "maxFeeTooHigh": "Your {{symbol}} balance does not cover the network fee.",
     "maxNoBalance": "You have no {{symbol}} to send.",
-    "maxFeeUnavailable": "The network fee could not be estimated. Enter an amount instead."
+    "maxFeeUnavailable": "The network fee could not be estimated. Enter an amount instead.",
+    "unsupportedNetworkTitle": "Unsupported Network",
+    "unsupportedNetworkQr": "This QR code is for {{network}}. Provian sends on Base, Arbitrum, Optimism, and Solana only."
   },
   "profile": {
     "editProfile": "Edit Profile",
@@ -852,7 +855,7 @@
       "isProvianFree": "Is Provian free?",
       "isProvianFreeA": "Your wallet and proofs have no subscription, and creating proof is free. Every swap, same-chain or cross-chain, charges a 0.25% Provian fee plus network gas; the aggregator or bridge that routes it may charge its own fee, shown separately before you confirm. Posting and messaging in the Commons take 15 PVT, which covers 7 days of posting and messaging; the PVT is destroyed, not paid to anyone. Messages to someone you already have a conversation or job with are free, and institution fees are shown for their operations. Earnings settle on a schedule Provian sets, currently every 30 days per payee for free; settling now costs a flat $1 USDC service fee.",
       "supportedChains": "Which chains are supported?",
-      "supportedChainsA": "Base, Arbitrum, and Optimism (EVM-compatible Layer 2 networks), plus Solana. All low-fee, fast networks. Hold and send SOL and USDC on Solana, and swap between Solana and the EVM chains.",
+      "supportedChainsA": "Base, Arbitrum, and Optimism (EVM-compatible Layer 2 networks), plus Solana. All low-fee, fast networks. Hold and send SOL, USDC, PYUSD, BONK, JUP, and WIF on Solana, and swap between Solana and the EVM chains.",
       "pvtAndProvenance": "PVT & Provenance",
       "whatArePEs": "What are Provenance Envelopes (PEs)?",
       "whatArePEsA": "A PE is signed, hash-chained proof of an action and its evidence — proof you own. Evidence grades describe how the action was witnessed; they do not by themselves prove correctness or social benefit. Every act of work mints once at its best-supported value.",
@@ -3021,8 +3024,8 @@
   },
   "receiveScreen": {
     "headerTitle": "Receive",
-    "evmNote": "Use this 0x address for ETH and ERC-20 assets (USDC, USDT, DAI, WETH, PVT) on Base, Arbitrum, and Optimism.",
-    "solanaNote": "Use this Solana address for SOL and USDC on Solana. Do not send EVM assets here.",
+    "evmNote": "Use this 0x address for ETH and ERC-20 assets (USDC, USDC.e on Arbitrum and Optimism, USDT, DAI, WETH, PVT) on Base, Arbitrum, and Optimism.",
+    "solanaNote": "Use this Solana address for SOL, USDC, PYUSD, BONK, JUP, and WIF on Solana. Do not send EVM assets here.",
     "errorLoadAddresses": "Could not load wallet addresses",
     "shareMessage": "My Provian {{chain}} address:\n{{address}}",
     "noAddress": "No address available",
@@ -3967,7 +3970,7 @@
     "errorRateLimited": "Too many attempts. Try again in a little while.",
     "errorInvalidAddress": "Enter a valid address: 0x followed by 40 characters.",
     "errorWalletRejected": "The wallet declined the request.",
-    "errorWalletNoAccount": "The wallet didn't share an Ethereum address. Try again and pick an account.",
+    "errorWalletNoAccount": "The wallet didn't share an EVM/Base address. Try again and pick an account.",
     "errorUnavailable": "Provian couldn't confirm this against Base right now. Try again in a minute.",
     "errorGeneric": "Something went wrong. Try again."
   },
@@ -4546,8 +4549,9 @@
       "consequences": "If you interact with this token:\n• It has no real value - it is not genuine {{assetSymbol}}\n• Approving or transferring it could expose your wallet to a drainer contract\n• The real {{assetSymbol}} contract on this chain is {{expectedAddress}}",
       "recommendation": "Do not interact with this token. Ignore it in your balance. Real {{assetSymbol}} will always come from the canonical contract address."
     },
-    "evmNetwork": "an EVM network (Ethereum, Polygon, etc.)",
-    "network": "Network {{id}}"
+    "evmNetwork": "an EVM network (Base, Arbitrum, or Optimism)",
+    "network": "Network {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {

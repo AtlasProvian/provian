@@ -273,7 +273,8 @@
     "strongConfirmRequired": "このリクエストを承認するには、{{phrase}} と入力し、冷却期間が終わるまで待つ必要があります。",
     "provianReservedBlocked": "ブロックしました：このアプリがあなたのウォレットに Provian アカウントのメッセージへの署名を求めました。Provian が他のアプリを通じてそのような署名を求めることはありません。",
     "connectionFailed": "接続に失敗しました",
-    "requestFailed": "リクエストに失敗しました"
+    "requestFailed": "リクエストに失敗しました",
+    "networkSupportNote": "WalletConnect は EVM dApp のみに対応しています（Solana dApp には非対応）。トランザクションの送信は Base、Arbitrum、Optimism のみで、Ethereum メインネットはサインインとメッセージ署名専用です。"
   },
   "swap": {
     "title": "トークン交換",
@@ -789,7 +790,9 @@
     "maxFeeTooHighTitle": "手数料に足りません",
     "maxFeeTooHigh": "{{symbol}}の残高ではネットワーク手数料をまかなえません。",
     "maxNoBalance": "送れる{{symbol}}がありません。",
-    "maxFeeUnavailable": "ネットワーク手数料を見積もれませんでした。金額を入力してください。"
+    "maxFeeUnavailable": "ネットワーク手数料を見積もれませんでした。金額を入力してください。",
+    "unsupportedNetworkTitle": "非対応のネットワーク",
+    "unsupportedNetworkQr": "この QR コードは {{network}} 用です。Provian が送信できるのは Base、Arbitrum、Optimism、Solana のみです。"
   },
   "profile": {
     "editProfile": "プロフィールを編集",
@@ -853,7 +856,7 @@
       "isProvianFree": "Provian は無料ですか？",
       "isProvianFreeA": "ウォレットと証明に購読料はなく、証明の作成は無料です。スワップには、同一チェーンでもクロスチェーンでも毎回 0.25% の Provian 手数料とネットワークのガス代がかかります。経路を担うアグリゲーターやブリッジが独自の手数料を請求する場合があり、確認前に別途表示されます。コモンズでの投稿とメッセージには 15 PVT が必要で、7日間の投稿とメッセージが含まれます。PVT は消滅し、誰にも支払われません。すでに会話や仕事のやりとりがある相手へのメッセージは無料で、各機関の操作には手数料が表示されます。報酬はProvianのスケジュールに従い、現在は受取人ごとに30日ごと無料で精算されます。今すぐ精算するには一律 1 USDC のサービス料がかかります。",
       "supportedChains": "対応チェーンは？",
-      "supportedChainsA": "Base、Arbitrum、Optimism（EVM 互換の Layer 2 ネットワーク）に加えて Solana。すべて低手数料で高速なネットワークです。Solana 上で SOL と USDC を保有・送信でき、Solana と EVM チェーンの間でスワップできます。",
+      "supportedChainsA": "Base、Arbitrum、Optimism（EVM 互換の Layer 2 ネットワーク）に加えて Solana。すべて低手数料で高速なネットワークです。Solana 上で SOL、USDC、PYUSD、BONK、JUP、WIF を保有・送信でき、Solana と EVM チェーンの間でスワップできます。",
       "pvtAndProvenance": "PVT とプロヴェナンス",
       "whatArePEs": "Provenance Envelope (PE) とは？",
       "whatArePEsA": "PE は、アクションとその証拠の署名されたハッシュチェーンされた証拠、つまりあなたが所有する証拠です。証拠等級は、行為がどのように目撃されたかを説明します。それらはそれ自体で正しさや社会的利益を証明するものではありません。すべての作業行為は、最もサポートされている値で 一度だけ鋳造されます。",
@@ -3022,8 +3025,8 @@
   },
   "receiveScreen": {
     "headerTitle": "受け取る",
-    "evmNote": "この 0x アドレスは、Base、Arbitrum、Optimism 上の ETH および ERC-20 資産（USDC、USDT、DAI、WETH、PVT）に使用します。",
-    "solanaNote": "この Solana アドレスは、Solana 上の SOL と USDC に使用します。EVM 資産をここに送らないでください。",
+    "evmNote": "この 0x アドレスは、Base、Arbitrum、Optimism 上の ETH および ERC-20 資産（USDC、Arbitrum・Optimism の USDC.e、USDT、DAI、WETH、PVT）に使用します。",
+    "solanaNote": "この Solana アドレスは、Solana 上の SOL、USDC、PYUSD、BONK、JUP、WIF に使用します。EVM 資産をここに送らないでください。",
     "errorLoadAddresses": "ウォレットアドレスを読み込めませんでした",
     "shareMessage": "Provian の {{chain}} アドレス:\n{{address}}",
     "noAddress": "利用可能なアドレスがありません",
@@ -3968,7 +3971,7 @@
     "errorRateLimited": "試行回数が多すぎます。しばらくしてからもう一度お試しください。",
     "errorInvalidAddress": "有効なアドレスを入力してください: 0x に続く40文字です。",
     "errorWalletRejected": "ウォレットがリクエストを拒否しました。",
-    "errorWalletNoAccount": "ウォレットが Ethereum アドレスを共有しませんでした。もう一度試してアカウントを選択してください。",
+    "errorWalletNoAccount": "ウォレットが EVM/Base アドレスを共有しませんでした。もう一度試してアカウントを選択してください。",
     "errorUnavailable": "Provian は現在 Base 上でこれを確認できませんでした。1分後にもう一度お試しください。",
     "errorGeneric": "問題が発生しました。もう一度お試しください。"
   },
@@ -4547,8 +4550,9 @@
       "consequences": "このトークンを操作すると：\n• 実際の価値はありません。本物の {{assetSymbol}} ではありません\n• 承認や転送によりウォレットを空にするコントラクトにさらされる可能性があります\n• このチェーン上の本物の {{assetSymbol}} コントラクトは {{expectedAddress}} です",
       "recommendation": "このトークンを操作しないでください。残高にあっても無視してください。本物の {{assetSymbol}} は常に正規のコントラクトアドレスから来ます。"
     },
-    "evmNetwork": "EVM ネットワーク（Ethereum、Polygon など）",
-    "network": "ネットワーク {{id}}"
+    "evmNetwork": "EVM ネットワーク（Base、Arbitrum、Optimism）",
+    "network": "ネットワーク {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {

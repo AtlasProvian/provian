@@ -20,7 +20,7 @@ import PeCustodyCard from '../../components/PeCustodyCard';
 import ArchiveCard from '../../components/ArchiveCard';
 import NotificationService, { NotificationPreferences } from '../../services/NotificationService';
 import { useWalletStore } from '../../store/walletStore';
-import TransactionHistoryService from '../../core/history/TransactionHistoryService';
+import TransactionHistoryService, { type ChainType as HistoryChainType } from '../../core/history/TransactionHistoryService';
 import EnvironmentAttestation from '../../core/agents/EnvironmentAttestation';
 import { useTheme } from '../../theme';
 import { useBiometricLabel } from '../../core/security/biometricLabel';
@@ -40,7 +40,7 @@ const AUTO_LOCK_TIMEOUT_KEY = '@provian_auto_lock_timeout';
 
 const SettingsScreen = ({ navigation }: any) => {
     const { t } = useTranslation();
-    const { isOffline, setOffline, isDataSaver, setDataSaver, address, assets, resetOnboarding } = useWalletStore();
+    const { isOffline, setOffline, isDataSaver, setDataSaver, address, solanaAddress, assets, resetOnboarding } = useWalletStore();
     const { colors: themeColors } = useTheme();
     const bio = useBiometricLabel();
 
@@ -359,7 +359,13 @@ const SettingsScreen = ({ navigation }: any) => {
 
     const handleExportHistory = async () => {
         try {
-            const result = await TransactionHistoryService.getTransactions(address, { limit: 1000 });
+            const txAddresses: Record<HistoryChainType, string> = {
+                Base: address,
+                Arbitrum: address,
+                Optimism: address,
+                Solana: solanaAddress || '',
+            };
+            const result = await TransactionHistoryService.getTransactions(txAddresses, { limit: 1000 });
 
             if (result.items.length === 0) {
                 Alert.alert(t('settings.noTransactions'), t('settings.noTransactionsMsg'));

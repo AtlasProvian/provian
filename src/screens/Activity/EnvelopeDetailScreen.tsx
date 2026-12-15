@@ -33,8 +33,8 @@ import ProvenanceEnvelopeManager from '../../core/provenance/ProvenanceEnvelopeM
 import type { RiskLevel } from '../../core/provenance/types';
 import RelayAPIService from '../../services/RelayAPIService';
 import type { PVTHistoryEntry } from '../../services/RelayAPIService';
-import TransactionHistoryService from '../../core/history/TransactionHistoryService';
-import type { Transaction } from '../../core/history/TransactionHistoryService';
+import TransactionHistoryService, { type ChainType as HistoryChainType, type Transaction } from '../../core/history/TransactionHistoryService';
+import { findMatchingEnvelopeTransaction } from '../../core/history/matchEnvelopeTransaction';
 import { useWalletStore } from '../../store/walletStore';
 import { getActionTypeDisplay, getActionTypeDescription, hasActionTypeDescription } from '../../utils/actionTypeDisplay';
 import { buildEarningChip } from '../../utils/peDisposition';
@@ -55,11 +55,6 @@ import { agentNameForRecord, loadAgentNameMaps } from '../../core/agents/agentNa
 // transaction. Used to gate the "View Transaction" cross-link below - only
 // PEs of these types are candidates for matching against on-chain history.
 const CRYPTO_TX_ACTION_TYPES = new Set(['send', 'receive', 'swap', 'approve']);
-
-// Tolerance for matching a PE to a Transaction by timestamp. The PE is
-// usually created within seconds of the on-chain confirmation, but allow
-// 5 minutes either way to absorb client clock skew + chain finality delay.
-const PE_TX_MATCH_WINDOW_MS = 5 * 60 * 1000;
 
 const RISK_COLORS: Record<RiskLevel, string> = {
     low: '#4CC38A',
@@ -134,6 +129,7 @@ export default function EnvelopeDetailScreen({
     const { t, i18n } = useTranslation();
     const { envelopeId } = route.params;
     const walletAddress = useWalletStore((s) => s.address);
+    const solanaAddress = useWalletStore((s) => s.solanaAddress);
     const [envelope, setEnvelope] = useState<EnvelopeDetailView | null>(null);
     const [recordKind, setRecordKind] = useState<'v1' | 'v2' | 'projection'>('projection');
     const [rawEnvelope, setRawEnvelope] = useState<unknown>(null);
@@ -278,46 +274,31 @@ export default function EnvelopeDetailScreen({
         return () => { cancelled = true; };
     }, [envelopeId]);
 
-    // Cross-link: PE → Transaction
+    // Cross-link: match this PE against the user's on-chain transaction history across
+    // Base, Arbitrum, Optimism, and Solana so we can surface "View Transaction".
+    // Matching uses three independent signals:
+    //   1. The transaction's symbol matches PE.asset_symbol (or swap destination)
+    //   2. The transaction's counterparty matches PE.counterparty_address
+    //   3. The transaction's timestamp is within ±5 minutes of the PE
     //
-    // ProvenanceEnvelope doesn't carry a `tx_hash` field directly, so we
-    // can't look up an on-chain transaction by hash from the PE. Instead,
-    // we fetch the user's recent transactions via TransactionHistoryService
-    // (Alchemy on-chain history) and search for one that matches this PE
-    // by:
-    //   1. The PE's action_type is a crypto-tx type (send/receive/swap/...)
-    //   2. The transaction's symbol matches PE.asset_symbol
-    //   3. The transaction's counterparty matches PE.counterparty_address
-    //   4. The transaction's timestamp is within ±5 minutes of the PE
-    //
-    // If exactly one match is found we surface a "View Transaction" button.
-    // No match means the PE is for a transaction we can't find on-chain
-    // (could be on a non-EVM chain we don't support, could be older than
-    // Alchemy's history window, etc.) and the button is hidden.
+    // If a match is found we surface a "View Transaction" button; otherwise it stays hidden.
     useEffect(() => {
-        if (!envelope || !walletAddress) return;
+        if (!envelope || (!walletAddress && !solanaAddress)) return;
         if (!CRYPTO_TX_ACTION_TYPES.has(envelope.action_type)) return;
 
         let cancelled = false;
         (async () => {
             try {
-                const result = await TransactionHistoryService.getTransactions(walletAddress, { limit: 100 });
+                const txAddresses: Record<HistoryChainType, string> = {
+                    Base: walletAddress,
+                    Arbitrum: walletAddress,
+                    Optimism: walletAddress,
+                    Solana: solanaAddress || '',
+                };
+                const result = await TransactionHistoryService.getTransactions(txAddresses, { limit: 100 });
                 if (cancelled) return;
 
-                const peSymbol = (envelope.asset_symbol || '').toLowerCase();
-                const peCounterparty = (envelope.counterparty_address || '').toLowerCase();
-                const peTimestamp = envelope.timestamp;
-
-                const match = result.items.find((tx) => {
-                    if (Math.abs(tx.timestamp - peTimestamp) > PE_TX_MATCH_WINDOW_MS) return false;
-                    if (peSymbol && tx.symbol.toLowerCase() !== peSymbol) return false;
-                    if (peCounterparty) {
-                        const txCounterparty = (tx.type === 'received' ? tx.from : tx.to).toLowerCase();
-                        if (txCounterparty !== peCounterparty) return false;
-                    }
-                    return true;
-                });
-
+                const match = findMatchingEnvelopeTransaction(envelope, result.items);
                 if (match) {
                     setMatchedTransaction(match);
                 }
@@ -327,7 +308,7 @@ export default function EnvelopeDetailScreen({
             }
         })();
         return () => { cancelled = true; };
-    }, [envelope, walletAddress]);
+    }, [envelope, walletAddress, solanaAddress]);
 
     if (loading) {
         return (

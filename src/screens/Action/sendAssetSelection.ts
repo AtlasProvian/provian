@@ -1,5 +1,6 @@
 import type { Asset } from '../../store/walletStore';
 import { getChainIdFromAssetChain } from '../../core/chains/ChainConstants';
+import type { ScannedAddress } from '../../core/wallet/addressQr';
 
 /**
  * A sendable asset. PVT9 is a real, first-party sendable ERC-20 :
@@ -123,4 +124,85 @@ export function initialSwapPair(
     const same = (asset: Asset | null) => asset !== null && asset.symbol === named.symbol && asset.chain === named.chain;
     const to = same(defaultTo) ? (assets.find((asset) => !same(asset)) ?? null) : defaultTo;
     return { from: named, to };
+}
+
+export type ScannedQrAction =
+    | { readonly kind: 'unsupported_network'; readonly chainId: number }
+    | {
+        readonly kind: 'accept';
+        readonly address: string;
+        readonly nextAsset?: Asset;
+        readonly nextChainId?: number;
+        readonly requestedChainId?: number;
+      };
+
+/**
+ * Decide how SendScreen should react to a parsed address QR code:
+ * - Refuse an EIP-681 QR targeting an EVM chain Provian does not send on.
+ * - When the scanned chain family (Solana vs EVM) differs from the currently
+ *   selected asset, switch to the same symbol on the scanned chain if held.
+ * - When an EVM QR names a supported chainId, select that network or asset row.
+ */
+export function resolveScannedQrAction(
+    scanned: ScannedAddress,
+    context: {
+        readonly selectedAsset: Asset | null;
+        readonly sendableAssets: readonly Asset[];
+        readonly supportedEvmChainIds: readonly number[];
+        readonly isMultiChain: boolean;
+        readonly availableChainIds: readonly number[];
+    },
+): ScannedQrAction {
+    if (
+        scanned.chain === 'evm' &&
+        scanned.chainId !== undefined &&
+        !context.supportedEvmChainIds.includes(scanned.chainId)
+    ) {
+        return { kind: 'unsupported_network', chainId: scanned.chainId };
+    }
+
+    const { selectedAsset, sendableAssets, isMultiChain, availableChainIds } = context;
+    if (!selectedAsset) {
+        return { kind: 'accept', address: scanned.address };
+    }
+
+    if (scanned.chain === 'solana' && selectedAsset.chain !== 'Solana') {
+        const match = sendableAssets.find(
+            (a) => a.symbol === selectedAsset.symbol && a.chain === 'Solana',
+        );
+        return match
+            ? { kind: 'accept', address: scanned.address, nextAsset: match }
+            : { kind: 'accept', address: scanned.address };
+    }
+
+    if (scanned.chain === 'evm' && selectedAsset.chain === 'Solana') {
+        const match =
+            (scanned.chainId !== undefined
+                ? sendableAssets.find((a) => a.symbol === selectedAsset.symbol && a.chainId === scanned.chainId)
+                : undefined)
+            ?? sendableAssets.find((a) => a.symbol === selectedAsset.symbol && a.chain !== 'Solana');
+        return match
+            ? { kind: 'accept', address: scanned.address, nextAsset: match, requestedChainId: scanned.chainId }
+            : { kind: 'accept', address: scanned.address };
+    }
+
+    if (scanned.chain === 'evm' && scanned.chainId !== undefined && selectedAsset.chain !== 'Solana') {
+        const chainId = scanned.chainId;
+        if (isMultiChain && availableChainIds.includes(chainId)) {
+            return { kind: 'accept', address: scanned.address, nextChainId: chainId };
+        }
+        const sameAssetThere = sendableAssets.find(
+            (a) => a.symbol === selectedAsset.symbol && a.chainId === chainId,
+        );
+        if (sameAssetThere && sameAssetThere !== selectedAsset) {
+            return {
+                kind: 'accept',
+                address: scanned.address,
+                nextAsset: sameAssetThere,
+                requestedChainId: chainId,
+            };
+        }
+    }
+
+    return { kind: 'accept', address: scanned.address };
 }

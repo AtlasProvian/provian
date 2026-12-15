@@ -32,7 +32,7 @@ Your wallet and proofs have no subscription, and creating proof is free. Every s
 
 ### Which chains are supported? <!-- app:supportedChains -->
 
-Base, Arbitrum, and Optimism (EVM-compatible Layer 2 networks), plus Solana. All low-fee, fast networks. Hold and send SOL and USDC on Solana, and swap between Solana and the EVM chains.
+Base, Arbitrum, and Optimism (EVM-compatible Layer 2 networks), plus Solana. All low-fee, fast networks. Hold and send SOL, USDC, PYUSD, BONK, JUP, and WIF on Solana, and swap between Solana and the EVM chains.
 
 ### When does my PVT arrive?
 

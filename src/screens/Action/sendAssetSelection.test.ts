@@ -7,6 +7,7 @@ import {
     getSendableAssets,
     isSolanaTokenSend,
     offersEvmNetworkPicker,
+    resolveScannedQrAction,
     resolveInitialSendAsset, defaultSendChainId, initialSendAsset, initialSwapPair } from './sendAssetSelection';
 
 const asset = (overrides: Partial<Asset> & Pick<Asset, 'symbol' | 'chain'>): Asset => ({
@@ -152,5 +153,56 @@ describe('the asset a Send or Swap opens on', () => {
         expect(initialSwapPair(all, 'SOL', 'Solana')).toEqual({ from: sol, to: pvt });
         expect(initialSwapPair(all, 'PVT', 'Base')).toEqual({ from: pvt, to: eth });
         expect(initialSwapPair(all, 'USDC', 'Solana')).toEqual({ from: usdcSol, to: pvt });
+    });
+});
+
+describe('resolveScannedQrAction', () => {
+    const baseUsdc = asset({ symbol: 'USDC', chain: 'Base', chainId: 8453, tokenAddress: '0xusdc' });
+    const arbUsdc = asset({ symbol: 'USDC', chain: 'Arbitrum', chainId: 42161, tokenAddress: '0xusdca' });
+    const solUsdc = asset({ symbol: 'USDC', chain: 'Solana', tokenAddress: 'EPjF' });
+    const all = [eth, baseUsdc, arbUsdc, pvt, sol, solUsdc];
+    const EVM_ADDR = `0x1234${'0'.repeat(32)}abcd`;
+    const SOL_ADDR = '7KBx2AQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQd8Lp';
+    const SUPPORTED = [8453, 42161, 10];
+
+    it('refuses an EIP-681 QR targeting an unsupported EVM network without filling the recipient', () => {
+        expect(resolveScannedQrAction(
+            { address: EVM_ADDR, chain: 'evm', chainId: 1 },
+            { selectedAsset: baseUsdc, sendableAssets: all, supportedEvmChainIds: SUPPORTED, isMultiChain: true, availableChainIds: SUPPORTED },
+        )).toEqual({ kind: 'unsupported_network', chainId: 1 });
+
+        expect(resolveScannedQrAction(
+            { address: EVM_ADDR, chain: 'evm', chainId: 137 },
+            { selectedAsset: baseUsdc, sendableAssets: all, supportedEvmChainIds: SUPPORTED, isMultiChain: true, availableChainIds: SUPPORTED },
+        )).toEqual({ kind: 'unsupported_network', chainId: 137 });
+    });
+
+    it('switches to the matching Solana or EVM asset when a cross-chain QR is scanned', () => {
+        expect(resolveScannedQrAction(
+            { address: SOL_ADDR, chain: 'solana' },
+            { selectedAsset: baseUsdc, sendableAssets: all, supportedEvmChainIds: SUPPORTED, isMultiChain: true, availableChainIds: SUPPORTED },
+        )).toEqual({ kind: 'accept', address: SOL_ADDR, nextAsset: solUsdc });
+
+        expect(resolveScannedQrAction(
+            { address: SOL_ADDR, chain: 'solana' },
+            { selectedAsset: pvt, sendableAssets: all, supportedEvmChainIds: SUPPORTED, isMultiChain: true, availableChainIds: [] },
+        )).toEqual({ kind: 'accept', address: SOL_ADDR });
+
+        expect(resolveScannedQrAction(
+            { address: EVM_ADDR, chain: 'evm', chainId: 42161 },
+            { selectedAsset: solUsdc, sendableAssets: all, supportedEvmChainIds: SUPPORTED, isMultiChain: false, availableChainIds: [] },
+        )).toEqual({ kind: 'accept', address: EVM_ADDR, nextAsset: arbUsdc, requestedChainId: 42161 });
+
+        expect(resolveScannedQrAction(
+            { address: EVM_ADDR, chain: 'evm' },
+            { selectedAsset: solUsdc, sendableAssets: all, supportedEvmChainIds: SUPPORTED, isMultiChain: false, availableChainIds: [] },
+        )).toEqual({ kind: 'accept', address: EVM_ADDR, nextAsset: baseUsdc, requestedChainId: undefined });
+    });
+
+    it('switches the EVM network on a multi-chain asset when a supported chainId is scanned', () => {
+        expect(resolveScannedQrAction(
+            { address: EVM_ADDR, chain: 'evm', chainId: 42161 },
+            { selectedAsset: baseUsdc, sendableAssets: all, supportedEvmChainIds: SUPPORTED, isMultiChain: true, availableChainIds: SUPPORTED },
+        )).toEqual({ kind: 'accept', address: EVM_ADDR, nextChainId: 42161 });
     });
 });

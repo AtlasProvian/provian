@@ -272,7 +272,8 @@
     "strongConfirmRequired": "Kailangan mong i-type ang {{phrase}} at hintayin ang cooling-off bago aprubahan ang request na ito.",
     "provianReservedBlocked": "Naka-block: hiniling ng app na ito sa iyong wallet na i-sign ang isang mensahe ng Provian account. Hindi kailanman hihilingin ng Provian na i-sign mo ang mga iyon sa pamamagitan ng ibang app.",
     "connectionFailed": "Nabigo ang koneksyon",
-    "requestFailed": "Nabigo ang request"
+    "requestFailed": "Nabigo ang request",
+    "networkSupportNote": "Kumokonekta lang ang WalletConnect sa mga EVM dApp (walang Solana dApp). Nagpapadala lang ng mga transaksyon sa Base, Arbitrum, at Optimism; ang Ethereum mainnet ay para sa sign-in at pagpirma ng mensahe."
   },
   "swap": {
     "title": "Palitan ang mga Token",
@@ -788,7 +789,9 @@
     "maxFeeTooHighTitle": "Kulang para sa bayad",
     "maxFeeTooHigh": "Hindi sapat ang iyong {{symbol}} balance para sa network fee.",
     "maxNoBalance": "Wala kang {{symbol}} na maipapadala.",
-    "maxFeeUnavailable": "Hindi matantya ang network fee. Maglagay na lang ng halaga."
+    "maxFeeUnavailable": "Hindi matantya ang network fee. Maglagay na lang ng halaga.",
+    "unsupportedNetworkTitle": "Hindi Suportadong Network",
+    "unsupportedNetworkQr": "Para sa {{network}} ang QR code na ito. Nagpapadala lang ang Provian sa Base, Arbitrum, Optimism, at Solana."
   },
   "profile": {
     "editProfile": "I-edit ang Profile",
@@ -852,7 +855,7 @@
       "isProvianFree": "Libre ba ang Provian?",
       "isProvianFreeA": "Walang subscription ang iyong wallet at mga patunay, at libre ang paggawa ng patunay. Bawat swap, sa iisang chain man o cross-chain, ay may 0.25% na Provian fee bukod sa network gas; maaaring maningil ng sarili nitong fee ang aggregator o bridge na nagruruta nito, na hiwalay na ipinapakita bago ka magkumpirma. Kailangan ng 15 PVT para mag-post at magmensahe sa Commons, at sakop nito ang 7 araw ng pag-post at pagmemensahe; sinisira ang PVT at hindi ibinabayad kaninuman. Libre ang mga mensahe sa taong may usapan o trabaho ka nang kasama, at ipinapakita ang mga fee ng mga institusyon para sa kanilang mga operasyon. Libreng sine-settle ayon sa iskedyul ng Provian, na sa kasalukuyan ay bawat 30 araw para sa bawat tatanggap ang kita; ang pag-settle ngayon ay may flat na $1 USDC na service fee.",
       "supportedChains": "Anong mga chain ang sinusuportahan?",
-      "supportedChainsA": "Base, Arbitrum, at Optimism (EVM-compatible Layer 2 network), kasama ang Solana. Lahat ay mabilis at may mababang bayad na network. Maghawak at magpadala ng SOL at USDC sa Solana, at magpalit sa pagitan ng Solana at ng mga EVM chain.",
+      "supportedChainsA": "Base, Arbitrum, at Optimism (EVM-compatible Layer 2 network), kasama ang Solana. Lahat ay mabilis at may mababang bayad na network. Maghawak at magpadala ng SOL, USDC, PYUSD, BONK, JUP, at WIF sa Solana, at magpalit sa pagitan ng Solana at ng mga EVM chain.",
       "pvtAndProvenance": "PVT at Provenance",
       "whatArePEs": "Ano ang mga Provenance Envelope (PE)?",
       "whatArePEsA": "Ang PE ay nilagdaan, hash-chained na patunay ng isang aksyon at ang ebidensya nito: patunay na pagmamay-ari mo. Inilalarawan ng mga marka ng ebidensya kung paano nasaksihan ang aksyon; hindi nila mismo pinatutunayan ang pagiging tama o ang panlipunang benepisyo. Bawat kilos ng trabaho ay nagmi-mint nang isang beses sa pinakamainam na suportadong halaga nito.",
@@ -3021,8 +3024,8 @@
   },
   "receiveScreen": {
     "headerTitle": "Tumanggap",
-    "evmNote": "Gamitin ang 0x address na ito para sa ETH at mga ERC-20 asset (USDC, USDT, DAI, WETH, PVT) sa Base, Arbitrum, at Optimism.",
-    "solanaNote": "Gamitin ang Solana address na ito para sa SOL at USDC sa Solana. Huwag magpadala ng mga EVM asset dito.",
+    "evmNote": "Gamitin ang 0x address na ito para sa ETH at mga ERC-20 asset (USDC, USDC.e sa Arbitrum at Optimism, USDT, DAI, WETH, PVT) sa Base, Arbitrum, at Optimism.",
+    "solanaNote": "Gamitin ang Solana address na ito para sa SOL, USDC, PYUSD, BONK, JUP, at WIF sa Solana. Huwag magpadala ng mga EVM asset dito.",
     "errorLoadAddresses": "Hindi ma-load ang mga wallet address",
     "shareMessage": "Ang Provian {{chain}} address ko:\n{{address}}",
     "noAddress": "Walang available na address",
@@ -3967,7 +3970,7 @@
     "errorRateLimited": "Masyadong maraming pagsubok. Subukang muli maya-maya.",
     "errorInvalidAddress": "Maglagay ng wastong address: 0x na sinusundan ng 40 character.",
     "errorWalletRejected": "Tinanggihan ng wallet ang hiling.",
-    "errorWalletNoAccount": "Hindi nagbahagi ang wallet ng Ethereum address. Subukang muli at pumili ng account.",
+    "errorWalletNoAccount": "Hindi nagbahagi ang wallet ng EVM/Base address. Subukang muli at pumili ng account.",
     "errorUnavailable": "Hindi pa ito makumpirma ng Provian sa Base ngayon. Subukang muli sa loob ng isang minuto.",
     "errorGeneric": "May nangyaring mali. Subukang muli."
   },
@@ -4546,8 +4549,9 @@
       "consequences": "Kung makipag-interact sa token na ito:\n• Wala itong tunay na halaga at hindi totoong {{assetSymbol}}\n• Ang pag-apruba o paglilipat nito ay maaaring maglantad sa wallet sa contract na uubos ng laman nito\n• Ang tunay na {{assetSymbol}} contract sa chain na ito ay {{expectedAddress}}",
       "recommendation": "Huwag makipag-interact sa token na ito. Balewalain ito sa balanse. Ang tunay na {{assetSymbol}} ay laging mula sa canonical contract address."
     },
-    "evmNetwork": "isang EVM network (Ethereum, Polygon, atbp.)",
-    "network": "Network {{id}}"
+    "evmNetwork": "isang EVM network (Base, Arbitrum, o Optimism)",
+    "network": "Network {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {

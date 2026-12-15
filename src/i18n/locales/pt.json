@@ -272,7 +272,8 @@
     "strongConfirmRequired": "Esta solicitação exige que você digite {{phrase}} e aguarde o período de reflexão antes de aprovar.",
     "provianReservedBlocked": "Bloqueado: este app pediu à sua carteira para assinar uma mensagem de conta da Provian. A Provian nunca pede que você assine essas mensagens por outro app.",
     "connectionFailed": "Falha na conexão",
-    "requestFailed": "Falha na solicitação"
+    "requestFailed": "Falha na solicitação",
+    "networkSupportNote": "O WalletConnect conecta apenas dApps EVM (sem dApps Solana). As transações são enviadas apenas na Base, Arbitrum e Optimism; a rede principal Ethereum é apenas para login e assinatura de mensagens."
   },
   "swap": {
     "title": "Trocar Tokens",
@@ -788,7 +789,9 @@
     "maxFeeTooHighTitle": "Saldo insuficiente para a taxa",
     "maxFeeTooHigh": "Seu saldo de {{symbol}} não cobre a taxa de rede.",
     "maxNoBalance": "Você não tem {{symbol}} para enviar.",
-    "maxFeeUnavailable": "Não foi possível estimar a taxa de rede. Digite um valor."
+    "maxFeeUnavailable": "Não foi possível estimar a taxa de rede. Digite um valor.",
+    "unsupportedNetworkTitle": "Rede não compatível",
+    "unsupportedNetworkQr": "Este código QR é para {{network}}. A Provian envia apenas na Base, Arbitrum, Optimism e Solana."
   },
   "profile": {
     "editProfile": "Editar Perfil",
@@ -852,7 +855,7 @@
       "isProvianFree": "Provian é gratuito?",
       "isProvianFreeA": "Sua carteira e suas provas não têm mensalidade, e criar provas é grátis. Todo swap, na mesma rede ou entre redes, cobra uma taxa Provian de 0,25% mais o gás da rede; o agregador ou a ponte que faz o roteamento pode cobrar uma taxa própria, exibida separadamente antes de você confirmar. Postar e enviar mensagens no Commons exige 15 PVT, que cobrem 7 dias de posts e mensagens; os PVT são destruídos e ninguém os recebe. Mensagens para alguém com quem você já tem uma conversa ou um trabalho são grátis, e as taxas das instituições são exibidas nas operações delas. Os ganhos são liquidados conforme o calendário da Provian, atualmente a cada 30 dias por destinatário sem custo; liquidar agora custa uma taxa de serviço fixa de US$ 1 em USDC.",
       "supportedChains": "Quais redes são suportadas?",
-      "supportedChainsA": "Base, Arbitrum e Optimism (redes Layer 2 compatíveis com EVM), mais Solana. Todas redes rápidas e de taxas baixas. Mantenha e envie SOL e USDC na Solana, e troque entre a Solana e as redes EVM.",
+      "supportedChainsA": "Base, Arbitrum e Optimism (redes Layer 2 compatíveis com EVM), mais Solana. Todas redes rápidas e de taxas baixas. Mantenha e envie SOL, USDC, PYUSD, BONK, JUP e WIF na Solana, e troque entre a Solana e as redes EVM.",
       "pvtAndProvenance": "PVT e Proveniência",
       "whatArePEs": "O que são Envelopes de Proveniência (PEs)?",
       "whatArePEsA": "Um PE é uma prova assinada e encadeada por hash de uma ação e da sua evidência, uma prova que é sua. As notas de evidência descrevem como a ação foi testemunhada; elas, por si só, não provam correção nem benefício social. Cada ato de trabalho cunha uma vez pelo seu valor mais bem fundamentado.",
@@ -3021,8 +3024,8 @@
   },
   "receiveScreen": {
     "headerTitle": "Receber",
-    "evmNote": "Use este endereço 0x para ETH e ativos ERC-20 (USDC, USDT, DAI, WETH, PVT) na Base, Arbitrum e Optimism.",
-    "solanaNote": "Use este endereço Solana para SOL e USDC na Solana. Não envie ativos EVM para cá.",
+    "evmNote": "Use este endereço 0x para ETH e ativos ERC-20 (USDC, USDC.e na Arbitrum e Optimism, USDT, DAI, WETH, PVT) na Base, Arbitrum e Optimism.",
+    "solanaNote": "Use este endereço Solana para SOL, USDC, PYUSD, BONK, JUP e WIF na Solana. Não envie ativos EVM para cá.",
     "errorLoadAddresses": "Não foi possível carregar os endereços da carteira",
     "shareMessage": "Meu endereço Provian {{chain}}:\n{{address}}",
     "noAddress": "Nenhum endereço disponível",
@@ -3967,7 +3970,7 @@
     "errorRateLimited": "Tentativas demais. Tente de novo daqui a pouco.",
     "errorInvalidAddress": "Digite um endereço válido: 0x seguido de 40 caracteres.",
     "errorWalletRejected": "A carteira recusou o pedido.",
-    "errorWalletNoAccount": "A carteira não compartilhou um endereço Ethereum. Tente de novo e escolha uma conta.",
+    "errorWalletNoAccount": "A carteira não compartilhou um endereço EVM/Base. Tente de novo e escolha uma conta.",
     "errorUnavailable": "A Provian não conseguiu confirmar isso na Base agora. Tente de novo em um minuto.",
     "errorGeneric": "Algo deu errado. Tente de novo."
   },
@@ -4546,8 +4549,9 @@
       "consequences": "Se interagir com este token:\n• Ele não tem valor real: não é {{assetSymbol}} genuíno\n• Aprovar ou transferir pode expor sua carteira a um contrato que a esvazie\n• O contrato real de {{assetSymbol}} nesta rede é {{expectedAddress}}",
       "recommendation": "Não interaja com este token. Ignore-o no saldo. O {{assetSymbol}} real sempre vem do endereço canônico do contrato."
     },
-    "evmNetwork": "uma rede EVM (Ethereum, Polygon etc.)",
-    "network": "Rede {{id}}"
+    "evmNetwork": "uma rede EVM (Base, Arbitrum ou Optimism)",
+    "network": "Rede {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {

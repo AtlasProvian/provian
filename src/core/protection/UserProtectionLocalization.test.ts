@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import i18next from 'i18next';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SOLANA_CHAIN_ID_SENTINEL } from '../chains/ChainConstants';
 
 vi.mock('./AddressHistoryService', () => ({ default: { isFirstTimeSend: async () => true } }));
 vi.mock('../relay/DevHostDiscovery', () => ({ resolveRelayBaseUrl: () => 'https://example.invalid' }));
@@ -55,5 +56,37 @@ describe('Warnings retain their protection while translating display text', () =
                 }
             }
         }
+    });
+
+    it('reports Provian supported networks (Base, Arbitrum, Optimism, Solana) in wrong-network checks', async () => {
+        await i18next.changeLanguage('en');
+        const EVM_ADDR = '0x' + 'a'.repeat(40);
+        const SOL_ADDR = '7KBx2AQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQd8Lp';
+
+        const evmOnSol = await protection.checkForWarnings({ action: 'send', recipient: EVM_ADDR, networkId: SOLANA_CHAIN_ID_SENTINEL });
+        const wrongOnSol = evmOnSol.find(w => w.id === 'wrong_network');
+        expect(wrongOnSol).toBeDefined();
+        expect(wrongOnSol?.canProceed).toBe(false);
+        expect(wrongOnSol?.plainEnglish).toContain('Solana');
+        expect(wrongOnSol?.plainEnglish).toContain('Base, Arbitrum, or Optimism');
+        expect(wrongOnSol?.plainEnglish).not.toContain('-501');
+        expect(wrongOnSol?.plainEnglish).not.toContain('Polygon');
+
+        const solOnBase = await protection.checkForWarnings({ action: 'send', recipient: SOL_ADDR, networkId: 8453 });
+        const wrongOnBase = solOnBase.find(w => w.id === 'wrong_network');
+        expect(wrongOnBase).toBeDefined();
+        expect(wrongOnBase?.canProceed).toBe(false);
+        expect(wrongOnBase?.plainEnglish).toContain('Base');
+        expect(wrongOnBase?.plainEnglish).toContain('Solana');
+
+        const evmOnEthMainnet = await protection.checkForWarnings({ action: 'send', recipient: EVM_ADDR, networkId: 1 });
+        expect(evmOnEthMainnet.some(w => w.id === 'wrong_network')).toBe(true);
+
+        for (const validEvmId of [8453, 42161, 10]) {
+            const okEvm = await protection.checkForWarnings({ action: 'send', recipient: EVM_ADDR, networkId: validEvmId });
+            expect(okEvm.some(w => w.id === 'wrong_network')).toBe(false);
+        }
+        const okSol = await protection.checkForWarnings({ action: 'send', recipient: SOL_ADDR, networkId: SOLANA_CHAIN_ID_SENTINEL });
+        expect(okSol.some(w => w.id === 'wrong_network')).toBe(false);
     });
 });

@@ -147,6 +147,74 @@ export interface WCTransactionDetails {
     decoded?: DecodedCall;
 }
 
+export interface ProposalNamespaceMap {
+    requiredNamespaces?: Record<string, { chains?: string[] }>;
+    optionalNamespaces?: Record<string, { chains?: string[] }>;
+}
+
+/**
+ * Extract all requested CAIP-2 chains from a WalletConnect session proposal's
+ * required and optional namespaces in order, without inventing a default.
+ */
+export function extractProposalChains(params?: ProposalNamespaceMap): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const addFrom = (namespaces?: Record<string, { chains?: string[] }>) => {
+        if (!namespaces) return;
+        for (const ns of Object.values(namespaces)) {
+            for (const chain of ns?.chains ?? []) {
+                if (chain && !seen.has(chain)) {
+                    seen.add(chain);
+                    out.push(chain);
+                }
+            }
+        }
+    };
+    addFrom(params?.requiredNamespaces);
+    addFrom(params?.optionalNamespaces);
+    return out;
+}
+
+function parseEvmChainIds(chains: readonly string[] | undefined): number[] {
+    if (!chains) return [];
+    const ids: number[] = [];
+    for (const c of chains) {
+        if (!c.startsWith('eip155:')) continue;
+        const id = Number(c.slice('eip155:'.length));
+        if (Number.isSafeInteger(id) && id > 0) ids.push(id);
+    }
+    return ids;
+}
+
+/**
+ * Determine the EVM chain ID the WalletConnect session actually connected on.
+ * Prefers an approved active L2 chain (Base, Arbitrum, Optimism) from required
+ * namespaces, then optional namespaces, falling back to an approved Ethereum
+ * mainnet chain if only mainnet was requested, else the first approved active chain.
+ */
+export function resolveConnectedSessionChainId(
+    proposalParams: ProposalNamespaceMap | undefined,
+    sessionChains: readonly string[],
+    activeChainIds: readonly number[],
+): number {
+    const approvedIds = parseEvmChainIds(sessionChains);
+    const approvedSet = new Set(approvedIds);
+    const activeSet = new Set(activeChainIds);
+    const pick = (candidates: readonly number[]): number | undefined =>
+        candidates.find((id) => approvedSet.has(id) && activeSet.has(id))
+        ?? candidates.find((id) => approvedSet.has(id));
+
+    const requiredIds = parseEvmChainIds(proposalParams?.requiredNamespaces?.eip155?.chains);
+    const optionalIds = parseEvmChainIds(proposalParams?.optionalNamespaces?.eip155?.chains);
+
+    return pick(requiredIds)
+        ?? pick(optionalIds)
+        ?? approvedIds.find((id) => activeSet.has(id))
+        ?? approvedIds[0]
+        ?? activeChainIds[0]
+        ?? 8453;
+}
+
 type EventType = 'session_proposal' | 'session_request' | 'session_delete' | 'session_update';
 type EventHandler = (...args: unknown[]) => void;
 
@@ -395,6 +463,10 @@ class WalletConnectService {
             },
         };
 
+        const proposalParams = this.pendingProposal?.id === proposalId
+            ? this.pendingProposal.params
+            : undefined;
+
         const session = await this.web3wallet.approveSession({
             id: proposalId,
             namespaces,
@@ -417,6 +489,12 @@ class WalletConnectService {
             expiry: session.expiry,
         };
 
+        const connectedChainId = resolveConnectedSessionChainId(
+            proposalParams,
+            wcSession.chains,
+            activeChains.map(c => c.chainId),
+        );
+
         this.sessions.set(session.topic, wcSession);
         this.pendingProposal = null;
         await this.persistSessions();
@@ -427,7 +505,7 @@ class WalletConnectService {
             intentText: `WalletConnect: connected to ${wcSession.peerMeta.name}`,
             assetSymbol: 'N/A',
             amount: '0',
-            chainId: 1,
+            chainId: connectedChainId,
             riskScore: 5,
             riskCategory: 'low',
             policyDecision: 'allow',

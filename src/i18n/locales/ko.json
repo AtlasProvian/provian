@@ -273,7 +273,8 @@
     "strongConfirmRequired": "이 요청을 승인하려면 {{phrase}}을(를) 입력하고 숙려 시간이 끝날 때까지 기다려야 합니다.",
     "provianReservedBlocked": "차단됨: 이 앱이 지갑에 Provian 계정 메시지 서명을 요청했습니다. Provian은 다른 앱을 통해 그런 메시지에 서명하라고 요청하지 않습니다.",
     "connectionFailed": "연결 실패",
-    "requestFailed": "요청 실패"
+    "requestFailed": "요청 실패",
+    "networkSupportNote": "WalletConnect는 EVM dApp만 연결합니다(Solana dApp 미지원). 트랜잭션 전송은 Base, Arbitrum, Optimism에서만 가능하며 Ethereum 메인넷은 로그인 및 메시지 서명용입니다."
   },
   "swap": {
     "title": "토큰 교환",
@@ -789,7 +790,9 @@
     "maxFeeTooHighTitle": "수수료가 부족합니다",
     "maxFeeTooHigh": "{{symbol}} 잔액으로 네트워크 수수료를 낼 수 없습니다.",
     "maxNoBalance": "보낼 {{symbol}}이(가) 없습니다.",
-    "maxFeeUnavailable": "네트워크 수수료를 추정할 수 없습니다. 금액을 직접 입력하세요."
+    "maxFeeUnavailable": "네트워크 수수료를 추정할 수 없습니다. 금액을 직접 입력하세요.",
+    "unsupportedNetworkTitle": "지원되지 않는 네트워크",
+    "unsupportedNetworkQr": "이 QR 코드는 {{network}}용입니다. Provian은 Base, Arbitrum, Optimism, Solana에서만 전송합니다."
   },
   "profile": {
     "editProfile": "프로필 수정",
@@ -853,7 +856,7 @@
       "isProvianFree": "Provian은 무료인가요?",
       "isProvianFreeA": "지갑과 증명에는 구독료가 없으며, 증명 생성은 무료입니다. 모든 스왑(동일 체인이든 크로스체인이든)에는 0.25%의 Provian 수수료와 네트워크 가스비가 부과됩니다. 경로를 제공하는 애그리게이터나 브리지가 자체 수수료를 부과할 수 있으며, 이는 확인 전에 별도로 표시됩니다. 커먼즈에서 게시와 메시지에는 15 PVT가 필요하며, 7일간의 게시와 메시지가 포함됩니다. PVT는 소멸되며 누구에게도 지급되지 않습니다. 이미 대화나 일로 연결된 상대에게 보내는 메시지는 무료이며, 기관 수수료는 해당 작업에 대해 표시됩니다. 수익은 Provian이 정한 일정에 따라, 현재는 수취인별로 30일마다 무료로 정산되며, 지금 정산하려면 $1 USDC의 고정 서비스 수수료가 듭니다.",
       "supportedChains": "지원되는 체인은?",
-      "supportedChainsA": "Base, Arbitrum, Optimism(EVM 호환 Layer 2 네트워크)에 더해 Solana. 모두 낮은 수수료의 빠른 네트워크입니다. Solana에서 SOL과 USDC를 보유·전송하고, Solana와 EVM 체인 간에 스왑할 수 있습니다.",
+      "supportedChainsA": "Base, Arbitrum, Optimism(EVM 호환 Layer 2 네트워크)에 더해 Solana. 모두 낮은 수수료의 빠른 네트워크입니다. Solana에서 SOL, USDC, PYUSD, BONK, JUP, WIF를 보유·전송하고, Solana와 EVM 체인 간에 스왑할 수 있습니다.",
       "pvtAndProvenance": "PVT 및 프로비넌스",
       "whatArePEs": "Provenance Envelope(PE)이란?",
       "whatArePEsA": "PE는 서명된 해시 체인으로 연결된 행동 증명이며, 그 증거는 귀하가 소유하고 있다는 증거입니다. 증거 등급은 해당 행위가 어떻게 목격되었는지를 설명합니다. 그 자체로는 정확성이나 사회적 이익을 증명하지 못합니다. 모든 작업 행위는 최상의 지원 가치로 한 번 발행됩니다.",
@@ -3022,8 +3025,8 @@
   },
   "receiveScreen": {
     "headerTitle": "받기",
-    "evmNote": "이 0x 주소는 Base, Arbitrum, Optimism의 ETH 및 ERC-20 자산(USDC, USDT, DAI, WETH, PVT)에 사용하세요.",
-    "solanaNote": "이 Solana 주소는 Solana의 SOL 및 USDC에 사용하세요. EVM 자산을 이 주소로 보내지 마세요.",
+    "evmNote": "이 0x 주소는 Base, Arbitrum, Optimism의 ETH 및 ERC-20 자산(USDC, Arbitrum 및 Optimism의 USDC.e, USDT, DAI, WETH, PVT)에 사용하세요.",
+    "solanaNote": "이 Solana 주소는 Solana의 SOL, USDC, PYUSD, BONK, JUP, WIF에 사용하세요. EVM 자산을 이 주소로 보내지 마세요.",
     "errorLoadAddresses": "지갑 주소를 불러올 수 없습니다",
     "shareMessage": "내 Provian {{chain}} 주소:\n{{address}}",
     "noAddress": "사용 가능한 주소 없음",
@@ -3968,7 +3971,7 @@
     "errorRateLimited": "시도가 너무 많습니다. 잠시 후 다시 시도하세요.",
     "errorInvalidAddress": "올바른 주소를 입력하세요: 0x 뒤에 40자.",
     "errorWalletRejected": "지갑이 요청을 거절했습니다.",
-    "errorWalletNoAccount": "지갑이 Ethereum 주소를 공유하지 않았습니다. 다시 시도해 계정을 선택하세요.",
+    "errorWalletNoAccount": "지갑이 EVM/Base 주소를 공유하지 않았습니다. 다시 시도해 계정을 선택하세요.",
     "errorUnavailable": "Provian이 지금은 Base에서 이를 확인하지 못했습니다. 1분 후 다시 시도하세요.",
     "errorGeneric": "문제가 발생했습니다. 다시 시도하세요."
   },
@@ -4547,8 +4550,9 @@
       "consequences": "이 토큰과 상호작용하면:\n• 실제 가치가 없으며 진짜 {{assetSymbol}}이 아닙니다\n• 승인하거나 전송하면 지갑을 비우는 계약에 노출될 수 있습니다\n• 이 체인의 실제 {{assetSymbol}} 계약은 {{expectedAddress}}입니다",
       "recommendation": "이 토큰과 상호작용하지 마세요. 잔액에서 무시하세요. 실제 {{assetSymbol}}은 항상 정식 계약 주소에서 옵니다."
     },
-    "evmNetwork": "EVM 네트워크(Ethereum, Polygon 등)",
-    "network": "네트워크 {{id}}"
+    "evmNetwork": "EVM 네트워크(Base, Arbitrum 또는 Optimism)",
+    "network": "네트워크 {{id}}",
+    "solanaNetwork": "Solana"
   },
   "agentOnboardingErrors": {
     "generic": {
