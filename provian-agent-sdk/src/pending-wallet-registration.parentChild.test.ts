@@ -1,3 +1,4 @@
+import { openPrivateAuthenticatedRequest } from '../../provian-backend/src/core/meter/private-pricing';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -80,6 +81,13 @@ function routedCreateMock(): { fetchMock: ReturnType<typeof vi.fn>; recorded: Re
         json: async () => ({ challenge_id: 'child-ch-1', challenge: CHILD_CHALLENGE }),
       };
     }
+    if (url.endsWith('/threads/keys')) {
+      const request = { body: JSON.parse(String(init?.body)), path: '/v1/threads/keys' };
+      openPrivateAuthenticatedRequest(request, 'pvns_' + 'd'.repeat(64));
+      return { ok: true, status: 200, json: async () => ({ key: {
+        party_id: request.body.expected_party_id, kind: 'agent', pubkey_b64u: request.body.pubkey, key_version: 1,
+      } }) };
+    }
     // POST /create
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     recorded.bodies.push(body);
@@ -148,8 +156,9 @@ describe('parent-spawned child registration (durable flow)', () => {
     });
     expect(result.walletId).toBe('wallet_aw_child0001');
 
-    // Exactly three requests, in order: child challenge, parent challenge, create.
-    expect(recorded.urls).toHaveLength(3);
+    expect(result.messageKeyPublished).toBe(true);
+    expect(recorded.urls).toHaveLength(4);
+    expect(recorded.urls[3]).toContain('/v1/threads/keys');
     expect(recorded.urls[0]).toContain('/v1/agent/wallet/challenge');
     expect(recorded.urls[1]).toContain('/v1/agent/wallet/parent-challenge');
     expect(recorded.urls[2]).toContain('/v1/agent/wallet/create');
@@ -248,15 +257,15 @@ describe('parent-spawned child registration (durable flow)', () => {
 });
 
 describe('parentless resume is unchanged by the parent-aware path (regression guard)', () => {
-  it('sends NO parent fields and makes only the two ordinary requests', async () => {
+  it('publishes the wallet key without a parent challenge or parent fields', async () => {
     const handle = await loadOrCreatePendingAgentWalletRegistration(
       parentlessConfig, PASSPHRASE, pendingPath, TEST_KDF,
     );
     const { fetchMock, recorded } = routedCreateMock();
     vi.stubGlobal('fetch', fetchMock);
     await resumeAgentWalletRegistration(handle);
-    // Only child challenge + create — no parent-challenge.
-    expect(recorded.urls).toHaveLength(2);
+    expect(recorded.urls).toHaveLength(3);
+    expect(recorded.urls[2]).toContain('/v1/threads/keys');
     expect(recorded.urls.some((u) => u.includes('/wallet/parent-challenge'))).toBe(false);
     const body = recorded.bodies[0];
     expect('parent_wallet_id' in body).toBe(false);
@@ -326,6 +335,7 @@ describe('crash-safe resume of a child preserves the parent binding', () => {
         return { ok: true, status: 200, json: async () => ({ challenge_id: 'c', challenge: CHILD_CHALLENGE }) };
       }
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      if (url.endsWith('/threads/keys')) return { ok: false, status: 503, json: async () => ({}) };
       bodies.push(body);
       if (bodies.length === 1) throw new Error('lost create response');
       const publicKey = String(body.public_key);
@@ -356,6 +366,8 @@ describe('crash-safe resume of a child preserves the parent binding', () => {
       parentAuthorization: { parentPrivateKey: PARENT.privateKey },
     });
     expect(recovered.walletId).toBe('wallet_aw_child_recovered');
+    expect(recovered.messageKeyPublished).toBe(false);
+    expect(recovered.apiKey).toBe('pvn_live_' + 'c'.repeat(32));
     expect(bodies).toHaveLength(2);
     expect(bodies[0].parent_wallet_id).toBe(PARENT_WALLET_ID);
     expect(bodies[1].parent_wallet_id).toBe(PARENT_WALLET_ID);

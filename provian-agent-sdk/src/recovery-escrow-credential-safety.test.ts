@@ -59,6 +59,8 @@ function relay(script: Array<{ createStatus: number; creds: { api_key: string; a
       return { ok: true, status: 200, json: async () => ({ challenge_id: `ch${createN}`, challenge: 'a'.repeat(64) }) };
     }
     const step = script[Math.min(createN === 0 ? 0 : createN - 1, script.length - 1)];
+    // Delivery also fails on both attempts. The caller must still persist the live credential.
+    if (url.endsWith('/threads/keys')) return { ok: false, status: 503, json: async () => ({}) };
     if (url.endsWith('/recovery-escrow')) {
       escrowAuths.push(String((init?.headers as Record<string, string>).Authorization));
       return { ok: step.escrowStatus < 300, status: step.escrowStatus, json: async () => ({}) };
