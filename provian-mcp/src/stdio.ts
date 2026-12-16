@@ -1,6 +1,6 @@
 import { decryptLocalThreadMessage } from './core/thread-reader';
 /**
- * Local stdio MCP server entrypoint (`npx @provian/mcp@1.13.0`).
+ * Local stdio MCP server entrypoint (`npx @provian/mcp@1.13.1`).
  *
  * Wires the shared tool core to a StdioServerTransport with local credential
  * resolution:

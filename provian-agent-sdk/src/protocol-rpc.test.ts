@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { protocolRpc } from './protocol-rpc';
+import { protocolRpc, verificationResult } from './protocol-rpc';
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(100_000); });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -168,4 +168,63 @@ it('retains the same deadline through response body consumption and clears it on
   expect(vi.getTimerCount()).toBe(0);
   fetcher.mockImplementation(async () => new Response(JSON.stringify({ result: '0x1' })));
   expect(await rpc.request('eth_chainId', [])).toBe('0x1');
+});
+
+const hash = '0x' + 'ab'.repeat(32);
+const pin = { blockHash: hash, requireCanonical: true };
+const missingBlock = (code = -32001, message = 'block not found: hash ' + hash) =>
+  ({ jsonrpc: '2.0', id: 1, error: { code, message } });
+const reply = (value: unknown) => new Response(JSON.stringify(value));
+
+it.each(['eth_getCode', 'eth_call'])('recovers a lagging replica for %s without changing the canonical pin', async method => {
+  const fetcher = vi.fn(async (_url: string, _init: RequestInit) => ok())
+    .mockResolvedValueOnce(reply(missingBlock()))
+    .mockResolvedValueOnce(reply(missingBlock(-32001, 'block not found: canonical hash ' + hash)));
+  const result = expect(protocolRpc('https://lag.example', fetcher).request(method, ['0x123', pin])).resolves.toBe('0x1');
+  await vi.runAllTimersAsync(); await result;
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  for (const [, init] of fetcher.mock.calls) expect(JSON.parse(String(init.body))).toEqual({
+    jsonrpc: '2.0', id: 1, method, params: ['0x123', pin],
+  });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([
+  ['eth_call', pin, { ...missingBlock(), result: '0x' }],
+  ['eth_call', pin, { ...missingBlock(), id: 2 }],
+  ['eth_call', pin, missingBlock(-32000, 'block not canonical')],
+  ['eth_call', pin, missingBlock(-32001, 'execution reverted')],
+  ['eth_call', 'latest', missingBlock()],
+  ['eth_sendRawTransaction', pin, missingBlock()],
+] as const)('does not repeat unsafe or ambiguous reads (%s, %j, %j)', async (method, block, body) => {
+  const fetcher = vi.fn(async () => reply(body));
+  await expect(protocolRpc('https://strict.example', fetcher).request(method, ['0x123', block])).rejects.toThrow('protocol_rpc_invalid');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('bounds unavailable block retries and allows an independent retry later', async () => {
+  const fetcher = vi.fn(async () => reply(missingBlock()));
+  const rpc = protocolRpc('https://offline.example', fetcher);
+  const failed = expect(rpc.request('eth_call', ['0x123', pin])).rejects.toThrow(/Base.*try again/i);
+  await vi.runAllTimersAsync(); await failed;
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  fetcher.mockImplementation(async () => ok());
+  expect(await rpc.request('eth_call', ['0x123', pin])).toBe('0x1');
+});
+
+it('recovers a temporary gateway or connection outage and never repeats a broadcast', async () => {
+  const fetcher = vi.fn(async () => ok()).mockResolvedValueOnce(new Response('', { status: 502 }))
+    .mockRejectedValueOnce(new TypeError('Network request failed'));
+  const rpc = protocolRpc('https://gateway.example', fetcher);
+  const check = expect(rpc.request('eth_chainId', [])).resolves.toBe('0x1');
+  await vi.runAllTimersAsync(); await check;
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  fetcher.mockResolvedValueOnce(new Response('', { status: 503 }));
+  await expect(rpc.request('eth_sendRawTransaction', ['0x'])).rejects.toThrow('protocol_rpc_unavailable');
+  expect(fetcher).toHaveBeenCalledTimes(4);
+});
+
+it('explains a failed verification while keeping a retired destination refusal distinct', async () => {
+  await expect(verificationResult(Promise.reject(Error('protocol_pointer_rpc_disagreement')))).rejects.toThrow(/Base.*try again/i);
+  await expect(verificationResult(Promise.reject(Error('protocol_contract_retired')))).rejects.toThrow('protocol_contract_retired');
 });

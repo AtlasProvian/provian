@@ -18,6 +18,27 @@ const cleanReadsToRecover = 10;
 const maxRetryDelayMs = 30_000;
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
+const retryPauses = [250, 750, 1_500];
+const reads = new Set(['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_call', 'eth_getCode']);
+const unavailable = 'We couldn’t verify the Base network. Please try again.';
+
+// A load-balanced provider can report a head before every replica has it.
+// Retry only a missing block on a canonical, hash-pinned state read. In
+// particular, a noncanonical block, revert or ambiguous reply fails closed.
+function missingPinnedBlock(method: string, params: readonly unknown[], reply: unknown): boolean {
+  const pin = params[1];
+  if ((method !== 'eth_call' && method !== 'eth_getCode') || !pin || typeof pin !== 'object'
+    || !('requireCanonical' in pin) || pin.requireCanonical !== true || !('blockHash' in pin)
+    || typeof pin.blockHash !== 'string' || !/^0x[0-9a-f]{64}$/i.test(pin.blockHash)) return false;
+  if (!reply || typeof reply !== 'object' || 'result' in reply || !('id' in reply) || reply.id !== 1
+    || !('jsonrpc' in reply) || reply.jsonrpc !== '2.0' || !('error' in reply)) return false;
+  const error = reply.error;
+  if (!error || typeof error !== 'object' || !('code' in error) || error.code !== -32001
+    || !('message' in error) || typeof error.message !== 'string') return false;
+  const match = /^block not found(?:: (?:canonical )?hash (0x[0-9a-f]{64}))?$/i.exec(error.message);
+  return !!match && (!match[1] || match[1].toLowerCase() === pin.blockHash.toLowerCase());
+}
+
 function retryDelay(value: string | null, attempt: number): number {
   if (value === null) return 5_000 * 2 ** attempt;
   const delay = /^\d+(?:\.\d+)?$/.test(value.trim())
@@ -66,16 +87,31 @@ export function protocolRpc(url: string, fetcher: RpcFetch): {
   }
   const endpoint = lane;
   return { async request(method, params) {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // Snapshot the bytes once. Delays run outside the lane and its deadline.
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
+    let attempt = 0, transient = 0, pause = 0;
+    function retryRead(): void {
+      if (transient >= retryPauses.length) throw new Error(unavailable);
+      pause = retryPauses[transient++];
+    }
+    while (true) {
+      if (pause) { await sleep(pause); pause = 0; }
       await acquire(endpoint);
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 20_000);
       try {
         const response = await fetcher(url, { method: 'POST', redirect: 'error',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+          body,
           signal: controller.signal });
-        if (response.status === 429) {
+        if (reads.has(method) && [408, 500, 502, 503, 504].includes(response.status)
+          && !response.headers.has('retry-after')) {
+          await response.text();
+          retryRead();
+          continue;
+        }
+        if (reads.has(method) && (response.status === 429
+          || (response.status === 503 && response.headers.has('retry-after')))) {
           // Consume the response before another request uses the connection.
           await response.text();
           endpoint.spacingMs = rateLimitedSpacingMs;
@@ -94,10 +130,14 @@ export function protocolRpc(url: string, fetcher: RpcFetch): {
           endpoint.nextAt = Math.max(priorNextAt, endpoint.cooldownUntil);
           wakeAll(endpoint);
           if (endpoint.cooldownUntil - now > maxRetryDelayMs) throw new Error('protocol_rpc_unavailable');
-          if (attempt < 2) continue;
+          if (attempt++ < 2) continue;
         }
         if (!response.ok) throw new Error('protocol_rpc_unavailable');
         const reply: unknown = await response.json();
+        if (missingPinnedBlock(method, params, reply)) {
+          retryRead();
+          continue;
+        }
         if (!reply || typeof reply !== 'object' || 'error' in reply || !('result' in reply)) {
           throw new Error('protocol_rpc_invalid');
         }
@@ -110,11 +150,43 @@ export function protocolRpc(url: string, fetcher: RpcFetch): {
           }
         }
         return reply.result;
+      } catch (error) {
+        // Native fetch and Node report a dropped connection differently.
+        // Never retry policy refusals, redirects or arbitrary exceptions.
+        if (reads.has(method) && error instanceof TypeError
+          && /^(Network request failed|Failed to fetch|fetch failed|Load failed)$/i.test(error.message)
+          && !controller.signal.aborted) {
+          retryRead();
+          continue;
+        }
+        throw error;
       } finally {
         clearTimeout(timeout);
         release(endpoint);
       }
     }
-    throw new Error('protocol_rpc_unavailable');
+  } };
+}
+
+// Keep provider diagnostics out of wallet dialogs and agent tool responses.
+export async function verificationResult<T>(work: Promise<T>): Promise<T> {
+  try { return await work; }
+  catch (error) {
+    // Preserve specific refusals for retired contracts and invalid user input.
+    if (error instanceof Error && /^protocol_(pointer_|component_|cache_)/.test(error.message)) {
+      throw new Error(unavailable);
+    }
+    throw error;
+  }
+}
+
+export function protocolReadTransport(url: string, fetcher: RpcFetch) {
+  const rpc = protocolRpc(url, fetcher);
+  return { async request(method: string, params: readonly unknown[]) {
+    try { return await rpc.request(method, params); }
+    catch (error) {
+      if (!reads.has(method)) throw error;
+      throw new Error(unavailable);
+    }
   } };
 }

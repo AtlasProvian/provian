@@ -1,5 +1,5 @@
 import { BUILT_IN_PROTOCOL_PROOF } from './proof.generated';
-import { protocolRpc } from './rpc';
+import { protocolReadTransport, verificationResult } from './rpc';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { PROTOCOL_POINTER_PIN } from './pointer-pin.generated';
@@ -9,7 +9,7 @@ import type { OwnerChainNetwork } from '../recourse/owner-chain';
 
 const urls = ['https://mainnet.base.org', 'https://base.drpc.org'] as const;
 let verification: ReturnType<typeof createProtocolVerification> | undefined;
-function transport(url: typeof urls[number]): PointerRpc { return protocolRpc(url, fetch); }
+function transport(url: typeof urls[number]): PointerRpc { return protocolReadTransport(url, fetch); }
 function verifier(): ReturnType<typeof createProtocolVerification> {
   const { address, runtimeHash } = PROTOCOL_POINTER_PIN;
   if (!address || !runtimeHash) throw new Error('protocol_pointer_not_deployed');
@@ -38,11 +38,11 @@ function verifier(): ReturnType<typeof createProtocolVerification> {
 export function verifiedProtocolSnapshot(): ProtocolDeployment { return verifier().snapshot(); }
 /** Unconfirmed hint for speculative reads only. */
 export async function protocolDeploymentCandidate(): Promise<ProtocolDeployment | undefined> { return verifier().candidate(); }
-export async function currentProtocolDeployment(): Promise<ProtocolDeployment> { return verifier().current(); }
+export async function currentProtocolDeployment(): Promise<ProtocolDeployment> { return verificationResult(verifier().current()); }
 export function ownerChainNetwork(): OwnerChainNetwork {
   return {
     rpcs: [transport(urls[0]), transport(urls[1])],
     deployment: currentProtocolDeployment,
-    confirmWithAddresses: (addresses) => verifier().current(addresses),
+    confirmWithAddresses: (addresses) => verificationResult(verifier().current(addresses)),
   };
 }

@@ -1,3 +1,7 @@
+## 1.13.1
+
+Retry temporary Base block lookup failures before signing. Both providers must still agree on the canonical block and current deployment. If verification remains unavailable, the error explains how to retry.
+
 ## 1.13.0
 
 - Resolve PVT 11 on Base through Pointer V2. Check the 13 roles and their deployed code against independent providers. Refuse the retired PVT 10 set before signing.

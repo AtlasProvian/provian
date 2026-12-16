@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { protocolReadTransport } from './protocol-rpc';
+import { describe, it, expect, vi } from 'vitest';
 import { createProtocolVerification, type ProtocolVerificationStore } from './protocol-verification';
 import { AbiCoder, Interface, keccak256 } from 'ethers';
 import { resolveProtocolDeployment, resolveHistoricalProtocolDeployment, type PointerRpc } from './protocol-pointer';
@@ -167,6 +168,44 @@ describe('bundled full proof and combined live heads', () => {
     return packProtocolProof(proof, { operators, runtimeHash });
   }
   const empty = { load: async () => null, save: async () => {} };
+  it('still checks both providers for retirement, a newer pointer and a reorg after a replica catches up', async () => {
+    const proof = await builtIn();
+    const retired = new Interface(['function retired(address) view returns(bool)']);
+    const data = retired.encodeFunctionData('retired', [addresses[0]]);
+    for (const scenario of ['ok', 'fork', 'changed', 'retired', 'offline', 'disagree']) {
+      const calls = [0, 0];
+      let lag = false;
+      const leg = (index: number): PointerRpc => {
+        const chain = rpc({ reorg: scenario === 'fork', newer: scenario === 'changed' });
+        return protocolReadTransport(operators[index], async (_, init) => {
+          const { method, params } = JSON.parse(String(init.body));
+          if (method === 'eth_call' && params[0].data === data) {
+            calls[index]++;
+            if (index === 1 && (!lag || scenario === 'offline')) {
+              lag = true;
+              return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1,
+                error: { code: -32001, message: 'block not found: canonical hash ' + blockHash } }));
+            }
+            return new Response(JSON.stringify({ result: retired.encodeFunctionResult('retired',
+              [scenario === 'retired' || (index === 1 && scenario === 'disagree')]) }));
+          }
+          return new Response(JSON.stringify({ result: await chain.request(method, params) }));
+        });
+      };
+      const v = createProtocolVerification({ pointer, runtimeHash, operators, rpcs: [leg(0), leg(1)], store: empty, builtInProof: proof });
+      if (scenario === 'offline') await v.current(); // A previous success must not rescue a failed refresh.
+      vi.useFakeTimers();
+      try {
+        const check = v.current([addresses[0]]);
+        const outcome = scenario === 'ok' ? expect(check).resolves.toMatchObject({ revision: 1n })
+          : expect(check).rejects.toThrow(({ fork: 'reorg', changed: 'pointer_changed', retired: 'contract_retired',
+            offline: 'try again', disagree: 'rpc_disagreement' } as Record<string, string>)[scenario]);
+        await vi.runAllTimersAsync(); await outcome;
+        expect(calls).toEqual([1, scenario === 'offline' ? 4 : 2]);
+        if (scenario !== 'ok') expect(() => v.snapshot()).toThrow('resolution_required');
+      } finally { vi.useRealTimers(); }
+    }
+  });
   it('first launch makes seven reads per provider and exposes nothing verified beforehand', async () => {
     let calls = 0, components = 0;
     const leg = (): PointerRpc => ({ request(method, params) {
