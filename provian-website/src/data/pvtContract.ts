@@ -3,7 +3,7 @@ import { BUILT_IN_PROTOCOL_PROOF } from './protocol-proof.generated'
 // The PVT token is the protocol kernel named by the permanent protocol pointer on Base.
 // Before PVT 11 publication, fall back to the deterministic Pointer V2 address while keeping
 // strict validation whenever a generated built-in proof is present.
-const POINTER_V2_ADDRESS = '0xf641c227b328b10a9da4ddb1f12b698914c4cf7d'
+const POINTER_V2_ADDRESS = '0x73aea738b6842acd9d14fae4ccac34e7263fb34b'
 
 function parseKernelAddress(raw: string): string {
   if (!raw) return POINTER_V2_ADDRESS

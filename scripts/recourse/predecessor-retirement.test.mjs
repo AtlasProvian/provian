@@ -3,7 +3,7 @@ import { Interface, ZeroAddress, sha256, toUtf8Bytes } from 'ethers';
 import { readSuccessorArtifacts } from './successor-preflight.mjs';
 import { preparePredecessorRetirement, verifyPredecessorRetirement, predecessorRetirementValidator } from './predecessor-retirement.mjs';
 import { fileURLToPath } from 'node:url';
-const artifacts = readSuccessorArtifacts(fileURLToPath(new URL('../..', import.meta.url)));
+const artifacts = readSuccessorArtifacts(process.env.PVT10_SOURCE_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
 const a = n => `0x${n.toString(16).padStart(40, '0')}`, h = n => `0x${n.toString(16).padStart(64, '0')}`;
 const kernel = a(1), verifier = a(2), admin = a(3), initialMinter = a(4), initialApprover = a(5);
 const tokenAbi = new Interface(artifacts.ProvianPVT9.abi), verifierAbi = new Interface(artifacts.ProvianPVT9EligibilityVerifier.abi);

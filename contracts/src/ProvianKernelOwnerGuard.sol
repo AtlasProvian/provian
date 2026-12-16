@@ -26,6 +26,7 @@ interface IGuardHistoryMode {
 }
 
 interface IGuardAuthorizationState {
+    function restorationIntent(bytes32 request) external view returns (IRecourseRestorationTypes.RestorationIntent memory);
     function restoredIdentity(bytes32 identity) external view returns (bool);
     function recoveredDestination(bytes32 identity) external view returns (address);
     function breakOrigin() external view returns (address);
@@ -50,6 +51,7 @@ contract ProvianKernelOwnerGuard is RecourseOwnerAuthorization, IRecourseRestora
     ProvianProtocolPointerV2 public immutable protocolPointer;
     bytes32 public immutable hashAccountCodeHash;
     address private immutable _priorOwnerAuth;
+    address public immutable predecessorSource;
 
     uint256 public constant ADMIN_ROTATION_NOTICE = 7 days;
     address public pendingBootstrapAdmin;
@@ -93,6 +95,7 @@ contract ProvianKernelOwnerGuard is RecourseOwnerAuthorization, IRecourseRestora
                 || hashAccountCodeHash_ == bytes32(0)
         ) revert InvalidGuardRestoration();
         kernel = kernel_;
+        predecessorSource = previousKernel_;
         protocolPointer = pointer_;
         hashAccountCodeHash = hashAccountCodeHash_;
         (bool hasGuard, bytes memory guardData) = previousKernel_.staticcall(abi.encodeWithSignature("ownerGuard()"));
@@ -167,7 +170,7 @@ contract ProvianKernelOwnerGuard is RecourseOwnerAuthorization, IRecourseRestora
 
     /// @notice Only `restorationAuthority` can open the transient execution window for value-moving reversals.
     function executeRestoration(bytes calldata data) external returns (bytes memory result) {
-        if (msg.sender != IGuardKernel(kernel).restorationAuthority() || restorationAuthorityActive()) {
+        if (pendingBootstrapAdminEffectiveAt != 0 || msg.sender != IGuardKernel(kernel).restorationAuthority() || restorationAuthorityActive()) {
             revert UnauthorizedGuardCall();
         }
         bytes32 authSlot = REVERSAL_AUTH_SLOT;
@@ -226,12 +229,13 @@ contract ProvianKernelOwnerGuard is RecourseOwnerAuthorization, IRecourseRestora
     ) external returns (bytes32 commitment) {
         if (
             msg.sender != IGuardKernel(kernel).ownerAuthorization() || !restorationAuthorityActive()
-                || destination == address(0) || amount == 0
+                || destination == address(0)
         ) revert UnauthorizedGuardCall();
         commitment = _consumeOwnerAuthorization(identity, operationHash, proof);
         kernelRecoveredDestination[identity] = destination;
         kernelRecoveredNonce[identity] = ownerAuthorizationNonce(identity);
         kernelRestoredIdentity[identity] = true;
+        if (amount == 0) return commitment;
         bytes32 slot = BREAK_RESTORE_SLOT;
         bytes32 hash = sha256(abi.encode(destination, amount));
         assembly ("memory-safe") { tstore(slot, hash) }
@@ -255,6 +259,8 @@ contract ProvianKernelOwnerGuard is RecourseOwnerAuthorization, IRecourseRestora
         ) revert UnauthorizedGuardCall();
         bytes32 op = sha256(abi.encode("Provian theft reversal", r));
         _consumeOwnerAuthorization(identity, op, proof);
+        kernelRecoveredDestination[identity] = r.destination;
+        kernelRecoveredNonce[identity] = ownerAuthorizationNonce(identity);
         bytes32 directHash = sha256(abi.encode(r.request, r.identity, r.destination, r.sources, r.amounts));
         bytes32 slot = DIRECT_REVERSAL_SLOT;
         assembly ("memory-safe") { tstore(slot, directHash) }
@@ -270,8 +276,10 @@ contract ProvianKernelOwnerGuard is RecourseOwnerAuthorization, IRecourseRestora
         ) revert InvalidGuardRestoration();
         bytes32 op = sha256(abi.encode("Provian bounded restoration intent", intent));
         _consumeOwnerAuthorization(identity, op, proof);
-        kernelIntents[intent.request] =
-            KernelIntent(intent.identity, intent.destination, intent.maximumLoss, ownerAuthorizationNonce(identity), false);
+        uint256 nonce = ownerAuthorizationNonce(identity);
+        kernelRecoveredDestination[identity] = intent.destination;
+        kernelRecoveredNonce[identity] = nonce;
+        kernelIntents[intent.request] = KernelIntent(identity, intent.destination, intent.maximumLoss, nonce, false);
     }
 
     function importBreakIntent(RestorationIntent calldata intent) external {
@@ -301,6 +309,14 @@ contract ProvianKernelOwnerGuard is RecourseOwnerAuthorization, IRecourseRestora
             return;
         }
         KernelIntent storage kIntent = kernelIntents[request];
+        if (kIntent.identity == 0 && _priorAuthorization() != address(0)) {
+            IGuardAuthorizationState prior = IGuardAuthorizationState(_priorAuthorization());
+            RestorationIntent memory t = prior.restorationIntent(request);
+            if (identity == 0 || t.identity != identity || t.request != request) revert InvalidGuardRestoration();
+            kIntent.identity = identity;
+            kIntent.destination = prior.recoveredDestination(identity);
+            kIntent.maximumLoss = t.maximumLoss;
+        }
         if (kIntent.identity != identity || kIntent.executed) revert InvalidGuardRestoration();
         address expectedDestination = kIntent.destination;
         if (expectedDestination == address(0)) {
@@ -323,7 +339,8 @@ contract ProvianKernelOwnerGuard is RecourseOwnerAuthorization, IRecourseRestora
             uint256 encumbered =
                 IGuardPoolObligations(src).accountedBacking() + IGuardPoolObligations(src).allocatedRestorations();
             if (postBalance < encumbered) revert InvalidGuardRestoration();
-        } else if (IGuardCustodyObligations(src).pvt() == kernel) {
+        } else {
+            if (IGuardCustodyObligations(src).pvt() != kernel) revert InvalidGuardRestoration();
             if (postBalance < IGuardCustodyObligations(src).encumberedPVT()) revert InvalidGuardRestoration();
         }
     }

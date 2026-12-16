@@ -206,7 +206,7 @@ const REVIEWED_PORT_PINNED_CONTRACTS = Object.freeze({
   'contracts/src/ProvianCourtV2.sol': '8dc9d054d06fcd71981ba56cb62c5a1daf356413a2d14783a2aa0358ae2a5cdf',
   'contracts/src/ProvianEscrowV4.sol': '12c6d671bc00f1528ae08ac4f1524e1465c7deeef918d74452d4334882c071f6',
   'contracts/src/ProvianPoolV3.sol': '52a1643ef6bee5b3c04d5ded9b2c6df3b61482b0b33c4ccd82716a0402606e2e',
-  'contracts/src/ProvianPromiseV3.sol': '61c0f25c72af2affbb369af3c1b9d25c79503e4e75beece50a7bc126c8e7463c',
+  'contracts/src/ProvianPromiseV3.sol': '0b8e378b9c9e9f65942edbb07197eb9938c6fcd6be057876334f7508c7c83a57',
 });
 
 /**

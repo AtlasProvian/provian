@@ -1,3 +1,5 @@
+import { readRestorationLineage } from './restoration-lineage';
+jest.mock('./restoration-lineage', () => ({ readRestorationLineage: jest.fn() }));
 import { RESTORATION_REQUESTS } from './restoration-request';
 import { AbiCoder, concat, sha256, Wallet, keccak256 } from 'ethers';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -250,19 +252,14 @@ test.each([false,true])('retired queued scope can follow a higher revision; hist
   const requestPath = `${RESTORATION_REQUESTS}/${scope.request}`;
   fake.store.set(requestPath, { identity: op.identity, snapshot: { kernel: op.kernel, addresses: [{address: address('ee')}] }, scope, status: 'prepared' });
   const first = await queueOwnerOperation(db, op, port);
-  const next = fixture({ restoration: scope, revision: 2n, operationRevision: '2', kernel: kernelChange ? address('12') : op.kernel });
-  const originalAgree = next.port.agree;
-  let parent = address('ed');
-  next.port.agree = async (method,args) => {
-    const call = args[0] as {to:string;data:string};
-    if (kernelChange && call.to === op.kernel && call.data === OWNER_KERNEL_ABI.encodeFunctionData('ownerAuthorization')) return OWNER_KERNEL_ABI.encodeFunctionResult('ownerAuthorization',[address('ed')]);
-    if (call.data === OWNER_EXECUTOR_ABI.encodeFunctionData('previousAuthorization')) return OWNER_EXECUTOR_ABI.encodeFunctionResult('previousAuthorization',[parent]);
-    return originalAgree(method,args);
-  };
+  const next = fixture({ restoration: scope, revision: kernelChange ? 1n : 2n, operationRevision: kernelChange ? '1' : '2', kernel: kernelChange ? address('12') : op.kernel });
   if(kernelChange) {
-    parent = address('00');
+    const current = await next.port.deployment();
+    const lineage = { kernel: next.op.kernel, executor: address('cc'), manifestHash: current.manifestHash,
+      migrations: [{kernel:next.op.kernel,executor:address('cc'),predecessor:op.kernel,cutoff:100}] };
+    jest.mocked(readRestorationLineage).mockResolvedValueOnce({...lineage, migrations:[]});
     await expect(queueOwnerOperation(db,next.op,next.port)).rejects.toThrow('ancestry_invalid');
-    parent = address('ed');
+    jest.mocked(readRestorationLineage).mockResolvedValue(lineage);
   }
   const second = await queueOwnerOperation(db,next.op,next.port);
   expect(second.id).not.toBe(first.id);
@@ -323,4 +320,24 @@ test('a stale private commitment cannot veto current independently simulated rec
  const denied = fixture({denied:true});
  denied.fake.store.set(`${RECOURSE_COLLECTIONS.identities}/${op.identity}`, { identity: op.identity, recoveryCommitment: hash('aa'), signingRoot: hash('bb') });
  await expect(queueOwnerOperation(denied.db,denied.op,denied.port)).rejects.toThrow('onchain_hash_proof_refused');
+});
+
+test('a failed expired consent can be refreshed only for the same authorized intent', async () => {
+  const scope = { request: hash('ab'), lossHash: hash('ac'), maximumLoss: '100' };
+  const { op, port, fake, db } = fixture({ restoration: scope });
+  const path = `${RESTORATION_REQUESTS}/${scope.request}`;
+  fake.store.set(path, { identity: op.identity, snapshot: { kernel: op.kernel, addresses: [{ address: address('ee') }] },
+    scope, status: 'prepared' });
+  const first = await queueOwnerOperation(db, op, port);
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(op.holderConsent.expiresAtMs + 1);
+  try {
+    const retry = { ...op, holderConsent: makeHolderConsent(op.kernel, op.identity, op.destination) };
+    expect(recoveryOperationId(retry)).not.toBe(first.id);
+    await expect(queueOwnerOperation(db, retry, port)).rejects.toThrow('scope_unverified');
+    const key = `${OWNER_OPERATIONS}/${first.id}`;
+    fake.store.set(key, { ...fake.store.get(key), status: 'failed' });
+    const queued = await queueOwnerOperation(db, retry, port);
+    expect(fake.store.get(path)).toMatchObject({ ownerOperationId: queued.id, supersededOwnerOperationId: first.id });
+    expect(await queueOwnerOperation(db, retry, port)).toEqual(queued);
+  } finally { clock.mockRestore(); }
 });

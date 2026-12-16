@@ -29,6 +29,8 @@ contract RecoursePoolHistoryTest is Test {
         vm.warp(1705276800);vm.roll(101);
         token=new MemberTokenMock();
         pointer=new ProvianProtocolPointerV2(address(new ProvianHashAccount(sha256("TEST ONLY pointer"))));
+        vm.mockCall(address(token),abi.encodeWithSignature("registryOperator()"),abi.encode(REGISTRY));
+        vm.mockCall(REGISTRY,abi.encodeWithSignature("ownerOf(address)",address(this)),abi.encode(ID));
         month=2024*12;
     }
     function add(uint8 kind,bytes memory data) private {
@@ -75,6 +77,25 @@ contract RecoursePoolHistoryTest is Test {
     function importAt(uint256 index) private {pool.importPoolState(kinds[index],records[index],proof(index));}
     function importExternally(uint256 index) external { importAt(index); }
     function importAll() private {for(uint256 i;i<leaves.length;++i)importAt(i);}
+    function testBindingImportRejectsWrongIdentityAndProtocolAccounts() public {
+        recordsFor(40 ether); deploy(false);
+        vm.mockCall(REGISTRY,abi.encodeWithSignature("ownerOf(address)",address(this)),abi.encode(REQUEST));
+        vm.expectRevert(RecoursePoolHistory.InvalidPoolHistory.selector);
+        this.importExternally(5);
+    }
+    function testProtocolAccountCannotBeImportedEvenWhenRegistryAgrees() public {
+        recordsFor(40 ether); replaceRecord(5,abi.encode(address(token),ID)); deploy(false);
+        vm.mockCall(REGISTRY,abi.encodeWithSignature("ownerOf(address)",address(token)),abi.encode(ID));
+        vm.expectRevert(RecoursePoolHistory.InvalidPoolHistory.selector);
+        this.importExternally(5);
+    }
+    function testUndeterminedLossAndCancelledIssuanceCarry() public {
+        recordsFor(40 ether); add(11,abi.encode(sha256("loss"))); add(12,abi.encode(sha256("cancelled")));
+        deploy(false); importAll(); token.mint(address(pool),100 ether); pool.activatePoolHistory();
+        assertTrue(pool.approvedLossEligibility(sha256("loss")));
+        assertTrue(pool.cancelledIssuanceBatch(sha256("cancelled")));
+        assertFalse(pool.determined(sha256("loss")));
+    }
     function testCompleteImportPreservesConsentReplayFencesAndRelayFreeExit() public {
         recordsFor(40 ether);deploy(false);importAll();
         vm.expectRevert(RecoursePoolHistory.InvalidPoolHistory.selector);pool.activatePoolHistory();

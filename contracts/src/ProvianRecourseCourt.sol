@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
+import {IRecourseAdmin} from "./interfaces/IRecourseAdmin.sol";
 
 /// @notice Successor institution with explicit PVT custody obligations.
 /// Direct donations do not increase obligations; recorded exits remain backed.
@@ -19,6 +20,7 @@ interface IProvianBondPool {
     function claims(bytes32 claimId) external view returns (
         address claimant, address agent, uint256 filingFee, uint8 status, uint256 filedAt
     );
+    function agreedPanel(bytes32 claimId) external view returns (bytes32);
     function claimExists(bytes32 claimId) external view returns (bool);
     function bonds(address agent) external view returns (
         uint256 amount, uint8 autonomyLevel, uint256 createdAt, uint256 lastRenewalAt,
@@ -73,7 +75,9 @@ contract ProvianRecourseCourt {
 
     mapping(bytes32 => Dispute) internal disputes;
     mapping(bytes32 => bool) public disputeExists;
-    address public admin;
+    function admin() public view returns (address) {
+        return IRecourseAdmin(address(epochClock)).activeAdmin();
+    }
     IProvianEscrowV3 public escrowContract;
 
     IProvianBondPool public bondPool;
@@ -152,7 +156,6 @@ contract ProvianRecourseCourt {
     event VoteCast(bytes32 indexed escrowId, address indexed arbitrator, bool releaseToRecipient);
     event Verdict(bytes32 indexed escrowId, bool releaseToRecipient, uint8 votesForRelease, uint8 votesForRefund);
     event Escalated(bytes32 indexed escrowId);
-    event AdminTransferred(address indexed oldAdmin, address indexed newAdmin);
 
     event BondPoolSet(address indexed bondPool);
     event BondPanelAssigned(bytes32 indexed claimId, address indexed agent, address arb0, address arb1, address arb2, uint256 votingDeadline);
@@ -262,7 +265,6 @@ contract ProvianRecourseCourt {
         ) {
             revert InvalidAddress();
         }
-        admin = _admin;
         escrowContract = IProvianEscrowV3(_escrowContract);
         epochClock = IEpochClock(_epochClock);
         pvt = IPVTBurnable(_pvt);
@@ -270,7 +272,7 @@ contract ProvianRecourseCourt {
     }
 
     modifier onlyAdmin() {
-        if (msg.sender != admin) revert OnlyAdmin();
+        if (msg.sender != admin()) revert OnlyAdmin();
         _;
     }
 
@@ -412,6 +414,14 @@ contract ProvianRecourseCourt {
     function closeExternallySettledDispute(bytes32 escrowId) external {
         if (!disputeExists[escrowId]) revert DisputeNotFound();
         if (!_syncOutsideSettlement(escrowId)) revert EscrowNotSettledOutsideCourt();
+    }
+
+    function escrowCaseActive(bytes32 escrowId) external view returns (bool) {
+        Dispute storage d = disputes[escrowId];
+        if (!disputeExists[escrowId] || d.status != DisputeStatus.Pending) return false;
+        PanelPosting storage p = panelPostings[_caseKey(CASE_ESCROW, escrowId)];
+        if (_fullyPosted(p)) return block.timestamp <= d.votingDeadline;
+        return !_assemblyFailed(p) && !_bondPanelAbandoned(p);
     }
 
     function bondClaimCaseOpen(bytes32 claimId) external view returns (bool) {
@@ -802,6 +812,7 @@ contract ProvianRecourseCourt {
         }
 
         BondDispute storage d = bondDisputes[claimId];
+        if (bondPool.agreedPanel(claimId) != keccak256(abi.encode(arbs))) revert PanelNotAgreed();
         d.claimId = claimId;
         d.agent = agent;
         d.panel = arbs;
@@ -828,6 +839,16 @@ contract ProvianRecourseCourt {
         }
     }
 
+    error PanelNotAgreed();
+    mapping(bytes32 => mapping(address => bool)) private seatConsent;
+
+    function approveBondReplacement(bytes32 claimId, uint8 seat, address newArb) external {
+        (address claimant, address agent,,,) = bondPool.claims(claimId);
+        if (msg.sender != claimant && msg.sender != agent) revert PanelNotAgreed();
+        bytes32 digest = keccak256(abi.encode(claimId, bondDisputes[claimId].panel, seat, newArb));
+        seatConsent[digest][msg.sender] = true;
+    }
+
     function replaceBondClaimPanelSeat(bytes32 claimId, uint8 seat, address newArb) external onlyAdmin {
         if (!bondPoolSet) revert BondPoolNotSet();
         if (!bondDisputeExists[claimId]) revert DisputeNotFound();
@@ -835,6 +856,10 @@ contract ProvianRecourseCourt {
         if (d.status != DisputeStatus.Pending) revert DisputeNotPending();
 
         (address claimant, address agent, , , ) = bondPool.claims(claimId);
+        bytes32 digest = keccak256(abi.encode(claimId, d.panel, seat, newArb));
+        if (!seatConsent[digest][claimant] || !seatConsent[digest][agent]) revert PanelNotAgreed();
+        delete seatConsent[digest][claimant];
+        delete seatConsent[digest][agent];
         _replaceSeat(_caseKey(CASE_BOND, claimId), d.panel, seat, newArb, agent, claimant);
     }
 
@@ -853,12 +878,24 @@ contract ProvianRecourseCourt {
         emit BondClaimResolved(claimId, d.agent, BondVerdictVote.Dismiss, 0);
     }
 
+    // Another covered case may have exhausted the bond. A new generation
+    // cannot be posted until these claims have all returned their fees.
+    function _closeIfExhausted(BondDispute storage d, bytes32 claimId) private returns (bool) {
+        (uint256 amount,,,,,,) = bondPool.bonds(d.agent);
+        if (amount != 0) return false;
+        d.status = DisputeStatus.Resolved;
+        bondPool.dismissClaimUnadjudicated(d.agent,claimId);
+        emit BondClaimResolved(claimId,d.agent,BondVerdictVote.None,0);
+        return true;
+    }
+
     function castBondClaimVote(bytes32 claimId, BondVerdictVote verdict) external {
         if (verdict == BondVerdictVote.None) revert InvalidBondVerdict();
         if (!bondDisputeExists[claimId]) revert DisputeNotFound();
 
         BondDispute storage d = bondDisputes[claimId];
         if (d.status != DisputeStatus.Pending) revert DisputeNotPending();
+        if (_closeIfExhausted(d,claimId)) return;
         
         if (!_fullyPosted(panelPostings[_caseKey(CASE_BOND, claimId)])) revert PanelNotFullyPosted();
         if (block.timestamp > d.votingDeadline) revert VotingClosed();
@@ -900,6 +937,7 @@ contract ProvianRecourseCourt {
         if (!bondDisputeExists[claimId]) revert DisputeNotFound();
         BondDispute storage d = bondDisputes[claimId];
         if (d.status != DisputeStatus.Pending) revert DisputeNotPending();
+        if (_closeIfExhausted(d,claimId)) return;
         bytes32 caseKey = _caseKey(CASE_BOND, claimId);
         if (!_fullyPosted(panelPostings[caseKey])) revert PanelNotFullyPosted();
         if (block.timestamp <= d.votingDeadline) revert VotingNotExpired();
@@ -986,10 +1024,4 @@ contract ProvianRecourseCourt {
         return bondDisputes[claimId].votingDeadline;
     }
 
-    function transferAdmin(address newAdmin) external onlyAdmin {
-        if (newAdmin == address(0)) revert InvalidAddress();
-        address oldAdmin = admin;
-        admin = newAdmin;
-        emit AdminTransferred(oldAdmin, newAdmin);
-    }
 }

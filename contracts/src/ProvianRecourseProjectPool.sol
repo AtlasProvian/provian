@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
+import {IRecourseAdmin} from "./interfaces/IRecourseAdmin.sol";
 
 /// @notice Successor institution with explicit PVT custody obligations.
 /// Direct donations do not increase obligations; recorded exits remain backed.
@@ -44,12 +45,15 @@ contract ProvianRecourseProjectPool {
     mapping(bytes32 => PoolInfo) public pools;
     mapping(bytes32 => mapping(address => uint256)) public contributions;
     mapping(bytes32 => address[]) public contributorList;
+    mapping(bytes32 => uint256) public contributorCapacity;
 
     mapping(bytes32 => mapping(address => uint256)) public pendingRefunds;
 
     uint256 public encumberedPVT;
 
-    address public admin;
+    function admin() public view returns (address) {
+        return IRecourseAdmin(address(epochClock)).activeAdmin();
+    }
     address public feeWallet;
     IERC20 public usdc;
     IPVTBurnable public pvt;
@@ -95,7 +99,6 @@ contract ProvianRecourseProjectPool {
 
     event PoolCancelled(bytes32 indexed poolId);
     
-    event AdminTransferred(address indexed oldAdmin, address indexed newAdmin);
     
     event RefundPending(bytes32 indexed poolId, address indexed contributor, uint256 amount);
     event PendingRefundClaimed(bytes32 indexed poolId, address indexed contributor, uint256 amount);
@@ -133,7 +136,6 @@ contract ProvianRecourseProjectPool {
             _usdc == address(0) || _pvt == address(0) || _epochClock == address(0)) {
             revert InvalidAddress();
         }
-        admin = _admin;
         feeWallet = _feeWallet;
         usdc = IERC20(_usdc);
         pvt = IPVTBurnable(_pvt);
@@ -141,7 +143,7 @@ contract ProvianRecourseProjectPool {
     }
 
     modifier onlyAdmin() {
-        if (msg.sender != admin) revert OnlyAdmin();
+        if (msg.sender != admin()) revert OnlyAdmin();
         _;
     }
 
@@ -236,12 +238,6 @@ contract ProvianRecourseProjectPool {
         emit MaxContributorsScheduled(effectiveEpoch, maxContributors);
     }
 
-    function transferAdmin(address newAdmin) external onlyAdmin {
-        if (newAdmin == address(0)) revert InvalidAddress();
-        address oldAdmin = admin;
-        admin = newAdmin;
-        emit AdminTransferred(oldAdmin, newAdmin);
-    }
 
     function createPool(
         bytes32 poolId,
@@ -300,8 +296,16 @@ contract ProvianRecourseProjectPool {
 
         if (contributions[poolId][msg.sender] == 0) {
 
-            (bool maxExists, uint256 maxValue) = activeMaxContributors();
-            uint256 contributorLimit = maxExists ? maxValue : MAX_CONTRIBUTORS_PER_POOL;
+            uint256 contributorLimit = contributorCapacity[poolId];
+            if (contributorLimit == 0) {
+                (bool maxExists, uint256 maxValue) = activeMaxContributors();
+                contributorLimit = maxExists ? maxValue : MAX_CONTRIBUTORS_PER_POOL;
+                contributorCapacity[poolId] = contributorLimit;
+            }
+            // Each occupied seat covers its share of the target. The final
+            // contributor may always close the remaining gap exactly.
+            if (amount < p.threshold - p.totalContributed
+                && amount < (p.threshold - 1) / contributorLimit + 1) revert InvalidAmount();
             require(
                 contributorList[poolId].length < contributorLimit,
                 "ProvianRecourseProjectPool: contributor cap reached"
@@ -334,7 +338,7 @@ contract ProvianRecourseProjectPool {
 
     function executePool(bytes32 poolId, bool payFeeInPVT) external {
         PoolInfo storage p = pools[poolId];
-        if (msg.sender != p.creator && msg.sender != admin) revert OnlyCreatorOrAdmin();
+        if (msg.sender != p.creator && msg.sender != admin()) revert OnlyCreatorOrAdmin();
         if (p.status != Status.Funded) {
             revert InvalidStatus(Status.Funded, p.status);
         }
@@ -398,7 +402,7 @@ contract ProvianRecourseProjectPool {
     function refundPool(bytes32 poolId) external {
         PoolInfo storage p = pools[poolId];
 
-        if (msg.sender == admin) {
+        if (msg.sender == admin()) {
             if (p.status != Status.Open && p.status != Status.Funded) {
                 revert InvalidStatus(Status.Open, p.status);
             }

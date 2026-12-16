@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
+import {IRecourseAdmin} from "./interfaces/IRecourseAdmin.sol";
 import {RecourseInstitutionSeeds} from "./RecourseInstitutionSeeds.sol";
 
 /// @notice Successor institution with explicit PVT custody obligations.
@@ -10,7 +11,16 @@ import {IPVTBurnable} from "./interfaces/IPVTBurnable.sol";
 import {IEpochClock} from "./interfaces/IEpochClock.sol";
 import {IIssuanceIndex} from "./interfaces/IIssuanceIndex.sol";
 
+interface IEscrowPointer {
+    function component(uint256 index) external view returns (address);
+}
+
+interface IEscrowKernel {
+    function protocolPointer() external view returns (IEscrowPointer);
+}
+
 interface IArbitratorRewardSink {
+    function escrowCaseActive(bytes32 escrowId) external view returns (bool);
     function fundEscrowDisputeReward(bytes32 escrowId, uint256 amount) external;
 }
 
@@ -49,7 +59,9 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
     }
 
     mapping(bytes32 => Escrow) public escrows;
-    address public admin;
+    function admin() public view returns (address) {
+        return IRecourseAdmin(address(epochClock)).activeAdmin();
+    }
     address public feeWallet;
     IERC20 public usdc;
     IPVTBurnable public pvt;
@@ -84,6 +96,9 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
     }
 
     mapping(bytes32 => uint256) public pendingWithdrawal;
+    mapping(bytes32 => uint256) public pendingFee;
+    event FeePending(bytes32 indexed escrowId, uint256 amount);
+    event FeeDelivered(bytes32 indexed escrowId, uint256 amount);
     mapping(bytes32 => address) public pendingBeneficiary;
 
     uint256 public encumberedPVT;
@@ -142,6 +157,7 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
 
     event EscrowDisputed(bytes32 indexed escrowId);
 
+    event EscrowObligationCarried(bytes32 indexed escrowId, Status status, uint256 held, uint256 disputeUntil);
     event EscrowCarried(
         bytes32 indexed escrowId,
         address indexed depositor,
@@ -157,7 +173,6 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
 
     event DisputeAdjudicationFeePaid(bytes32 indexed escrowId, address indexed payer, uint256 fee);
     
-    event AdminTransferred(address indexed oldAdmin, address indexed newAdmin);
     
     event EscrowDisputeTimedOut(bytes32 indexed escrowId);
     event WithdrawalPending(bytes32 indexed escrowId, address indexed beneficiary, uint256 amount);
@@ -213,7 +228,6 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
             _issuanceIndex == address(0)) {
             revert InvalidAddress();
         }
-        admin = _admin;
         feeWallet = _feeWallet;
         usdc = IERC20(_usdc);
         pvt = IPVTBurnable(_pvt);
@@ -224,32 +238,46 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
     }
 
     function _applyCustodySeed(bytes calldata data) internal override returns (uint256) {
-        EscrowSeed memory s = abi.decode(data, (EscrowSeed));
-            if (
-                s.escrowId == bytes32(0) || s.depositor == address(0) || s.recipient == address(0) || s.amount == 0
-                    || s.fee > s.amount || escrows[s.escrowId].depositor != address(0)
-            ) revert InvalidSeed();
-            escrows[s.escrowId] = Escrow({
-                depositor: s.depositor,
-                recipient: s.recipient,
-                amount: s.amount,
-                fee: s.fee,
-                autoReleaseAt: s.autoReleaseAt,
-                status: Status.Created,
-                currency: s.currency,
-                feePaidInPVT: false
-            });
-            emit EscrowCarried(s.escrowId, s.depositor, s.recipient, s.amount, s.fee, s.autoReleaseAt, s.currency);
+        EscrowSeed memory s;
+        Status status;
+        uint256 deadline;
+        if (data.length == 7 * 32) {
+            s = abi.decode(data, (EscrowSeed));
+        } else if (data.length == 9 * 32) {
+            (s, status, deadline) = abi.decode(data, (EscrowSeed, Status, uint256));
+            if (s.currency != Currency.PVT || (status != Status.Funded && status != Status.Disputed)
+                || (status == Status.Disputed) != (deadline != 0)) revert InvalidSeed();
+        } else revert InvalidSeed();
+        if (s.depositor == address(0) || s.recipient == address(0) || s.amount == 0
+            || s.fee > s.amount || escrows[s.escrowId].depositor != address(0)) revert InvalidSeed();
+        escrows[s.escrowId] = Escrow({
+            depositor: s.depositor,
+            recipient: s.recipient,
+            amount: s.amount,
+            fee: s.fee,
+            autoReleaseAt: s.autoReleaseAt,
+            status: status,
+            currency: s.currency,
+            feePaidInPVT: false
+        });
+        if (status != Status.Created) {
+            // Funding already burned the fee on the former kernel. Preserve
+            // exactly the remaining principal without a second debit or burn.
+            encumberedPVT += s.amount - s.fee;
+            if (status == Status.Disputed) disputeDeadline[s.escrowId] = deadline;
+            emit EscrowObligationCarried(s.escrowId, status, s.amount - s.fee, deadline);
+        }
+        emit EscrowCarried(s.escrowId, s.depositor, s.recipient, s.amount, s.fee, s.autoReleaseAt, s.currency);
         return s.amount;
     }
 
     modifier onlyAdmin() {
-        if (msg.sender != admin) revert OnlyAdmin();
+        if (msg.sender != admin()) revert OnlyAdmin();
         _;
     }
 
     modifier onlyAdminOrCourt() {
-        if (msg.sender != admin && msg.sender != courtContract) revert OnlyAdminOrCourt();
+        if (msg.sender != admin() && msg.sender != courtContract) revert OnlyAdminOrCourt();
         _;
     }
 
@@ -266,12 +294,6 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         emit CourtContractSet(_court);
     }
 
-    function transferAdmin(address newAdmin) external onlyAdmin whenCustodyReady {
-        if (newAdmin == address(0)) revert InvalidAddress();
-        address oldAdmin = admin;
-        admin = newAdmin;
-        emit AdminTransferred(oldAdmin, newAdmin);
-    }
 
     function _currentEpoch() internal view returns (uint64) {
         try epochClock.currentEpoch() returns (uint64 e) {
@@ -399,13 +421,23 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         emit DisputeTimeoutScheduled(effectiveEpoch, timeoutSeconds);
     }
 
+    // Configuration and proof imports precede publication. No party or
+    // keeper may act on a carried position during that interval.
+    modifier whenPublished() {
+        IEscrowPointer pointer = IEscrowKernel(address(epochClock)).protocolPointer();
+        if (pointer.component(0) != address(epochClock) || pointer.component(3) != address(this)) {
+            revert CustodySeedsIncomplete();
+        }
+        _;
+    }
+
     function createEscrow(
         bytes32 escrowId,
         address recipient,
         uint256 amount,
         uint256 autoReleaseAt,
         Currency currencyType
-    ) external whenCustodyReady {
+    ) external whenCustodyReady whenPublished {
         if (recipient == address(0)) revert InvalidAddress();
         if (amount == 0) revert InvalidAmount();
 
@@ -449,12 +481,13 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         }
     }
 
-    function fundEscrow(bytes32 escrowId, bool payFeeInPVT) external onlyDepositor(escrowId) whenCustodyReady {
+    function fundEscrow(bytes32 escrowId, bool payFeeInPVT) external onlyDepositor(escrowId) whenCustodyReady whenPublished {
         Escrow storage e = escrows[escrowId];
         if (e.status != Status.Created) {
             revert InvalidStatus(Status.Created, e.status);
         }
 
+        if (block.timestamp >= e.autoReleaseAt) revert AutoReleaseAlreadyPassed();
         e.status = Status.Funded;
 
         if (e.currency == Currency.PVT) {
@@ -478,7 +511,7 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         emit EscrowFunded(escrowId, e.amount);
     }
 
-    function releaseEscrow(bytes32 escrowId) external whenCustodyReady {
+    function releaseEscrow(bytes32 escrowId) external whenCustodyReady whenPublished {
         Escrow storage e = escrows[escrowId];
         if (e.status != Status.Funded) {
             revert InvalidStatus(Status.Funded, e.status);
@@ -503,14 +536,12 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         }
 
         uint256 netAmount = e.amount - e.fee;
-        bool ok1 = usdc.transfer(e.recipient, netAmount);
-        if (!ok1) revert TransferFailed();
-        bool ok2 = usdc.transfer(feeWallet, e.fee);
-        if (!ok2) revert TransferFailed();
+        _payoutOrCredit(escrowId, Currency.USDC, e.recipient, netAmount);
+        _payFeeOrCredit(escrowId, e.fee);
         emit EscrowReleased(escrowId, e.recipient, netAmount, e.fee, isAutoRelease);
     }
 
-    function disputeEscrow(bytes32 escrowId) external onlyDepositor(escrowId) whenCustodyReady {
+    function disputeEscrow(bytes32 escrowId) external onlyDepositor(escrowId) whenCustodyReady whenPublished {
         Escrow storage e = escrows[escrowId];
         if (e.status != Status.Funded) {
             revert InvalidStatus(Status.Funded, e.status);
@@ -525,7 +556,7 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         emit EscrowDisputed(escrowId);
     }
 
-    function resolveDispute(bytes32 escrowId, bool releaseToRecipient) external onlyAdminOrCourt whenCustodyReady {
+    function resolveDispute(bytes32 escrowId, bool releaseToRecipient) external onlyAdminOrCourt whenCustodyReady whenPublished {
         Escrow storage e = escrows[escrowId];
         if (e.status != Status.Disputed) {
             revert InvalidStatus(Status.Disputed, e.status);
@@ -536,12 +567,15 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         _settleResolution(escrowId, e, releaseToRecipient);
     }
 
-    function claimDisputeTimeout(bytes32 escrowId) external whenCustodyReady {
+    function claimDisputeTimeout(bytes32 escrowId) external whenCustodyReady whenPublished {
         Escrow storage e = escrows[escrowId];
         if (e.status != Status.Disputed) {
             revert InvalidStatus(Status.Disputed, e.status);
         }
-        if (block.timestamp < disputeDeadline[escrowId]) revert DisputeTimeoutNotReached();
+        if (block.timestamp < disputeDeadline[escrowId]
+            || (courtContract != address(0) && IArbitratorRewardSink(courtContract).escrowCaseActive(escrowId))) {
+            revert DisputeTimeoutNotReached();
+        }
 
         e.status = Status.Resolved;
         disputeSettledAt[escrowId] = block.timestamp;
@@ -562,10 +596,27 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
 
         uint256 netAmount = e.amount - e.fee;
         _payoutOrCredit(escrowId, Currency.USDC, party, netAmount);
-        bool ok = usdc.transfer(feeWallet, e.fee);
-        if (!ok) revert TransferFailed();
+        _payFeeOrCredit(escrowId, e.fee);
 
         emit EscrowResolved(escrowId, releaseToRecipient);
+    }
+
+    // Fees and principal have independent creditors. Neither may redirect a payment.
+    function _payFeeOrCredit(bytes32 escrowId, uint256 amount) private {
+        if (amount == 0) return;
+        try usdc.transfer(feeWallet, amount) returns (bool ok) {
+            if (ok) return;
+        } catch {}
+        pendingFee[escrowId] = amount;
+        emit FeePending(escrowId, amount);
+    }
+
+    function withdrawFee(bytes32 escrowId) external whenCustodyReady whenPublished {
+        uint256 amount = pendingFee[escrowId];
+        if (amount == 0) revert NothingToWithdraw();
+        delete pendingFee[escrowId];
+        if (!usdc.transfer(feeWallet, amount)) revert TransferFailed();
+        emit FeeDelivered(escrowId, amount);
     }
 
     function _payoutOrCredit(bytes32 escrowId, Currency cur, address to, uint256 amount) internal {
@@ -585,7 +636,7 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         }
     }
 
-    function withdrawResolvedFunds(bytes32 escrowId) external whenCustodyReady {
+    function withdrawResolvedFunds(bytes32 escrowId) external whenCustodyReady whenPublished {
         uint256 amount = pendingWithdrawal[escrowId];
         if (amount == 0) revert NothingToWithdraw();
         address to = pendingBeneficiary[escrowId];
@@ -598,7 +649,7 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         emit ResolvedFundsWithdrawn(escrowId, to, amount);
     }
 
-    function delegateToCourt(bytes32 escrowId) external whenCustodyReady {
+    function delegateToCourt(bytes32 escrowId) external whenCustodyReady whenPublished {
         Escrow storage e = escrows[escrowId];
         if (e.status != Status.Disputed) {
             revert InvalidStatus(Status.Disputed, e.status);
@@ -614,7 +665,7 @@ contract ProvianRecourseEscrow is RecourseInstitutionSeeds {
         emit DisputeDelegatedToCourt(escrowId);
     }
 
-    function cancelEscrow(bytes32 escrowId) external onlyDepositor(escrowId) whenCustodyReady {
+    function cancelEscrow(bytes32 escrowId) external onlyDepositor(escrowId) whenCustodyReady whenPublished {
         Escrow storage e = escrows[escrowId];
         if (e.status != Status.Created) {
             revert InvalidStatus(Status.Created, e.status);

@@ -150,12 +150,12 @@ export type RuntimeRefusal =
 export async function probeMemberBatch<P>(
   prepare: () => Promise<P>,
   simulate: (probe: P) => Promise<{ ok: boolean; revertReason: string | null }>,
-): Promise<{ ok: boolean; revertReason: string | null }> {
+): Promise<{ ok: boolean; revertReason: string | null; withheldPayee?: string }> {
   let probe: P;
   try {
     probe = await prepare();
   } catch (error) {
-    if (error instanceof IssuanceRecipientWithheld) return { ok: false, revertReason: error.reason };
+    if (error instanceof IssuanceRecipientWithheld) return { ok: false, revertReason: error.reason, ...(error.account ? {withheldPayee:error.account} : {}) };
     throw error;
   }
   return simulate(probe);

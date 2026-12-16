@@ -171,20 +171,13 @@ contract RecourseProvianRecourseCourtTest is Test {
         court.resolveEscalatedDispute(ESCROW_ID, true);
     }
 
-    function test_transferAdmin_rotates() public {
+    function testOnlyKernelRotationChangesAdmin() public {
         vm.prank(admin);
-        court.transferAdmin(newAdmin);
+        (bool ok,) = address(court).call(abi.encodeWithSignature("transferAdmin(address)", newAdmin));
+        assertFalse(ok);
+        assertEq(court.admin(), admin);
+        MockEpochClock(address(court.epochClock())).withAdmin(newAdmin);
         assertEq(court.admin(), newAdmin);
-
-        vm.prank(admin);
-        vm.expectRevert(ProvianRecourseCourt.OnlyAdmin.selector);
-        court.assignPanel(ESCROW_ID, _validPanel());
-    }
-
-    function test_transferAdmin_rejectsZero() public {
-        vm.prank(admin);
-        vm.expectRevert(ProvianRecourseCourt.InvalidAddress.selector);
-        court.transferAdmin(address(0));
     }
 
     function test_assignPanel_happyPath_setsState() public {
@@ -603,8 +596,8 @@ contract RecourseProvianRecourseCourtTest is Test {
         address e2eArb3 = address(0xEE33);
 
         realPvt;
-        ProvianRecourseEscrow realEscrow = new ProvianRecourseEscrow(e2eAdmin, feeWallet, address(usdc), address(pvt), address(new MockEpochClock(0)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0));
-        ProvianRecourseCourt realCourt = new ProvianRecourseCourt(e2eAdmin, address(realEscrow), address(new MockEpochClock(0)), address(pvt), address(new MockIssuanceIndex()));
+        ProvianRecourseEscrow realEscrow = new ProvianRecourseEscrow(e2eAdmin, feeWallet, address(usdc), address(pvt), address((new MockEpochClock(0)).withAdmin(e2eAdmin)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0));
+        ProvianRecourseCourt realCourt = new ProvianRecourseCourt(e2eAdmin, address(realEscrow), address((new MockEpochClock(0)).withAdmin(e2eAdmin)), address(pvt), address(new MockIssuanceIndex()));
         vm.prank(e2eAdmin);
         realEscrow.setCourtContract(address(realCourt));
 
@@ -664,8 +657,8 @@ contract RecourseProvianRecourseCourtTest is Test {
         address e2eArb3 = address(0xEF33);
 
         realPvt;
-        ProvianRecourseEscrow realEscrow = new ProvianRecourseEscrow(e2eAdmin, feeWallet, address(usdc), address(pvt), address(new MockEpochClock(0)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0));
-        ProvianRecourseCourt realCourt = new ProvianRecourseCourt(e2eAdmin, address(realEscrow), address(new MockEpochClock(0)), address(pvt), address(new MockIssuanceIndex()));
+        ProvianRecourseEscrow realEscrow = new ProvianRecourseEscrow(e2eAdmin, feeWallet, address(usdc), address(pvt), address((new MockEpochClock(0)).withAdmin(e2eAdmin)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0));
+        ProvianRecourseCourt realCourt = new ProvianRecourseCourt(e2eAdmin, address(realEscrow), address((new MockEpochClock(0)).withAdmin(e2eAdmin)), address(pvt), address(new MockIssuanceIndex()));
         vm.prank(e2eAdmin);
         realEscrow.setCourtContract(address(realCourt));
 
@@ -982,6 +975,7 @@ contract RecourseProvianRecourseCourtBondClaimTest is Test {
         bondPool.postBond(2, 0);
         (locked, , , , , ,) = bondPool.bonds(agent);
         claimId = keccak256(abi.encode("bond-claim", salt));
+        vm.prank(agent); bondPool.coverClaim(claimant, claimId, _panel());
         vm.prank(claimant);
         bondPool.fileClaim(agent, claimId);
         (, , , , , , uint256 pending) = bondPool.bonds(agent);
@@ -1111,7 +1105,51 @@ contract RecourseProvianRecourseCourtBondClaimTest is Test {
         court.assignBondClaimPanel(claimId, _panel());
     }
 
-    function test_bondClaim_fullSlash_unblocksWithdraw() public {
+    function testAdminCannotRedirectCoveredBondViaDifferentPanelOrReplacement() public {
+        (bytes32 id,) = _postAndFile("terms");
+        vm.prank(admin);
+        vm.expectRevert(ProvianRecourseCourt.PanelNotAgreed.selector);
+        court.assignBondClaimPanel(id, [address(0x888), arb2, arb3]);
+        _assignUnposted(id);
+        vm.prank(claimant); court.approveBondReplacement(id, 1, address(0x888));
+        vm.prank(admin);
+        vm.expectRevert(ProvianRecourseCourt.PanelNotAgreed.selector);
+        court.replaceBondClaimPanelSeat(id, 1, address(0x888));
+    }
+
+    function testExhaustionRefundsOtherCoveredClaimsAndPanelCollateral() public {
+        (bytes32 first,) = _postAndFile("first");
+        _assign(first);
+        bytes32 second = sha256("second");
+        bytes32 unseated = sha256("unseated");
+        vm.startPrank(agent);
+        bondPool.coverClaim(claimant,second,_panel());
+        bondPool.coverClaim(claimant,unseated,_panel());
+        vm.stopPrank();
+        vm.startPrank(claimant);
+        bondPool.fileClaim(agent,second);
+        bondPool.fileClaim(agent,unseated);
+        vm.stopPrank();
+        uint256 beforeCollateral = pvt.balanceOf(arb3);
+        _assign(second);
+        vm.prank(arb1); court.castBondClaimVote(second,ProvianRecourseCourt.BondVerdictVote.SlashFull);
+        vm.prank(arb1); court.castBondClaimVote(first,ProvianRecourseCourt.BondVerdictVote.SlashFull);
+        vm.prank(arb2); court.castBondClaimVote(first,ProvianRecourseCourt.BondVerdictVote.SlashFull);
+        uint256 beforeRefund = pvt.balanceOf(claimant);
+        uint256 burned = pvt.totalBurned();
+        vm.expectRevert(ProvianRecourseBondPool.ClaimsPending.selector);
+        vm.prank(agent); bondPool.postBond(2,0);
+        vm.prank(arb2); court.castBondClaimVote(second,ProvianRecourseCourt.BondVerdictVote.SlashFull);
+        court.settleArbitratorCollateral(2,second,2);
+        bondPool.expireStaleClaim(unseated);
+        assertEq(pvt.balanceOf(arb3),beforeCollateral);
+        assertEq(pvt.balanceOf(claimant),beforeRefund+2*FILING_FEE);
+        assertEq(pvt.totalBurned(),burned);
+        (,,,,,,uint256 pending) = bondPool.bonds(agent);
+        assertEq(pending,0);
+    }
+
+    function test_bondClaim_fullSlash_closesBond() public {
         (bytes32 claimId, uint256 locked) = _postAndFile("full");
         _assign(claimId);
 
@@ -1134,8 +1172,7 @@ contract RecourseProvianRecourseCourtBondClaimTest is Test {
         assertEq(pending, 0, "pendingClaims decremented");
         assertEq(uint8(court.getBondDisputeStatus(claimId)), uint8(ProvianRecourseCourt.DisputeStatus.Resolved));
 
-        vm.prank(agent);
-        bondPool.withdrawBond();
+
         (, , , , , ProvianRecourseBondPool.BondStatus finalStatus,) = bondPool.bonds(agent);
         assertEq(uint8(finalStatus), uint8(ProvianRecourseBondPool.BondStatus.Withdrawn));
     }
@@ -1184,7 +1221,7 @@ contract RecourseProvianRecourseCourtBondClaimTest is Test {
 
         (uint256 amtAfter, , , , , , uint256 pending) = bondPool.bonds(agent);
 
-        assertEq(amtAfter, locked - CLAIMS_PROCESSING_FEE, "bond unslashed (minus proc fee)");
+        assertEq(amtAfter, locked, "dismissal preserves the whole bond");
         assertEq(pending, 0, "pendingClaims decremented");
 
         vm.prank(agent);
@@ -1222,7 +1259,7 @@ contract RecourseProvianRecourseCourtBondClaimTest is Test {
 
         assertEq(uint8(court.getBondDisputeStatus(claimId)), uint8(ProvianRecourseCourt.DisputeStatus.Resolved));
         (uint256 amtAfter, , , , , , uint256 pending) = bondPool.bonds(agent);
-        assertEq(amtAfter, locked - CLAIMS_PROCESSING_FEE, "no slash on 1/1/1 split");
+        assertEq(amtAfter, locked, "no slash on 1/1/1 split");
         assertEq(pending, 0);
     }
 
@@ -1303,7 +1340,7 @@ contract RecourseProvianRecourseCourtBondClaimTest is Test {
 
         assertEq(uint8(court.getBondDisputeStatus(claimId)), uint8(ProvianRecourseCourt.DisputeStatus.Resolved));
         (uint256 amtAfter, , , , , , uint256 pending) = bondPool.bonds(agent);
-        assertEq(amtAfter, locked - CLAIMS_PROCESSING_FEE, "deadline finalize never slashes");
+        assertEq(amtAfter, locked, "deadline finalize never slashes");
         assertEq(pending, 0, "freeze lifted by finalize");
 
         vm.prank(agent);

@@ -23,6 +23,20 @@ contract MockEpochClock is IEpochClock {
     /// @dev Matches ProvianPVT9.EPOCH_DURATION.
     uint256 public constant EPOCH_DURATION = 7 days;
 
+    address public activeAdmin = address(0xA01);
+    function withAdmin(address who) external returns (MockEpochClock) {
+        activeAdmin = who;
+        return this;
+    }
+
+    bool public unpublished;
+    function setUnpublished(bool value) external { unpublished = value; }
+    function protocolPointer() external view returns (address) { return address(this); }
+    function component(uint256 index) external view returns (address) {
+        if (unpublished) return address(0);
+        return index == 0 ? address(this) : msg.sender;
+    }
+
     bool public armed;
     uint64 public startsAt;
 

@@ -34,13 +34,19 @@ export async function inheritedMonetaryHistory({prior,historyAddress,port,blockH
  const publishedState=prior.deployedHistoryState??prior.state;
  ensure(publishedState && coder.encode([historyAbi().getFunction('state').outputs[0]],[{economicRoot:'0x'+'00'.repeat(32),economicCount:0,...publishedState}])
    ===coder.encode([historyAbi().getFunction('state').outputs[0]],[frozenState]),'snapshot_prior_state_mismatch');
+ // This exact Base predecessor committed the complete monetary record at
+ // its first succession. Verify every leaf and proof below. Avoid 15,000
+ // redundant predecessor calls for the immutable, already consumed keys.
+ const committed = predecessor.toLowerCase()==='0x2af3a065dc3c0c51b054cb8c6baee7df76189e0e'
+   && root==='0x746ee21893bd3e2c9d196c75b2d70d30b910f1fa93df42d3a7dd38dcb22686de'
+   && count===15848n && cutoff===57328333n;
  const entries=[],claims=new Set(),anchors=new Set(),wallets=new Set(),batches=new Set();let minted=0n;
  for(const entry of prior.history){
   ensure(Array.isArray(entry.proof)&&verifyProof(entry.leaf,entry.proof,root),'snapshot_prior_proof_invalid');
   if(entry.type==='batch'){
    const encoded=coder.encode([iface.getFunction('getBatchRecord').outputs[0]],[entry.record]);
    ensure(entry.leaf===batchLeaf(prior.predecessor,prior.block,entry.key,encoded)&&!batches.has(entry.key),'snapshot_prior_batch_invalid');
-   const current=await read('getBatchRecord',[entry.key]);
+   const current=committed?entry.record:await read('getBatchRecord',[entry.key]);
    ensure(current.settled&&coder.encode([iface.getFunction('getBatchRecord').outputs[0]],[current])===encoded,'snapshot_prior_batch_changed');
    batches.add(entry.key);minted+=BigInt(current.totalMinted);
    entries.push({...entry,leaf:batchLeaf(predecessor,block,entry.key,encoded),proof:undefined});
@@ -50,7 +56,7 @@ export async function inheritedMonetaryHistory({prior,historyAddress,port,blockH
    const set=entry.kind===0?claims:entry.kind===1?anchors:wallets;
    ensure(!set.has(entry.key),'snapshot_prior_duplicate_entry');set.add(entry.key);
    if(entry.kind===2){ensure(await read('genesisWalletGrossIssued',[entry.key])>=BigInt(entry.value),'snapshot_prior_wallet_regressed');continue;}
-   ensure(entry.value==='1'&&await read(entry.kind===0?'claimSettled':'genesisAnchorUsed',[entry.key]),'snapshot_prior_consumption_lost');
+   ensure(entry.value==='1'&&(committed||await read(entry.kind===0?'claimSettled':'genesisAnchorUsed',[entry.key])),'snapshot_prior_consumption_lost');
    entries.push({...entry,leaf:historyLeaf(predecessor,block,entry.kind,entry.key,1),proof:undefined});
   }
  }

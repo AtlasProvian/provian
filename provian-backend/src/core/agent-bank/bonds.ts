@@ -871,8 +871,13 @@ export async function topUpBond(
       op: 'topup',
       created_at: now,
     });
+    const newer = freshBond.collateral_block === undefined || (verification.blockNumber !== undefined
+      && (verification.blockNumber > freshBond.collateral_block || (verification.blockNumber === freshBond.collateral_block
+        && (verification.topUpLogIndex ?? -1) > (freshBond.collateral_log ?? -1))));
     txn.update(bondRef, {
-      collateral_atomic: newCollateralAtomic,
+      ...(newer ? { collateral_atomic: newCollateralAtomic,
+        ...(verification.blockNumber !== undefined && verification.topUpLogIndex !== undefined
+          ? {collateral_block:verification.blockNumber,collateral_log:verification.topUpLogIndex} : {}) } : {}),
       last_topup_at: now,
       updated_at: now,
     });
@@ -1210,13 +1215,16 @@ export async function resolveBondClaim(
     expectedClaimId: claim.onchain_claim_id,
     ...(expectedVerdict !== undefined ? { expectedVerdict } : {}),
   });
-  if (!ver.ok || !ver.verdict) {
+  const refund = expectedVerdict === undefined && !!ver.refundClaimant
+    && ver.refundClaimant === claim.claimant_address.toLowerCase();
+  if (!ver.ok || (!ver.verdict && !refund)) {
     throw new ValidationError(`On-chain settlement verification failed: ${ver.reason ?? 'no_verdict'}`);
   }
-  const verdict: BondClaimVerdict = ver.verdict;
+  const verdict = ver.verdict ?? 'unadjudicated';
+  const summary = refund ? 'Closed without adjudication. Filing fee refunded.' : resolutionSummary ?? `Court verdict: ${verdict}`;
 
   const feeOutcome: BondClaimFeeOutcome =
-    verdict === 'upheld' ? 'returned_to_claimant' : 'burned';
+    verdict === 'upheld' || refund ? 'returned_to_claimant' : 'burned';
   const slashOutcome = verdict === 'upheld' ? 'bond_slashed' : 'none';
   // Slash magnitude CATEGORY (full vs partial): caller > recorded Court
   // finding > 'full'. Only meaningful for upheld; null for dismissed.
@@ -1279,7 +1287,7 @@ export async function resolveBondClaim(
       ...(ver.slashBurnedAmountWei ? { slash_burned_amount_wei: ver.slashBurnedAmountWei } : {}),
       onchain_settlement: 'confirmed',
       resolution_tx_hash: resolutionTxHash,
-      resolution_summary: resolutionSummary ?? `Court verdict: ${verdict}`,
+      resolution_summary: summary,
       ...(resolvedByDisputeId ? { resolved_by_dispute_id: resolvedByDisputeId } : {}),
       resolved_at: now,
       updated_at: now,
@@ -1290,7 +1298,15 @@ export async function resolveBondClaim(
     // not deleted in normal operation).
     if (freshBond.exists) {
       const fb = freshBond.data() as BondDocument;
+      // The processing fee is separate from the slash payout. The pool's
+      // downgrade event gives the balance after both deductions.
+      const position = ver.collateral;
+      const current = position && ver.blockNumber !== undefined && (ver.blockNumber > (fb.collateral_block ?? -1)
+        || (ver.blockNumber === fb.collateral_block && position.index > (fb.collateral_log ?? -1)));
       txn.update(bondRef, {
+        ...(current ? { collateral_atomic: position.remaining, health_floor_atomic: position.floor,
+          collateral_block: ver.blockNumber, collateral_log: position.index,
+          ...(BigInt(position.remaining) === 0n ? {status:'withdrawn'} : {}) } : {}),
         pending_claims: Math.max(0, fb.pending_claims - 1),
         updated_at: now,
       });
@@ -1372,7 +1388,7 @@ export async function resolveBondClaim(
     ...(ver.slashBurnedAmountWei ? { slash_burned_amount_wei: ver.slashBurnedAmountWei } : {}),
     onchain_settlement: 'confirmed',
     resolution_tx_hash: resolutionTxHash,
-    resolution_summary: resolutionSummary ?? `Court verdict: ${verdict}`,
+    resolution_summary: summary,
     resolved_by_dispute_id: resolvedByDisputeId ?? claim.resolved_by_dispute_id,
     resolved_at: now,
     pe_ids: newPeIds,
@@ -1565,7 +1581,8 @@ export async function checkBondStatus(
   return {
     has_bond: true,
     bond_active: true,
-    bond_healthy: now <= bond.renewal_deadline,
+    bond_healthy: now <= bond.renewal_deadline && (bond.health_floor_atomic === undefined
+      || BigInt(bond.collateral_atomic ?? '0') >= BigInt(bond.health_floor_atomic)),
     autonomy_level: bond.autonomy_level,
     bond_id: bond.bond_id,
     amount_pvt: bond.amount_pvt,

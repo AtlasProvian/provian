@@ -64,7 +64,7 @@ export async function readIssuanceSuccession(source: { readonly kernel: string; 
     || (await call(executor,abi,'lastGoodBlock'))[0] !== snapshot[1]
     || (await call(executor,abi,'cryptographicBreak'))[0] !== snapshot[4]) return fail('ancestry');
   let activation: { block:number;logIndex:number } | null = null, publication: { block:number;logIndex:number } | null = null;
-  let revision = before.revision, manifest = before.manifestHash;
+  let revision = before.pointer === next.pointer ? before.revision : 0n, manifest = before.manifestHash;
   for (const target of [successor.pool,pointer.toLowerCase()]) {
     let lastBlock = cutoff.block, lastIndex = -1;
     const contract = target === successor.pool ? RECOURSE_POOL_ABI : publicationAbi;
@@ -99,12 +99,12 @@ export async function readIssuanceSuccession(source: { readonly kernel: string; 
   const cancelled = (await call(source.pool,RECOURSE_POOL_ABI,'cancelledIssuanceBatch',[batchId],cutoff.blockHash))[0];
   if (typeof settled !== 'boolean' || typeof cancelled !== 'boolean' || (settled && cancelled)) return fail('batch_state');
   if (snapshot[4] !== true) {
-    const laterSettled = (await call(source.kernel,abi,'getBatchRecord',[batchId]))[0][0];
-    const laterCancelled = (await call(source.pool,RECOURSE_POOL_ABI,'cancelledIssuanceBatch',[batchId]))[0];
+    const laterSettled = (await call(successor.kernel,abi,'getBatchRecord',[batchId]))[0][0];
+    const laterCancelled = (await call(successor.pool,RECOURSE_POOL_ABI,'cancelledIssuanceBatch',[batchId]))[0];
     if (laterSettled !== settled || laterCancelled !== cancelled) return fail('ordinary_rollback');
   }
   if (await chain.blockHash(cutoff.block) !== cutoff.blockHash || await chain.blockHash(successor.block) !== successor.blockHash) return fail('reorg');
-  const result: VerifiedIssuanceSuccession = Object.freeze({ pointer:pointer.toLowerCase(),batchId,cutoff:Object.freeze({ ...cutoff }),
+  const result: VerifiedIssuanceSuccession = Object.freeze({ pointer:before.pointer.toLowerCase(),batchId,cutoff:Object.freeze({ ...cutoff }),
     successor:Object.freeze({ ...successor }),afterBreak:snapshot[4] === true,manifestHash:manifest,previousManifestHash:before.manifestHash,settled,cancelled });
   verified.add(result); return result;
 }

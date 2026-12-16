@@ -132,14 +132,16 @@ export async function buildSuccessionSnapshot({ port, kernelAbi, predecessor, de
       && tx.blockHash.toLowerCase() === log.blockHash.toLowerCase()
       && tx.to, 'snapshot_unresolved_settlement_call');
     let target = tx.to, settlementData = tx.input;
-    if (successor && !iface.parseTransaction({data:settlementData})) {
+    const member = new Interface(['function settleMemberBatch(bytes,(bytes32,uint8,uint64,bytes32,bytes32,uint256,uint256,bytes32),(address,uint256,uint256,uint256,uint256,bool)[],bytes)']);
+    const memberCall = data => member.parseTransaction({data});
+    if (successor && !iface.parseTransaction({data:settlementData}) && !memberCall(settlementData)) {
       const accountAbi = new Interface(['function execute(address,uint256,uint256,bytes,bytes32,bytes,bytes) returns(bool)']);
       const authAbi = new Interface(['function hashAccountCodeHash() view returns(bytes32)']);
       const auth = await read('ownerAuthorization');
       const expectedAccountHash = authAbi.decodeFunctionResult('hashAccountCodeHash',await port.call(auth,
         authAbi.encodeFunctionData('hashAccountCodeHash'),blockHash))[0];
       const seen = new Set();
-      while (!iface.parseTransaction({data:settlementData})) {
+      while (!iface.parseTransaction({data:settlementData}) && !memberCall(settlementData)) {
         ensure(!seen.has(target.toLowerCase()),'snapshot_circular_settlement_wrapper');seen.add(target.toLowerCase());
         const wrapped=accountAbi.parseTransaction({data:settlementData});
         ensure(wrapped?.name==='execute' && wrapped.args[1]===0n
@@ -157,6 +159,12 @@ export async function buildSuccessionSnapshot({ port, kernelAbi, predecessor, de
       const adapter = poolAbi.decodeFunctionResult('settlement', await port.call(pool,poolAbi.encodeFunctionData('settlement'),tag))[0];
       ensure(adapterKernel.toLowerCase()===predecessor.toLowerCase()&&adapter.toLowerCase()===target.toLowerCase()
         &&custody.has(pool.toLowerCase()), 'snapshot_unresolved_settlement_call');
+    }
+    const wrapped = memberCall(settlementData);
+    if (wrapped) {
+      ensure(successor && target.toLowerCase() !== predecessor.toLowerCase()
+        && wrapped.args[1][0] === id && wrapped.args[1][4] === event.args.settlementDigest, 'snapshot_adapter_binding');
+      settlementData = wrapped.args[0];
     }
     const parsed = iface.parseTransaction({ data: settlementData });
     ensure(parsed && ['settleStandardPEBatch', 'settleGenesisPEBatch'].includes(parsed.name), 'snapshot_settlement_input');

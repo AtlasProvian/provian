@@ -20,7 +20,16 @@ export async function snapshotReportedLoss(identity: string, transactionHash: st
   bindings: readonly RegisteredAddress[], chain: RecourseChainPort = createRecourseChainPort()): Promise<LossSnapshot> {
   if (!/^0x[0-9a-f]{64}$/.test(identity) || !/^0x[0-9a-f]{64}$/.test(transactionHash)
     || !Number.isSafeInteger(block) || block < 1 || bindings.length === 0) throw new Error('recourse_loss_input_invalid');
-  const canonical = [...bindings].sort((a, b) => a.address.localeCompare(b.address));
+  // Preserve the original bind evidence for historical losses. A carried
+  // balance starts at the parent of publication so the first live block is included.
+  const canonical = bindings.filter(b => b.boundBlock <= block).map(b => {
+    const s = b.succession;
+    if (!s) return b;
+    if (block <= s.cutoff) return {...b,kernel:s.oldKernel};
+    if (block < s.publication) throw Error('recourse_loss_retired_interval');
+    return {...b,boundBlock:s.publication-1,boundBlockHash:s.openingHash,openingBalanceAtomic:s.openingBalanceAtomic};
+  }).sort((a, b) => a.address.localeCompare(b.address));
+  if (!canonical.length) throw Error('recourse_loss_not_finalized_or_bound');
   const kernel = canonical[0].kernel;
   const seen = new Set<string>();
   for (const binding of canonical) {
@@ -90,7 +99,9 @@ export async function snapshotReportedLoss(identity: string, transactionHash: st
   if (loss <= 0n) throw new Error('recourse_loss_net_outflow_missing');
   if (loss > total) throw new Error('recourse_loss_ledger_incomplete');
   const digest = (value: unknown) => `0x${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
-  const occurrence = digest(['provian recourse loss transaction', identity, kernel, transactionHash]);
+  // The first half is independently checked by the restoration contract.
+  const namespace = createHash('sha256').update(Buffer.from(identity.slice(2), 'hex')).digest('hex').slice(0, 32);
+  const occurrence = '0x' + namespace + digest(['provian recourse loss transaction', identity, kernel, transactionHash]).slice(-32);
   const evidence = { identity, kernel, block, blockHash, transactionHash, firstOutflowLogIndex,
     recordedBalanceAtomic: total.toString(), lossAtomic: loss.toString(), addresses, outflows, occurrence };
   if (await chain.blockHash(block) !== blockHash) throw new Error('recourse_loss_reorg');

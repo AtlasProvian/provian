@@ -4,7 +4,7 @@ import { BINDING_OPERATIONS, readAddressBinding, assertCheckedBindingOperation, 
   readConfirmedBinding, type CheckedBindingOperation, type IdentityAttestor } from './binding-operation';
 import { ownershipBindingMessage, type OwnershipBinding } from './ownership';
 import { OWNER_OPERATIONS, assertCheckedOwnerOperation, checkOwnerOperation } from './owner-operation-queue';
-import { parseRecoveryOwnerOperation, recoveryOperationCall, recoveryOperationId } from './owner-operation';
+import { parseRecoveryOwnerOperation, recoveryOperationCall, matchesStoredRecoveryOperation } from './owner-operation';
 import { verifyRecoveryAuthorization } from './recovery-authorization';
 import { findExecutedOwnerOperation } from './owner-operation-executed';
 import { RESTORATION_REQUESTS } from './restoration-request';
@@ -110,7 +110,7 @@ export function ownerOperationLaneKind(db: Firestore,
   ports: OwnerLanePorts = { check: checkOwnerOperation, verify: verifyRecoveryAuthorization, executed: findExecutedOwnerOperation }): LaneKind {
   const operation = (row: LaneRow) => {
     const value = parseRecoveryOwnerOperation(row.data.operation);
-    if (recoveryOperationId(value) !== row.id) throw Error('recourse_owner_worker_record_mismatch');
+    if (!matchesStoredRecoveryOperation(value,row.id)) throw Error('recourse_owner_worker_record_mismatch');
     return value;
   };
   const external = async (row: LaneRow): Promise<LaneTerminal | null> => {
@@ -162,9 +162,9 @@ export function ownerOperationLaneKind(db: Firestore,
         if (terminal.status !== 'failed' || typeof successorId !== 'string' || !/^0x[0-9a-f]{64}$/.test(successorId)) throw Error('recourse_restoration_scope_unverified');
         const successorRecord = await tx.get(db.collection(OWNER_OPERATIONS).doc(successorId));
         const successor = parseRecoveryOwnerOperation(successorRecord.get('operation'));
-        if (recoveryOperationId(successor) !== successorId || successor.identity !== value.identity
+        if (!matchesStoredRecoveryOperation(successor,successorId) || successor.identity !== value.identity
           || successor.destination !== value.destination || successor.nonce !== value.nonce
-          || BigInt(successor.revision) <= BigInt(value.revision)
+          || (successor.kernel === value.kernel && BigInt(successor.revision) <= BigInt(value.revision))
           || successor.restoration?.request !== value.restoration.request
           || successor.restoration.lossHash !== value.restoration.lossHash
           || successor.restoration.maximumLoss !== value.restoration.maximumLoss) throw Error('recourse_restoration_scope_unverified');

@@ -662,15 +662,15 @@ contract PVT11SuccessionForkTest is Test {
         uint64 curEpoch = s.kernel.currentEpoch();
         bytes32 policyHash = s.kernel.getEpochPolicy(curEpoch).policyHash;
 
-        // Replay of PVT 9 or PVT 10 settled claim must fail in settleStandardPEBatch
-        {
+        // Both historical issuers must independently fail, even with a valid ticket.
+        for (uint256 prior; prior < 2; ++prior) {
             ProvianRecourseKernel.StandardRecipient[] memory recs = new ProvianRecourseKernel.StandardRecipient[](1);
             recs[0] = ProvianRecourseKernel.StandardRecipient(
                 freshContributor, ProvianRecourseKernel.BeneficiaryClass.HumanResolving, 1
             );
             ProvianRecourseKernel.StandardPEClaim[] memory claims = new ProvianRecourseKernel.StandardPEClaim[](1);
-            claims[0] = ProvianRecourseKernel.StandardPEClaim(PVT10_SETTLED_CLAIM, 10 ether);
-            bytes32 replayBatchId = sha256("replay-pvt10-batch");
+            claims[0] = ProvianRecourseKernel.StandardPEClaim(prior == 0 ? PVT9_SETTLED_CLAIM : PVT10_SETTLED_CLAIM, 10 ether);
+            bytes32 replayBatchId = sha256(abi.encode("replay-batch", prior));
             vm.prank(BATCH_APPROVER);
             bytes32 replayDigest = s.verifier.approveStandardBatch(
                 replayBatchId, curEpoch, policyHash, cursorStart, cursorStart + 1, recs, claims
@@ -756,27 +756,19 @@ contract PVT11SuccessionForkTest is Test {
             assertEq(s.registry.ownerOf(holder), b.identity, "C-1 signed binding succeeded");
         }
 
-        // V8: 7-day swappable module/custody notice, retired-custody protection & 7-day admin rotation.
+        // V8: custody and claim validation remain fixed, admin rotation has seven days' notice.
         {
-            // Swap claimValidation (slot 12) + bonds custody (slot 6) after 7-day notice.
-            RecourseClaimValidation cv2 = new RecourseClaimValidation();
-            (,, address[13] memory nextT, bytes32[13] memory nextH) = s.pointer.current();
-            nextT[12] = address(cv2);
-            nextH[12] = address(cv2).codehash;
-            uint256 rev = s.pointer.revision();
-            vm.prank(POINTER_AUTHORITY);
-            s.pointer.scheduleModuleChange(rev, nextT, nextH);
-
-            vm.prank(POINTER_AUTHORITY);
-            vm.expectRevert(ProvianProtocolPointerV2.ModuleChangeNoticeActive.selector);
-            s.pointer.executeModuleChange(rev, nextT, nextH);
-
-            vm.warp(block.timestamp + 7 days);
-            vm.prank(POINTER_AUTHORITY);
-            s.pointer.executeModuleChange(rev, nextT, nextH);
-            assertEq(address(s.kernel.claimValidation()), address(cv2), "slot 12 module swapped");
-            assertTrue(s.pointer.retired(address(s.claimValidation)), "old slot 12 retired");
-            assertTrue(s.pointer.isProtectedCustody(address(s.bonds)), "custody protected");
+            for (uint256 i = 6; i <= 12; ++i) {
+                (uint256 rev,, address[13] memory nextT, bytes32[13] memory nextH) = s.pointer.current();
+                address replacement = address(new RecourseClaimValidation());
+                nextT[i] = replacement;
+                nextH[i] = replacement.codehash;
+                vm.prank(POINTER_AUTHORITY);
+                vm.expectRevert(ProvianProtocolPointerV2.KernelChangeRequiresPublish.selector);
+                s.pointer.scheduleModuleChange(rev, nextT, nextH);
+            }
+            assertEq(address(s.kernel.claimValidation()), address(s.claimValidation));
+            assertTrue(s.pointer.isProtectedCustody(address(s.bonds)));
 
             address nextAdmin = address(0xAD000011);
             vm.prank(POINTER_AUTHORITY);

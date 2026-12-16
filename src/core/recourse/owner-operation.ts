@@ -144,6 +144,17 @@ export function recoveryOperationId(operation: RecoveryOwnerOperation): string {
   // The on-chain intent fixes every consequence; a retransmission with another
   // valid encoding of the signature remains the same recovery operation.
   parseRecoveryOwnerOperation(operation);
+  // Consent renewals get a new delivery attempt. Alternate signature encodings
+  // for the same nonce and expiry still resolve to the same attempt.
+  return sha256(AbiCoder.defaultAbiCoder().encode(['string', 'bytes32', 'uint256', 'bytes32', 'uint256'],
+    ['Provian queued owner operation', ownerOperationIntent(operation), operation.revision,
+      operation.holderConsent.nonce, operation.holderConsent.expiresAtMs]));
+}
+
+/** Only stored records can predate per-consent delivery IDs. New submissions
+ * always use recoveryOperationId, including consent renewals. */
+export function matchesStoredRecoveryOperation(operation: RecoveryOwnerOperation, id: string): boolean {
+  if (recoveryOperationId(operation) === id) return true;
   return sha256(AbiCoder.defaultAbiCoder().encode(['string', 'bytes32', 'uint256'],
-    ['Provian queued owner operation', ownerOperationIntent(operation), operation.revision]));
+    ['Provian queued owner operation', ownerOperationIntent(operation), operation.revision])) === id;
 }

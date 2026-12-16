@@ -1533,6 +1533,8 @@ export const BOND_POOL_ABI = [
   'function renewBond() external',
   'function topUpBond(uint256 amount) external',
   'function withdrawBond() external',
+  'function coverClaim(address claimant, bytes32 claimId, address[3] panel) external',
+  'event ClaimCovered(address indexed agent, address indexed claimant, bytes32 indexed claimId, bytes32 panelHash)',
   'function fileClaim(address agent, bytes32 claimId) external',
   'function slashBond(address agent, uint256 slashAmount, bytes32 claimId) external',
   'function dismissClaim(address agent, bytes32 claimId) external',
@@ -1548,6 +1550,8 @@ export const BOND_POOL_ABI = [
   'event ClaimFiled(bytes32 indexed claimId, address indexed claimant, address indexed agent)',
   'event ClaimDismissed(bytes32 indexed claimId, address indexed agent)',
   'event ClaimExpired(bytes32 indexed claimId, address indexed agent)',
+  'event ClaimClosedUnadjudicated(bytes32 indexed claimId, address indexed agent, address indexed claimant, uint256 refundedFee)',
+  'event AutonomyDowngrade(address indexed agent, uint256 remainingBond, uint256 requiredBond)',
   'event BondAbandoned(address indexed agent, uint256 burnedAmount)',
   'event AutonomyDowngrade(address indexed agent, uint256 remainingBond, uint256 requiredBond)',
 ] as const;
@@ -2053,7 +2057,7 @@ export type BondStatus = 'active' | 'expired' | 'withdrawn' | 'abandoned';
 // a Court verdict. It is distinct from 'dismissed' (a Court panel verdict via
 // dismissClaim/ClaimDismissed): both burn the filing fee and apply no slash, but
 // 'expired' records that no panel ever adjudicated within CLAIM_RESOLUTION_TIMEOUT.
-export type BondClaimStatus = 'filed' | 'upheld' | 'dismissed' | 'expired';
+export type BondClaimStatus = 'unadjudicated' | 'filed' | 'upheld' | 'dismissed' | 'expired';
 
 /** Terminal Court verdict on a bond claim (drives fee/slash routing). */
 export type BondClaimVerdict = 'upheld' | 'dismissed';
@@ -2104,6 +2108,9 @@ export interface BondDocument {
    * post time (the slash-derivation input), never rewritten by top-ups.
    */
   collateral_atomic?: string;
+  health_floor_atomic?: string;
+  collateral_block?: number;
+  collateral_log?: number;
   /** bond lifecycle: unix ms of the last verified top-up. */
   last_topup_at?: number;
 }

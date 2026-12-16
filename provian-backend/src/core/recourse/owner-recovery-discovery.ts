@@ -5,7 +5,7 @@ import { RESTORATION_REQUESTS } from './restoration-request';
 import type { Firestore } from 'firebase-admin/firestore';
 import { RECOURSE_COLLECTIONS } from './ownership';
 import { OWNER_OPERATIONS } from './owner-operation-queue';
-import { parseRecoveryOwnerOperation, recoveryOperationId, parseRestorationScope, type RestorationScope, type RecoveryOwnerOperation } from './owner-operation';
+import { parseRecoveryOwnerOperation, matchesStoredRecoveryOperation, parseRestorationScope, type RestorationScope, type RecoveryOwnerOperation } from './owner-operation';
 import { findExecutedOwnerOperation } from './owner-operation-executed';
 
 export interface OwnerRecoveryDiscovery {
@@ -27,7 +27,7 @@ export async function discoverOwnerRecovery(db: Firestore, identity: string, non
   const candidates: Array<{ operation: RecoveryOwnerOperation; transactionHash: string; completedRequestId?: string; restorationEvidence?: string; continuations?: readonly { scope: RestorationScope; evidence: string }[] }> = [];
   for (const row of rows.docs) {
     const operation = parseRecoveryOwnerOperation(row.get('operation'));
-    if (operation.identity !== identity || recoveryOperationId(operation) !== row.id) throw Error('recourse_owner_discovery_record_changed');
+    if (operation.identity !== identity || !matchesStoredRecoveryOperation(operation,row.id)) throw Error('recourse_owner_discovery_record_changed');
     if (operation.nonce !== Number(nonce)) continue;
     let transactionHash: unknown = row.get('transactionHash');
     if (row.get('status') !== 'confirmed') {

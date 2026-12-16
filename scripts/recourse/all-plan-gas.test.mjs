@@ -1,3 +1,4 @@
+const legacyRoot = new URL(process.env.PVT10_SOURCE_ROOT ? 'file://' + process.env.PVT10_SOURCE_ROOT + '/' : '../../',import.meta.url);
 import {test,expect} from 'vitest';
 import {successorFixture} from './successor-plan.test.mjs';
 import {readFileSync} from 'node:fs';
@@ -9,7 +10,7 @@ import {boundedGasEstimate} from './transaction-gas-limit.mjs';
 const h='0x'+'11'.repeat(32),a='0x'+'11'.repeat(20);
 function fixture(){
  const names=[...CREATION_FAMILIES,'ProvianPVT9','ProvianPVT9EligibilityVerifier'];
- const artifacts=Object.fromEntries(names.map(n=>[n,JSON.parse(readFileSync(new URL(`../../contracts/out/${n}.sol/${n}.json`,import.meta.url)))]));
+ const artifacts=Object.fromEntries(names.map(n=>[n,JSON.parse(readFileSync(new URL(`contracts/out/${n}.sol/${n}.json`,legacyRoot)))]));
  // Synthetic proof values exercise the refusal mechanism only; no gas claim.
  const certificate={schema:'provian.first-changeover-gas.v1',creations:Object.fromEntries(CREATION_FAMILIES.map(n=>[n,'1000000'])),
  calls:Object.fromEntries(FIXED_CALL_FAMILIES.map(n=>[n,'100000'])),publication:'1000000',publicationInner:'1000000',artifacts:Object.fromEntries(names.map(n=>[n,gasArtifactFingerprint(artifacts[n])])),

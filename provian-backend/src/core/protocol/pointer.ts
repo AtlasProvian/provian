@@ -1,4 +1,16 @@
-import { AbiCoder, Interface, getAddress, keccak256 } from 'ethers';
+import { AbiCoder, Interface, ZeroAddress, getAddress, keccak256 } from 'ethers';
+import { PROTOCOL_POINTER_PIN } from './pointer-pin.generated';
+
+export const ARCHIVE_POINTER = Object.freeze({
+  address: '0x619eae740ce56c5a8edbb2b047e58369281ddad7',
+  runtimeHash: '0x2648893ab83577f448cee74590d37439ffb8f8e6703ef6c72c176d9b50a4f0a7',
+  manifest: '0xde8ff7473a7f2160cfdf6ed84ac6a8d68e4b7822f5d19486d2d303f1ba558975',
+});
+export const ARCHIVE_ABI = new Interface([
+  'function revision() view returns(uint256)',
+  'function current() view returns(uint256,bytes32,address[10],bytes32[10])',
+  'event DeploymentChanged(uint256 indexed revision,bytes32 indexed manifestHash,address[10] components,bytes32[10] runtimeHashes)',
+]);
 
 export const PROTOCOL_COMPONENTS = ['kernel', 'eligibilityVerifier', 'beneficiaryVerifier', 'escrow',
   'promises', 'projectPool', 'bonds', 'court', 'recoursePool', 'settlement',
@@ -73,6 +85,13 @@ export async function resolveHistoricalProtocolDeployment(rpcs: readonly [Pointe
     const confirmed = await confirmHistoricalDeployment(rpcs, known.deployment, pointerRuntimeHash, height, blockHash);
     if (confirmed) return confirmed;
   }
+  // V2 is created after V1 retirement. Only historical evidence may use
+  // the old address. A runtime mismatch on an existing pointer is fatal.
+  if (pointer.toLowerCase() === PROTOCOL_POINTER_PIN.address?.toLowerCase()
+    && pointerRuntimeHash === PROTOCOL_POINTER_PIN.runtimeHash
+    && await agreement(rpcs, 'eth_getCode', [pointer, {blockHash, requireCanonical:true}]) === '0x') {
+    return archivedDeployment(rpcs, height, blockHash);
+  }
   const deployment = await resolveDeployment(rpcs, pointer, pointerRuntimeHash, 0n, { height, hash: blockHash });
   if (!known || known.deployment.manifestHash !== deployment.manifestHash || height < known.height)
     verifiedHistorical.set(key, { deployment, height });
@@ -102,8 +121,31 @@ async function confirmHistoricalDeployment(rpcs: readonly [PointerRpc, PointerRp
     throw Error('protocol_pointer_reorg');
   return { ...verified, blockHash };
 }
+async function archivedDeployment(rpcs: readonly [PointerRpc, PointerRpc], height: bigint, hash: string): Promise<ProtocolDeployment> {
+  const pointer = getAddress(ARCHIVE_POINTER.address), pin = {blockHash:hash, requireCanonical:true};
+  const raw = hex(await agreement(rpcs, 'eth_call', [{to:pointer,data:ARCHIVE_ABI.encodeFunctionData('current')},pin]));
+  const [revision, manifest] = ARCHIVE_ABI.decodeFunctionResult('current', raw);
+  if (revision === 1n && manifest === ARCHIVE_POINTER.manifest) {
+    return resolveDeployment(rpcs,pointer,ARCHIVE_POINTER.runtimeHash,1n,{height,hash},true);
+  }
+  // At the exact publication block read the last active links at its parent,
+  // while keeping every ledger query on the canonical end-of-block state.
+  if (revision !== 2n || height < 1n) throw Error('protocol_archive_retired');
+  const block = await agreement(rpcs,'eth_getBlockByNumber',['0x'+height.toString(16),false]);
+  if (!block || typeof block !== 'object' || !('hash' in block) || !('parentHash' in block)
+    || !('number' in block) || quantity(block.number)!==height || hex(block.hash)!==hash
+    || keccak256(hex(await agreement(rpcs,'eth_getCode',[pointer,pin])))!==ARCHIVE_POINTER.runtimeHash)
+    throw Error('protocol_archive_block');
+  const prior = await resolveDeployment(rpcs,pointer,ARCHIVE_POINTER.runtimeHash,1n,
+    {height:height-1n,hash:hex(block.parentHash)},true);
+  const retired = hex(await agreement(rpcs,'eth_call',[{to:pointer,
+    data:iface.encodeFunctionData('retired',[prior.addresses.kernel])},pin]));
+  if (iface.decodeFunctionResult('retired',retired)[0]!==true) throw Error('protocol_archive_retirement');
+  return {...prior,blockHash:hash};
+}
+
 async function resolveDeployment(rpcs: readonly [PointerRpc, PointerRpc], pointer: string,
-  pointerRuntimeHash: string, minimumRevision: bigint, historical?: { readonly height: bigint; readonly hash: string }): Promise<ProtocolDeployment> {
+  pointerRuntimeHash: string, minimumRevision: bigint, historical?: { readonly height: bigint; readonly hash: string }, archive = false): Promise<ProtocolDeployment> {
   pointer = getAddress(pointer);
   if (quantity(await agreement(rpcs, 'eth_chainId', [])) !== 8453n) throw new Error('protocol_pointer_wrong_chain');
   const heights = historical ? [historical.height, historical.height]
@@ -119,14 +161,16 @@ async function resolveDeployment(rpcs: readonly [PointerRpc, PointerRpc], pointe
   if (code === '0x' || keccak256(code) !== pointerRuntimeHash.toLowerCase()) throw new Error('protocol_pointer_runtime_mismatch');
   const data = iface.encodeFunctionData('current');
   const encoded = hex(await agreement(rpcs, 'eth_call', [{ to: pointer, data }, pin]));
-  const decoded = iface.decodeFunctionResult('current', encoded);
+  const decoded = (archive ? ARCHIVE_ABI : iface).decodeFunctionResult('current', encoded);
   const revision = BigInt(decoded[0]);
   if (revision === 0n || revision < minimumRevision) throw new Error('protocol_pointer_rollback');
   const addresses = (Array.from(decoded[2]) as string[]).map(getAddress);
   const hashes = Array.from(decoded[3]) as string[];
-  if (new Set(addresses).size !== PROTOCOL_COMPONENTS.length) throw new Error('protocol_pointer_duplicate_component');
+  const size = archive ? 10 : PROTOCOL_COMPONENTS.length;
+  if (new Set(addresses).size !== size) throw new Error('protocol_pointer_duplicate_component');
   const manifestHash = keccak256(AbiCoder.defaultAbiCoder().encode(
-    ['uint256', 'address', 'uint256', 'address[13]', 'bytes32[13]'], [8453, pointer, revision, addresses, hashes]));
+    ['uint256', 'address', 'uint256', `address[${size}]`, `bytes32[${size}]`], [8453, pointer, revision, addresses, hashes]));
+  if (archive && (!historical || revision!==1n || manifestHash!==ARCHIVE_POINTER.manifest)) throw Error('protocol_archive_manifest');
   if (manifestHash !== decoded[1]) throw new Error('protocol_pointer_manifest_mismatch');
   await Promise.all(addresses.map(async (address, index) => {
     if (index === 2 && address === '0x0000000000000000000000000000000000000000' && hashes[index] === `0x${'00'.repeat(32)}`) return;
@@ -135,6 +179,18 @@ async function resolveDeployment(rpcs: readonly [PointerRpc, PointerRpc], pointe
     await agreement(rpcs, 'eth_call', [{ to: pointer,
       data: iface.encodeFunctionData('requireCurrent', [revision, index, address]) }, pin]);
   }));
+  if (archive) {
+    for (const name of ['ownerAuthorization','registryOperator']) {
+      const getter = new Interface([`function ${name}() view returns(address)`]);
+      const value = hex(await agreement(rpcs,'eth_call',[{to:addresses[0],data:getter.encodeFunctionData(name)},pin]));
+      const target = getAddress(getter.decodeFunctionResult(name,value)[0]);
+      const runtime = hex(await agreement(rpcs,'eth_getCode',[target,pin]));
+      if (runtime==='0x') throw Error('protocol_archive_component');
+      addresses.push(target);
+    }
+    // No separate claim-validation role existed in this historical manifest.
+    addresses.push(ZeroAddress);
+  }
   // A set of authentic bytecodes can still be wired to different kernels.
   const links: readonly [number, string, number | string][] = [
     [1, 'KERNEL', 0], [3, 'pvt', 0], [4, 'pvt', 0], [5, 'pvt', 0], [6, 'pvt', 0], [7, 'pvt', 0],
@@ -145,6 +201,7 @@ async function resolveDeployment(rpcs: readonly [PointerRpc, PointerRpc], pointe
     [10, 'kernel', 0], [11, 'pointer', pointer],
   ];
   await Promise.all(links.map(async ([source, getter, expected]) => {
+    if (archive && getter === 'claimValidation') return;
     const binding = new Interface([`function ${getter}() view returns(address)`]);
     const result = hex(await agreement(rpcs, 'eth_call', [{ to: addresses[source], data: binding.encodeFunctionData(getter) }, pin]));
     const actual = getAddress(binding.decodeFunctionResult(getter, result)[0]);

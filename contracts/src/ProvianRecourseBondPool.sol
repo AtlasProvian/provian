@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
+import {IRecourseAdmin} from "./interfaces/IRecourseAdmin.sol";
 import {RecourseInstitutionSeeds} from "./RecourseInstitutionSeeds.sol";
 
 /// @notice Successor institution with explicit PVT custody obligations.
@@ -76,18 +77,23 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         uint256 b;
     }
 
+    // Discounts and renewal costs are ordinary changes to the health floor.
+    // The original undiscounted amount remains the upper limit on top-ups.
+    mapping(address => uint256) public healthFloor;
     mapping(address => Bond) public bonds;
     mapping(bytes32 => Claim) public claims;
     mapping(bytes32 => bool) public claimExists;
 
-    address public admin;
+    function admin() public view returns (address) {
+        return IRecourseAdmin(address(epochClock)).activeAdmin();
+    }
     address public provianTechWallet;
     IPVTBurnable public pvt;
     
     uint256 public encumberedPVT;
     address public courtContract;
     bool private courtContractSet;
-    address public executor;
+    function executor() public view returns (address) { return executorSet ? admin() : address(0); }
     bool private executorSet;
 
     uint256 public level2BaseBond = 750e18;     
@@ -184,7 +190,6 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
 
     event BondCarried(address indexed agent, uint256 lockedAmount, uint8 autonomyLevel, uint256 renewalDeadline);
     event AutonomyDowngrade(address indexed agent, uint256 remainingBond, uint256 requiredBond);
-    event AdminTransferred(address indexed oldAdmin, address indexed newAdmin);
     event CourtContractSet(address indexed court);
     event ExecutorWired(address indexed governance);
 
@@ -238,7 +243,7 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
     error InvalidSeed();
 
     modifier onlyAdmin() {
-        if (msg.sender != admin) revert OnlyAdmin();
+        if (msg.sender != admin()) revert OnlyAdmin();
         _;
     }
 
@@ -248,7 +253,7 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
     }
 
     modifier onlyExecutor() {
-        if (msg.sender != executor || executor == address(0)) revert OnlyExecutor();
+        if (msg.sender != executor() || !executorSet) revert OnlyExecutor();
         _;
     }
 
@@ -267,7 +272,6 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         ) {
             revert InvalidAddress();
         }
-        admin = _admin;
         provianTechWallet = _provianTechWallet;
         pvt = IPVTBurnable(_pvt);
         epochClock = IEpochClock(_epochClock);
@@ -297,6 +301,7 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
                 pendingClaims: 0
             });
             requiredAtPost[s.agent] = s.requiredAtPost;
+            healthFloor[s.agent] = s.amount;
             encumberedPVT += s.amount;
             emit BondCarried(s.agent, s.amount, s.autonomyLevel, s.renewalDeadline);
         return s.amount;
@@ -689,6 +694,8 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         });
 
         requiredAtPost[msg.sender] = getRequiredBond(autonomyLevel, 0);
+        healthFloor[msg.sender] = requiredBond;
+        ++bondGeneration[msg.sender];
 
         emit BondPosted(msg.sender, totalDeposit, lockedAmount, autonomyLevel);
     }
@@ -703,6 +710,8 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
 
         if (bond.amount <= totalCost) revert InsufficientBond();
 
+        // Preserve a pre-existing shortfall exactly across renewal.
+        healthFloor[msg.sender] -= totalCost < healthFloor[msg.sender] ? totalCost : healthFloor[msg.sender];
         bond.amount -= totalCost;
         encumberedPVT -= totalCost;
 
@@ -729,6 +738,7 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         if (!ok) revert TransferFailed();
 
         bond.amount += amount;
+        if (bond.amount > healthFloor[msg.sender]) healthFloor[msg.sender] = bond.amount;
         encumberedPVT += amount;
 
         emit BondToppedUp(msg.sender, amount, bond.amount);
@@ -750,11 +760,40 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         emit BondWithdrawn(msg.sender, returnAmount);
     }
 
+    // A covered agreement fixes the claimant and adjudicators before filing.
+    // Neither the claimant nor the court can encumber an unrelated bond.
+    mapping(address => uint256) public bondGeneration;
+    mapping(bytes32 => bytes32) private coverage;
+    mapping(bytes32 => bytes32) public agreedPanel;
+    event ClaimCovered(address indexed agent, address indexed claimant, bytes32 indexed claimId, bytes32 panelHash);
+    error UncoveredClaim();
+
+    function _coverageKey(address agent, address claimant, bytes32 claimId) private view returns (bytes32) {
+        return keccak256(abi.encode(agent, bondGeneration[agent], claimant, claimId));
+    }
+
+    function coverClaim(address claimant, bytes32 claimId, address[3] calldata panel) external whenCustodyReady {
+        if (bonds[msg.sender].status != BondStatus.Active) revert BondNotActive();
+        bytes32 key = _coverageKey(msg.sender, claimant, claimId);
+        if (claimant == address(0) || claimant == msg.sender || claimId == 0 || claimExists[claimId]
+            || coverage[key] != 0) revert UncoveredClaim();
+        for (uint256 i; i < 3; ++i) {
+            if (panel[i] == address(0) || panel[i] == msg.sender || panel[i] == claimant
+                || panel[i] == panel[(i + 1) % 3]) revert InvalidAddress();
+        }
+        bytes32 digest = keccak256(abi.encode(panel));
+        coverage[key] = digest;
+        emit ClaimCovered(msg.sender, claimant, claimId, digest);
+    }
+
     function fileClaim(address agent, bytes32 claimId) external whenCustodyReady {
         if (msg.sender == agent) revert SelfClaimNotAllowed();
         if (claimExists[claimId]) revert ClaimAlreadyExists();
         if (bonds[agent].status != BondStatus.Active) revert BondNotActive();
 
+        bytes32 panel = coverage[_coverageKey(agent, msg.sender, claimId)];
+        if (panel == 0) revert UncoveredClaim();
+        agreedPanel[claimId] = panel;
         uint256 effFilingFee = _effClaimFilingFee();
         
         bool ok = pvt.transferFrom(msg.sender, address(this), effFilingFee);
@@ -781,13 +820,12 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         bytes32 claimId
     ) external onlyCourt whenCustodyReady {
         Bond storage bond = bonds[agent];
-        if (bond.status != BondStatus.Active) revert BondNotActive();
-
         Claim storage claim = claims[claimId];
         if (!claimExists[claimId]) revert ClaimNotFound();
         if (claim.status != ClaimStatus.Filed) revert ClaimAlreadyResolved();
         if (claim.agent != agent) revert InvalidAddress();
 
+        if (bond.status != BondStatus.Active) revert BondNotActive();
         uint256 slashFloor = (bond.amount * MIN_SLASH_PAYOUT_BPS) / MAX_BPS;
         if (slashAmount < slashFloor || slashAmount > bond.amount) {
             revert SlashAmountOutOfBounds();
@@ -818,7 +856,8 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
             IArbitratorRewardSink(courtContract).fundBondClaimReward(claimId, effProcessingFee);
         }
 
-        uint256 required = requiredAtPost[agent];
+        if (bond.amount == 0) bond.status = BondStatus.Withdrawn;
+        uint256 required = healthFloor[agent];
         if (bond.amount < required) {
             emit AutonomyDowngrade(agent, bond.amount, required);
         }
@@ -838,16 +877,7 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         encumberedPVT -= claim.filingFee;
         pvt.burn(claim.filingFee);
 
-        Bond storage bond = bonds[agent];
-        uint256 effProcessingFee = _effClaimsProcessingFee();
-        if (bond.amount >= effProcessingFee) {
-            bond.amount -= effProcessingFee;
-            encumberedPVT -= effProcessingFee;
-            bool feeOk = pvt.transfer(courtContract, effProcessingFee);
-            if (!feeOk) revert TransferFailed();
-            IArbitratorRewardSink(courtContract).fundBondClaimReward(claimId, effProcessingFee);
-        }
-
+        // A dismissal never spends the respondent's collateral.
         emit ClaimDismissed(claimId, agent);
     }
 
@@ -857,6 +887,10 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         if (claim.status != ClaimStatus.Filed) revert ClaimAlreadyResolved();
         if (claim.agent != agent) revert InvalidAddress();
 
+        _refundUnadjudicated(claimId,claim,agent);
+    }
+
+    function _refundUnadjudicated(bytes32 claimId, Claim storage claim, address agent) private {
         claim.status = ClaimStatus.Dismissed;
         bonds[agent].pendingClaims -= 1;
 
@@ -872,13 +906,18 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         Claim storage claim = claims[claimId];
         if (!claimExists[claimId]) revert ClaimNotFound();
         if (claim.status != ClaimStatus.Filed) revert ClaimAlreadyResolved();
-        if (block.timestamp < claim.filedAt + CLAIM_RESOLUTION_TIMEOUT) revert ClaimNotExpired();
+        bool exhausted = bonds[claim.agent].amount == 0;
+        if (!exhausted && block.timestamp < claim.filedAt + CLAIM_RESOLUTION_TIMEOUT) revert ClaimNotExpired();
 
         if (courtContract != address(0) && IBondClaimCourt(courtContract).bondClaimCaseOpen(claimId)) {
             revert ClaimUnderAdjudication();
         }
 
         address agent = claim.agent;
+        if (exhausted) {
+            _refundUnadjudicated(claimId,claim,agent);
+            return;
+        }
         claim.status = ClaimStatus.Dismissed;
         bonds[agent].pendingClaims -= 1;
 
@@ -932,7 +971,7 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
         return bond.status == BondStatus.Active
             && block.timestamp <= bond.renewalDeadline
             && bond.amount > 0
-            && bond.amount >= requiredAtPost[agent];
+            && bond.amount >= healthFloor[agent];
     }
 
     function setCourtContract(address _court) external onlyAdmin whenCustodyReady {
@@ -945,16 +984,9 @@ contract ProvianRecourseBondPool is RecourseInstitutionSeeds {
 
     function setExecutor(address _executor) external onlyAdmin whenCustodyReady {
         if (executorSet) revert ExecutorAlreadySet();
-        if (_executor == address(0)) revert InvalidAddress();
-        executor = _executor;
+        if (_executor != admin()) revert InvalidAddress();
         executorSet = true;
         emit ExecutorWired(_executor);
     }
 
-    function transferAdmin(address newAdmin) external onlyAdmin whenCustodyReady {
-        if (newAdmin == address(0)) revert InvalidAddress();
-        address oldAdmin = admin;
-        admin = newAdmin;
-        emit AdminTransferred(oldAdmin, newAdmin);
-    }
 }

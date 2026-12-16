@@ -365,9 +365,7 @@ contract ProvianRestorationAuthorization is IRecourseRestorationTypes {
                 )
             );
             if (r.identity != identity || expectedOp != operationHash) revert InvalidRestoration();
-            bytes32 prevCommitment = r.amount == 0
-                ? IRestorationKernel(kernel).ownerGuard().consumeOwnerAuthorization(identity, operationHash, proof)
-                : IRestorationKernel(kernel).ownerGuard().consumeBreakRestore(
+            bytes32 prevCommitment = IRestorationKernel(kernel).ownerGuard().consumeBreakRestore(
                     identity, address(r.destination), r.amount, operationHash, proof
                 );
             _restoreAfterBreak(r, prevCommitment);
@@ -388,7 +386,9 @@ contract ProvianRestorationAuthorization is IRecourseRestorationTypes {
                 abi.decode(body, (RestorationIntent, uint256, bytes32, uint256, bytes));
             livePointer.requireCurrent(revision, 0, kernel);
             if (
-                intent.request == bytes32(0) || intent.identity != identity || intent.destination == address(0)
+                // A new bounded request occupies only its signer's namespace.
+                intent.request == bytes32(0) || bytes16(intent.request) != bytes16(sha256(abi.encode(identity)))
+                    || intent.identity != identity || intent.destination == address(0)
                     || intent.lossHash == bytes32(0) || intent.maximumLoss == 0 || reversalExecuted(intent.request)
                     || restorationIntent(intent.request).identity != bytes32(0)
                     || IRestorationEvidence(IRestorationKernel(kernel).registryOperator()).ownerOf(intent.destination) != bytes32(0)

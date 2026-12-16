@@ -1,3 +1,4 @@
+import { PROTOCOL_POINTER_PIN } from '../protocol/pointer-pin.generated';
 import { createHash } from 'crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { approvalVerifierConfigFromEnv, verifySshApprovalSignature,
@@ -66,10 +67,18 @@ export function assertRecourseRuleTuple(record: SignedRecourseMembershipRule,
     || tuple.signedRuleHash !== record.ruleHash) throw new Error('recourse_rule_chain_mismatch');
 }
 
+export function membershipRuleDomain(hash: string, pointer: string): string {
+  const historical = pointer.toLowerCase() === PROTOCOL_POINTER_PIN.address?.toLowerCase()
+    && hash === '0x13f08b0b80cf291557114500c692c8e2056c937cb939eacba3ba42d9923da4ff';
+  return historical ? '0x619eae740ce56c5a8edbb2b047e58369281ddad7' : pointer;
+}
+
 export async function readPublishedRecourseRule(db: Firestore, hash: string, pointer: string): Promise<SignedRecourseMembershipRule> {
   if (!/^0x[0-9a-f]{64}$/.test(hash)) throw new Error('recourse_rule_invalid');
   const snapshot = await db.collection(RECOURSE_MEMBERSHIP_RULES).doc(hash).get();
-  const record = verifyRecourseMembershipRule(snapshot.data(), pointer);
+  // The historical rule at index zero is an exact signed commitment. It
+  // remains valid only for that hash. Never accept arbitrary V1 schedules.
+  const record = verifyRecourseMembershipRule(snapshot.data(), membershipRuleDomain(hash, pointer));
   if (record.ruleHash !== hash) throw new Error('recourse_rule_unverified');
   return record;
 }

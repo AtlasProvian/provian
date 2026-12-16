@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {LiveProtocol} from "./helpers/LiveProtocol.sol";
 import {Test} from "forge-std/Test.sol";
 import {ProvianX402FeeSettler} from "../src/ProvianX402FeeSettler.sol";
 
@@ -24,9 +25,6 @@ interface IX402ProxyLike {
     function PERMIT2() external view returns (address);
 }
 
-interface IPointerLike {
-    function component(uint256 index) external view returns (address);
-}
 
 /// @notice Live-RPC fork suite: the settler against the REAL Base USDC (FiatToken v2.2),
 ///         the REAL Permit2, the REAL x402ExactPermit2Proxy and the REAL live PVT token,
@@ -38,7 +36,6 @@ contract ProvianX402FeeSettlerForkTest is Test {
     address constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
     address constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
     address constant X402_PROXY = 0x402085c248EeA27D92E8b30b2C58ed07f9E20001;
-    address constant POINTER = 0x619eAe740CE56C5a8edbB2B047E58369281ddAD7;
     address PVT;
     address constant OPERATOR = 0xA37fC594E98e951571C771C9e77CDC73f67d3efB;
 
@@ -61,8 +58,14 @@ contract ProvianX402FeeSettlerForkTest is Test {
         vm.createSelectFork(rpc);
         forked = true;
         buyer = vm.addr(buyerPk);
-        PVT = IPointerLike(POINTER).component(0);
-        settler = new ProvianX402FeeSettler(USDC, OPERATOR, OPERATOR, X402_PROXY, PVT);
+        PVT = LiveProtocol.component(LiveProtocol.KERNEL);
+        address deployed = vm.envOr("PVT11_FORK_SETTLER", address(0));
+        settler = deployed == address(0)
+            ? new ProvianX402FeeSettler(USDC, OPERATOR, OPERATOR, X402_PROXY, PVT)
+            : ProvianX402FeeSettler(deployed);
+        assertEq(settler.operator(), OPERATOR);
+        assertEq(settler.feeRecipient(), OPERATOR);
+        assertEq(settler.pvt(), PVT);
     }
 
     function _requireFork() internal {

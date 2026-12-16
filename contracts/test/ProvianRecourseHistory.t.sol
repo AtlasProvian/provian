@@ -63,10 +63,6 @@ contract ProvianRecourseHistoryTest is Test {
         prior.schedules[0].capsSet = true; prior.schedules[0].genesisCap = 6_000_000 ether; prior.schedules[0].combinedCap = 9_000_000 ether;
         prior.schedules[0].treasuriesSet = true;
         prior.schedules[0].provianTreasury = address(0xC001); prior.schedules[0].foundationTreasury = address(0xC002);
-        prior.schedules[0].beneficiaryVerifierSet = true;
-        prior.schedules[0].beneficiaryVerifier = ProvianPVT9.VerifierConfig(address(0xD001), keccak256("next beneficiary TEST ONLY"), 2);
-        prior.schedules[0].eligibilityVerifierSet = true;
-        prior.schedules[0].eligibilityVerifier = ProvianPVT9.VerifierConfig(address(0xD002), keccak256("next eligibility TEST ONLY"), 3);
         prior.epochs = new ProvianRecoveryHistory.HistoricalEpoch[](3);
         for (uint64 i; i < 3; ++i) {
             ProvianPVT9.EpochPolicy memory p;
@@ -100,9 +96,16 @@ contract ProvianRecourseHistoryTest is Test {
         (bool exists, uint256 rate) = kernel.scheduledMintRates(5); assertTrue(exists); assertEq(rate, 2 ether);
         (bool treasurySet, address company, address foundation) = kernel.scheduledTreasuries(5);
         assertTrue(treasurySet); assertEq(company, address(0xC001)); assertEq(foundation, address(0xC002));
-        assertEq(kernel.getScheduledBeneficiaryVerifier(5).config.verifier, address(0xD001));
-        assertEq(kernel.getScheduledEligibilityVerifier(5).config.verifier, address(0xD002));
-        assertEq(kernel.getScheduledEligibilityVerifier(5).config.version, 3);
+        assertEq(kernel.getScheduledBeneficiaryVerifier(5).config.verifier,address(0));
+        assertEq(kernel.getScheduledEligibilityVerifier(5).config.verifier,address(0));
+        ProvianRecourseKernel.VerifierConfig memory proposed =
+            ProvianRecourseKernel.VerifierConfig(address(0xD001),keccak256("next verifier TEST ONLY"),2);
+        vm.startPrank(ADMIN);
+        vm.expectRevert(ProvianRecourseKernel.VerifierStateInvalid.selector);
+        kernel.scheduleBeneficiaryVerifier(5,proposed);
+        vm.expectRevert(ProvianRecourseKernel.VerifierStateInvalid.selector);
+        kernel.scheduleEligibilityVerifier(5,proposed);
+        vm.stopPrank();
         for (uint64 i; i < 3; ++i) {
             assertEq(kernel.epochTotalIssued(i), (uint256(i) + 1) * 100 ether);
             assertEq(kernel.epochGenesisIssued(i), (uint256(i) + 1) * 10 ether);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
+import {IRecourseAdmin} from "./interfaces/IRecourseAdmin.sol";
 
 import {IERC20} from "./interfaces/IERC20.sol";
 import {IPVTBurnable} from "./interfaces/IPVTBurnable.sol";
@@ -23,8 +24,7 @@ import {IEpochClock} from "./interfaces/IEpochClock.sol";
  *      canonical. Human-resolving and Genesis mints use the immutable 99% contributor /
  *      0.5% Provian / 0.5% Foundation treatment. Agent-side mints without a verified
  *      human beneficiary use the applicable prospective Foundation rate and contributor
- *      residual. On live Base the admin is the bootstrap admin; no transferAdmin or
- *      authority handoff is authorized without separate explicit approval.
+ *      residual. Administration follows the kernel rotation notice.
  */
 contract ProvianPromiseV3 {
 
@@ -111,7 +111,9 @@ contract ProvianPromiseV3 {
     // enabled later — via an ORACLE READ, once a genuine third-party DEX exists —
     // without a redeploy. Strictly authority-removing.
     // =========================================================================
-    address public admin;
+    function admin() public view returns (address) {
+        return IRecourseAdmin(address(epochClock)).activeAdmin();
+    }
 
     /// @notice Immutable epoch clock — the ProvianPVT9 kernel on live Base. Read via
     ///         `currentEpoch()` to time prospective cost-parameter schedules (see
@@ -226,7 +228,6 @@ contract ProvianPromiseV3 {
 
     event PromiseCancelled(bytes32 indexed promiseId);
     // `PVTRateUpdated` is RETIRED with `setPVTRate`.
-    event AdminTransferred(address indexed oldAdmin, address indexed newAdmin);
 
     // =========================================================================
     // Events - Cost-parameter machinery
@@ -274,7 +275,6 @@ contract ProvianPromiseV3 {
             _usdc == address(0) || _pvt == address(0) || _epochClock == address(0)) {
             revert InvalidAddress();
         }
-        admin = _admin;
         feeWallet = _feeWallet;
         usdc = IERC20(_usdc);
         pvt = IPVTBurnable(_pvt);
@@ -282,20 +282,12 @@ contract ProvianPromiseV3 {
     }
 
     modifier onlyAdmin() {
-        if (msg.sender != admin) revert OnlyAdmin();
+        if (msg.sender != admin()) revert OnlyAdmin();
         _;
     }
 
     // `setPVTRate` is RETIRED — see the retirement block in State.
 
-    /// @notice Legacy admin-transfer capability; no use is authorized without
-    ///         separate explicit approval.
-    function transferAdmin(address newAdmin) external onlyAdmin {
-        if (newAdmin == address(0)) revert InvalidAddress();
-        address oldAdmin = admin;
-        admin = newAdmin;
-        emit AdminTransferred(oldAdmin, newAdmin);
-    }
 
     // =========================================================================
     // Cost-parameter epoch machinery (kernel-clock-bound)

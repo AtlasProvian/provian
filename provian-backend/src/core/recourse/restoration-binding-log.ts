@@ -1,9 +1,12 @@
+import { ARCHIVE_POINTER } from '../protocol/pointer';
+import { PROTOCOL_POINTER_PIN } from '../protocol/pointer-pin.generated';
 import { Interface } from 'ethers';
 import type { CanonicalEconomicLog } from '../onchain/economic-discovery';
 import type { LossSnapshot } from './loss-snapshot';
 export const HISTORICAL_BINDING_ABI = new Interface(['function registryOperator() view returns(address)',
   'function protocolPointer() view returns(address)', 'function pointer() view returns(address)',
   'function previousRegistry() view returns(address)', 'function ownerOf(address) view returns(bytes32)',
+  'function lastGoodBlock() view returns(uint256)', 'function snapshotHash() view returns(bytes32)',
   'function boundBlock(address) view returns(uint256)',
   'event OwnershipBound(bytes32 indexed identity,address indexed account,address indexed kernel,bytes32 recoveryCommitment,bytes32 signingRoot,bytes32 digest)',
   'event RecoveredAddressBound(bytes32 indexed identity,address indexed account,address indexed kernel)']);
@@ -35,7 +38,20 @@ export async function readHistoricalBindingLog(loss: LossSnapshot, port: Histori
   if (bound === BigInt(loss.block)) {
     const seen = new Set<string>(), positions = new Set<number>(); let registry = original;
     while (registry !== zero) {
-      if (seen.has(registry) || address(await call(registry, 'pointer')) !== pointer) throw Error('recourse_execution_binding_invalid');
+      if (seen.has(registry)) throw Error('recourse_execution_binding_invalid');
+      const sourcePointer = address(await call(registry, 'pointer'));
+      if (sourcePointer !== pointer) {
+        // The frozen registry has no events. Its checkpoint strictly precedes
+        // every binding first recorded in the successor.
+        if (pointer !== PROTOCOL_POINTER_PIN.address?.toLowerCase() || sourcePointer !== ARCHIVE_POINTER.address.toLowerCase()
+          || registry === original || address(await call(registry, 'previousRegistry')) !== zero)
+          throw Error('recourse_execution_binding_invalid');
+        const cutoff = await call(registry, 'lastGoodBlock');
+        if (typeof cutoff !== 'bigint' || cutoff < 1n || cutoff >= bound
+          || await port.blockHash(Number(cutoff)) !== await call(registry, 'snapshotHash'))
+          throw Error('recourse_execution_binding_invalid');
+        break;
+      }
       seen.add(registry);
       for (const log of await port.logs(registry, loss.identity, account, loss.block)) {
         const decoded = HISTORICAL_BINDING_ABI.parseLog({ topics: [...log.topics], data: log.data });

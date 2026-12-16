@@ -1,6 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { Interface, Wallet, Transaction, keccak256, sha256, toUtf8Bytes } from 'ethers';
+import { openDelivery } from './pvt11-delivery.mjs';
 import { runChangeoverStage } from './changeover-runtime.mjs';
 import { createFakeFirestore } from '../../provian-backend/src/core/pvt/__test-helpers__/fake-firestore.ts';
 import { CHANGEOVER_STAGES } from '../../provian-backend/src/core/recourse/changeover-journal.ts';
@@ -40,7 +41,7 @@ function fixture() {
       return tx.hash;
     }
     const tx = transactions.get(params[0]);
-    if (method === 'eth_getTransactionReceipt') return tx ? { transactionHash: tx.hash, blockNumber: '0x15', blockHash: hash(21), status: '0x1', contractAddress: null } : null;
+    if (method === 'eth_getTransactionReceipt') return tx ? { transactionHash: tx.hash, blockNumber: '0x15', blockHash: hash(21), status: '0x1', contractAddress: null, logs: [], gasUsed:'0x5208' } : null;
     if (method === 'eth_getTransactionByHash') return tx ? { hash: tx.hash, from: tx.from, to: tx.to,
       nonce: '0x' + tx.nonce.toString(16), chainId: '0x2105', value: '0x0', input: tx.data, blockNumber: '0x15', blockHash: hash(21) } : null;
     throw Error('unexpected ' + method);
@@ -164,4 +165,42 @@ test('historical workflow revalidation requires a terminal stage and never acqui
   f.input.requireCompleted = true;
   assert.equal((await f.run()).status, 'confirmed');
   assert.equal(f.state.signed, signed); assert.equal(JSON.stringify([...f.db.store.entries()]), before);
+});
+
+function orderedFixture(){
+  const {input,state}=fixture();
+  state.final=30;
+  const options={...input,port:{rpcs:input.readers},approve:async ({stageDigest})=>stageDigest,
+    validate:async()=>{if(state.refusePlan)throw Error('plan changed');},
+    fees:{budgetWei:input.approvedStageBudgetWei,maxGas:input.maxGas,maxFeePerGas:input.maxFeePerGas,
+      maxPriorityFeePerGas:input.maxPriorityFeePerGas}};
+  const deliver=async()=>{
+    const d=await openDelivery(options);
+    try{
+      for(const tx of input.steps)await d.submit(tx.from,tx);
+      await d.complete();
+    }finally{await d.release();}
+  };
+  return {state,options,deliver};
+}
+test('ordered delivery authenticates the journal after a lost response or terminal restart',async()=>{
+  const {state,deliver}=orderedFixture();
+  state.loseReply=true;
+  await assert.rejects(deliver(),/reply lost/);
+  assert.equal(state.signed,1);
+  await deliver();await deliver();
+  assert.equal(state.signed,2);assert.equal(state.sent,2);
+});
+test('ordered delivery enforces the approved calls, budget and fresh authority before signing',async()=>{
+  for(const mode of ['refused','drift','fee','order']){
+    const {state,options,deliver}=orderedFixture();
+    if(mode==='refused')options.approve=async()=>false;
+    if(mode==='fee')options.fees.budgetWei='100';
+    if(mode==='drift')options.validate=async boundary=>{if(boundary==='sign')throw Error('changed');};
+    if(mode==='order'){
+      const d=await openDelivery(options),tx=options.steps[1];
+      try{await assert.rejects(d.submit(tx.from,tx));}finally{await d.release();}
+    }else await assert.rejects(deliver());
+    assert.equal(state.signed,0);assert.equal(state.sent,0);
+  }
 });

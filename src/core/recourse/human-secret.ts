@@ -55,8 +55,8 @@ export function humanBreakKey(mnemonic: string, context: HumanBreakKeyContext,
   } finally { material.fill(0); }
 }
 
-export function humanMembershipExitSecret(mnemonic:string,domain:Pick<MembershipAuthorizationDomain,'chainId'|'pointer'>,binding:string,salt:string):string {
+export function humanMembershipExitSecret(mnemonic:string,domain:Pick<MembershipAuthorizationDomain,'chainId'|'pointer'>,binding:string,salt:string,expected?:string):string {
   const material=utf8ToBytes(mnemonic.normalize('NFKD'));
-  try { return deriveMembershipExitSecret(material,domain,binding,salt); }
+  try { return deriveMembershipExitSecret(material,domain,binding,salt,expected); }
   finally { material.fill(0); }
 }

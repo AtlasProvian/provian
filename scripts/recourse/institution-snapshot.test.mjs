@@ -23,6 +23,7 @@ function fixture(){
    const i=ifaces.get(a),name=names.get(a),rows=[];
    const add=(event,args)=>{const log=i.encodeEventLog(i.getEvent(event),args);rows.push({...log,address:a,blockNumber:'0xc',logIndex:'0x'+rows.length.toString(16)});};
    if(name==='ProvianEscrowV4')add('EscrowCarried',[hash(1),addr(111),addr(112),500,5,1000,1]);
+   if(name==='ProvianEscrowV4'&&['funded','short'].includes(mode))add('EscrowFundedPVT',[hash(1),500,5]);
    if(name==='ProvianBondPool'){
     add('BondCarried',[addr(111),500,2,1000]);
     add('DepositFeeBpsScheduled',[mode==='future'?8:0,0]);
@@ -35,7 +36,7 @@ function fixture(){
    assert.equal(h,hash(20));
    if(a===addr(100)||a===addr(101)){
     const owner=token.parseTransaction({data}).args[0].toLowerCase();
-    return token.encodeFunctionResult('balanceOf',[a===addr(101)?(mode==='usdc'?1:0):owner===contracts.bondPool.address?(mode==='backing'?501:500):0]);
+    return token.encodeFunctionResult('balanceOf',[a===addr(101)?(mode==='usdc'?1:0):owner===contracts.bondPool.address?(mode==='backing'?501:500):owner===contracts.escrowV4.address&&mode==='funded'?495:0]);
    }
    const i=ifaces.get(a),fn=i.parseTransaction({data}),name=fn.name;
    let values;
@@ -46,7 +47,8 @@ function fixture(){
    else if(name==='courtContract')values=[contracts.courtV2.address];
    else if(name==='bondPool')values=[contracts.bondPool.address];
    else if(deployment.wiring[name])values=[deployment.wiring[name]];
-   else if(name==='escrows')values=[addr(111),addr(112),500,5,1000,0,1,false];
+   else if(name==='escrows')values=[addr(111),addr(112),500,5,1000,['funded','short'].includes(mode)?1:0,1,false];
+   else if(name==='encumberedPVT')values=[['funded','short'].includes(mode)?495:0];
    else if(name==='bonds')values=[500,2,10,20,1000,1,mode==='pending'?1:0];
    else if(name==='requiredAtPost')values=[500];
    else if(name==='earliestSchedulableEpoch')values=[8];
@@ -96,4 +98,31 @@ test('Court data preceding its metadata remains bound without requiring an INVAL
  const start=changed.length-106;
  const preceding=changed.slice(start-2,start);
  assert.throws(()=>verifyInstitutionRuntime(a,changed.slice(0,start-2)+(preceding==='00'?'01':'00')+changed.slice(start)),/runtime_mismatch/);
+});
+
+test('direct surplus carries in its institution without adding a bond claim or hiding missing backing', async()=>{
+ const f=fixture(); f.mode('backing');
+ const result=await buildInstitutionSnapshot({...f.input,carryUnallocated:true});
+ assert.equal(result.inventory.find(x=>x.key==='bondPool').unallocated,'1');
+ assert.equal(result.seedBonds[0].amount,'500');
+ f.mode('pending');
+ await assert.rejects(buildInstitutionSnapshot({...f.input,carryUnallocated:true}),/bond_state_requires_import/);
+});
+
+test('a funded escrow cannot be treated as surplus after a clean inventory', async()=>{
+  const f=fixture(), snapshot=()=>buildInstitutionSnapshot({...f.input,carryUnallocated:true});
+  const opening=await snapshot();
+  assert.equal(opening.seedEscrows.length,1);
+  f.mode('funded');
+  const result=await snapshot();
+  assert.equal(result.seedEscrows[0].status,1);
+  assert.equal(result.inventory.find(r=>r.key==='escrowV4').unallocated,'0');
+  f.mode('short');
+  await assert.rejects(snapshot(),/escrow_backing/);
+});
+
+test('direct USDC deposits create no assumed successor liability', async()=>{
+  const f=fixture(); f.mode('usdc');
+  const result=await buildInstitutionSnapshot({...f.input,carryUnallocated:true});
+  assert(result.inventory.every(r=>r.retainedUnallocatedUsdc==='1' && r.usdcBalance==='1'));
 });

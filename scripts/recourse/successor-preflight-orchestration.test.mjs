@@ -14,7 +14,7 @@ vi.mock('./institution-snapshot.mjs', async original => ({ ...await original(), 
 const hash = n => '0x' + n.toString(16).padStart(64, '0');
 function fixture() {
   const facts = successorFixture();
-  facts.artifacts = readSuccessorArtifacts(new URL('../..', import.meta.url).pathname);
+  facts.artifacts = readSuccessorArtifacts((process.env.PVT10_SOURCE_ROOT ?? new URL('../..', import.meta.url).pathname));
   facts.pointerPlan = permanentPointerPlan(hash(333));
   facts.rule.rule.pointer = facts.pointerPlan.pointer;
   facts.rule.ruleHash = sha256(toUtf8Bytes('Provian Recourse Pool membership rule\n' + JSON.stringify(facts.rule.rule) + '\n'));

@@ -94,3 +94,14 @@ test('binding the recipient after a transfer does not retroactively make that tr
   expect(result.recordedBalanceAtomic).toBe('100');
   expect(result.addresses).toHaveLength(1);
 });
+
+test('the publication block is replayed from the imported balance at its parent', async () => {
+  const {chain,bindings}=fixture();
+  const carried=bindings.map(b=>({...b,boundBlock:2,boundBlockHash:hash(2),openingBalanceAtomic:'0',
+    succession:{oldKernel:outside,cutoff:5,cutoffHash:hash(5),publication:10,publicationHash:hash(10),
+      openingHash:hash(9),openingBalanceAtomic:b.openingBalanceAtomic}}));
+  const result=await snapshotReportedLoss(identity,tx,10,carried,chain);
+  expect(result.recordedBalanceAtomic).toBe('170');
+  expect(result.lossAtomic).toBe('120');
+  await expect(snapshotReportedLoss(identity,tx,9,carried,chain)).rejects.toThrow('retired_interval');
+});

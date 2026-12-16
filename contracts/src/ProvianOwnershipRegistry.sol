@@ -280,6 +280,7 @@ contract ProvianOwnershipRegistry {
         bytes32 existing = ownerOf(account);
         if (existing != bytes32(0) && existing != identity) revert InvalidBinding();
         if (existing == bytes32(0)) {
+            if (_boundBeforeBreak(account)) revert InvalidBinding();
             if (
                 identityAttestor.codehash == keccak256(type(ProvianHashAccount).runtimeCode)
                     && account.codehash != identityAttestor.codehash

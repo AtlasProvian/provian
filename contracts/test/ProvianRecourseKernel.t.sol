@@ -135,7 +135,7 @@ contract ProvianRecourseKernelTest is SlhTestSigner {
     }
     function reversal(uint256 amount) private view returns (IRecourseRestorationTypes.Reversal memory r) {
         r.restorationRevision = authorization.restorationRevision();
-        r.request = bytes32(uint256(1)); r.identity = ID; r.destination = DESTINATION;
+        r.request = sha256(abi.encode(ID)); r.identity = ID; r.destination = DESTINATION;
         r.sources = new address[](1); r.sources[0] = THIEF;
         r.amounts = new uint256[](1); r.amounts[0] = amount;
         r.sourceSequences = new uint256[](1);
@@ -153,7 +153,7 @@ contract ProvianRecourseKernelTest is SlhTestSigner {
         ownerGuard.executeRestoration(abi.encodeCall(authorization.execute, (ID, signedOperation, proof, abi.encode(uint8(0), abi.encode(r, uint256(1), bytes32(0), uint256(0), hex"")))));
     }
     function authorizeIntent(uint256 maximumLoss) private returns (IRecourseRestorationTypes.RestorationIntent memory intent) {
-        intent = IRecourseRestorationTypes.RestorationIntent(bytes32(uint256(1)), ID, DESTINATION,
+        intent = IRecourseRestorationTypes.RestorationIntent(sha256(abi.encode(ID)), ID, DESTINATION,
             sha256("verified loss snapshot TEST ONLY"), maximumLoss);
         bytes32 operation = sha256(abi.encode("Provian bounded restoration intent",intent));
         (, proof.signature) = slhSign(1, authorization.ownerAuthorizationDigest(ID, operation, proof.nextCommitment, proof.nextSigningRoot));
@@ -182,9 +182,19 @@ contract ProvianRecourseKernelTest is SlhTestSigner {
         kernel.burnFrom(THIEF,1);
         assertEq(kernel.balanceOf(THIEF),123 ether);
     }
+    function testCannotOccupyAnotherIdentityRequestNamespace() public {
+        IRecourseRestorationTypes.RestorationIntent memory intent = IRecourseRestorationTypes.RestorationIntent(
+            sha256(abi.encode(bytes32(uint256(2)))), ID, DESTINATION, sha256("loss TEST ONLY"), 1 ether);
+        bytes32 op = sha256(abi.encode("Provian bounded restoration intent", intent));
+        (,proof.signature)=slhSign(1,authorization.ownerAuthorizationDigest(ID,op,proof.nextCommitment,proof.nextSigningRoot));
+        vm.expectRevert(ProvianRestorationAuthorization.InvalidRestoration.selector);
+        authorization.execute(ID,op,proof,abi.encode(uint8(3),abi.encode(intent,uint256(1),bytes32(0),uint256(0),hex"")));
+        assertEq(authorization.ownerAuthorizationNonce(ID),0);
+    }
+
     function testAnyGasSponsorCanRegisterExactOwnerIntentButCannotReverseIt() public {
         IRecourseRestorationTypes.RestorationIntent memory intent = IRecourseRestorationTypes.RestorationIntent(
-            bytes32(uint256(1)),ID,DESTINATION,sha256("loss TEST ONLY"),123 ether);
+            sha256(abi.encode(ID)),ID,DESTINATION,sha256("loss TEST ONLY"),123 ether);
         bytes32 operation = sha256(abi.encode("Provian bounded restoration intent",intent));
         (,proof.signature)=slhSign(1,authorization.ownerAuthorizationDigest(ID,operation,proof.nextCommitment,proof.nextSigningRoot));
         vm.prank(address(0xCAFE)); authorization.execute(ID,operation,proof,abi.encode(uint8(3),abi.encode(intent,uint256(1),bytes32(0),uint256(0),hex"")));
@@ -887,8 +897,7 @@ contract ProvianRecourseKernelTest is SlhTestSigner {
         schedule.foundationRateSet=true;schedule.foundationRate=50;
         schedule.capsSet=true;schedule.genesisCap=7_500_000 ether;schedule.combinedCap=10_000_000 ether;
         schedule.treasuriesSet=true;schedule.provianTreasury=address(0x91);schedule.foundationTreasury=address(0x92);
-        schedule.beneficiaryVerifierSet=true;schedule.beneficiaryVerifier=prior.beneficiaryVerifier;
-        schedule.eligibilityVerifierSet=true;schedule.eligibilityVerifier=prior.eligibilityVerifier;
+        // Verifiers are fixed at deploy. Only economic schedules may cross this callback.
         vm.etch(prior.eligibilityVerifier.verifier,hex"00");
         vm.etch(prior.beneficiaryVerifier.verifier,hex"00");
         bytes memory data=abi.encode(schedule);

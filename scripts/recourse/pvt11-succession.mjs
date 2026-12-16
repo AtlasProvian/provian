@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AbiCoder, Interface, ZeroAddress, ZeroHash, getCreate2Address, getCreateAddress, keccak256, sha256, toUtf8Bytes } from 'ethers';
-import { balanceLeaf, merkle, verifyProof } from './snapshot.mjs';
+import { balanceLeaf, batchLeaf, historyLeaf, merkle, verifyProof } from './snapshot.mjs';
 import { importLeafBound, importGasUpper, importGroupFits } from './import-gas-bound.mjs';
+import { poolStateLeaf, poolRecordTypes } from './pool-snapshot.mjs';
+import { V1 } from './pvt10-retirement.mjs';
 import { LEGACY_INSTITUTIONS } from './institution-snapshot.mjs';
 import { POINTER_CREATE2_FACTORY, pointerRuntime } from './permanent-pointer-plan.mjs';
 import { assertBaseTransactionGasLimit, BASE_TRANSACTION_GAS_LIMIT } from './transaction-gas-limit.mjs';
@@ -20,6 +22,7 @@ export const PVT11_POINTER_COMPONENTS = Object.freeze([
 ]);
 
 export const PVT11_CREATION_ORDER = Object.freeze([
+  'ProvianOwnerSnapshot',
   'ProvianOwnershipRegistry',
   'ProvianRecoveryHistory',
   'ProvianOwnerProofVerifier',
@@ -36,6 +39,7 @@ export const PVT11_CREATION_ORDER = Object.freeze([
   'ProvianMemberRecoursePool',
   'ProvianMemberSettlement',
   'ProvianSuccessionImporter',
+  'ProvianX402FeeSettler',
 ]);
 
 const institutionNameMap = {
@@ -136,7 +140,11 @@ export function pvt11CustodySeedPlan({ kernel, predecessor, block, blockHash, ki
     ? 'tuple(bytes32 escrowId,address depositor,address recipient,uint256 amount,uint256 fee,uint256 autoReleaseAt,uint8 currency)'
     : 'tuple(address agent,uint256 amount,uint8 autonomyLevel,uint256 createdAt,uint256 lastRenewalAt,uint256 renewalDeadline,uint256 requiredAtPost)';
   const rows = seeds.map((seed, index) => {
-    const data = abi.encode([tuple], [seed]);
+    const extended = kind===1 && seed.status!==undefined;
+    if(extended)ensure(seed.currency===1 && [1,3].includes(seed.status) && BigInt(seed.amount)>=BigInt(seed.fee)
+      && (BigInt(seed.disputeDeadline)>0n)===(seed.status===3),'escrow_seed');
+    const data = extended ? abi.encode([tuple,'uint8','uint256'],[seed,seed.status,seed.disputeDeadline])
+      : abi.encode([tuple], [seed]);
     return { index, data, leaf: sha256(abi.encode(['bytes32', 'uint256', 'bytes32'], [domain, index, sha256(data)])) };
   });
   const tree = merkle(rows.map(row => row.leaf));
@@ -203,9 +211,9 @@ export function buildPVT11SuccessionPlan({
   identityAttestor,
   submitter,
   batchApprover,
-  priorRegistry,
-  priorOwnerAuthorization,
+  ownerSnapshot,
   legacyRetirements = [],
+  feeSettler = JSON.parse(readFileSync(resolve(rootDir, 'contracts/deployments/base-x402-fee-settler.json'), 'utf8')),
   importBatchSize = 20,
   deployedRuntimeHashes = null,
 }) {
@@ -213,8 +221,8 @@ export function buildPVT11SuccessionPlan({
   identityAttestor = address(identityAttestor);
   submitter = address(submitter);
   batchApprover = address(batchApprover);
-  priorRegistry = address(priorRegistry);
-  priorOwnerAuthorization = address(priorOwnerAuthorization);
+  ensure(ownerSnapshot?.block === snapshot.block && ownerSnapshot.blockHash === snapshot.blockHash
+    && address(ownerSnapshot.kernel) === address(snapshot.predecessor), 'owner_cutoff');
 
   const admin = address(deployment.wiring.admin);
   const pointer = address(pointerPlan.pointer);
@@ -227,7 +235,31 @@ export function buildPVT11SuccessionPlan({
   );
   ensure(address(snapshot.predecessor) === address(deployment.wiring.pvt), 'predecessor_mismatch');
   ensure(institutions.block === snapshot.block && institutions.blockHash === snapshot.blockHash, 'inventory_cutoff');
-  ensure(rule.rule.chainId === 8453 && rule.rule.firstMonth === 0, 'membership_domain');
+  const { digest, ...inventory } = institutions;
+  ensure(digest === sha256(toUtf8Bytes(stringify(inventory))), 'inventory_digest');
+  ensure(inventory.inventory.length === Object.keys(LEGACY_INSTITUTIONS).length, 'inventory_count');
+  ensure(address(deployment.wiring.executor) === admin, 'bond_executor');
+  ensure(feeSettler.chain_id === 8453 && address(feeSettler.constructor_args.pvt) === address(snapshot.predecessor)
+    && address(feeSettler.constructor_args.usdc) === address(deployment.wiring.usdc), 'settler_domain');
+  ensure(poolSnapshot?.entries?.length && address(poolSnapshot.pool) === address(deployment.contracts.recoursePool.address)
+    && address(poolSnapshot.kernel) === address(snapshot.predecessor) && poolSnapshot.block === snapshot.block
+    && poolSnapshot.blockHash === snapshot.blockHash, 'pool_cutoff');
+  const balances = new Map(snapshot.balances.map(row => [address(row.previousOwner), BigInt(row.amount)]));
+  ensure((balances.get(address(poolSnapshot.pool)) ?? 0n) === BigInt(poolSnapshot.balance), 'pool_balance');
+  const poolLeaves = poolSnapshot.entries.map(({kind, data, proof}) => {
+    const leaf = poolStateLeaf(poolSnapshot.pool, snapshot.block, kind, data);
+    ensure(verifyProof(leaf, proof, poolSnapshot.root), 'pool_proof');
+    return leaf;
+  });
+  ensure(merkle(poolLeaves).root === poolSnapshot.root, 'pool_population');
+  ensure(rule.rule.chainId === 8453 && rule.rule.firstMonth === 0 && rule.rule.pointer === V1.pointer, 'membership_domain');
+  const first = poolSnapshot.entries.find(entry => entry.kind === 1);
+  ensure(first, 'membership_missing');
+  const [index, tuple] = AbiCoder.defaultAbiCoder().decode(poolRecordTypes[1], first.data);
+  ensure(index === 0n && tuple.firstMonth === 0n && tuple.signedRuleHash === rule.ruleHash
+    && tuple.participationBurn === BigInt(rule.rule.participationBurnAtomic)
+    && tuple.noEarningsContribution === BigInt(rule.rule.noEarningsContributionAtomic)
+    && tuple.earningsBps === BigInt(rule.rule.earningsBps), 'membership_tuple');
   const signingBytes = 'Provian Recourse Pool membership rule\n' + JSON.stringify(rule.rule) + '\n';
   ensure(sha256(toUtf8Bytes(signingBytes)) === rule.ruleHash, 'membership_changed');
 
@@ -236,6 +268,13 @@ export function buildPVT11SuccessionPlan({
     const old = address(deployment.contracts[key].address);
     const row = institutions.inventory.find(r => r.key === key);
     ensure(row && row.name === name && row.address === old, 'inventory_address');
+    const amount = balances.get(old) ?? 0n;
+    ensure(amount === BigInt(row.pvtBalance) && BigInt(row.usdcBalance) === BigInt(row.retainedUnallocatedUsdc ?? 0), 'inventory_balance');
+    const obligation = key === 'bondPool' ? institutions.seedBonds.reduce((sum, b) => sum + BigInt(b.amount), 0n)
+      : key === 'escrowV4' ? institutions.seedEscrows.reduce((sum,e)=>sum+
+        (e.status===undefined ? 0n : BigInt(e.amount)-BigInt(e.fee)),0n) : 0n;
+    const unallocated = BigInt(row.unallocated ?? 0);
+    ensure(unallocated >= 0n && amount === obligation + unallocated, 'custody_backing');
   }
 
   const carried = remapPVT11Balances(snapshot, destinations);
@@ -279,12 +318,13 @@ export function buildPVT11SuccessionPlan({
     : { predecessor: ZeroAddress, blockNumber: 0, root: ZeroHash, entries: 0, afterBreak: false };
 
   const params = {
-    ProvianOwnershipRegistry: [pointer, identityAttestor, false, priorRegistry],
-    ProvianRecoveryHistory: [carried.predecessor, carried.block, carried.historyRoot, carried.historyCount, economicSeeds.state, true],
+    ProvianOwnerSnapshot: [pointer, carried.predecessor, address(ownerSnapshot.authorization), admin, address(poolSnapshot.pool), carried.block, carried.blockHash, ownerSnapshot.state],
+    ProvianOwnershipRegistry: [pointer, identityAttestor, false, a.ProvianOwnerSnapshot],
+    ProvianRecoveryHistory: [carried.predecessor, carried.block, carried.historyRoot, carried.historyCount, economicSeeds.state, false],
     ProvianOwnerProofVerifier: [],
     RecourseClaimValidation: [],
-    ProvianKernelOwnerGuard: [kernel, carried.predecessor, pointer, a.ProvianOwnerProofVerifier, hashAccountCodeHash],
-    ProvianRestorationAuthorization: [kernel, carried.balanceRoot, carried.predecessor, carried.block, false, hashAccountCodeHash, 0, priorOwnerAuthorization],
+    ProvianKernelOwnerGuard: [kernel, a.ProvianOwnerSnapshot, pointer, a.ProvianOwnerProofVerifier, hashAccountCodeHash],
+    ProvianRestorationAuthorization: [kernel, carried.balanceRoot, carried.predecessor, carried.block, false, hashAccountCodeHash, 0, a.ProvianOwnerSnapshot],
     ProvianRecourseKernel: [{
       authority: admin,
       root: carried.balanceRoot,
@@ -312,6 +352,8 @@ export function buildPVT11SuccessionPlan({
       poolStruct,
     ],
     ProvianMemberSettlement: [submitter, pointer],
+    ProvianX402FeeSettler: [feeSettler.constructor_args.usdc, address(feeSettler.constructor_args.operator),
+      address(feeSettler.constructor_args.feeRecipient), address(feeSettler.constructor_args.permit2Proxy), kernel],
     ProvianSuccessionImporter: [a.ProvianRecoveryHistory, a.ProvianRestorationAuthorization],
   };
 
@@ -359,6 +401,39 @@ export function buildPVT11SuccessionPlan({
     });
     start = end;
   }
+
+  // Never query live predecessor storage for settlement history. Each import
+  // proves the complete batch record or the individual consumption key at cutoff.
+  ensure(Array.isArray(carried.history) && carried.history.length > 0
+    && carried.history.length === carried.historyCount && merkle(carried.history.map(e => e.leaf)).root === carried.historyRoot,
+    'history_population');
+  const history = new Interface(artifacts.ProvianRecoveryHistory.abi);
+  const batchType = history.getFunction('importBatch').inputs[1];
+  const historyBatches = [];
+  let calls = [], bounds = [];
+  function flushHistory() {
+    ensure(calls.length > 0, 'history_gas');
+    const data = importerIface.encodeFunctionData('importHistory', [calls]);
+    ensure(importGroupFits(importGasUpper(bounds, data), BASE_TRANSACTION_GAS_LIMIT), 'history_gas');
+    historyBatches.push({label:'importHistory:' + historyBatches.length, from:deployer,
+      to:a.ProvianSuccessionImporter, value:'0', data});
+    calls = []; bounds = [];
+  }
+  for (const e of carried.history) {
+    const batch = e.type === 'batch';
+    ensure(batch || (e.type === 'entry' && [0,1,2].includes(e.kind)), 'history_kind');
+    const leaf = batch
+      ? batchLeaf(carried.predecessor, carried.block, e.key, AbiCoder.defaultAbiCoder().encode([batchType], [e.record]))
+      : historyLeaf(carried.predecessor, carried.block, e.kind, e.key, e.value);
+    ensure(leaf === e.leaf && verifyProof(leaf, e.proof, carried.historyRoot), 'history_proof');
+    const data = batch ? history.encodeFunctionData('importBatch', [e.key, e.record, e.proof])
+      : history.encodeFunctionData('importEntry', [e.kind, e.key, e.value, e.proof]);
+    const bound = importLeafBound({data}, artifacts.ProvianRecoveryHistory);
+    if (calls.length && (calls.length >= importBatchSize || !importGroupFits(importGasUpper([...bounds,bound],
+      importerIface.encodeFunctionData('importHistory', [[...calls,data]])), BASE_TRANSACTION_GAS_LIMIT))) flushHistory();
+    bounds.push(bound); calls.push(data);
+  }
+  if (calls.length) flushHistory();
 
   const economicImports = economicSeeds.rows.flatMap(row => [
     operation('ProvianRecoveryHistory', 'importEconomicEntry', [row.index, row.data, row.proof]),
@@ -482,6 +557,7 @@ export function buildPVT11SuccessionPlan({
     pointerDeployment: pointerPlan.transaction,
     creations,
     balanceBatches,
+    historyBatches,
     economicSeeds,
     economicImports,
     custodySeeds,

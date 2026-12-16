@@ -28,9 +28,9 @@ export function verifyInstitutionRuntime(compiled,runtime){
 /** First-changeover inventory. Every read is pinned to the same independently
  * verified block. Unsupported obligations are an explicit refusal, never a
  * zero/default seed. This exporter cannot freeze a contract or move funds. */
-export async function buildInstitutionSnapshot({port, deployment, artifacts, block, blockHash}) {
+export async function buildInstitutionSnapshot({port, deployment, artifacts, block, blockHash, carryUnallocated = false}) {
   if(typeof port.withHistoricalSnapshot==='function')return port.withHistoricalSnapshot({block,blockHash},scoped=>
-    buildInstitutionSnapshot({port:scoped,deployment,artifacts,block,blockHash}));
+    buildInstitutionSnapshot({port:scoped,deployment,artifacts,block,blockHash,carryUnallocated}));
   ensure(Number.isSafeInteger(block)&&block>0&&/^0x[0-9a-f]{64}$/.test(blockHash),'block_invalid');
   const inventory=[],seedEscrows=[],seedBonds=[],seedBps=[];
   const sources=Object.keys(LEGACY_INSTITUTIONS).map(key=>deployment.contracts[key]);
@@ -61,7 +61,10 @@ export async function buildInstitutionSnapshot({port, deployment, artifacts, blo
     ensure(lower((await read('admin'))[0])===lower(deployment.wiring.admin),'admin_changed');
     const pvtBalance=await tokenBalance(deployment.wiring.pvt,address);
     const usdcBalance=await tokenBalance(deployment.wiring.usdc,address);
-    ensure(usdcBalance===0n,'usdc_obligation_requires_import');
+    // Any funding, promise, project or dispute event still has to pass
+    // the complete event and open-liability checks below. Unsolicited USDC
+    // remains at its original address and cannot back any successor claim.
+    ensure(carryUnallocated || usdcBalance===0n,'usdc_obligation_requires_import');
     const rows=allRows.filter(row=>lower(row.address)===address),events=[];
     let position=-1n;
     for(const row of rows){
@@ -99,18 +102,39 @@ export async function buildInstitutionSnapshot({port, deployment, artifacts, blo
       ensure(name==='ProvianBondPool'&&['DepositBurnBps','DepositFeeBps','RenewalBurnBps','RenewalFeeBps'].includes(stem)
         &&epoch<earliest,'schedule_requires_import');
     }
-    const allowed=new Set(['CourtContractSet','BondPoolSet','ExecutorWired']);
+    // Direct token transfers create no liability. Account for excess in the
+    // same successor institution only after every event has been classified.
+    let liability=0n;
+    const allowed=new Set(['CourtContractSet','BondPoolSet','ExecutorWired','CustodySeedImported']);
     for(const event of events)if(event.name.endsWith('Scheduled'))allowed.add(event.name);
     if(name==='ProvianEscrowV4'){
       for(const n of ['EscrowCreated','EscrowCreatedPVT','EscrowCarried'])allowed.add(n);
-      ensure(pvtBalance===0n,'funded_escrow_requires_import');
+      if(carryUnallocated) for(const n of ['EscrowFundedPVT','EscrowReleasedPVT','EscrowDisputed',
+        'EscrowDisputeTimedOut','EscrowResolvedPVT','EscrowCancelled']) allowed.add(n);
+      ensure(carryUnallocated || pvtBalance===0n,'funded_escrow_requires_import');
       const ids=new Set(events.filter(e=>e.args.escrowId!==undefined).map(e=>e.args.escrowId));
       for(const id of ids){
         const e=await read('escrows',[id]);
-        ensure(e.status===0n&&(await read('pendingWithdrawal',[id]))[0]===0n
+        ensure((await read('pendingWithdrawal',[id]))[0]===0n
           &&lower((await read('pendingBeneficiary',[id]))[0])===lower(ZeroAddress),'escrow_state_requires_import');
-        seedEscrows.push({escrowId:id,depositor:e.depositor,recipient:e.recipient,amount:e.amount.toString(),
-          fee:e.fee.toString(),autoReleaseAt:e.autoReleaseAt.toString(),currency:Number(e.currency)});
+        const details={escrowId:id,depositor:e.depositor,recipient:e.recipient,amount:e.amount.toString(),
+          fee:e.fee.toString(),autoReleaseAt:e.autoReleaseAt.toString(),currency:Number(e.currency)};
+        if(e.status===0n){ seedEscrows.push(details); continue; }
+        ensure(carryUnallocated,'escrow_state_requires_import');
+        if(e.status===5n) continue; // cancelled before any funds entered
+        ensure(e.currency===1n && e.fee<=e.amount,'escrow_currency_requires_import');
+        const funded=events.filter(ev=>ev.name==='EscrowFundedPVT'&&ev.args.escrowId===id);
+        ensure(funded.length===1 && funded[0].args[1]===e.amount && funded[0].args[2]===e.fee,'escrow_funding');
+        if(e.status===2n || e.status===4n) continue; // paid out, no outstanding withdrawal
+        ensure(e.status===1n || e.status===3n,'escrow_state_requires_import');
+        const deadline=e.status===3n ? (await read('disputeDeadline',[id]))[0] : 0n;
+        ensure((deadline>0n)===(e.status===3n),'escrow_dispute');
+        liability+=e.amount-e.fee;
+        seedEscrows.push({...details,status:Number(e.status),disputeDeadline:deadline.toString()});
+      }
+      if(carryUnallocated) {
+        ensure(pvtBalance>=liability,'escrow_backing');
+        if(iface.hasFunction('encumberedPVT')) ensure((await read('encumberedPVT'))[0]===liability,'escrow_encumbered');
       }
     }else if(name==='ProvianBondPool'){
       for(const n of ['BondPosted','BondCarried','BondRenewed','BondToppedUp','AutonomyDowngrade'])allowed.add(n);
@@ -123,13 +147,14 @@ export async function buildInstitutionSnapshot({port, deployment, artifacts, blo
         seedBonds.push({agent,amount:b.amount.toString(),autonomyLevel:Number(b.autonomyLevel),createdAt:b.createdAt.toString(),
           lastRenewalAt:b.lastRenewalAt.toString(),renewalDeadline:b.renewalDeadline.toString(),requiredAtPost:(await read('requiredAtPost',[agent]))[0].toString()});
       }
-      ensure(backing===pvtBalance,'bond_backing_mismatch');
+      liability=backing;
+      ensure(carryUnallocated ? backing<=pvtBalance : backing===pvtBalance,'bond_backing_mismatch');
       for(const[param,method]of ['activeDepositBurnBps','activeDepositFeeBps','activeRenewalBurnBps','activeRenewalFeeBps'].entries()){
         const value=await read(method);if(value[0])seedBps.push({param,bps:value[1].toString()});
       }
-    }else ensure(pvtBalance===0n,'custody_requires_import');
+    }else ensure(carryUnallocated || pvtBalance===0n,'custody_requires_import');
     for(const event of events)ensure(allowed.has(event.name),`state_requires_import:${name}:${event.name}`);
-    inventory.push({name,key,address,deploymentBlock:source.block,runtimeHash:expected,pvtBalance:pvtBalance.toString(),
+    inventory.push({name,key,address,...(carryUnallocated ? {unallocated:(pvtBalance-liability).toString(),retainedUnallocatedUsdc:usdcBalance.toString()} : {}),deploymentBlock:source.block,runtimeHash:expected,pvtBalance:pvtBalance.toString(),
       usdcBalance:usdcBalance.toString(),events:events.map(e=>({name:e.name,args:normalize(e.args.toArray())})),wiring,policy,schedules});
   }
   ensure(await port.blockHash(block)===blockHash,'reorg');

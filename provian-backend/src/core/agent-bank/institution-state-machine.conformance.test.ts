@@ -70,6 +70,7 @@ const BOND_COVERAGE: Record<BondStatus, true> = {
 };
 const BOND_CLAIM_COVERAGE: Record<BondClaimStatus, true> = {
   filed: true,
+  unadjudicated: true,
   upheld: true,
   dismissed: true,
   expired: true,

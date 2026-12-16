@@ -105,7 +105,7 @@ test('public binding with no private owner cannot be signed as an unregistered z
 });
 test('changed consent or invalid attestor refuses retry without replacing retained signed bytes',async()=>{
  const s=setup(),r=await preparePrivateIssuanceExecution(s.db,s.parent,gas,{});s.state.consentNonce='1';
- await expect(preparePrivateIssuanceExecution(s.db,s.parent,gas,{})).rejects.toThrow('consent');s.state.consentNonce='0';s.state.signatureValid=false;
+ await expect(preparePrivateIssuanceExecution(s.db,s.parent,gas,{})).rejects.toThrow('recourse_membership_transition_pending');s.state.consentNonce='0';s.state.signatureValid=false;
  await expect(preparePrivateIssuanceExecution(s.db,s.parent,gas,{})).rejects.toThrow('invalid attestation');expect(s.fake.store.get(`${B}/${r.batch.id}`)?.calldata).toBe(r.calldata);expect(s.sign).toHaveBeenCalledTimes(1);
 });
 test('missing coordinator referenced by a parent fails before signing or recreating classifications',async()=>{
@@ -117,7 +117,7 @@ test('unavailable authority or missing public consent refuses before any private
  for(const mismatch of ['authority','consent']){const s=setup(true);
  if(mismatch==='authority')(configuredIdentityAttestor as jest.Mock).mockReturnValue({address:a(999),signBytes:s.sign});
  else(readRecoursePoolState as jest.Mock).mockResolvedValue({currentAddress:a(3),signedRuleHash:h(9),consentNonce:'0',addressConsent:false});
- await expect(preparePrivateIssuanceExecution(s.db,s.parent,gas,{})).rejects.toThrow(mismatch==='authority'?'attestor':'unreconciled_membership');
+ await expect(preparePrivateIssuanceExecution(s.db,s.parent,gas,{})).rejects.toThrow(mismatch==='authority'?'attestor':'recourse_membership_transition_pending');
  expect(s.sign).not.toHaveBeenCalled();expect(s.fake.store.get(`${P}/${h(600)}`)?.membership_issuance_id).toBeUndefined();}
 });
 

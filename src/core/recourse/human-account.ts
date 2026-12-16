@@ -112,13 +112,18 @@ export async function installHumanAccountSelection(mnemonic: string, next: Human
   if (derived.evm !== next.evm || derived.sol !== next.sol) throw new Error('recourse_account_binding_mismatch');
   const recoveryGeneration = next.recoveryGeneration ?? next.generation;
   if (!PROTOCOL_POINTER_PIN.address) throw Error('protocol_pointer_not_deployed');
-  const binding = addressRecoveryBinding({ chainId: String(PROTOCOL_POINTER_PIN.chainId), pointer: PROTOCOL_POINTER_PIN.address, origin: root.evm });
-  const secret = humanRecoverySecret(mnemonic, recoveryGeneration, binding);
-  const signingSeed = humanRecoverySigningSeed(mnemonic, recoveryGeneration, binding);
-  let commitment: string;
-  try { commitment = recoveryCommitment(secret, await recoverySigningRoot(signingSeed)); }
-  finally { secret.fill(0); signingSeed.fill(0); }
-  if (commitment !== next.recoveryCommitment) throw new Error('recourse_account_binding_mismatch');
+  // A carried recovery commitment is rooted in its original address
+  // domain. Only an exact commitment match can authorize this installation.
+  let matched = false;
+  for (const pointer of [PROTOCOL_POINTER_PIN.address, '0x619eae740ce56c5a8edbb2b047e58369281ddad7']) {
+    const binding = addressRecoveryBinding({ chainId: String(PROTOCOL_POINTER_PIN.chainId), pointer, origin: root.evm });
+    const secret = humanRecoverySecret(mnemonic, recoveryGeneration, binding);
+    const signingSeed = humanRecoverySigningSeed(mnemonic, recoveryGeneration, binding);
+    try { matched = recoveryCommitment(secret, await recoverySigningRoot(signingSeed)) === next.recoveryCommitment; }
+    finally { secret.fill(0); signingSeed.fill(0); }
+    if (matched) break;
+  }
+  if (!matched) throw new Error('recourse_account_binding_mismatch');
   const previousInstall = installTail;
   let release!: () => void;
   installTail = new Promise<void>(resolve => { release = resolve; });

@@ -39,6 +39,66 @@ contract RecourseProvianRecourseEscrowHardeningTest is Test {
 
         vm.prank(admin);
         escrow.setCourtContract(court);
+        vm.mockCall(court, abi.encodeWithSignature("escrowCaseActive(bytes32)"), abi.encode(false));
+    }
+
+    function _carriedPVT(ProvianRecourseEscrow.Status status, uint256 deadline)
+        private returns (ProvianRecourseEscrow target, bytes32 id)
+    {
+        id = keccak256("carried funded position");
+        bytes memory data = abi.encode(ProvianRecourseEscrow.EscrowSeed(
+            id, depositor, recipient, PVT_AMOUNT, PVT_FEE, block.timestamp + 1 days, ProvianRecourseEscrow.Currency.PVT
+        ), status, deadline);
+        bytes32 domain = sha256(abi.encode("Provian custody snapshot", block.chainid, address(pvt),
+            uint8(1), address(escrow), uint256(1), bytes32(uint256(2))));
+        bytes32 root = sha256(abi.encode(domain, uint256(0), sha256(data)));
+        target = new ProvianRecourseEscrow(admin, feeWallet, address(usdc), address(pvt),
+            address(new MockEpochClock(0)), address(new MockIssuanceIndex()),
+            RecourseInstitutionSeeds.SeedManifest(address(escrow), 1, bytes32(uint256(2)), root, 1, PVT_AMOUNT));
+        pvt.mint(address(target), PVT_AMOUNT - PVT_FEE);
+        target.importCustodySeed(0, data, new bytes32[](0));
+        target.importCustodySeed(0, data, new bytes32[](0));
+        assertEq(target.encumberedPVT(), PVT_AMOUNT - PVT_FEE);
+    }
+
+    function testCarriedFundedPositionReleasesOnceWithoutNewFundingOrBurn() public {
+        (ProvianRecourseEscrow target, bytes32 id) = _carriedPVT(ProvianRecourseEscrow.Status.Funded, 0);
+        uint256 beforeBalance = pvt.balanceOf(recipient);
+        vm.startPrank(depositor);
+        vm.expectRevert();
+        target.fundEscrow(id, false);
+        target.releaseEscrow(id);
+        vm.expectRevert();
+        target.releaseEscrow(id);
+        vm.stopPrank();
+        assertEq(pvt.balanceOf(recipient), beforeBalance + PVT_AMOUNT - PVT_FEE);
+        assertEq(target.encumberedPVT(), 0);
+        assertEq(pvt.balanceOf(address(target)), 0);
+    }
+
+    function testUnpublishedEscrowCannotConvertAnExpiredDisputeToCredit() public {
+        (ProvianRecourseEscrow target, bytes32 id) = _carriedPVT(ProvianRecourseEscrow.Status.Disputed, 1);
+        MockEpochClock clock = MockEpochClock(address(target.epochClock()));
+        clock.setUnpublished(true);
+        vm.expectRevert(RecourseInstitutionSeeds.CustodySeedsIncomplete.selector);
+        target.claimDisputeTimeout(id);
+        assertEq(target.pendingWithdrawal(id), 0);
+        assertEq(target.encumberedPVT(), PVT_AMOUNT - PVT_FEE);
+        clock.setUnpublished(false);
+        target.claimDisputeTimeout(id);
+        assertEq(target.encumberedPVT(), 0);
+    }
+
+    function testCarriedDisputeKeepsItsOriginalTimeout() public {
+        uint256 until = block.timestamp + 5 days;
+        (ProvianRecourseEscrow target, bytes32 id) = _carriedPVT(ProvianRecourseEscrow.Status.Disputed, until);
+        uint256 beforeBalance = pvt.balanceOf(depositor);
+        vm.expectRevert(ProvianRecourseEscrow.DisputeTimeoutNotReached.selector);
+        target.claimDisputeTimeout(id);
+        vm.warp(until);
+        target.claimDisputeTimeout(id);
+        assertEq(pvt.balanceOf(depositor), beforeBalance + PVT_AMOUNT - PVT_FEE);
+        assertEq(target.encumberedPVT(), 0);
     }
 
     function _disputedUSDC() internal returns (bytes32 id) {
@@ -168,6 +228,34 @@ contract RecourseProvianRecourseEscrowHardeningTest is Test {
         bl.approve(address(e), type(uint256).max);
     }
 
+    function testDeadlineBlocksFundingAndAutoReleaseSeparatesBlockedCredits() public {
+        (ProvianRecourseEscrow e, MockBlacklistUSDC bl) = _escrowWithBlacklistUSDC();
+        bytes32 late = keccak256("late"); bytes32 funded = keccak256("funded");
+        uint256 deadline = block.timestamp + 1 days;
+        vm.startPrank(depositor);
+        e.createEscrow(late, recipient, USDC_AMOUNT, deadline, ProvianRecourseEscrow.Currency.USDC);
+        e.createEscrow(funded, recipient, USDC_AMOUNT, deadline, ProvianRecourseEscrow.Currency.USDC);
+        e.fundEscrow(funded, false);
+        vm.warp(deadline);
+        vm.expectRevert(ProvianRecourseEscrow.AutoReleaseAlreadyPassed.selector);
+        e.fundEscrow(late, false);
+        vm.stopPrank();
+        bl.setBlacklisted(recipient, true);
+        bl.setBlacklisted(feeWallet, true);
+        e.releaseEscrow(funded);
+        assertEq(e.pendingWithdrawal(funded), USDC_AMOUNT - USDC_FEE);
+        assertEq(e.pendingFee(funded), USDC_FEE);
+        bl.setBlacklisted(feeWallet, false);
+        e.withdrawFee(funded);
+        assertEq(bl.balanceOf(feeWallet), USDC_FEE);
+        assertEq(e.pendingFee(funded), 0);
+        vm.expectRevert(ProvianRecourseEscrow.NothingToWithdraw.selector);
+        e.withdrawFee(funded);
+        bl.setBlacklisted(recipient, false);
+        vm.prank(recipient); e.withdrawResolvedFunds(funded);
+        assertEq(bl.balanceOf(recipient), USDC_AMOUNT - USDC_FEE);
+    }
+
     function test_18_resolveRelease_toBlacklistedRecipient_creditsPull_USDC() public {
         (ProvianRecourseEscrow e, MockBlacklistUSDC bl) = _escrowWithBlacklistUSDC();
         bytes32 id = keccak256("bl-release");
@@ -255,8 +343,8 @@ contract RecourseProvianRecourseEscrowHardeningTest is Test {
 
         realPvt;
 
-        ProvianRecourseEscrow realEscrow = new ProvianRecourseEscrow(e2eAdmin, feeWallet, address(bl), address(pvt), address(new MockEpochClock(0)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0));
-        ProvianRecourseCourt realCourt = new ProvianRecourseCourt(e2eAdmin, address(realEscrow), address(new MockEpochClock(0)), address(pvt), address(new MockIssuanceIndex()));
+        ProvianRecourseEscrow realEscrow = new ProvianRecourseEscrow(e2eAdmin, feeWallet, address(bl), address(pvt), address((new MockEpochClock(0)).withAdmin(e2eAdmin)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0));
+        ProvianRecourseCourt realCourt = new ProvianRecourseCourt(e2eAdmin, address(realEscrow), address((new MockEpochClock(0)).withAdmin(e2eAdmin)), address(pvt), address(new MockIssuanceIndex()));
         vm.prank(e2eAdmin);
         realEscrow.setCourtContract(address(realCourt));
 
@@ -342,13 +430,13 @@ contract RecourseProvianRecourseEscrowHardeningTest is Test {
         assertEq(e.pendingBeneficiary(id), depositor);
     }
 
-    function test_4_latePanelRace_timeoutWins_fundsSafe() public {
+    function test_latePanelKeepsVotingWindow() public {
         MockUSDC u = new MockUSDC();
         MockPVT p = new MockPVT();
         address e2eAdmin = address(0xEA5);
         p;
-        ProvianRecourseEscrow esc = new ProvianRecourseEscrow(e2eAdmin, feeWallet, address(u), address(pvt), address(new MockEpochClock(0)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0));
-        ProvianRecourseCourt crt = new ProvianRecourseCourt(e2eAdmin, address(esc), address(new MockEpochClock(0)), address(pvt), address(new MockIssuanceIndex()));
+        ProvianRecourseEscrow esc = new ProvianRecourseEscrow(e2eAdmin, feeWallet, address(u), address(pvt), address((new MockEpochClock(0)).withAdmin(e2eAdmin)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0));
+        ProvianRecourseCourt crt = new ProvianRecourseCourt(e2eAdmin, address(esc), address((new MockEpochClock(0)).withAdmin(e2eAdmin)), address(pvt), address(new MockIssuanceIndex()));
         vm.prank(e2eAdmin);
         esc.setCourtContract(address(crt));
 
@@ -381,28 +469,13 @@ contract RecourseProvianRecourseEscrowHardeningTest is Test {
         vm.warp(escDeadline + 1);
         assertLt(block.timestamp, courtDeadline);
 
-        uint256 depBefore = u.balanceOf(dep);
         vm.prank(keeper);
+        vm.expectRevert(ProvianRecourseEscrow.DisputeTimeoutNotReached.selector);
         esc.claimDisputeTimeout(id);
-        assertEq(u.balanceOf(dep), depBefore + (USDC_AMOUNT - USDC_FEE));
-
         vm.prank(panel[1]);
-        vm.expectRevert(ProvianRecourseCourt.EscrowSettledOutsideCourt.selector);
         crt.castVote(id, true);
-
-        assertEq(u.balanceOf(rec), 0);
-        assertEq(esc.pendingWithdrawal(id), 0);
-        (, , , , , ProvianRecourseEscrow.Status st, , ) = esc.escrows(id);
-        assertEq(uint8(st), uint8(ProvianRecourseEscrow.Status.Resolved));
-
-        (, , , , uint256 required, , ) = crt.getPanelPosting(1, id);
-        for (uint8 i = 0; i < 3; i++) {
-            uint256 before = pvt.balanceOf(panel[i]);
-            crt.settleArbitratorCollateral(1, id, i);
-            assertGe(pvt.balanceOf(panel[i]), before + required, "seat stake returned");
-        }
+        assertEq(u.balanceOf(rec), USDC_AMOUNT - USDC_FEE);
         assertEq(uint8(crt.getDisputeStatus(id)), uint8(ProvianRecourseCourt.DisputeStatus.Resolved));
-        assertTrue(crt.settledOutsideCourt(keccak256(abi.encode(uint8(1), id))));
     }
 
     function _escalate(ProvianRecourseEscrow esc, bytes32 id) internal {

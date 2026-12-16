@@ -71,6 +71,10 @@ export async function primaryBindingIdentity(db: Firestore,
 }
 
 export interface RegisteredAddress {
+  readonly succession?: {
+    readonly cutoff: number; readonly cutoffHash: string; readonly oldKernel: string;
+    readonly openingHash: string; readonly publication: number; readonly publicationHash: string; readonly openingBalanceAtomic: string;
+  };
   /** Private portfolio key; never encoded in a contract call or public response. */
   readonly ownerIdentity?: string;
   readonly identity: string;

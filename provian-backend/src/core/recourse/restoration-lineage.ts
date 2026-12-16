@@ -8,7 +8,7 @@ import type { TracedTransfer } from './restoration-trace';
 const abi = new Interface(['function ownerAuthorization() view returns(address)', 'function kernel() view returns(address)',
   'function predecessor() view returns(address)', 'function previousAuthorization() view returns(address)',
   'function lastGoodBlock() view returns(uint256)', 'function cryptographicBreak() view returns(bool)',
-  'function restorationRoot() view returns(bytes32)',
+  'function restorationRoot() view returns(bytes32)', 'function snapshotHash() view returns(bytes32)',
   'function successionReady() view returns(bool)',
   'event BalanceMigrated(address indexed previousOwner,address indexed destination,uint256 amount)',
   'event Transfer(address indexed from,address indexed to,uint256 amount)']);
@@ -51,9 +51,10 @@ export async function readRestorationSuccessionLineage(lossKernel:string):Promis
   const headers = await Promise.all(legs.map(leg => leg.provider.send('eth_getBlockByHash', [deployment.blockHash, false])));
   const height = headerNumber(headers[0]);
   if (headerNumber(headers[1]) !== height) throw Error('recourse_lineage_changed');
-  const call=async(target:string,method:string):Promise<unknown>=>{
+  let domainHash = deployment.blockHash;
+  const call=async(target:string,method:string,at=domainHash):Promise<unknown>=>{
     const replies:unknown[]=await Promise.all(legs.map(leg=>leg.provider.send('eth_call',[{to:target,data:abi.encodeFunctionData(method)},
-      {blockHash:deployment.blockHash,requireCanonical:true}])));
+      {blockHash:at,requireCanonical:true}])));
     if(typeof replies[0]!=='string'||!rpcChainFactsEqual(replies[0],replies[1]))throw Error('recourse_lineage_rpc_disagreement');
     return abi.decodeFunctionResult(method,replies[0])[0];
   };
@@ -76,9 +77,14 @@ export async function readRestorationSuccessionLineage(lossKernel:string):Promis
       || predecessor === zero || seen.has(predecessor)) throw Error('recourse_lineage_invalid');
     migrations.push({kernel,executor,predecessor,cutoff,cutoffHash,root,kind:broken?'cryptographic_break':'ordinary'});ceiling=cutoff;
     const previous=String(await call(executor,'previousAuthorization')).toLowerCase();
-    const predecessorExecutor = String(await call(predecessor,'ownerAuthorization')).toLowerCase();
+    const predecessorExecutor = String(await call(predecessor,'ownerAuthorization',cutoffHash)).toLowerCase();
+    const frozen = !broken && previous !== zero && previous !== predecessorExecutor
+      && String(await call(previous,'kernel')).toLowerCase()===predecessor
+      && String(await call(previous,'previousAuthorization')).toLowerCase()===predecessorExecutor
+      && Number(await call(previous,'lastGoodBlock'))===cutoff && await call(previous,'snapshotHash')===cutoffHash;
+    domainHash = cutoffHash;
     if (!/^0x[0-9a-f]{40}$/.test(predecessorExecutor) || predecessorExecutor === zero
-      || (broken ? previous !== zero : previous !== predecessorExecutor)) throw Error('recourse_lineage_invalid');
+      || (broken ? previous !== zero : !frozen && previous !== predecessorExecutor)) throw Error('recourse_lineage_invalid');
     kernel=predecessor;executor=predecessorExecutor;
   }
   if (String(await call(executor,'kernel')).toLowerCase() !== lossKernel) throw Error('recourse_lineage_invalid');

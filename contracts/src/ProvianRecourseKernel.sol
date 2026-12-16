@@ -18,8 +18,7 @@ interface IKernelMemberContribution {
 }
 
 /// @title ProvianRecourseKernel
-/// @notice PVT v11 ledger and bounded PE settlement kernel. Collaborators resolve dynamically
-/// from the pointer; supply conservation, split floors, custody obligations, and curve-independent
+/// @notice PVT v11 ledger and bounded PE settlement kernel. The economic modules are fixed for this kernel; supply conservation, split floors, custody obligations, and curve-independent
 /// owner-proof + restorationAuthority gates remain immutable on this kernel and its pinned ownerGuard.
 contract ProvianRecourseKernel {
     using FullPrecisionMath for uint256;
@@ -31,7 +30,7 @@ contract ProvianRecourseKernel {
 
     address private _bootstrapAdmin;
 
-    bytes32 private immutable _kernelRulesHash;
+    bytes32 private _kernelRulesHash;
     ProvianRecoveryHistory public immutable predecessorHistory;
     uint256 public immutable snapshotBalance;
     uint256 public restoredBalance;
@@ -103,11 +102,15 @@ contract ProvianRecourseKernel {
         ) revert InvalidRestoration();
         protocolPointer = config.pointer;
         restorationAuthority = authority;
+        address source = ownerGuard.predecessorSource();
+        if (source != previousKernel && (config.authorization.previousAuthorization() != source
+            || ProvianRestorationAuthorization(source).kernel() != previousKernel
+            || ProvianRestorationAuthorization(source).lastGoodBlock() != snapshotBlock)) revert InvalidRestoration();
         if (
             (
                 config.afterCryptographicBreak
                     ? authority.codehash != accountCodeHash
-                    : authority != IPredecessorAuthority(previousKernel).BOOTSTRAP_ADMIN()
+                    : authority != IPredecessorAuthority(source).BOOTSTRAP_ADMIN()
             ) || root == bytes32(0) || previousKernel == address(0) || history_.predecessor() != previousKernel
                 || history_.lastGoodBlock() != snapshotBlock
                 || history_.afterCryptographicBreak() != config.afterCryptographicBreak
@@ -157,39 +160,34 @@ contract ProvianRecourseKernel {
                 scheduledTreasuries[schedule.epoch] =
                     ScheduledTreasuries(true, schedule.provianTreasury, schedule.foundationTreasury);
             }
-            if (schedule.beneficiaryVerifierSet) {
-                _scheduledBeneficiaryVerifiers[schedule.epoch] =
-                    ScheduledVerifier(true, abi.decode(abi.encode(schedule.beneficiaryVerifier), (VerifierConfig)));
-                if (!ownerGuard.onScheduleBeneficiaryVerifier(true, schedule.epoch, prior.lastOpenedEpoch, 0, false)) revert VerifierStateInvalid();
-            }
-            if (schedule.eligibilityVerifierSet) {
-                _scheduledEligibilityVerifiers[schedule.epoch] =
-                    ScheduledVerifier(true, abi.decode(abi.encode(schedule.eligibilityVerifier), (VerifierConfig)));
-            }
+            if (schedule.beneficiaryVerifierSet || schedule.eligibilityVerifierSet) revert VerifierStateInvalid();
         }
     }
 
     function BOOTSTRAP_ADMIN() public view returns (address) { return _bootstrapAdmin; }
 
-    function _resolveModule(uint256 slot, address fallbackAddr) private view returns (address) {
-        return epochZeroArmed ? protocolPointer.componentForKernel(address(this), slot) : fallbackAddr;
+    /// Administrative writes are suspended throughout a hash-account rotation notice.
+    function activeAdmin() public view returns (address) {
+        return ownerGuard.pendingBootstrapAdminEffectiveAt() == 0 ? _bootstrapAdmin : address(0);
     }
 
     function ownerAuthorization() public view returns (ProvianRestorationAuthorization) {
-        return ProvianRestorationAuthorization(_resolveModule(10, _initialAuthorization));
+        return ProvianRestorationAuthorization(_initialAuthorization);
     }
 
-    function registryOperator() public view returns (address) {
-        return _resolveModule(11, _initialRegistry);
-    }
+    function registryOperator() public view returns (address) { return _initialRegistry; }
 
     function claimValidation() public view returns (RecourseClaimValidation) {
-        return RecourseClaimValidation(_resolveModule(12, _initialClaimValidation));
+        return RecourseClaimValidation(_initialClaimValidation);
     }
 
     function applyBootstrapAdminRotation(address nextAdmin) external {
         if (msg.sender != address(ownerGuard) || nextAdmin == address(0)) revert InvalidRestoration();
         _bootstrapAdmin = nextAdmin;
+        // Already opened epochs retain their original policy commitments.
+        _kernelRulesHash = _computeKernelRulesHash();
+        restorationAuthority = nextAdmin;
+        emit RestorationAuthorityChanged(nextAdmin);
     }
 
     function bindRestorationOwner(bytes32 identity, bytes32 commitment, bytes32 signingRoot) external {
@@ -199,7 +197,7 @@ contract ProvianRecourseKernel {
     }
 
     function appointRestorationAuthority(address next) external onlyBootstrapAdmin {
-        if (next == address(0)) revert InvalidRestoration();
+        if (next == address(0) || (predecessorHistory.afterCryptographicBreak() && next.codehash != ownerGuard.hashAccountCodeHash())) revert InvalidRestoration();
         restorationAuthority = next;
         emit RestorationAuthorityChanged(next);
     }
@@ -512,12 +510,12 @@ contract ProvianRecourseKernel {
     }
 
     modifier onlyPolicySetter() {
-        if (msg.sender != _bootstrapAdmin && !_economicImport()) revert OnlyBootstrapAdmin();
+        if (msg.sender != activeAdmin() && !_economicImport()) revert OnlyBootstrapAdmin();
         _;
     }
 
     modifier onlyBootstrapAdmin() {
-        if (msg.sender != _bootstrapAdmin) revert OnlyBootstrapAdmin();
+        if (msg.sender != activeAdmin()) revert OnlyBootstrapAdmin();
         _;
     }
 
@@ -567,7 +565,7 @@ contract ProvianRecourseKernel {
     }
 
     function appointOperationalMinter(address newMinter) external onlyBootstrapAdmin {
-        if (newMinter == address(0)) revert InvalidAddress();
+        if (newMinter == address(0) || (epochZeroArmed && newMinter != protocolPointer.componentForKernel(address(this), 9))) revert InvalidAddress();
         address previous = operationalMinter;
         operationalMinter = newMinter;
         emit OperationalMinterUpdated(previous, newMinter);
@@ -684,35 +682,14 @@ contract ProvianRecourseKernel {
         emit TreasuryDestinationsScheduled(effectiveEpoch, provianTreasury, foundationTreasury);
     }
 
-    function scheduleBeneficiaryVerifier(uint64 effectiveEpoch, VerifierConfig calldata config)
-        external
-        onlyPolicySetter
-    {
-        _requireScheduleEpoch(effectiveEpoch);
-        _requireOptionalVerifier(config);
-        if (_scheduledBeneficiaryVerifiers[effectiveEpoch].exists) revert PolicyAlreadyScheduled();
-        if (
-            !ownerGuard.onScheduleBeneficiaryVerifier(
-                _economicImport(),
-                effectiveEpoch,
-                lastOpenedEpoch,
-                _activeAgentFoundationBps,
-                config.verifier == address(0)
-            )
-        ) revert VerifierStateInvalid();
-        _scheduledBeneficiaryVerifiers[effectiveEpoch] = ScheduledVerifier({exists: true, config: config});
-        emit BeneficiaryVerifierScheduled(effectiveEpoch, config.verifier, config.configurationId, config.version);
+    // The verifier pair is fixed at arming. Keep the historical ABI so
+    // incompatible imports and callers receive an explicit refusal.
+    function scheduleBeneficiaryVerifier(uint64, VerifierConfig calldata) external pure {
+        revert VerifierStateInvalid();
     }
 
-    function scheduleEligibilityVerifier(uint64 effectiveEpoch, VerifierConfig calldata config)
-        external
-        onlyPolicySetter
-    {
-        _requireScheduleEpoch(effectiveEpoch);
-        _requireConfiguredVerifier(config);
-        if (_scheduledEligibilityVerifiers[effectiveEpoch].exists) revert PolicyAlreadyScheduled();
-        _scheduledEligibilityVerifiers[effectiveEpoch] = ScheduledVerifier({exists: true, config: config});
-        emit EligibilityVerifierScheduled(effectiveEpoch, config.verifier, config.configurationId, config.version);
+    function scheduleEligibilityVerifier(uint64, VerifierConfig calldata) external pure {
+        revert VerifierStateInvalid();
     }
 
     function scheduleCapPolicy(
@@ -1239,6 +1216,8 @@ contract ProvianRecourseKernel {
     }
 
     function _debit(address holder, uint256 amount) private {
+        // Imports cannot be spent or burned before the successor is public.
+        if (protocolPointer.component(0) != address(this)) revert InvalidRestoration();
         uint256 balance = balanceOf[holder];
         if (balance < amount) revert InsufficientBalance();
         unchecked { balanceOf[holder] = balance - amount; }

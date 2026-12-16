@@ -1,3 +1,4 @@
+import { readRestorationLineage } from './restoration-lineage';
 import { isDeepStrictEqual } from 'util';
 import type { RestorationTicket } from './determination';
 import { parseRestorationScope, type RestorationScope } from './owner-operation';
@@ -35,13 +36,38 @@ export async function prepareRestorationRequest(db: Firestore, identity: string,
   if (!owner.exists) throw new Error('recourse_restoration_owner_unknown');
   const bindings = addresses.docs.filter(doc => doc.get('chainBindingStatus') === 'confirmed').map(doc => doc.data() as RegisteredAddress);
   const snapshot = await ports.snapshot(identity, input.transactionHash, input.block, bindings);
+  const carried = bindings.find(b=>b.succession?.oldKernel===snapshot.kernel);
+  let executionKernel = snapshot.kernel;
+  if (carried) {
+    const lineage = await readRestorationLineage(snapshot.kernel);
+    if (lineage.kernel !== carried.kernel || lineage.migrations[0]?.cutoff !== carried.succession?.cutoff
+      || snapshot.block > lineage.migrations[0].cutoff) throw Error('recourse_restoration_ancestry_invalid');
+    executionKernel = lineage.kernel;
+  }
   const membership = await ports.membership(db, snapshot);
   if (!membership.active || membership.periodIndex === null) throw new Error('recourse_restoration_not_member_at_loss');
   const evidence = JSON.stringify({ snapshot, membership });
   const lossHash = `0x${createHash('sha256').update(evidence).digest('hex')}`;
   const scope = parseRestorationScope({ request: snapshot.occurrence, lossHash, maximumLoss: snapshot.lossAtomic });
-  await db.runTransaction(async tx => {
+  // Before the owner namespace, an occurrence used the full transaction
+  // digest. Never assign a second request to that same loss.
+  const original = '0x' + createHash('sha256').update(JSON.stringify(
+    ['provian recourse loss transaction', identity, snapshot.kernel, input.transactionHash])).digest('hex');
+  const selected = await db.runTransaction(async tx => {
     const ref = db.collection(RESTORATION_REQUESTS).doc(scope.request);
+    if (original !== scope.request) {
+      const legacy = await tx.get(db.collection(RESTORATION_REQUESTS).doc(original));
+      if (legacy.exists) {
+        const old = legacy.get('snapshot') as LossSnapshot;
+        const recorded = parseRestorationScope(legacy.get('scope'));
+        if (legacy.get('identity') !== identity || old.kernel !== snapshot.kernel || old.occurrence !== original
+          || old.transactionHash !== input.transactionHash || old.blockHash !== snapshot.blockHash
+          || recorded.request !== original || recorded.maximumLoss !== scope.maximumLoss
+          || old.lossAtomic !== snapshot.lossAtomic || !isDeepStrictEqual(old.outflows, snapshot.outflows))
+          throw Error('recourse_restoration_request_conflict');
+        return recorded;
+      }
+    }
     const prior = await tx.get(ref);
     if (prior.exists) {
       const priorScope = parseRestorationScope(prior.get('scope'));
@@ -51,12 +77,13 @@ export async function prepareRestorationRequest(db: Firestore, identity: string,
         || !('kernel' in previous) || previous.kernel !== snapshot.kernel) {
         throw new Error('recourse_restoration_request_conflict');
       }
-      return;
+      return scope;
     }
     tx.create(ref, { requestId: scope.request, identity, transactionHash: input.transactionHash, block: input.block,
       scope, snapshot, membership, evidence, evidenceHash: lossHash, status: 'prepared', createdAtMs: Date.now() });
+    return scope;
   });
-  return { ...scope, kernel: snapshot.kernel };
+  return { ...selected, kernel: executionKernel };
 }
 
 /** Submission records a request, not an entitlement or a self-attested PE. The

@@ -1,4 +1,5 @@
-import type { Firestore } from 'firebase-admin/firestore';
+import { IssuanceRecipientWithheld } from './issuance-recipient';
+import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { PRIVATE_ISSUANCE_ADDRESSES, PRIVATE_ISSUANCE_BATCHES } from './issuance-lock';
 import { membershipJournalHash as digest } from './private-membership-journal';
 import { parseMembershipAuthorizationDomain, type MembershipAuthorizationDomain } from './membership-authorization';
@@ -12,6 +13,17 @@ import { SETTLEMENT_BATCHES_COLLECTION, type SettlementBatchDoc } from '../pvt/s
 import { planSettlementIssuance, type SettlementIssuancePolicy } from './settlement-issuance';
 import { assertMembershipReceipt, MEMBERSHIP_RECEIPT_ABI, type VerifiedMembershipReceipt } from './membership-receipt';
 import { utcCalendarMonth } from './calendar-month';
+
+// Both the initial reservation and each pre/post-signature validation
+// use the same owner-specific classification. Unknown failures propagate.
+export async function prepareIssuanceReservation(db: Firestore, tx: Transaction, r: PrivateIssuanceReservation) {
+  try { return await preparePrivateMembershipReservation(db, tx, r); }
+  catch (error) {
+    if (error instanceof Error && /^recourse_private_reservation_(concurrent|ownership|membership_transition_pending|membership_scan_required|missing_account)$/.test(error.message)
+        && r.recipients.length) throw new IssuanceRecipientWithheld(error.message,r.recipients[0].account);
+    throw error;
+  }
+}
 
 export interface UnadmittedIssuanceRecipient {
   readonly ordinal: number;
@@ -91,21 +103,24 @@ export async function reservePrivateIssuanceBatch(db: Firestore, input: PrivateI
         const ticket = batch.tickets[i]; return ticket.account !== r.account || ticket.gross !== r.grossAtomic || ticket.contributor !== r.contributorAtomic;
       })) return fail('kernel_call');
     const fences = await Promise.all(batch.tickets.map(t => tx.get(db.collection(PRIVATE_ISSUANCE_ADDRESSES).doc(t.account))));
-    if (fences.some(row => row.get('batchId') != null)) return fail('busy');
+    const busy = fences.findIndex(row=>row.get('batchId')!=null);
+    if (busy!==-1) throw new IssuanceRecipientWithheld('busy',batch.tickets[busy].account);
     for (const item of batch.unadmitted) {
       const account = batch.tickets[item.ordinal].account;
       const row = await tx.get(db.collection(R.addresses).doc(account));
       if (item.ownerIdentity === null) {
-        if (row.exists) return fail('ownership_changed');
+        if (row.exists) throw new IssuanceRecipientWithheld('ownership_changed', account);
       } else {
         const [owner, membership] = await Promise.all([tx.get(db.collection(R.owners).doc(item.ownerIdentity)), tx.get(db.collection(C.owners).doc(item.ownerIdentity))]);
         if (!row.exists || digest(row.data()) !== item.addressRecordHash || row.get('ownerIdentity') !== item.ownerIdentity
           || row.get('address') !== account || row.get('kernel') !== batch.domain.kernel || row.get('chainBindingStatus') !== 'confirmed'
-          || !owner.exists || owner.get('ownerIdentity') !== item.ownerIdentity || owner.get('membershipTransition') != null || membership.exists) return fail('ownership_changed');
+          || !owner.exists || owner.get('ownerIdentity') !== item.ownerIdentity || owner.get('membershipTransition') != null || membership.exists) throw new IssuanceRecipientWithheld('ownership_changed', account);
       }
     }
     const writes: (() => void)[] = [];
-    for (const r of batch.reservations) writes.push(await preparePrivateMembershipReservation(db, tx, r));
+    for (const r of batch.reservations) {
+      writes.push(await prepareIssuanceReservation(db, tx, r));
+    }
     const record: PrivateIssuanceBatchRecord = { batch, status: 'reserved', signature: null, calldata: null, transactionHash: null };
     for (const write of writes) write();
     for (const reservation of batch.reservations) tx.update(db.collection(C.reservations).doc(reservation.id), { issuanceBatchId: batch.id });

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 import {ProvianHashAccount} from "./ProvianHashAccount.sol";
 
-/// @notice Permanent discovery address for the protocol deployment with timelocked same-kernel module swaps.
+/// @notice Permanent discovery address for the protocol deployment with a fixed economic and custody manifest.
 /// Slots:
 /// 0=kernel, 1=eligibilityVerifier, 2=beneficiaryVerifier, 3=escrow, 4=promises,
 /// 5=projectPool, 6=bonds, 7=court, 8=recoursePool, 9=settlement,
@@ -115,7 +115,7 @@ contract ProvianProtocolPointerV2 {
     }
 
     /// @notice Immediate complete-set publication for initial activation or a new kernel succession.
-    /// Same-kernel collaborator or custody replacements MUST use scheduleModuleChange / executeModuleChange.
+    /// No economic or custody slot can change without a new kernel.
     function publish(uint256 expectedRevision, address[13] calldata next, bytes32[13] calldata hashes) external {
         if (msg.sender != authority) revert Unauthorized();
         if (revision != expectedRevision) revert StaleRevision();
@@ -129,12 +129,20 @@ contract ProvianProtocolPointerV2 {
         _applyManifest(next, hashes);
     }
 
-    /// @notice Publish a 7-day on-chain notice to replace any non-kernel module or custody contract on the current kernel.
+    // All thirteen current roles can move funds, bind owners or determine issuance.
+    // This includes Promises (PVT transfers and burns) and both verifiers.
+    // A future non-economic role must be explicitly admitted to the notice path.
+    function _requireFixedRoles(address[13] calldata next, bytes32[13] calldata hashes) private view {
+        for (uint256 i; i < 13; ++i) {
+            if (next[i] != components[i] || hashes[i] != runtimeHashes[i]) revert KernelChangeRequiresPublish();
+        }
+    }
+
     function scheduleModuleChange(uint256 expectedRevision, address[13] calldata next, bytes32[13] calldata hashes) external {
         if (msg.sender != authority) revert Unauthorized();
         if (revision == 0 || revision != expectedRevision) revert StaleRevision();
         if (pendingModuleEffectiveAt != 0) revert ModuleChangeAlreadyPending();
-        if (next[0] != components[0]) revert KernelChangeRequiresPublish();
+        _requireFixedRoles(next, hashes);
         _validateManifest(next, hashes);
         bool changed;
         for (uint256 i = 1; i < COMPONENT_COUNT; ++i) {
@@ -165,6 +173,7 @@ contract ProvianProtocolPointerV2 {
         if (revision == 0 || revision != expectedRevision) revert StaleRevision();
         if (pendingModuleEffectiveAt == 0) revert NoPendingModuleChange();
         if (block.timestamp < pendingModuleEffectiveAt) revert ModuleChangeNoticeActive();
+        _requireFixedRoles(next, hashes);
         if (next[0] != components[0] || keccak256(abi.encode(next, hashes)) != pendingModuleChangeHash) {
             revert InvalidManifest();
         }

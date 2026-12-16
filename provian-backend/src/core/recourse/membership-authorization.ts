@@ -144,11 +144,17 @@ export function membershipExitCommitment(secret: string): string { return sha256
  * admission and carried through succession; no common owner identifier appears
  * on chain. Call only inside the caller's protected seed/key session. */
 export function deriveMembershipExitSecret(secretMaterial: Uint8Array, domain: Pick<MembershipAuthorizationDomain,'chainId'|'pointer'>,
-  binding: string, salt: string): string {
+  binding: string, salt: string, expectedCommitment?: string): string {
   if (secretMaterial.length < 32) return invalid();
   const bytes = AbiCoder.defaultAbiCoder().encode(['string','uint256','address','bytes32','bytes32'],
     ['Provian membership exit',uint(domain.chainId,true),hex(domain.pointer,40),hex(binding,64),hex(salt,64)]);
-  return computeHmac('sha256',secretMaterial,getBytes(bytes));
+  const current = computeHmac('sha256',secretMaterial,getBytes(bytes));
+  if (expectedCommitment && domain.chainId === '8453' && membershipExitCommitment(current) !== expectedCommitment) {
+    const prior = deriveMembershipExitSecret(secretMaterial,
+      {chainId:'8453',pointer:'0x619eae740ce56c5a8edbb2b047e58369281ddad7'},binding,salt);
+    if (membershipExitCommitment(prior) === expectedCommitment) return prior;
+  }
+  return current;
 }
 
 export function parseRejoinPayments(value: unknown): readonly RejoinPayment[] {

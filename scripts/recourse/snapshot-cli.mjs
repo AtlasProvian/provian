@@ -40,13 +40,15 @@ export function snapshotRpcPort(urls, options = {}) {
   if (urls.length !== 2 || operator(urls[0]) === operator(urls[1])) throw Error('snapshot_independent_operators_required');
   const logWindowSize=options.logWindowSize??50_000;
   if(!Number.isSafeInteger(logWindowSize)||logWindowSize<1||logWindowSize>50_000)throw Error('snapshot_log_window_invalid');
+  const spacing=options.requestSpacingMs??1100;
+  if(!Number.isSafeInteger(spacing)||spacing<150||spacing>60000)throw Error('snapshot_rpc_spacing');
   const queues = new Map(), nextRequests = new Map();
   const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
   async function paced(url, action) {
     const previous = queues.get(url) ?? Promise.resolve();
     const ready = previous.catch(() => {}).then(async () => {
       await pause(Math.max(0, (nextRequests.get(url) ?? 0) - Date.now()));
-      nextRequests.set(url, Date.now() + 1100);
+      nextRequests.set(url, Date.now() + spacing);
     });
     queues.set(url, ready);
     await ready;

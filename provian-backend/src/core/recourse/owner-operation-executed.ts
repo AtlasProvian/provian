@@ -2,6 +2,7 @@ import { Interface, concat, sha256 } from 'ethers';
 import { getOperatorBoundRpcLegs } from '../onchain/rpc-provider';
 import { rpcChainFactsEqual } from '../onchain/rpc-chain-facts';
 import { getAgreedBaseLogs, readAgreedBaseHead, readAgreedBaseBlockHash } from '../onchain/economic-discovery';
+import { readRestorationSuccessionLineage } from './restoration-lineage';
 import { currentProtocolDeployment } from '../protocol/runtime';
 import { RECOVERY_AUTH_ABI, verifyRecoveryAuthorization } from './recovery-authorization';
 import { ownerOperationIntent, type RecoveryOwnerOperation } from './owner-operation';
@@ -21,7 +22,14 @@ export async function findExecutedRecovery(operation:RecoveryOccurrence,intent:s
   const legs=getOperatorBoundRpcLegs('base');
   if(legs[0].operatorId===legs[1].operatorId)throw Error('recourse_rpc_operators_not_independent');
   const headers:unknown[]=await Promise.all(legs.map(leg=>leg.provider.send('eth_getBlockByHash',[queuedAtBlockHash,false])));
-  const header=headers[0],head=await readAgreedBaseHead();
+  const header=headers[0], current=(await currentProtocolDeployment()).addresses.kernel.toLowerCase();
+  let head=await readAgreedBaseHead();
+  if (operation.kernel!==current) {
+    const lineage=await readRestorationSuccessionLineage(operation.kernel);
+    const migration=lineage.migrations.find(row=>row.predecessor===operation.kernel);
+    if (!migration || lineage.kernel!==current || migration.cutoff>head) throw Error('recourse_owner_execution_boundary_invalid');
+    head=migration.cutoff;
+  }
   let start:number|undefined;
   // The queue header is only a search hint. Honest providers may retain
   // different orphan headers, or prune them independently after a reorg.

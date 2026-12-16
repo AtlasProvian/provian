@@ -195,8 +195,10 @@ export async function openChangeoverJournal(db: Firestore, input: {
     const changed: number[] = [];
     for (let index = 0; index < count; index++) {
       const after = next.attempts[String(index)], before = state.attempts[String(index)];
+      // The existing private copy was authenticated on load or persistence.
+      // Only newly supplied bytes need signature recovery again.
+      if (before && sameAttempt(after, before)) continue;
       validateAttempt(after, steps[index]);
-      if (sameAttempt(after, before)) continue;
       requireValue(!before || (before.raw === null && after.raw !== null
         && before.nonce === after.nonce && before.from === after.from && before.identity === after.identity), 'attempt_replaced');
       // A nonce reservation must be durable before signed bytes can be stored.

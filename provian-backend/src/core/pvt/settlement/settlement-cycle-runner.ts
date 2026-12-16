@@ -1,3 +1,4 @@
+import { IssuanceRecipientWithheld } from '../../recourse/issuance-recipient';
 import { Transaction } from 'ethers';
 import { ATTRIBUTED_CANCELLATION_GAS } from '../../onchain/builder-code';
 import { parseNonceJournal } from '../../onchain/canonical-nonce';
@@ -431,7 +432,7 @@ export interface CycleRunnerDeps {
   };
 
   /** Reverting member-adapter simulation. Never exports a reusable attestation. */
-  readonly memberBatchProbe?: (batch: SettlementBatchDoc) => Promise<{ ok: boolean; revertReason: string | null }>;
+  readonly memberBatchProbe?: (batch: SettlementBatchDoc) => Promise<{ ok: boolean; revertReason: string | null; withheldPayee?: string }>;
 
   /** One due snapshot for this invocation; on-demand and Genesis bypass it. */
   readonly standardPayeeDue?: (address: string) => Promise<boolean>;
@@ -1201,7 +1202,7 @@ async function simulateWithRetry(
 async function simulateBatchWithRetry(
   deps: CycleRunnerDeps, config: CycleRunnerConfig, kernelAddress: string,
   executionAddress: string, batch: SettlementBatchDoc,
-): Promise<{ ok: boolean; revertReason: string | null }> {
+): Promise<{ ok: boolean; revertReason: string | null; withheldPayee?: string }> {
   if (executionAddress.toLowerCase() === kernelAddress.toLowerCase()) {
     return simulateWithRetry(deps, config, kernelAddress, batch.calldata);
   }
@@ -1281,6 +1282,7 @@ type BatchResolution =
     reason: 'batch_approval_refused' | 'batch_unsettleable';
     detail: string;
     approval?: ApprovalRefused;
+    withheldPayee?: string;
   }
   | { kind: 'stopped'; reason: CycleStopReason; detail: string };
 
@@ -1321,6 +1323,18 @@ async function resolveBatch(
       const retired = await retireFailedBatchPreparation(deps.db, {
         batchId: batch.batch_id, nowMs: deps.now(), workerId: config.workerId,
       }).catch(() => false);
+      if (error instanceof IssuanceRecipientWithheld) {
+        if (retired) return {kind:'refused', reason:'batch_unsettleable', detail:error.reason,withheldPayee:error.account};
+        // The private reservation may have been installed between the probe
+        // and the last consent read. Use the existing cancellation/finality
+        // path. Never release claims based on a signing exception alone.
+        const fresh = await deps.db.collection(SETTLEMENT_BATCHES_COLLECTION).doc(batch.batch_id).get();
+        const retained = fresh.data() as SettlementBatchDoc | undefined;
+        if (retained?.membership_issuance_id && retained.status==='reserved' && retained.attempts.length===0) {
+          const resolved = await resolveReservedBatch(deps,config,ctx,retained);
+          return resolved.kind==='dead' ? {kind:'refused',reason:'batch_unsettleable',detail:error.reason,withheldPayee:error.account} : resolved;
+        }
+      }
       if (!retired) deps.log?.('PREPARATION: batch remains subject to durable reconciliation');
     }
     throw error;
@@ -1346,6 +1360,19 @@ async function resolveReservedBatch(
     const call = await deps.memberExecution.prepare(batch);
     if (call.target.toLowerCase() !== executionAddress.toLowerCase()) throw Error('member execution domain changed');
     return call;
+  };
+
+  const estimateExecution = async (execution: {target: string; data: string}): Promise<bigint> => {
+    try { return await chain.estimateGas({ from: config.signerAddress, to: execution.target, data: execution.data }); }
+    catch (estimateError) {
+      // Consent can change after the signature check. Require a new
+      // attributable failure before treating this as a payee problem.
+      if (memberExecution) {
+        try { await executionCall(); }
+        catch (error) { if (error instanceof IssuanceRecipientWithheld) throw error; }
+      }
+      throw estimateError;
+    }
   };
 
   const terminal = memberExecution ? await deps.memberExecution?.recoverTerminal(batch) : undefined;
@@ -1774,10 +1801,10 @@ async function resolveReservedBatch(
     const probe = await simulateBatchWithRetry(deps, config, kernelAddress, executionAddress, batch);
     if (!probe.ok) {
       await releaseAndDie(`unsettleable at the dry run: ${probe.revertReason ?? 'simulation reverts'}`);
-      return { kind: 'refused', reason: 'batch_unsettleable', detail: probe.revertReason ?? 'simulation reverts' };
+      return { kind: 'refused', reason: 'batch_unsettleable', detail: probe.revertReason ?? 'simulation reverts', withheldPayee:probe.withheldPayee };
     }
     const execution = await executionCall();
-    const gasEstimate = await chain.estimateGas({ from: config.signerAddress, to: execution.target, data: execution.data });
+    const gasEstimate = await estimateExecution(execution);
     const fees = await chain.feeData();
     const gasLimit = (gasEstimate * BigInt(config.gasHeadroomBps)) / 10_000n;
     const sent = await record('original', batch.reserved_nonce, fees.maxFeePerGasWei, fees.maxPriorityFeePerGasWei, gasLimit, execution.target, execution.data);
@@ -1950,7 +1977,7 @@ async function resolveReservedBatch(
           const probe = await simulateBatchWithRetry(deps, config, kernelAddress, executionAddress, batch);
           if (!probe.ok) {
             await retire(`unsettleable after revert: ${probe.revertReason ?? 'simulation reverts'}`);
-            return { kind: 'refused', reason: 'batch_unsettleable', detail: probe.revertReason ?? 'simulation reverts' };
+            return { kind: 'refused', reason: 'batch_unsettleable', detail: probe.revertReason ?? 'simulation reverts', withheldPayee:probe.withheldPayee };
           }
           const nonceResult = await allocateNonce(db, {
             cycleId, workerId: config.workerId, nowMs: now(),
@@ -1961,7 +1988,7 @@ async function resolveReservedBatch(
           retriesAfterRevert += 1;
           const fees = await chain.feeData();
           const execution = await executionCall();
-          const gasEstimate = await chain.estimateGas({ from: config.signerAddress, to: execution.target, data: execution.data });
+          const gasEstimate = await estimateExecution(execution);
           const gasLimit = (gasEstimate * BigInt(config.gasHeadroomBps)) / 10_000n;
           const sent = await record('retry_after_revert', nonceResult.nonce, fees.maxFeePerGasWei, fees.maxPriorityFeePerGasWei, gasLimit, execution.target, execution.data);
           if (!sent.ok) return { kind: 'stopped', reason: sent.stopReason ?? 'transaction_limit', detail: sent.refused };
@@ -2985,6 +3012,11 @@ async function runSettlementCycleAttempt(
     const probeCounter = { next: 0 };
     let isolations = 0;
     let withheldLogged = 0;
+    // A consent can change after selection. Retry the other contributors
+    // only after the dead batch has released every reservation. The affected
+    // contributor remains ordinary unpaid work for the next sweep.
+    const lateHolds = new Map<string,string>();
+    const payeeHold = async (account:string) => lateHolds.get(account.toLowerCase()) ?? await deps.payeeHold?.(account) ?? null;
     // Ledger rows this run has already twin-checked (`auditLedgerSinceWatermark`): a re-selection
     // re-reads the overlap but does not re-query a row it already cleared.
     const auditedThisRun = new Set<string>();
@@ -3003,13 +3035,20 @@ async function runSettlementCycleAttempt(
       refusal: Extract<BatchResolution, { kind: 'refused' }>,
       extras: { deferredClaims: number; resumedBatches: number },
     ): Promise<CycleRunReport | null> => {
+      if (refusal.withheldPayee) {
+        const account=refusal.withheldPayee.toLowerCase();
+        if (!/^0x[0-9a-f]{40}$/.test(account) || lateHolds.has(account))
+          return stop(refusal.reason,refusal.detail,extras);
+        lateHolds.set(account,refusal.detail);
+        return null;
+      }
       isolations += 1;
       if (isolations > MAX_ISOLATIONS_PER_RUN) {
         return stop(refusal.reason, `${refusal.detail} (isolation budget of ${MAX_ISOLATIONS_PER_RUN} exhausted)`, extras);
       }
       const view = await chain.observe();
       const cycle = await readCycleOrThrow(db, config.cycleId);
-      const selection = await selectLaneWork(db, config.ledgerPageSize, config.selectionBudgetClaims, now(), auditedThisRun, deps.standardPayeeDue, deps.payeeHold);
+      const selection = await selectLaneWork(db, config.ledgerPageSize, config.selectionBudgetClaims, now(), auditedThisRun, deps.standardPayeeDue, payeeHold);
       const isolated = await isolateRefusedBatch(
         {
           deps, config: runConfig, view, cursor: BigInt(cycle.cursor_next), probeCounter, systemProven: confirmedThisRun > 0,
@@ -3222,7 +3261,7 @@ async function runSettlementCycleAttempt(
 
       // ── Select work (bounded sweep). Held and reserved claims are left out.
       const { standard: selectedStandardRaw, genesis: genesisRaw, ledger, withheld } = await selectLaneWork(
-        db, config.ledgerPageSize, config.selectionBudgetClaims, now(), auditedThisRun, deps.standardPayeeDue, deps.payeeHold,
+        db, config.ledgerPageSize, config.selectionBudgetClaims, now(), auditedThisRun, deps.standardPayeeDue, payeeHold,
       );
       if (withheld.size > 0 && withheld.size !== withheldLogged) {
         withheldLogged = withheld.size;

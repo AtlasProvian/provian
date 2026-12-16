@@ -15,7 +15,7 @@ import { createEcosystemRouter } from './ecosystem';
 
 const KERNEL = '0x2Af3A065dc3c0c51b054Cb8C6BAEE7Df76189e0e';
 const RECOURSE_POOL = '0x92e9c83D00000000000000000000000000000001';
-const POINTER = '0xF641C227b328b10A9da4ddB1F12B698914C4CF7D';
+const POINTER = '0x73Aea738b6842ACd9D14fAE4Ccac34e7263fb34b';
 const PREDECESSOR = '0x8811441914381143b9408c5C32247367F86F173A';
 
 function appWith(currentDeployment: () => Promise<{ addresses: { kernel: string; recoursePool: string } }>): Express {

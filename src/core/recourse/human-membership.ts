@@ -77,8 +77,8 @@ export function authorizeHumanMembershipConsent(transition: Pick<MembershipTrans
       account: challenge.consent.account, challenge, onJoinSubmission, signBytes: bytes => transition.kind==='leave'
         ? signHumanMembershipDeparture(challenge.consent.account,challenge.consent.binding,bytes,action)
         : signHumanMembershipBytes(challenge.consent.account, bytes, action, challenge.consent.binding),
-      exitSecret: async salt => { const mnemonic=await SeedManager.getMnemonic(action); if(!mnemonic)throw Error('recourse_seed_unavailable');
-        return humanMembershipExitSecret(mnemonic,challenge.domain,challenge.consent.binding,salt); } }));
+      exitSecret: async (salt,expected) => { const mnemonic=await SeedManager.getMnemonic(action); if(!mnemonic)throw Error('recourse_seed_unavailable');
+        return humanMembershipExitSecret(mnemonic,challenge.domain,challenge.consent.binding,salt,expected); } }));
 }
 /** Outside wallets sign for themselves. The parsed challenge is independently
  * checked before opening their signer and again before relay submission. */
@@ -88,8 +88,8 @@ export function authorizeExternalMembershipConsent(transition: Pick<MembershipTr
   return withBiometricAction(translate('recourse.authorize','Authorize your Recourse action'),action=>
     submitMembershipConsent(humanMembershipRelay(action), ownerChainNetwork(), { transitionId: transition.id, kind: transition.kind,
       account: challenge.consent.account, challenge, signBytes, onJoinSubmission,
-      exitSecret:async salt=>{ const mnemonic=await SeedManager.getMnemonic(action); if(!mnemonic)throw Error('recourse_seed_unavailable');
-        return humanMembershipExitSecret(mnemonic,challenge.domain,challenge.consent.binding,salt); } }));
+      exitSecret:async (salt,expected)=>{ const mnemonic=await SeedManager.getMnemonic(action); if(!mnemonic)throw Error('recourse_seed_unavailable');
+        return humanMembershipExitSecret(mnemonic,challenge.domain,challenge.consent.binding,salt,expected); } }));
 }
 
 /** One local approval can revoke every independently committed address. The
@@ -100,6 +100,6 @@ export function leaveHumanMembership(view:MembershipTransitionView){
     const mnemonic=await SeedManager.getMnemonic(action);if(!mnemonic)throw Error('recourse_seed_unavailable');
     await retainMembershipDeparture(humanMembershipRelay(action),ownerChainNetwork(),{transitionId:view.id,
       signBytes:(account,binding,bytes)=>signHumanMembershipDeparture(account,binding,bytes,action),
-      exitSecret:async(challenge,salt)=>humanMembershipExitSecret(mnemonic,challenge.domain,challenge.consent.binding,salt)});
+      exitSecret:async(challenge,salt,expected)=>humanMembershipExitSecret(mnemonic,challenge.domain,challenge.consent.binding,salt,expected)});
   });
 }

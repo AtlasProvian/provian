@@ -63,6 +63,8 @@ abstract contract RecoursePoolHistory is RecourseMembershipRules, RecourseAddres
     function _requireImportedOwner(bytes32 identity) private view {
         if (!importedSlots[_slot(2, abi.encode(identity))]) revert InvalidPoolHistory();
     }
+    function _checkImportedBinding(address account, bytes32 identity) internal view virtual;
+    function _importFence(uint8 kind, bytes32 digest) internal virtual;
     function _importPoolRecord(uint8 kind,bytes calldata data) private returns(bytes32 slot){
         if(kind==1){
             (uint256 index,MonthlyRule memory rule)=abi.decode(data,(uint256,MonthlyRule));
@@ -98,6 +100,7 @@ abstract contract RecoursePoolHistory is RecourseMembershipRules, RecourseAddres
         } else if(kind==7){
             (address account,bytes32 id)=abi.decode(data,(address,bytes32));
             if(account==address(0)||id==bytes32(0)||!importedSlots[_slot(2,abi.encode(id))]) revert InvalidPoolHistory();
+            _checkImportedBinding(account,id);
             ownerOf[account]=id;
             if(!poolSnapshot.afterBreak&&primaryAddress[id]==account)--unmatchedPrimaries;
             slot=_slot(kind,abi.encode(account));emit AddressBound(id,account);
@@ -109,6 +112,11 @@ abstract contract RecoursePoolHistory is RecourseMembershipRules, RecourseAddres
         } else if(kind==9||kind==10){
             bytes32 id=abi.decode(data,(bytes32));_requireImportedOwner(id);
             slot=standingMembership.importState(kind,data);
+        } else if(kind==11||kind==12){
+            bytes32 digest=abi.decode(data,(bytes32));
+            if(digest==0) revert InvalidPoolHistory();
+            _importFence(kind,digest);
+            slot=_slot(kind,abi.encode(digest));
         } else revert InvalidPoolHistory();
     }
     function activatePoolHistory() external {

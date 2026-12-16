@@ -47,7 +47,7 @@ contract SecurityBlastRadiusTest is Test {
     address internal approver;
 
     function setUp() public {
-        vm.createSelectFork(vm.envOr("BASE_RPC_URL", string("https://mainnet.base.org")));
+        vm.createSelectFork(vm.envOr("PVT11_FORK_RPC_URL", vm.envOr("BASE_RPC_URL", string("https://mainnet.base.org"))));
         require(block.chainid == 8453, "Fork tests require Base mainnet (chainId 8453)");
         kernel = ProvianRecourseKernel(LiveProtocol.component(LiveProtocol.KERNEL));
         verifier = ProvianRecourseEligibilityVerifier(LiveProtocol.component(LiveProtocol.ELIGIBILITY_VERIFIER));

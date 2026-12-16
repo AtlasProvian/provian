@@ -17,7 +17,16 @@ export function changeoverRpcPort({rpcs,signer,assertLease,assertBroadcast,asser
   &&maxFeePerGas>=maxPriorityFeePerGas,'fee_configuration');
  assertBaseTransactionGasLimit(maxGas);
  const both=(m,p)=>Promise.all(rpcs.map(r=>r.request(m,p)));
- const agree=async(m,p)=>{const v=await both(m,p);ensure(JSON.stringify(v[0])===JSON.stringify(v[1]),'disagreement');return v[0];};
+ const agree=async(m,p)=>{
+  const v=await both(m,p);
+  const project=value=>{
+   if(m!=='eth_getBlockByNumber')return value;
+   const {number:height,hash,parentHash}=object(value);
+   ensure(number(height)===number(p[0])&&/^0x[0-9a-f]{64}$/.test(hash),'header');
+   return [height,hash,parentHash];
+  };
+  ensure(JSON.stringify(project(v[0]))===JSON.stringify(project(v[1])),'disagreement');return v[0];
+ };
  const chain=async()=>{const id=quantity(await agree('eth_chainId',[]));ensure(id===8453n,'chain');return id;};
  const included=async(raw,finalized=false)=>{
   await chain();const tx=Transaction.from(raw);assertBaseTransactionGasLimit(tx.gasLimit);ensure(tx.signature&&tx.chainId===8453n,'signed_transaction');

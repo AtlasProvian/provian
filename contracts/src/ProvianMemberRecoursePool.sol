@@ -10,17 +10,20 @@ import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/Signa
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 import {RecourseReserveAccounting, IRecourseReserveToken} from "./RecourseReserveAccounting.sol";
 
-interface IRecourseIdentityAttestor { function identityAttestor() external view returns (address); }
+interface IRecourseIdentityAttestor { function ownerOf(address) external view returns(bytes32); function identityAttestor() external view returns (address); }
+interface ISourceGuard { function predecessorSource() external view returns(address); }
+interface ISourcePool { function pool() external view returns(address); }
 interface IPreviousRecoursePool { function pvt() external view returns (address); }
 interface IRecourseKernelAuthority {
+    function registryOperator() external view returns(address);
+    function ownerGuard() external view returns(ISourceGuard);
     function BOOTSTRAP_ADMIN() external view returns (address);
+    function activeAdmin() external view returns (address);
     function restorationAuthority() external view returns (address);
     function ownerAuthorization() external view returns (ProvianRestorationAuthorization);
 }
 
-/// @notice Members' discretionary risk-sharing reserve. Reads its settlement adapter (slot 9),
-/// ownership registry (slot 11), and kernel admin dynamically so any collaborator can be
-/// replaced on the same kernel without stranding or bricking settlement.
+/// @notice Members' discretionary reserve. The kernel and custody roles move together at succession.
 contract ProvianMemberRecoursePool is RecoursePoolHistory, RecourseAddressConsent, RecourseIssuanceTickets {
     ProvianPVT9 public immutable token;
     ProvianProtocolPointerV2 public immutable pointer;
@@ -67,20 +70,29 @@ contract ProvianMemberRecoursePool is RecoursePoolHistory, RecourseAddressConsen
             if (initialRule.firstMonth != 0) revert InvalidInput();
             _scheduleMonthlyRule(initialRule, calendarMonth(block.timestamp));
         } else {
-            bool sameKernelSwap = pointer_.revision() != 0;
             ProvianRestorationAuthorization authorization = IRecourseKernelAuthority(address(token_)).ownerAuthorization();
-            if (
-                snapshot.afterBreak != (sameKernelSwap ? false : authorization.cryptographicBreak())
-                    || (
-                        sameKernelSwap
-                            ? snapshot.blockNumber <= authorization.lastGoodBlock()
-                                || snapshot.predecessor != pointer_.component(8)
-                                || IPreviousRecoursePool(snapshot.predecessor).pvt() != address(token_)
-                            : snapshot.blockNumber != authorization.lastGoodBlock()
-                                || IPreviousRecoursePool(snapshot.predecessor).pvt() != authorization.predecessor()
-                    )
-            ) revert InvalidInput();
+            address source = IRecourseKernelAuthority(address(token_)).ownerGuard().predecessorSource();
+            if (snapshot.afterBreak != authorization.cryptographicBreak()
+                || snapshot.blockNumber != authorization.lastGoodBlock()
+                || (source == authorization.predecessor()
+                    ? IPreviousRecoursePool(snapshot.predecessor).pvt() != source
+                    : ISourcePool(source).pool() != snapshot.predecessor)) revert InvalidInput();
         }
+    }
+
+    function _checkImportedBinding(address account, bytes32 id) internal view override {
+        if (account == address(this) || account == address(token) || account == address(pointer)
+            || pointer.isProtocolComponent(account) || pointer.isProtectedCustody(account)
+            || pointer.retired(account)) revert InvalidPoolHistory();
+        if (!poolSnapshot.afterBreak) {
+            address registry = IRecourseKernelAuthority(address(token)).registryOperator();
+            if (IRecourseIdentityAttestor(registry).ownerOf(account) != id) revert InvalidPoolHistory();
+        }
+    }
+
+    function _importFence(uint8 kind, bytes32 digest) internal override {
+        if (kind == 11) approvedLossEligibility[digest] = true;
+        else cancelledIssuanceBatch[digest] = true;
     }
 
     function _auth() private view returns (ProvianRestorationAuthorization) {
@@ -146,7 +158,7 @@ contract ProvianMemberRecoursePool is RecoursePoolHistory, RecourseAddressConsen
     }
 
     function scheduleMembershipRule(MonthlyRule calldata rule) external historyReady {
-        if (msg.sender != bootstrapAdmin()) revert Unauthorized();
+        if (msg.sender != IRecourseKernelAuthority(address(token)).activeAdmin()) revert Unauthorized();
         _scheduleMonthlyRule(rule, calendarMonth(block.timestamp));
     }
 
@@ -336,16 +348,9 @@ contract ProvianMemberRecoursePool is RecoursePoolHistory, RecourseAddressConsen
     }
 
     function withdrawRestoration(bytes32 request, bytes32 identity) external historyReady returns (uint256) {
+        _active();
         _owner(identity);
         return _withdrawRestoration(request, identity, msg.sender);
-    }
-
-    function migrateRetiredReserve() external historyReady {
-        if (!pointer.retired(address(this)) || pointer.component(0) != address(token)) revert Unauthorized();
-        uint256 total = reserveToken.balanceOf(address(this));
-        allocatedRestorations = 0;
-        accountedBacking = 0;
-        if (total != 0 && !reserveToken.transfer(pointer.component(8), total)) revert InvalidInput();
     }
 
     function deliverRestoration(bytes32 request, bytes32 identity) external historyReady returns (uint256) {
@@ -355,7 +360,8 @@ contract ProvianMemberRecoursePool is RecoursePoolHistory, RecourseAddressConsen
     }
 
     function _authority() private view {
-        if (msg.sender != IRecourseKernelAuthority(address(token)).restorationAuthority()) revert Unauthorized();
+        if (IRecourseKernelAuthority(address(token)).activeAdmin() == address(0)
+            || msg.sender != IRecourseKernelAuthority(address(token)).restorationAuthority()) revert Unauthorized();
     }
 
     function determine(Determination[] calldata accepted) external historyReady {

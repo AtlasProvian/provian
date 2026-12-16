@@ -13,10 +13,18 @@ export const standingSnapshotAbi=new Interface([
  'event StandingConsentApproved(bytes32 indexed binding,uint256 indexed consentNonce,uint256 burnLimit,uint256 reserveLimit,uint16 earningsBpsLimit,uint256 startMonth,bytes32 exitCommitment,bytes32 exitSalt)',
  'event MonthlyCollectionRecorded(bytes32 indexed binding,uint256 indexed month,uint256 burn,uint256 reserve)',
 ]);
+const determination='tuple(bytes32 request,bytes32 identity,bytes32 occurrence,uint256 shortfall,bytes32 evidenceHash,uint256 expectedRevision,uint256 membershipGeneration,uint256 lossBlock,uint256 lossMonth)';
+const evidence='tuple('+determination+' determination,bytes32 ruleHash,uint256 admissionLogIndex,uint256 lossLogIndex,uint256 closureLogIndex)';
 const rule='tuple(uint256 firstMonth,uint256 participationBurn,uint256 noEarningsContribution,uint16 earningsBps,bytes32 signedRuleHash)';
 export const poolRecordTypes=[['uint256','uint256'],['uint256',rule],['bytes32',consent,'address','uint256','uint256','uint256','bool'],
- null,['bytes32','uint256',period],['bytes32',allocation],null,['address','bytes32'],['bytes32','bytes32','bytes32'],['bytes32',mandate],['bytes32','uint256',collection]];
+ null,['bytes32','uint256',period],['bytes32',allocation],null,['address','bytes32'],['bytes32','bytes32','bytes32'],['bytes32',mandate],['bytes32','uint256',collection],['bytes32'],['bytes32']];
 export const poolSnapshotAbi=new Interface([
+ 'event LossEligibilityAdmitted(bytes32 indexed request,bytes32 indexed binding,bytes32 digest)',
+ 'event IssuanceBatchCancelled(bytes32 indexed batchId)',
+ 'function approvedLossEligibility(bytes32) view returns(bool)',
+ 'function cancelledIssuanceBatch(bytes32) view returns(bool)',
+ 'function admitLossEligibility('+evidence+' evidence,bytes signature)',
+ 'function lossEligibilityDigest('+evidence+') view returns(bytes32)',
  'function standingMembership() view returns(address)','function pvt() view returns(address)','function poolHistoryReady() view returns(bool)',
  ...['allocatedRestorations','accountedBacking','monthlyRuleCount'].map(n=>`function ${n}() view returns(uint256)`),
  `function monthlyRuleAt(uint256) view returns(${rule})`,`function addressConsent(bytes32) view returns(${consent})`,
@@ -39,7 +47,7 @@ function ensure(ok,error){if(!ok)throw Error(error);}
 /** Enumerate keys from complete immutable event history, then read every value
  * at the same canonical block as the token custody snapshot. Imported histories
  * emit their encoded records, so a later succession needs no private database. */
-export async function buildPoolSnapshot({port,pool,kernel,block,blockHash,deploymentBlock,expectedRuntimeHash}){
+export async function buildPoolSnapshot({port,pool,kernel,block,blockHash,deploymentBlock,expectedRuntimeHash,lossProofs={}}){
  ensure(Number.isSafeInteger(deploymentBlock)&&deploymentBlock>0&&deploymentBlock<=block,'pool_snapshot_boundary');
  ensure(/^0x[0-9a-f]{64}$/.test(expectedRuntimeHash),'pool_snapshot_runtime_pin');
  ensure(await port.code(pool,await port.blockHash(deploymentBlock-1))==='0x'
@@ -47,12 +55,15 @@ export async function buildPoolSnapshot({port,pool,kernel,block,blockHash,deploy
   &&keccak256(await port.code(pool,blockHash))===expectedRuntimeHash,'pool_snapshot_runtime');
  const read=async(name,args=[])=>poolSnapshotAbi.decodeFunctionResult(name,await port.call(pool,poolSnapshotAbi.encodeFunctionData(name,args),blockHash))[0];
  ensure((await read('pvt')).toLowerCase()===kernel.toLowerCase()&&await read('poolHistoryReady'),'pool_snapshot_not_ready');
+ const admitted=new Set(),cancelled=new Set();
  const bindings=new Set(),accounts=new Map(),periods=new Map(),allocations=new Set(),fences=new Map(),mandates=new Set(),months=new Map();
  const companion=await read('standingMembership');
  const readStanding=async(name,args=[])=>standingSnapshotAbi.decodeFunctionResult(name,await port.call(companion,standingSnapshotAbi.encodeFunctionData(name,args),blockHash))[0];
  ensure(companion!==ZeroAddress&&(await readStanding('pool')).toLowerCase()===pool.toLowerCase(),'pool_snapshot_standing_host');
  const key=(...xs)=>xs.join(':');
  function include(kind,v){
+  if(kind===11)admitted.add(v[0]);
+  if(kind===12)cancelled.add(v[0]);
   if(kind===2)bindings.add(v[0]);
   if(kind===9)mandates.add(v[0]);
   if(kind===10)months.set(key(v[0],v[1]),v.slice(0,2));
@@ -71,6 +82,16 @@ export async function buildPoolSnapshot({port,pool,kernel,block,blockHash,deploy
   if(e.name==='PoolStateImported'){
    const kind=Number(a.kind);ensure(kind<poolRecordTypes.length&&poolRecordTypes[kind]!==null,'pool_snapshot_import_kind');
    include(kind,Array.from(coder.decode(poolRecordTypes[kind],a.data)));
+  }else if(e.name==='IssuanceBatchCancelled')include(12,[a.batchId]);
+  else if(e.name==='LossEligibilityAdmitted'){
+   const tx=await port.transaction(log.transactionHash);
+   ensure(tx?.hash===log.transactionHash&&tx.blockHash===log.blockHash,'pool_snapshot_loss_transaction');
+   const proof=tx.to?.toLowerCase()===pool.toLowerCase()
+     ? poolSnapshotAbi.decodeFunctionData('admitLossEligibility',tx.input)[0] : lossProofs[a.digest];
+   ensure(proof?.determination,'pool_snapshot_loss_evidence');
+   const d=proof.determination;
+   ensure(d.request===a.request&&d.identity===a.binding&&await read('lossEligibilityDigest',[proof])===a.digest,'pool_snapshot_loss_digest');
+   include(11,[sha256(coder.encode([determination],[d]))]);
   }else if(e.name==='AddressBound')include(7,[a.account,a.identity]);
   else if(e.name==='AddressConsentChanged')include(4,[a.binding,a.generation]);
   else if(e.name==='RestorationAllocated')include(5,[a.request]);
@@ -129,6 +150,14 @@ export async function buildPoolSnapshot({port,pool,kernel,block,blockHash,deploy
   ensure(bindings.has(args[0])&&mandates.has(args[0]),'pool_snapshot_orphan');
   const c=await readStanding('monthlyCollection',args);ensure(c.burn>0n||c.reserve>0n,'pool_snapshot_month_empty');
   append(10,[...args,c]);
+ }
+ for(const digest of [...admitted].sort()){
+  ensure(digest!==ZeroHash&&await read('approvedLossEligibility',[digest]),'pool_snapshot_loss_missing');
+  append(11,[digest]);
+ }
+ for(const id of [...cancelled].sort()){
+  ensure(id!==ZeroHash&&await read('cancelledIssuanceBatch',[id]),'pool_snapshot_cancellation_missing');
+  append(12,[id]);
  }
  ensure(allocated===globals[0],'pool_snapshot_liability_totals');
  const tokenAbi=new Interface(['function balanceOf(address) view returns(uint256)']);

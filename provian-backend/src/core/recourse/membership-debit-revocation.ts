@@ -1,3 +1,4 @@
+import { findMembershipSuccessionCheckpoint } from './membership-succession-checkpoint';
 import { createHash } from 'crypto';
 import { keccak256 } from 'ethers';
 import { getOperatorBoundRpcLegs } from '../onchain/rpc-provider';
@@ -41,7 +42,7 @@ export async function reconcileMembershipDebit(domainInput: MembershipAuthorizat
   const domain = parseMembershipAuthorizationDomain(domainInput), debit = parseExactMembershipDebit(debitInput);
   const checkpoint = { ...checkpointInput };
   const pointer = PROTOCOL_POINTER_PIN.address, pinHash = PROTOCOL_POINTER_PIN.runtimeHash;
-  if (domain.chainId !== '8453' || !pointer || !pinHash || domain.pointer !== pointer.toLowerCase()
+  if (domain.chainId !== '8453' || !pointer || !pinHash
     || !Number.isSafeInteger(checkpoint.block) || checkpoint.block < 0 || !/^0x[0-9a-f]{64}$/.test(checkpoint.blockHash)) return fail('domain');
   const configured = getOperatorBoundRpcLegs('base');
   if (!configured[0].operatorId || !configured[1].operatorId || configured[0].operatorId === configured[1].operatorId) return fail('operators');
@@ -52,12 +53,15 @@ export async function reconcileMembershipDebit(domainInput: MembershipAuthorizat
     if (!rpcChainFactsEqual(a, b)) return fail('disagreement'); return a;
   };
   const deployment = await resolveHistoricalProtocolDeployment(rpcs, pointer, pinHash, checkpoint.block, checkpoint.blockHash);
-  if (deployment.addresses.recoursePool.toLowerCase() !== domain.pool || deployment.addresses.kernel.toLowerCase() !== domain.kernel
+  if (deployment.pointer.toLowerCase() !== domain.pointer || deployment.addresses.recoursePool.toLowerCase() !== domain.pool || deployment.addresses.kernel.toLowerCase() !== domain.kernel
     || String(deployment.revision) !== debit.revision) return fail('domain');
-  const chain = createRecourseChainPort(), throughBlock = await chain.finalizedBlock();
+  const chain = createRecourseChainPort();
+  const boundary = domain.pointer === pointer.toLowerCase() ? null : await findMembershipSuccessionCheckpoint(domain);
+  if (domain.pointer !== pointer.toLowerCase() && !boundary) return fail('domain');
+  const throughBlock = boundary?.cutoff.block ?? await chain.finalizedBlock();
   if (throughBlock <= checkpoint.block) return null;
   const throughBlockHash = await chain.blockHash(throughBlock);
-  if (!throughBlockHash) return fail('reorg');
+  if (!throughBlockHash || (boundary && boundary.cutoff.blockHash !== throughBlockHash)) return fail('reorg');
   const pin = { blockHash: throughBlockHash, requireCanonical: true };
   const code = await agreed('eth_getCode', [domain.pool, pin]);
   if (typeof code !== 'string' || keccak256(code) !== deployment.runtimeHashes[8]) return fail('runtime');

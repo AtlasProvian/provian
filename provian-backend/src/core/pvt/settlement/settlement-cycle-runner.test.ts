@@ -1,3 +1,4 @@
+import { IssuanceRecipientWithheld, ADDRESS_BINDING_PENDING } from '../../recourse/issuance-recipient';
 import { MEMBER_SETTLEMENT_ABI } from '../../recourse/issuance-ticket';
 import { PRIVATE_ISSUANCE_BATCHES } from '../../recourse/issuance-lock';
 /**
@@ -3420,6 +3421,31 @@ describe('member settlement transaction envelope',()=>{
     const deps={...h.deps,memberBatchProbe:async()=>({ok:true,revertReason:null}),memberExecution:{prepare,finalize,cancellation,recoverTerminal}};
     return {...h,deps,prepare,finalize,cancellation,recoverTerminal,target};
   }
+  it.each(['probe','prepare','retained','estimate'])('a payee changing at %s leaves the other payee payable',async(stage)=>{
+    const h=forwarded(), held=ADDR(0xa1), free=ADDR(0xa2);
+    const error=new IssuanceRecipientWithheld(ADDRESS_BINDING_PENDING,held);
+    const probe:jest.MockedFunction<NonNullable<CycleRunnerDeps["memberBatchProbe"]>>=jest.fn(async (_batch:SettlementBatchDoc):Promise<{ok:boolean;revertReason:string|null;withheldPayee?:string}>=>h.deps.memberBatchProbe());
+    if(stage==='probe')probe.mockResolvedValueOnce({ok:false,revertReason:error.reason,withheldPayee:held});
+    else if(stage==='prepare')h.prepare.mockRejectedValueOnce(error);
+    else if(stage==='estimate'){
+      const prepare=h.prepare.getMockImplementation()!;
+      h.prepare.mockImplementationOnce(prepare).mockRejectedValueOnce(error);
+      jest.spyOn(h.chain,'estimateGas').mockRejectedValueOnce(Error('changed during estimation'));
+    }
+    else {
+      const prepare=h.prepare.getMockImplementation()!;
+      h.prepare.mockImplementationOnce(async batch=>{await prepare(batch);throw error;});
+    }
+    await registerClaimsBulk(h.db,[standardClaim(1,held),standardClaim(2,free)],50_000);
+    const outcome=await runSettlementCycle({...h.deps,memberBatchProbe:probe},h.config);
+    expect(outcome.outcome).toBe('completed');
+    expect(outcome.claimsSettled).toBe(1);
+    const row=h.store.get(`${CLAIM_LEDGER_COLLECTION}/${claimKeyOf('pe-0001','sole')}`)!;
+    expect(row.settled).toBe(false);
+    expect(row.reserved_batch_id ?? null).toBeNull();
+    expect(row.hold ?? null).toBeNull();
+    if(stage==='retained' || stage==='estimate')expect(h.cancellation).toHaveBeenCalled();
+  });
   it.each(['original','replacement'])('records, estimates and broadcasts exact outer bytes for %s',async(mode)=>{
     const h=forwarded(),estimate=jest.spyOn(h.chain,'estimateGas'),sign=jest.spyOn(h.chain,'sign');
     if(mode==='replacement')h.chain.behaviors=['drop','mine-success'];

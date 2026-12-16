@@ -2089,6 +2089,8 @@ const BOND_POOL_EVENT_ABI = [
   // bond lifecycle: receipt anchors for the scheduler's non-adjudicative lifecycle mirrors.
   'event BondAbandoned(address indexed agent, uint256 burnedAmount)',
   'event ClaimExpired(bytes32 indexed claimId, address indexed agent)',
+  'event ClaimClosedUnadjudicated(bytes32 indexed claimId, address indexed agent, address indexed claimant, uint256 refundedFee)',
+  'event AutonomyDowngrade(address indexed agent, uint256 remainingBond, uint256 requiredBond)',
 ];
 const bondPoolInterface = new ethers.Interface(BOND_POOL_EVENT_ABI);
 
@@ -2313,6 +2315,7 @@ export interface BondToppedUpVerificationResult extends TxVerificationResult {
   toppedAmountAtomic?: string;
   /** BondToppedUp.newBondAmount — the bond's total locked collateral (atomic) after the top-up. */
   newBondAmountAtomic?: string;
+  topUpLogIndex?: number;
 }
 
 /**
@@ -2367,6 +2370,7 @@ export async function verifyEvmBondToppedUp(
       return {
         ok: true,
         toppedAmountAtomic: BigInt(parsed.args.amount).toString(),
+        topUpLogIndex: log.index,
         newBondAmountAtomic: BigInt(parsed.args.newBondAmount).toString(),
         blockNumber: receipt.blockNumber,
         confirmations,
@@ -2402,7 +2406,7 @@ export interface RecoveredBondReceipt extends TxVerificationResult {
 async function recoverBondPoolEventReceipt(params: {
   chainId: number;
   bondPoolAddress: string;
-  eventName: 'BondAbandoned' | 'ClaimExpired' | 'BondSlashed' | 'ClaimDismissed';
+  eventName: 'ClaimClosedUnadjudicated' | 'BondAbandoned' | 'ClaimExpired' | 'BondSlashed' | 'ClaimDismissed';
   /**
    * Indexed-topic filter AFTER topic0 (the event signature), in declaration
    * order; `null` skips a position. E.g. BondAbandoned/ClaimExpired filter on
@@ -2619,7 +2623,16 @@ export async function recoverEvmBondClaimResolution(params: {
     minConfirmations: params.minConfirmations,
   });
   if (dismissed.ok) return { ...dismissed, verdict: 'dismissed' };
-  return dismissed;
+  if (dismissed.reason !== 'claimdismissed_log_not_found') return dismissed;
+  const closed = await recoverBondPoolEventReceipt({
+    chainId: params.chainId, bondPoolAddress: params.bondPoolAddress,
+    eventName: 'ClaimClosedUnadjudicated',
+    topics: [wantClaim, ethers.zeroPadValue(params.expectedAgent, 32)],
+    matches: parsed => String(parsed.args.claimId).toLowerCase() === wantClaim
+      && String(parsed.args.agent).toLowerCase() === wantAgent,
+    fromBlock: params.fromBlock, minConfirmations: params.minConfirmations,
+  });
+  return closed.reason === 'claimclosedunadjudicated_log_not_found' ? dismissed : closed;
 }
 
 // =============================================================================
@@ -2956,6 +2969,8 @@ export interface VerifyEvmBondClaimResolvedParams {
 }
 
 export interface BondClaimResolvedVerificationResult extends TxVerificationResult {
+  refundClaimant?: string;
+  collateral?: { remaining: string; floor: string; index: number };
   /** The verdict actually settled on-chain ('upheld' = slashed, 'dismissed'). */
   verdict?: 'upheld' | 'dismissed';
   /** The on-chain bytes32 claimId of the matched settlement (lowercased). */
@@ -3027,13 +3042,25 @@ export async function verifyEvmBondClaimResolved(
   const acceptDismissed = expectedVerdict === undefined || expectedVerdict === 'dismissed';
   const expectedClaimIdLc = expectedClaimId.toLowerCase();
   const expectedAgentLc = expectedAgent.toLowerCase();
+  let downgrade: BondClaimResolvedVerificationResult['collateral'];
   let sawSettlement = false; // saw an accepted settlement event TYPE
   let sawClaimIdMatch = false;
 
   for (const log of receipt.logs) {
     const parsed = parseBondLog(log, bondPoolAddress);
     if (!parsed) continue;
+    if (parsed.name === 'AutonomyDowngrade' && String(parsed.args.agent).toLowerCase() === expectedAgentLc) {
+      downgrade = { remaining: String(parsed.args.remainingBond), floor: String(parsed.args.requiredBond), index: log.index };
+    }
+    if (expectedVerdict === undefined && parsed.name === 'ClaimClosedUnadjudicated'
+      && String(parsed.args.agent).toLowerCase() === expectedAgentLc
+      && String(parsed.args.claimId).toLowerCase() === expectedClaimIdLc) {
+      return { ok: true, refundClaimant: String(parsed.args.claimant).toLowerCase(),
+        onchainClaimId: expectedClaimIdLc, blockNumber: receipt.blockNumber, confirmations };
+    }
     if (acceptSlashed && parsed.name === 'BondSlashed') {
+      const collateral = downgrade;
+      downgrade = undefined;
       sawSettlement = true;
       if (String(parsed.args.claimId).toLowerCase() !== expectedClaimIdLc) continue;
       sawClaimIdMatch = true;
@@ -3042,6 +3069,7 @@ export async function verifyEvmBondClaimResolved(
         ok: true,
         verdict: 'upheld',
         onchainClaimId: expectedClaimIdLc,
+        ...(collateral ? { collateral } : {}),
         slashClaimantAmountWei: BigInt(parsed.args.claimantAmount).toString(),
         slashBurnedAmountWei: BigInt(parsed.args.burnedAmount).toString(),
         blockNumber: receipt.blockNumber,

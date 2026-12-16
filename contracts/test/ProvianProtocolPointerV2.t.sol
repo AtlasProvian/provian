@@ -115,49 +115,19 @@ contract ProvianProtocolPointerV2Test is SlhTestSigner {
         vm.expectRevert(ProvianProtocolPointerV2.Unauthorized.selector);
         pointer.scheduleModuleChange(1, nextTargets, nextHashes);
 
-        // Schedule valid swap for slot 10 via real ProvianHashAccount SLH signature.
-        bytes memory schedData = abi.encodeCall(pointer.scheduleModuleChange, (1, nextTargets, nextHashes));
-        bytes32 nextRoot = sha256(slhPublic(2));
-        bytes32 digest = authority.intentDigest(address(pointer), 0, 2_000_000, schedData, nextRoot);
-        (, bytes memory sig) = slhSign(1, digest);
-        assertTrue(authority.execute(address(pointer), 0, 2_000_000, schedData, nextRoot, slhPublic(1), sig));
-
-        assertEq(pointer.pendingModuleEffectiveAt(), block.timestamp + 7 days);
-        assertNotEq(pointer.pendingModuleChangeHash(), bytes32(0));
-
-        // Cannot execute early.
-        vm.warp(pointer.pendingModuleEffectiveAt() - 1);
-        vm.prank(address(authority));
-        vm.expectRevert(ProvianProtocolPointerV2.ModuleChangeNoticeActive.selector);
-        pointer.executeModuleChange(1, nextTargets, nextHashes);
-
-        // Cancel clears pending change.
-        vm.prank(address(authority));
-        pointer.cancelModuleChange();
-        assertEq(pointer.pendingModuleEffectiveAt(), 0);
-        assertEq(pointer.pendingModuleChangeHash(), bytes32(0));
-
-        // Re-schedule, wait 7 days, execute -> retires old slot 10, bumps revision, rejects retired reuse.
-        vm.prank(address(authority));
-        pointer.scheduleModuleChange(1, nextTargets, nextHashes);
-        vm.warp(block.timestamp + 7 days);
-        address oldMod = targets[10];
-        vm.prank(address(authority));
-        pointer.executeModuleChange(1, nextTargets, nextHashes);
-
-        assertEq(pointer.revision(), 2);
-        assertEq(pointer.component(10), modB);
-        assertTrue(pointer.retired(oldMod));
-        assertTrue(pointer.isProtocolComponent(oldMod));
-        assertTrue(pointer.isProtocolComponent(modB));
-
-        address[13] memory revertTargets = nextTargets;
-        bytes32[13] memory revertHashes = nextHashes;
-        revertTargets[10] = oldMod;
-        revertHashes[10] = oldMod.codehash;
-        vm.prank(address(authority));
-        vm.expectRevert(ProvianProtocolPointerV2.InvalidManifest.selector);
-        pointer.scheduleModuleChange(2, revertTargets, revertHashes);
+        // Every current role can affect money or binding rules. Check all of
+        // them independently, including enabling the optional verifier.
+        for (uint256 i = 1; i < 13; ++i) {
+            nextTargets = targets;
+            nextHashes = hashes;
+            nextTargets[i] = modB;
+            nextHashes[i] = modBHash;
+            vm.prank(address(authority));
+            vm.expectRevert(ProvianProtocolPointerV2.KernelChangeRequiresPublish.selector);
+            pointer.scheduleModuleChange(1, nextTargets, nextHashes);
+            assertEq(pointer.pendingModuleEffectiveAt(), 0);
+            assertEq(pointer.component(i), targets[i]);
+        }
     }
 
     function testCustodyAndPoolSwapKeepsRetiredCustodyProtected() public {
@@ -174,11 +144,11 @@ contract ProvianProtocolPointerV2Test is SlhTestSigner {
         nextTargets[8] = newPool;
         nextHashes[8] = newPool.codehash;
 
-        vm.startPrank(address(authority));
-        pointer.scheduleModuleChange(1, nextTargets, nextHashes);
-        vm.warp(block.timestamp + 7 days);
-        pointer.executeModuleChange(1, nextTargets, nextHashes);
-        vm.stopPrank();
+        nextTargets[0] = address(new PointerV2ModuleB());
+        nextHashes[0] = nextTargets[0].codehash;
+        vm.prank(address(authority));
+        pointer.publish(1, nextTargets, nextHashes);
+        assertEq(pointer.componentForKernel(targets[0], 8), oldPool);
 
         assertTrue(pointer.retired(oldEscrow));
         assertTrue(pointer.retiredCustody(oldEscrow));

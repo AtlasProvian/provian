@@ -1,3 +1,4 @@
+const legacyRoot = new URL(process.env.PVT10_SOURCE_ROOT ? 'file://' + process.env.PVT10_SOURCE_ROOT + '/' : '../../',import.meta.url);
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,7 +10,7 @@ const addr=n=>'0x'+n.toString(16).padStart(40,'0'),hash=n=>'0x'+n.toString(16).p
 const digest=o=>sha256(toUtf8Bytes(JSON.stringify(o)));
 export function successorFixture(){
  const artifacts={};for(const name of [...SUCCESSOR_CREATION_ORDER,'ProvianHashAccount'])
-  artifacts[name]=JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.sol/${name}.json`,import.meta.url)));
+  artifacts[name]=JSON.parse(readFileSync(new URL(`contracts/out/${name}.sol/${name}.json`,legacyRoot)));
  const contracts=Object.fromEntries(Object.keys(LEGACY_INSTITUTIONS).map((key,i)=>[key,{address:addr(i+1)}]));
  const deployment={contracts,wiring:{pvt:addr(100),usdc:addr(101),admin:addr(102),feeWallet:addr(103),provianTechWallet:addr(103),executor:addr(102)}};
  const pointer=addr(200),rule={schema:'provian-recourse-membership/v1',chainId:8453,pointer,firstMonth:0,

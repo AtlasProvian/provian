@@ -2,6 +2,7 @@ import { recourseLaneAddress } from './transaction-lane-key';
 import { laneQueuedFields } from './transaction-lane';
 import { RESTORATION_REQUESTS } from './restoration-request';
 import type { Firestore } from 'firebase-admin/firestore';
+import { readRestorationLineage } from './restoration-lineage';
 import { Interface, concat, sha256 } from 'ethers';
 import { currentProtocolDeployment } from '../protocol/runtime';
 import type { ProtocolDeployment } from '../protocol/pointer';
@@ -12,7 +13,7 @@ import { NATIVE_WALLET_ADDRESS_INDEX_COLLECTION, nativeWalletAddressIndexId,
   AGENT_WALLET_ADDRESS_RETIREMENT_COLLECTION } from '../pvt/native-wallet-registration';
 import { PROVEN_ADDRESSES_COLLECTION, HUMAN_PROVEN_ADDRESSES_COLLECTION } from '../external-address/link';
 import { OWNER_EXECUTOR_ABI, OWNER_KERNEL_ABI, ownerOperationIntent, recoveryOperationCall,
-  recoveryOperationHash, recoveryOperationId, parseRestorationScope, parseRecoveryOwnerOperation, type RecoveryOwnerOperation } from './owner-operation';
+  recoveryOperationHash, matchesStoredRecoveryOperation, recoveryOperationId, parseRestorationScope, parseRecoveryOwnerOperation, type RecoveryOwnerOperation } from './owner-operation';
 
 export const OWNER_SPONSOR_ABI = new Interface(['function kernel() view returns(address)', 'function pool() view returns(address)', 'function submitter() view returns(address)']);
 export const OWNER_OPERATIONS = 'recourse_owner_operations_v1';
@@ -91,19 +92,11 @@ export async function checkOwnerOperation(value: unknown, port = chainPort(), sp
  * rather than a rewritten loss record, authenticates its successor execution. */
 async function assertExecutionAncestry(previousKernel: string, plan: CheckedOwnerOperation, port: OwnerOperationChain): Promise<void> {
   if (previousKernel === plan.operation.kernel) return;
-  const pin = { blockHash: plan.blockHash, requireCanonical: true };
-  const call = async (target: string, abi: typeof OWNER_EXECUTOR_ABI, method: string) => {
-    const raw = await port.agree('eth_call', [{ to: target, data: abi.encodeFunctionData(method) }, pin]);
-    if (typeof raw !== 'string') throw new Error('recourse_restoration_ancestry_invalid');
-    return String(abi.decodeFunctionResult(method, raw)[0]).toLowerCase();
-  };
-  const ancestor = await call(previousKernel, OWNER_KERNEL_ABI, 'ownerAuthorization');
-  let executor = plan.executor;
-  const seen = new Set<string>();
-  while (executor !== ancestor) {
-    if (!/^0x[0-9a-f]{40}$/.test(executor) || /^0x0+$/.test(executor) || seen.has(executor)) throw new Error('recourse_restoration_ancestry_invalid');
-    seen.add(executor);
-    executor = await call(executor, OWNER_EXECUTOR_ABI, 'previousAuthorization');
+  const lineage = await readRestorationLineage(previousKernel);
+  if (lineage.kernel !== plan.operation.kernel || lineage.executor !== plan.executor
+    || lineage.manifestHash !== plan.manifestHash || lineage.migrations[0]?.predecessor !== previousKernel
+    || (await port.deployment()).manifestHash !== plan.manifestHash) {
+    throw new Error('recourse_restoration_ancestry_invalid');
   }
 }
 export interface OwnerOperationStatus { readonly id: string; readonly status: 'queued' | 'submitted' | 'confirmed' | 'failed'; readonly transactionHash: string | null; }
@@ -139,13 +132,18 @@ export async function queueOwnerOperation(db: Firestore, value: unknown, port?: 
       if (typeof oldId !== 'string' || !/^0x[0-9a-f]{64}$/.test(oldId)) throw new Error('recourse_restoration_scope_unverified');
       const oldRecord = await db.collection(OWNER_OPERATIONS).doc(oldId).get();
       const old = parseRecoveryOwnerOperation(oldRecord.get('operation'));
-      if (!oldRecord.exists || oldRecord.get('status') === 'confirmed' || recoveryOperationId(old) !== oldId
+      const renewal = oldRecord.get('status') === 'failed' && old.kernel === operation.kernel
+        && old.revision === operation.revision && ownerOperationIntent(old) === ownerOperationIntent(operation)
+        && old.holderConsent.expiresAtMs <= Date.now()
+        && operation.holderConsent.expiresAtMs > old.holderConsent.expiresAtMs;
+      if (old.kernel !== operation.kernel) await assertExecutionAncestry(old.kernel, plan, executionPort);
+      if (!oldRecord.exists || oldRecord.get('status') === 'confirmed' || !matchesStoredRecoveryOperation(old,oldId)
         || old.identity !== operation.identity || old.destination !== operation.destination || old.nonce !== operation.nonce
         || !old.restoration || old.restoration.request !== operation.restoration.request
         || old.restoration.lossHash !== operation.restoration.lossHash || old.restoration.maximumLoss !== operation.restoration.maximumLoss
-        || BigInt(old.revision) >= BigInt(operation.revision)) throw new Error('recourse_restoration_scope_unverified');
+        || (!renewal && old.kernel === operation.kernel && BigInt(old.revision) >= BigInt(operation.revision))) throw new Error('recourse_restoration_scope_unverified');
       // The new checked operation already proves the same nonce/commitment is
-      // unconsumed. The permanent pointer's higher revision makes old calldata
+      // unconsumed. An expired failed consent or higher revision makes old calldata
       // unexecutable. Signed outer transactions retain their signer lease until
       // their original worker reconciles them; no nonce is reused here.
       supersedes = oldId;

@@ -445,7 +445,7 @@ const MUTATION_SETS = {
         find: "if (lineage.migrations.some(migration => migration.kind !== 'ordinary')) throw Error('recourse_lineage_invalid');", replace: 'void lineage;',
         expectedKilledBy: 'typed succession domains authenticate breaks without enabling them in the ordinary transfer collector' },
       { id: 'LINEAGE-BREAK-ANCESTOR', description: 'a cryptographic break accepts a substituted previous authorization',
-        find: '(broken ? previous !== zero : previous !== predecessorExecutor)', replace: '(!broken && previous !== predecessorExecutor)',
+        find: '(broken ? previous !== zero : !frozen && previous !== predecessorExecutor)', replace: '(!broken && !frozen && previous !== predecessorExecutor)',
         expectedKilledBy: 'typed succession domains authenticate breaks without enabling them in the ordinary transfer collector' }],
   },
   'break-artifact-verifier': {
@@ -2325,7 +2325,7 @@ const MUTATION_SETS = {
   },
   ProvianRecourseProjectPool: {
     "sourcePath": "contracts/src/ProvianRecourseProjectPool.sol",
-    "testMatchPath": "test/{ProvianRecourseProjectPoolHardening,PVT11SuccessionFork}.t.sol",
+    "testMatchPath": "test/{ProvianRecourseProjectPoolHardening,PVT11SecurityAndModules,PVT11SuccessionFork}.t.sol",
     "mutations": [
       { "id": "PROJECT-CUSTODY-1", "description": "project contributions omit their backing obligation",
         "find": "encumberedPVT += amount;", "replace": "encumberedPVT += 0;",

@@ -14,7 +14,7 @@ contract RecourseProvianRecourseBondPoolTest is Test {
     address public admin = address(0xA01);
     address public techWallet = address(0xA02);
     address public court = address(0xA03);
-    address public governance = address(0xA04);
+    address public governance = address(0xA01);
     address public newAdmin = address(0xA05);
     address public agent = address(0xB01);
     address public claimant = address(0xB02);
@@ -105,6 +105,7 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         vm.prank(agent); bondPool.renewBond();
         assertEq(bondPool.encumberedPVT(), pvt.balanceOf(address(bondPool)) - 17 ether);
         bytes32 id = keccak256("custody obligation TEST ONLY");
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
         vm.prank(claimant); bondPool.fileClaim(agent, id);
         assertEq(bondPool.encumberedPVT(), pvt.balanceOf(address(bondPool)) - 17 ether);
         vm.prank(court); bondPool.dismissClaimUnadjudicated(agent, id);
@@ -164,23 +165,13 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         fresh.setExecutor(governance);
     }
 
-    function test_transferAdmin_rotates() public {
+    function testOnlyKernelRotationChangesAdmin() public {
         vm.prank(admin);
-        bondPool.transferAdmin(newAdmin);
+        (bool ok,) = address(bondPool).call(abi.encodeWithSignature("transferAdmin(address)", newAdmin));
+        assertFalse(ok);
+        assertEq(bondPool.admin(), admin);
+        MockEpochClock(address(bondPool.epochClock())).withAdmin(newAdmin);
         assertEq(bondPool.admin(), newAdmin);
-
-        ProvianRecourseBondPool fresh = new ProvianRecourseBondPool(admin, techWallet, address(pvt), address(new MockEpochClock(0)), address(new MockIssuanceIndex()), RecourseInstitutionSeeds.SeedManifest(address(0),0,bytes32(0),bytes32(0),0,0), new ProvianRecourseBondPool.BpsSeed[](0));
-        vm.prank(admin);
-        fresh.transferAdmin(newAdmin);
-        vm.prank(admin);
-        vm.expectRevert(ProvianRecourseBondPool.OnlyAdmin.selector);
-        fresh.setCourtContract(court);
-    }
-
-    function test_transferAdmin_rejectsZero() public {
-        vm.prank(admin);
-        vm.expectRevert(ProvianRecourseBondPool.InvalidAddress.selector);
-        bondPool.transferAdmin(address(0));
     }
 
     function test_postBond_level2_happyPath_splitsCorrectly() public {
@@ -298,31 +289,35 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.renewBond();
     }
 
-    function test_PINNED_renewBond_zeroedByFullSlash_trapsAgent() public {
+    function test_fullSlash_closesBondAndAllowsReposting() public {
 
         vm.prank(agent);
         bondPool.postBond(2, 0);
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
 
         bytes32 claimId = keccak256("pinned-claim");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, claimId);
+        vm.prank(agent); bondPool.coverClaim(claimant, claimId, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, claimId);
 
         vm.prank(court);
         bondPool.slashBond(agent, locked, claimId);
 
         (uint256 amtAfter, , , , , ProvianRecourseBondPool.BondStatus statusAfter,) = bondPool.bonds(agent);
         assertEq(amtAfter, 0, "bond drained to zero");
-        assertEq(uint8(statusAfter), uint8(ProvianRecourseBondPool.BondStatus.Active), "status still Active");
+        assertEq(uint8(statusAfter), uint8(ProvianRecourseBondPool.BondStatus.Withdrawn));
+        assertFalse(bondPool.isBondHealthy(agent));
+        vm.prank(agent); bondPool.postBond(2, 0);
+        assertTrue(bondPool.isBondHealthy(agent));
+    }
 
-        vm.prank(agent);
-        vm.expectRevert(ProvianRecourseBondPool.InsufficientBond.selector);
-        bondPool.renewBond();
-
-        vm.prank(agent);
-        bondPool.withdrawBond();
-        (, , , , , ProvianRecourseBondPool.BondStatus finalStatus,) = bondPool.bonds(agent);
-        assertEq(uint8(finalStatus), uint8(ProvianRecourseBondPool.BondStatus.Withdrawn));
+    function testUncoveredClaimCannotBlockDiscountedOrRenewedBond() public {
+        vm.prank(agent); bondPool.postBond(2, MAX_TRUST_DISCOUNT);
+        assertTrue(bondPool.isBondHealthy(agent));
+        vm.prank(agent); bondPool.renewBond();
+        assertTrue(bondPool.isBondHealthy(agent));
+        vm.prank(claimant); vm.expectRevert(ProvianRecourseBondPool.UncoveredClaim.selector);
+        bondPool.fileClaim(agent, keccak256("unsolicited"));
+        vm.prank(agent); bondPool.withdrawBond();
     }
 
     function test_topUpBond_restoresErodedCollateral_noBurnNoFee() public {
@@ -433,8 +428,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.topUpBond(gap);
 
         bytes32 claimId = keccak256("topup-slash-claim");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, claimId);
+        vm.prank(agent); bondPool.coverClaim(claimant, claimId, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, claimId);
 
         (uint256 full, , , , , ,) = bondPool.bonds(agent);
         assertEq(full, locked + gap, "slashable base includes the top-up");
@@ -468,15 +463,15 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         assertEq(pvt.balanceOf(address(bondPool)), 0, "pool fully drained by owner exit");
     }
 
-    function test_topUpBond_escapesRenewalTrapAfterFullSlash() public {
+    function test_topUpBond_cannotReviveSlashedBond() public {
 
         vm.prank(agent);
         bondPool.postBond(2, 0);
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
 
         bytes32 claimId = keccak256("trap-escape-claim");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, claimId);
+        vm.prank(agent); bondPool.coverClaim(claimant, claimId, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, claimId);
         vm.prank(court);
         bondPool.slashBond(agent, locked, claimId);
 
@@ -485,7 +480,10 @@ contract RecourseProvianRecourseBondPoolTest is Test {
 
         uint256 requiredLock = bondPool.getRequiredBond(2, 0);
         vm.prank(agent);
+        vm.expectRevert(ProvianRecourseBondPool.BondNotActive.selector);
         bondPool.topUpBond(requiredLock);
+        vm.prank(agent); bondPool.postBond(2, MAX_TRUST_DISCOUNT);
+
 
         vm.prank(agent);
         bondPool.renewBond();
@@ -524,8 +522,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
     function test_withdrawBond_blockedByPendingClaims() public {
         vm.prank(agent);
         bondPool.postBond(2, 0);
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, keccak256("claim-1"));
+        vm.prank(agent); bondPool.coverClaim(claimant, keccak256("claim-1"), [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, keccak256("claim-1"));
         vm.prank(agent);
         vm.expectRevert(ProvianRecourseBondPool.ClaimsPending.selector);
         bondPool.withdrawBond();
@@ -545,8 +543,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         uint256 poolBefore = pvt.balanceOf(address(bondPool));
         bytes32 claimId = keccak256("claim-ok");
 
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, claimId);
+        vm.prank(agent); bondPool.coverClaim(claimant, claimId, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, claimId);
 
         assertEq(pvt.balanceOf(claimant), claimantBefore - FILING_FEE, "claimant paid filing fee");
         assertEq(pvt.balanceOf(address(bondPool)), poolBefore + FILING_FEE, "pool holds filing fee");
@@ -569,8 +567,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         vm.prank(agent);
         bondPool.postBond(2, 0);
         bytes32 id = keccak256("dup");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
         vm.prank(rando);
         vm.expectRevert(ProvianRecourseBondPool.ClaimAlreadyExists.selector);
         bondPool.fileClaim(agent, id);
@@ -586,8 +584,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         vm.prank(agent);
         bondPool.postBond(2, 0);
         bytes32 id = keccak256("slash-onlycourt");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         address[4] memory nonCourt = [admin, governance, agent, rando];
         for (uint256 i = 0; i < nonCourt.length; i++) {
@@ -602,8 +600,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.postBond(2, 0);
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
         bytes32 id = keccak256("slash-split");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         uint256 slashAmount = 500e18;
         uint256 expectedClaimant = (slashAmount * SLASH_PAYOUT_BPS) / MAX_BPS;
@@ -627,7 +625,7 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         assertEq(pvt.totalSelfBurned(), pvt.totalBurned(), "burned via burn(), not protocolBurn()");
 
         assertEq(pvt.balanceOf(techWallet), techBefore, "tech no longer receives the processing fee");
-        assertEq(pvt.balanceOf(court) - courtBefore, CLAIMS_PROCESSING_FEE, "panel (Court) got the processing fee");
+        assertEq(pvt.balanceOf(court) - courtBefore, CLAIMS_PROCESSING_FEE, "upheld claim funds panel processing");
 
         (uint256 amtAfter, , , , , , uint256 pending) = bondPool.bonds(agent);
         assertEq(amtAfter, locked - slashAmount - CLAIMS_PROCESSING_FEE, "bond reduced by slash + proc fee");
@@ -639,8 +637,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.postBond(2, 0);
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
         bytes32 id = keccak256("slash-over-cap");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         vm.prank(court);
         vm.expectRevert(ProvianRecourseBondPool.SlashAmountOutOfBounds.selector);
@@ -652,8 +650,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.postBond(2, 0);
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
         bytes32 id = keccak256("slash-cap");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         uint256 claimantBefore = pvt.balanceOf(claimant);
         uint256 burnedBefore = pvt.totalBurned();
@@ -678,8 +676,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
         uint256 floorAmt = (locked * MIN_SLASH_PAYOUT_BPS) / MAX_BPS;
         bytes32 id = keccak256("slash-under-floor");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         vm.prank(court);
         vm.expectRevert(ProvianRecourseBondPool.SlashAmountOutOfBounds.selector);
@@ -692,8 +690,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
         uint256 floorAmt = (locked * MIN_SLASH_PAYOUT_BPS) / MAX_BPS;
         bytes32 id = keccak256("slash-floor");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         uint256 claimantBefore = pvt.balanceOf(claimant);
         vm.prank(court);
@@ -714,8 +712,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.postBond(2, 0);
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
         bytes32 id = keccak256("slash-tiny-remainder");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         uint256 slashAmount = locked - 20e18;
         uint256 techBefore = pvt.balanceOf(techWallet);
@@ -735,8 +733,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.postBond(2, 0);
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
         bytes32 id = keccak256("double-slash");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         vm.prank(court);
         bondPool.slashBond(agent, locked, id);
@@ -758,8 +756,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.postBond(2, 0);
 
         bytes32 id = keccak256("mismatch");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         vm.prank(court);
         vm.expectRevert(ProvianRecourseBondPool.InvalidAddress.selector);
@@ -780,8 +778,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         bondPool.postBond(3, 0);
         (uint256 locked, , , , , ,) = bondPool.bonds(agent);
         bytes32 id = keccak256("downgrade");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         uint256 slashAmount = locked;
 
@@ -798,8 +796,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         vm.prank(agent);
         bondPool.postBond(2, 0);
         bytes32 id = keccak256("dismiss-onlycourt");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         address[4] memory nonCourt = [admin, governance, agent, rando];
         for (uint256 i = 0; i < nonCourt.length; i++) {
@@ -813,8 +811,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         vm.prank(agent);
         bondPool.postBond(2, 0);
         bytes32 id = keccak256("dismiss-burn");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
         uint256 burnedBefore = pvt.totalBurned();
         uint256 techBefore = pvt.balanceOf(techWallet);
         uint256 courtBefore = pvt.balanceOf(court);
@@ -828,7 +826,7 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         assertEq(pvt.balanceOf(claimant), claimantBefore, "claimant NOT refunded");
 
         assertEq(pvt.balanceOf(techWallet), techBefore, "tech no longer receives the processing fee");
-        assertEq(pvt.balanceOf(court) - courtBefore, CLAIMS_PROCESSING_FEE, "panel (Court) got the processing fee");
+        assertEq(pvt.balanceOf(court) - courtBefore, 0, "dismissal charges no processing fee");
 
         (, , , , , , uint256 pending) = bondPool.bonds(agent);
         assertEq(pending, 0);
@@ -838,8 +836,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         vm.prank(agent);
         bondPool.postBond(2, 0);
         bytes32 id = keccak256("double-dismiss");
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
         vm.prank(court);
         bondPool.dismissClaim(agent, id);
         vm.prank(court);
@@ -926,7 +924,6 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         vm.expectRevert(ProvianRecourseBondPool.OnlyExecutor.selector);
         bondPool.scheduleDepositBurnBps(1, 300);
         vm.prank(admin);
-        vm.expectRevert(ProvianRecourseBondPool.OnlyExecutor.selector);
         bondPool.scheduleDepositBurnBps(1, 300);
     }
 
@@ -1133,7 +1130,7 @@ contract RecourseProvianRecourseBondPoolTest is Test {
             "processAbandonment(address)",
             "setCourtContract(address)",
             "setExecutor(address)",
-            "transferAdmin(address)",
+            "coverClaim(address,bytes32,address[3])",
 
             "scheduleDepositBurnBps(uint64,uint256)",
             "scheduleDepositFeeBps(uint64,uint256)",
@@ -1201,8 +1198,8 @@ contract RecourseProvianRecourseBondPoolTest is Test {
         uint256 floorAmt = (locked * MIN_SLASH_PAYOUT_BPS) / MAX_BPS;
         slashAmount = bound(slashAmount, floorAmt, locked);
         bytes32 id = keccak256(abi.encode("fuzz-slash", slashAmount));
-        vm.prank(claimant);
-        bondPool.fileClaim(agent, id);
+        vm.prank(agent); bondPool.coverClaim(claimant, id, [address(41), address(42), address(43)]);
+        vm.prank(claimant); bondPool.fileClaim(agent, id);
 
         uint256 claimantBefore = pvt.balanceOf(claimant);
         uint256 burnedBefore = pvt.totalBurned();
@@ -1319,6 +1316,7 @@ contract RecourseBondPoolHandler is Test {
         if (bondPool.claimExists(id)) return;
         (, , , , , ProvianRecourseBondPool.BondStatus status,) = bondPool.bonds(a);
         if (status != ProvianRecourseBondPool.BondStatus.Active) return;
+        vm.prank(a); bondPool.coverClaim(c,id,[address(41),address(42),address(43)]);
         vm.prank(c);
         try bondPool.fileClaim(a, id) {
             openClaims.push(id);
@@ -1383,7 +1381,7 @@ contract RecourseProvianRecourseBondPoolInvariantTest is Test {
     address public admin = address(0xA01);
     address public techWallet = address(0xA02);
     address public court = address(0xA03);
-    address public governance = address(0xA04);
+    address public governance = address(0xA01);
 
     uint256 public constant FILING_FEE = 15e18;
 

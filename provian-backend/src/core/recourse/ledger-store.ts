@@ -26,19 +26,7 @@ export async function advanceOwnershipLedger(db: Firestore, address: string, thr
     boundBlockHash: previous.blockHash, openingBalanceAtomic: previous.balanceAtomic } : binding;
   const snapshot = await snapshotRegisteredBalance(baseline, through, through === baseline.boundBlock ? chain
     : await indexedLedgerChain(db, binding.kernel, baseline.boundBlock + 1, through, chain));
-  for (const event of snapshot.events) {
-    const key = createHash('sha256').update(JSON.stringify([binding.kernel, address, event.transactionHash, event.logIndex])).digest('hex');
-    const eventRef = db.collection(RECOURSE_COLLECTIONS.events).doc(key);
-    const record = { identity: binding.identity, address, kernel: binding.kernel, ...event,
-      inbound: event.to === address ? (event.from === `0x${'0'.repeat(40)}` ? 'minted' : 'received') : null };
-    await db.runTransaction(async transaction => {
-      const existing = await transaction.get(eventRef);
-      if (existing.exists) {
-        const stored = existing.data();
-        if (!stored || Object.entries(record).some(([field, value]) => stored[field] !== value)) throw new Error('recourse_ledger_evidence_conflict');
-      } else transaction.create(eventRef, record);
-    });
-  }
+  await persistLedgerEvents(db,binding,snapshot.events);
   const checkpoint: LedgerCheckpoint = { block: through, blockHash: snapshot.throughBlockHash,
     balanceAtomic: snapshot.balanceAtomic,
     mintedAtomic: (BigInt(previous?.mintedAtomic ?? '0') + BigInt(snapshot.mintedAtomic)).toString(),
@@ -53,4 +41,22 @@ export async function advanceOwnershipLedger(db: Firestore, address: string, thr
     transaction.update(ref, { checkpoint });
   });
   return checkpoint;
+}
+
+export async function persistLedgerEvents(db: Firestore, binding: RegisteredAddress,
+  events: Awaited<ReturnType<typeof snapshotRegisteredBalance>>['events']): Promise<void> {
+  const address = binding.address;
+  for (const event of events) {
+    const key = createHash('sha256').update(JSON.stringify([binding.kernel, address, event.transactionHash, event.logIndex])).digest('hex');
+    const eventRef = db.collection(RECOURSE_COLLECTIONS.events).doc(key);
+    const record = { identity: binding.identity, address, kernel: binding.kernel, ...event,
+      inbound: event.to === address ? (event.from === `0x${'0'.repeat(40)}` ? 'minted' : 'received') : null };
+    await db.runTransaction(async transaction => {
+      const existing = await transaction.get(eventRef);
+      if (existing.exists) {
+        const stored = existing.data();
+        if (!stored || Object.entries(record).some(([field, value]) => stored[field] !== value)) throw new Error('recourse_ledger_evidence_conflict');
+      } else transaction.create(eventRef, record);
+    });
+  }
 }

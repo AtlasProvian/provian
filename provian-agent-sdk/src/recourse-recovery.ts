@@ -94,7 +94,7 @@ export async function retainedMembershipExitSecret(input:{directory:string;passp
  if(input.expectedCommitment!==undefined&&!/^0x[0-9a-f]{64}$/.test(input.expectedCommitment))throw Error('recourse_membership_exit_proof');
  const derive=(keystore:AgentKeystore)=>withRecoveryMaterial(keystore,input.passphrase,(secret,seed)=>{
    const material=new Uint8Array(64);material.set(secret);material.set(seed,32);
-   try{return deriveMembershipExitSecret(material,input.domain,input.binding,input.salt);}finally{material.fill(0);}
+   try{return deriveMembershipExitSecret(material,input.domain,input.binding,input.salt,input.expectedCommitment);}finally{material.fill(0);}
  });
  const current=await derive(active);
  if(input.expectedCommitment===undefined||membershipExitCommitment(current)===input.expectedCommitment)return current;

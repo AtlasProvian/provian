@@ -83,6 +83,7 @@ export const BOND_CLAIM_STATES = [
   'filed',
   'upheld',
   'dismissed',
+  'unadjudicated',
   'expired',
 ] as const;
 export const JOB_STATES = [
@@ -253,6 +254,7 @@ const TRANSITIONS: Readonly<Record<InstitutionKind, readonly InstitutionTransiti
     { from: INITIAL, to: 'filed', class: 'economic', note: 'verifyEvmClaimFiled — on-chain ClaimFiled' },
     { from: 'filed', to: 'upheld', class: 'economic', note: 'verifyEvmBondClaimResolved — BondSlashed' },
     { from: 'filed', to: 'dismissed', class: 'economic', note: 'verifyEvmBondClaimResolved — ClaimDismissed' },
+    { from: 'filed', to: 'unadjudicated', class: 'economic', note: 'ClaimClosedUnadjudicated receipt with refunded fee' },
     { from: 'filed', to: 'expired', class: 'economic', note: 'ClaimExpired receipt — permissionless 60d timeout, filing fee burned' },
   ],
   job: [

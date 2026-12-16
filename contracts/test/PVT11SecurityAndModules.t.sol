@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {ProvianRecourseProjectPool} from "../src/ProvianRecourseProjectPool.sol";
 import {Test} from "forge-std/Test.sol";
 import {SlhTestSigner} from "./helpers/SlhTestSigner.sol";
 import {MockPVT9Verifier} from "./ProvianPVT9TestBase.sol";
@@ -42,6 +43,7 @@ contract SignedErc1271Wallet {
 }
 
 contract DummyEpochClock {
+    function activeAdmin() external pure returns (address) { return 0xCa37a15A64213b2ACD1784ae3f8e6Cbd4600D9D3; }
     function currentEpoch() external pure returns (uint64) { return 0; }
     function totalSupply() external pure returns (uint256) { return 0; }
 }
@@ -54,7 +56,8 @@ contract DummyEscrowForCourt {
         disputeDepositor[id] = dep;
         disputeRecipient[id] = rec;
     }
-    function getDisputeParticipants(bytes32 id) external view returns (address, address) {
+    function disputeSettledAt(bytes32) external pure returns (uint256) { return 0; }
+    function getParties(bytes32 id) external view returns (address, address) {
         return (disputeDepositor[id], disputeRecipient[id]);
     }
     function settledOutsideCourt(bytes32 id) external view returns (address) { return outside[id]; }
@@ -170,12 +173,16 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         address kernelAdmin = afterBreak ? address(new ProvianHashAccount(sha256(slhPublic(6)))) : ADMIN;
         address predictedKernel = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 2);
         s.ownerGuard = new ProvianKernelOwnerGuard(predictedKernel, s.mockPrev, s.pointer, proofVerifier, acctHash);
+        bytes32 snapshotRoot = afterBreak
+            ? sha256(abi.encode("Provian restoration", s.mockPrev, uint256(100), sha256("zero holder"), uint256(0),
+                sha256(abi.encodePacked(sha256("secret TEST ONLY"), sha256(slhPublic(5))))))
+            : sha256("empty root TEST ONLY");
         s.authorization = new ProvianRestorationAuthorization(
-            predictedKernel, sha256("empty root TEST ONLY"), s.mockPrev, 100, afterBreak, acctHash, 0, address(0)
+            predictedKernel, snapshotRoot, s.mockPrev, 100, afterBreak, acctHash, 0, address(0)
         );
         s.kernel = new ProvianRecourseKernel(
             ProvianRecourseKernel.SuccessionConfig(
-                kernelAdmin, sha256("empty root TEST ONLY"), s.mockPrev, 100, 0, s.history, s.pointer, address(s.registry),
+                kernelAdmin, snapshotRoot, s.mockPrev, 100, 0, s.history, s.pointer, address(s.registry),
                 afterBreak, s.authorization, address(claimValidation), s.ownerGuard
             )
         );
@@ -309,33 +316,24 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         s.kernel.resumeFromAdministrativeHold();
         vm.stopPrank();
 
-        // Schedule & execute 7-day swap of slot 10 to an adversarial module.
         AdversarialSlot10Module evil = new AdversarialSlot10Module(address(s.kernel));
         (,, address[13] memory nextTargets, bytes32[13] memory nextHashes) = s.pointer.current();
+        address original = nextTargets[10];
         nextTargets[10] = address(evil);
         nextHashes[10] = address(evil).codehash;
         uint256 rev = s.pointer.revision();
         vm.prank(address(s.pointerAuth));
+        vm.expectRevert(ProvianProtocolPointerV2.KernelChangeRequiresPublish.selector);
         s.pointer.scheduleModuleChange(rev, nextTargets, nextHashes);
         vm.warp(block.timestamp + 7 days);
         vm.prank(address(s.pointerAuth));
+        vm.expectRevert(ProvianProtocolPointerV2.NoPendingModuleChange.selector);
         s.pointer.executeModuleChange(rev, nextTargets, nextHashes);
-        assertEq(address(s.kernel.ownerAuthorization()), address(evil));
-
-        // 1. Adversarial slot 10 cannot reverse outside restorationAuthority or inside without kernel owner proof.
-        vm.expectRevert(ProvianKernelOwnerGuard.InvalidGuardRestoration.selector);
-        evil.attackDirectReversal(address(0), address(0x8888), 0, 1 ether);
-        ProvianKernelOwnerGuard guard = s.kernel.ownerGuard();
-        vm.prank(ADMIN);
-        vm.expectRevert(ProvianKernelOwnerGuard.InvalidGuardRestoration.selector);
-        guard.executeRestoration(abi.encodeCall(evil.attackDirectReversal, (address(0), address(0x8888), 0, 1 ether)));
-
-        // 2. Even if restorationAuthority calls executeRestoration, adversarial slot 10 cannot call importAuthorizedBalance
-        // after epochZeroArmed without a valid consumeBreakRestore window on the guard.
-        bytes memory breakAttack = abi.encodeCall(evil.attackBreakMint, (address(0x8888), 500 ether));
-        vm.prank(ADMIN);
+        assertEq(address(s.kernel.ownerAuthorization()), original);
         vm.expectRevert(ProvianRecourseKernel.InvalidRestoration.selector);
-        guard.executeRestoration(breakAttack);
+        evil.attackDirectReversal(address(0), address(0x8888), 0, 1 ether);
+        vm.expectRevert(ProvianRecourseKernel.InvalidRestoration.selector);
+        evil.attackBreakMint(address(0x8888), 500 ether);
 
         // 3. Nor can an outside caller call applyAuthorizedReversal or importAuthorizedBalance directly.
         address[] memory srcs = new address[](1); srcs[0] = address(0x9999);
@@ -362,7 +360,12 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         vm.prank(address(s.pointerAuth));
         guard.scheduleBootstrapAdminRotation(nextEoa);
 
-        // Duplicate schedule reverts.
+        vm.prank(ADMIN);
+        vm.expectRevert(ProvianRecourseKernel.OnlyBootstrapAdmin.selector);
+        s.kernel.appointOperationalMinter(ADMIN);
+        vm.prank(ADMIN);
+        vm.expectRevert(ProvianRecourseEligibilityVerifier.OnlyBootstrapAdmin.selector);
+        s.verifier.appointBatchApprover(ADMIN);
         vm.prank(address(s.pointerAuth));
         vm.expectRevert(ProvianKernelOwnerGuard.UnauthorizedGuardCall.selector);
         guard.scheduleBootstrapAdminRotation(address(0xBEEF));
@@ -377,7 +380,15 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         guard.executeBootstrapAdminRotation();
         assertEq(s.kernel.BOOTSTRAP_ADMIN(), nextEoa);
 
-        // After cryptographic break: EOA nextAdmin rejected, only ProvianHashAccount accepted.
+        assertEq(s.verifier.BOOTSTRAP_ADMIN(), nextEoa);
+        assertEq(s.kernel.restorationAuthority(), nextEoa);
+        vm.prank(ADMIN);
+        vm.expectRevert(ProvianRecourseEligibilityVerifier.OnlyBootstrapAdmin.selector);
+        s.verifier.appointBatchApprover(ADMIN);
+        vm.prank(nextEoa);
+        s.verifier.appointBatchApprover(address(123));
+        assertEq(s.verifier.batchApprover(), address(123));
+
         Stack memory brk = _deployStack(true, bytes32(0), 0, 0);
         ProvianKernelOwnerGuard brkGuard = brk.kernel.ownerGuard();
         vm.prank(address(brk.pointerAuth));
@@ -393,7 +404,7 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         assertEq(brk.kernel.BOOTSTRAP_ADMIN(), address(nextHashAdmin));
     }
 
-    function testSettlementResolvesLivePointerAcrossSlot8Swap() public {
+    function testSettlementRefusesPoolReplacement() public {
         Stack memory s = _deployStack(false, bytes32(0), 0, 0);
         assertEq(address(s.settlement.kernel()), address(s.kernel));
         assertEq(s.settlement.pool(), address(s.pool));
@@ -410,16 +421,122 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         nextHashes[8] = address(pool2).codehash;
         uint256 rev = s.pointer.revision();
         vm.prank(address(s.pointerAuth));
+        vm.expectRevert(ProvianProtocolPointerV2.KernelChangeRequiresPublish.selector);
         s.pointer.scheduleModuleChange(rev, nextTargets, nextHashes);
-        vm.warp(block.timestamp + 7 days);
-        vm.prank(address(s.pointerAuth));
-        s.pointer.executeModuleChange(rev, nextTargets, nextHashes);
-
-        assertEq(s.settlement.pool(), address(pool2));
-        assertEq(address(s.settlement.kernel()), address(s.kernel));
+        assertEq(s.settlement.pool(), address(s.pool));
     }
 
-    function testHolderSignatureKinds0To3AndProtocolRejection() public {
+    function testRecoveryExecutionRejectsWrongHolderBeforeChangingEitherRegistry() public {
+        _exerciseOwner(0);
+        _exerciseOwner(2);
+        _exerciseOwner(3);
+    }
+
+    function testZeroBalanceBreakNeedsRealHolderSignatureAndFinishes() public {
+        Stack memory s = _deployStack(true, bytes32(0), 0, 0);
+        vm.mockCall(s.mockPrev, abi.encodeWithSignature("registryOperator()"), abi.encode(address(0xB101)));
+        vm.mockCall(address(0xB101), abi.encodeWithSignature("pointer()"), abi.encode(address(s.pointer)));
+        vm.mockCall(address(0xB101), abi.encodeWithSignature("boundBlock(address)"), abi.encode(uint256(0)));
+        vm.mockCall(s.mockPrev, abi.encodeWithSignature("ownerAuthorization()"), abi.encode(address(0xB102)));
+        vm.mockCall(address(0xB102), abi.encodeWithSignature("breakOrigin()"), abi.encode(address(0)));
+        RecourseOwnerAuthorization.OwnerProof memory proof;
+        proof.publicKey = slhPublic(5);
+        proof.signingRoot = sha256(proof.publicKey);
+        proof.recoverySecret = sha256("secret TEST ONLY");
+        proof.nextCommitment = sha256("next TEST ONLY");
+        proof.nextSigningRoot = sha256(slhPublic(6));
+        ProvianRestorationAuthorization.BreakRestoration memory r;
+        r.identity = sha256("zero holder");
+        r.originalCommitment = sha256(abi.encodePacked(proof.recoverySecret, proof.signingRoot));
+        r.destinationKeyRoot = sha256(slhPublic(4));
+        r.destination = new ProvianHashAccount(r.destinationKeyRoot);
+        r.destinationNonce = sha256("holder nonce");
+        r.destinationExpiresAtMs = (block.timestamp+60)*1000;
+        s.authorization.registerBreakOwner(r.identity,0,proof.recoverySecret,proof.signingRoot,r.snapshotProof);
+        bytes32 op = sha256(abi.encode("Provian cryptographic break", r.identity, r.amount,
+            address(r.destination), r.destinationKeyRoot, s.mockPrev, uint256(100)));
+        (,proof.signature) = slhSign(5,s.authorization.ownerAuthorizationDigest(r.identity,op,proof.nextCommitment,proof.nextSigningRoot));
+        bytes32 holder = s.registry.recoveredBindingDigest(r.identity,address(r.destination),address(s.kernel),
+            r.destinationNonce,r.destinationExpiresAtMs);
+        address authority = s.kernel.restorationAuthority();
+        for (uint256 i; i<2; ++i) {
+            (bytes memory pk,bytes memory sig) = slhSign(i==0 ? 3 : 4,r.destination.signatureDigest(holder));
+            r.destinationSignature = abi.encodePacked(pk,sig);
+            bytes memory payload = abi.encode(uint8(1),abi.encode(r));
+            vm.prank(authority);
+            if (i==0) vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
+            s.ownerGuard.executeRestoration(abi.encodeCall(s.authorization.execute,(r.identity,op,proof,payload)));
+            assertEq(s.registry.ownerOf(address(r.destination)),i==0 ? bytes32(0) : r.identity);
+            assertEq(s.ownerGuard.kernelRestoredIdentity(r.identity),i==1);
+            assertEq(s.authorization.restoredIdentity(r.identity),i==1);
+            assertEq(s.kernel.totalSupply(),0);
+        }
+    }
+
+    function _exerciseOwner(uint8 kind) private {
+        Stack memory s = _deployStack(false, bytes32(0), 0, 0);
+        address owner = vm.addr(800);
+        address destination = vm.addr(801);
+        uint256 expiry = (block.timestamp + 60) * 1000;
+        RecourseOwnerAuthorization.OwnerProof memory proof;
+        proof.publicKey = slhPublic(5);
+        proof.signingRoot = sha256(proof.publicKey);
+        proof.recoverySecret = sha256("secret TEST ONLY");
+        proof.nextCommitment = sha256("next TEST ONLY");
+        proof.nextSigningRoot = sha256(slhPublic(6));
+        bytes32 id = s.registry.addressBinding(owner);
+        ProvianOwnershipRegistry.Binding memory b = ProvianOwnershipRegistry.Binding(id, owner,
+            sha256(abi.encodePacked(proof.recoverySecret, proof.signingRoot)), proof.signingRoot,
+            address(s.kernel), sha256("owner"), expiry);
+        bytes32 digest = s.registry.bindingDigest(b);
+        s.registry.bind(b, _sig(800,digest), _sig(ATTESTOR_KEY,digest), 1);
+        bytes32 nonce = sha256("nonce");
+        bytes32 holder = s.registry.recoveredBindingDigest(id, destination, address(s.kernel), nonce, expiry);
+        bytes32 op;
+        bytes memory body;
+        bytes memory badBody;
+        if (kind == 0) {
+            IRecourseRestorationTypes.Reversal memory r;
+            r.request = sha256("request");
+            r.identity = id;
+            r.destination = destination;
+            r.poolShortfall = 1;
+            r.evidenceHash = sha256("evidence");
+            r.observationAccounts = new address[](1);
+            r.observationAccounts[0] = owner;
+            r.observationSequences = new uint256[](1);
+            op = sha256(abi.encode("Provian theft reversal",r));
+            ProvianOwnershipRegistry.TheftEvidence memory e = ProvianOwnershipRegistry.TheftEvidence(
+                address(s.kernel), op, id, owner, block.number, sha256("block"), sha256("member"), 1, 0, 1);
+            vm.roll(block.number + 1);
+            s.registry.admitTheftEvidence(e,_sig(ATTESTOR_KEY,s.registry.evidenceDigest(e)));
+            body = abi.encode(r,1,nonce,expiry,_sig(801,holder));
+            badBody = abi.encode(r,1,nonce,expiry,_sig(800,holder));
+        } else if (kind == 2) {
+            op = sha256(abi.encode("Provian ownership recovery",id,destination));
+            body = abi.encode(id,destination,1,nonce,expiry,_sig(801,holder));
+            badBody = abi.encode(id,destination,1,nonce,expiry,_sig(800,holder));
+        } else {
+            IRecourseRestorationTypes.RestorationIntent memory intent = IRecourseRestorationTypes.RestorationIntent(
+                sha256(abi.encode(id)),id,destination,sha256("verified loss"),1);
+            op = sha256(abi.encode("Provian bounded restoration intent",intent));
+            body = abi.encode(intent,1,nonce,expiry,_sig(801,holder));
+            badBody = abi.encode(intent,1,nonce,expiry,_sig(800,holder));
+        }
+        (,proof.signature) = slhSign(5,s.authorization.ownerAuthorizationDigest(id,op,proof.nextCommitment,proof.nextSigningRoot));
+        for (uint256 i; i<2; ++i) {
+            bytes memory payload = abi.encode(kind, i==0 ? badBody : body);
+            vm.prank(ADMIN);
+            if (i==0) vm.expectRevert(ProvianOwnershipRegistry.InvalidBinding.selector);
+            if (kind==0) s.ownerGuard.executeRestoration(abi.encodeCall(s.authorization.execute,(id,op,proof,payload)));
+            else s.authorization.execute(id,op,proof,payload);
+            assertEq(s.registry.ownerOf(destination), i==0 ? bytes32(0) : id);
+            assertEq(s.pool.ownerOf(destination), i==0 ? bytes32(0) : id);
+            assertEq(s.authorization.ownerAuthorizationNonce(id),i);
+        }
+    }
+
+    function testInitialBindingSignaturesAndProtocolRejection() public {
         Stack memory s = _deployStack(false, bytes32(0), 0, 0);
         uint256 holderKey = 0x778899;
         address holderEoa = vm.addr(holderKey);
@@ -468,6 +585,22 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         s.registry.bind(bProto, _sig(holderKey, dp), _sig(ATTESTOR_KEY, dp), rev);
     }
 
+    function testDustCannotConsumeProjectSeatsAndRemainderCanClose() public {
+        MockPVT token = new MockPVT();
+        ProvianRecourseProjectPool p = new ProvianRecourseProjectPool(
+            ADMIN,address(0xFEE),address(new MockUSDC()),address(token),address(new DummyEpochClock()));
+        bytes32 id = sha256("project");
+        p.createPool(id, address(0xCAFE), 100 ether, block.timestamp+1 days, ProvianRecourseProjectPool.Currency.PVT);
+        token.mint(address(this),100 ether);
+        token.approve(address(p),100 ether);
+        vm.expectRevert(ProvianRecourseProjectPool.InvalidAmount.selector);
+        p.contribute(id,1);
+        p.contribute(id,100 ether - 1);
+        token.mint(address(177),1);
+        vm.startPrank(address(177)); token.approve(address(p),1); p.contribute(id,1); vm.stopPrank();
+        assertEq(token.balanceOf(address(p)),100 ether);
+    }
+
     function testInstitutionFixesPromiseBondCourtAndX402() public {
         MockUSDC usdc = new MockUSDC();
         MockPVT pvt = new MockPVT();
@@ -514,11 +647,21 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         pvt.mint(address(court), 300e18);
         vm.prank(address(dummyEscrow));
         court.fundEscrowDisputeReward(eid, 300e18);
-        vm.warp(block.timestamp + court.UNASSIGNED_REWARD_BURN_DELAY());
+        address arb = address(0xAB1);
+        vm.prank(ADMIN); court.assignPanel(eid,[arb,address(0xAB2),address(0xAB3)]);
+        uint256 collateral = court.arbitratorCollateral();
+        pvt.mint(arb,collateral);
+        vm.startPrank(arb); pvt.approve(address(court),collateral); court.postEscrowCollateral(eid); vm.stopPrank();
+        assertEq(pvt.balanceOf(arb),0);
+        vm.warp(block.timestamp + court.UNASSIGNED_REWARD_BURN_DELAY() + 60 days);
         court.burnUnclaimableEscrowReward(eid);
         assertTrue(court.escrowRewardSwept(keccak256(abi.encode(uint8(1), eid))));
         vm.expectRevert(ProvianRecourseCourt.RewardAlreadySwept.selector);
         court.burnUnclaimableEscrowReward(eid);
+
+        court.settleArbitratorCollateral(1,eid,0);
+        assertEq(pvt.balanceOf(arb),collateral);
+        assertEq(court.getPostedAmount(1,eid,0),0);
 
         // X402FeeSettler: ZeroPaymentAmount on 0 amount Permit2 settlement.
         ProvianX402FeeSettler settler = new ProvianX402FeeSettler(
@@ -644,7 +787,7 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         assertEq(reg12.ownerOf(address(newAcct)), b.identity);
     }
 
-    function testStatefulSameKernelSlot8SwapMigratesReserves() public {
+    function testSameKernelSlot8SwapCannotMoveReserves() public {
         Stack memory s = _deployStack(false, bytes32(0), 0, 0);
         _armStack(s);
         deal(address(s.kernel), address(s.pool), 50 ether);
@@ -659,36 +802,30 @@ contract PVT11SecurityAndModulesTest is SlhTestSigner {
         bytes32 l1 = sha256(abi.encode("Provian pool succession", address(s.pool), cutoff, uint8(1), sha256(d1)));
         bytes32 root = _pair(l0, l1);
 
+        vm.expectRevert(ProvianMemberRecoursePool.InvalidInput.selector);
+        new ProvianMemberRecoursePool(
+            ProvianPVT9(address(s.kernel)), s.pointer, rule2,
+            RecoursePoolHistory.PoolSnapshot(address(s.pool), cutoff, root, 2, false));
+        // Even an otherwise valid empty deployment cannot take the slot.
         ProvianMemberRecoursePool pool2 = new ProvianMemberRecoursePool(
-            ProvianPVT9(address(s.kernel)),
-            s.pointer,
-            rule2,
-            RecoursePoolHistory.PoolSnapshot(address(s.pool), cutoff, root, 2, false)
-        );
-        bytes32[] memory p0 = new bytes32[](1); p0[0] = l1;
-        bytes32[] memory p1 = new bytes32[](1); p1[0] = l0;
-        pool2.importPoolState(0, d0, p0);
-        pool2.importPoolState(1, d1, p1);
-
+            ProvianPVT9(address(s.kernel)), s.pointer, rule2,
+            RecoursePoolHistory.PoolSnapshot(address(0), 0, bytes32(0), 0, false));
         (,, address[13] memory nextTargets, bytes32[13] memory nextHashes) = s.pointer.current();
         nextTargets[8] = address(pool2);
         nextHashes[8] = address(pool2).codehash;
         uint256 rev = s.pointer.revision();
         vm.prank(address(s.pointerAuth));
+        vm.expectRevert(ProvianProtocolPointerV2.KernelChangeRequiresPublish.selector);
         s.pointer.scheduleModuleChange(rev, nextTargets, nextHashes);
+        deal(address(s.kernel), address(s.pool), 51 ether);
         vm.warp(block.timestamp + 7 days);
         vm.prank(address(s.pointerAuth));
+        vm.expectRevert(ProvianProtocolPointerV2.NoPendingModuleChange.selector);
         s.pointer.executeModuleChange(rev, nextTargets, nextHashes);
-
+        assertEq(s.pointer.component(8), address(s.pool));
+        assertEq(s.kernel.balanceOf(address(s.pool)), 51 ether);
+        assertEq(s.kernel.balanceOf(address(pool2)), 0);
         vm.expectRevert(RecoursePoolHistory.InvalidPoolHistory.selector);
         pool2.activatePoolHistory();
-
-        s.pool.migrateRetiredReserve();
-        assertEq(s.kernel.balanceOf(address(s.pool)), 0);
-        assertEq(s.kernel.balanceOf(address(pool2)), 50 ether);
-
-        pool2.activatePoolHistory();
-        assertTrue(pool2.poolHistoryReady());
-        assertEq(pool2.availableReserve(), 50 ether);
     }
 }

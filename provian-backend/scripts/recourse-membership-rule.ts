@@ -8,6 +8,7 @@ import { recourseMembershipSigningBytes, recourseMembershipRuleHash, parseRecour
   verifyRecourseMembershipRule } from '../src/core/recourse/membership-rule';
 import { decodeOpenSshEd25519PublicKey, type SshApprovalSignature } from '../src/core/pvt/policy/approval-signature';
 import { APPROVED_MONETARY_ACTIVATION_SIGNATURE } from '../src/core/pvt/policy/approved-monetary-activation-approval';
+import { membershipRuleDomain } from '../src/core/recourse/membership-rule';
 import { PROTOCOL_POINTER_PIN } from '../src/core/protocol/pointer-pin.generated';
 
 const [mode, source, output, signaturePath] = process.argv.slice(2);
@@ -18,7 +19,9 @@ if (!PROTOCOL_POINTER_PIN.address) throw new Error('protocol_pointer_not_deploye
 const sourceValue: unknown = JSON.parse(readFileSync(resolve(source), 'utf8'));
 const rule = parseRecourseMembershipRule(mode === 'verify-signed'
   ? (sourceValue && typeof sourceValue === 'object' && 'rule' in sourceValue ? sourceValue.rule : null) : sourceValue);
-if (rule.pointer !== PROTOCOL_POINTER_PIN.address.toLowerCase()) throw new Error('recourse_rule_pointer_mismatch');
+const expected = mode === 'verify-signed'
+  ? membershipRuleDomain(recourseMembershipRuleHash(rule), PROTOCOL_POINTER_PIN.address) : PROTOCOL_POINTER_PIN.address;
+if (rule.pointer !== expected.toLowerCase()) throw new Error('recourse_rule_pointer_mismatch');
 const bytes = recourseMembershipSigningBytes(rule);
 if (mode === 'prepare') {
   writeFileSync(resolve(output), bytes);
@@ -30,7 +33,7 @@ if (mode === 'prepare') {
   const signature: SshApprovalSignature | undefined = mode === 'verify-signed' ? undefined : { scheme: 'sshsig-ed25519', signer_identity: 'frank', namespace: 'provian-pvt-policy',
     public_key_sha256: publicKeySha256, armored_signature: readFileSync(resolve(signaturePath), 'utf8') };
   const record = verifyRecourseMembershipRule(mode === 'verify-signed' ? sourceValue : { rule, ruleHash: recourseMembershipRuleHash(rule), signature },
-    PROTOCOL_POINTER_PIN.address, { signerIdentity: 'frank', namespace: 'provian-pvt-policy', openSshPublicKey, publicKeySha256 });
+    expected, { signerIdentity: 'frank', namespace: 'provian-pvt-policy', openSshPublicKey, publicKeySha256 });
   writeFileSync(resolve(output), `${JSON.stringify(record, null, 2)}\n`);
 }
 console.log(JSON.stringify({ ruleHash: recourseMembershipRuleHash(rule), mode }));

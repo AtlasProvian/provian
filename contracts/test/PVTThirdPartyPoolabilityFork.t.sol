@@ -198,7 +198,7 @@ contract PVTThirdPartyPoolabilityForkTest is Test {
     uint160 internal sqrtPrice1PvtPerUsdc;
 
     function setUp() public {
-        vm.createSelectFork(vm.envOr("BASE_RPC_URL", string("https://mainnet.base.org")));
+        vm.createSelectFork(vm.envOr("PVT11_FORK_RPC_URL", vm.envOr("BASE_RPC_URL", string("https://mainnet.base.org"))));
         require(block.chainid == 8453, "Fork tests require Base mainnet (chainId 8453)");
         PVT = LiveProtocol.component(LiveProtocol.KERNEL);
         kernel = ProvianRecourseKernel(PVT);

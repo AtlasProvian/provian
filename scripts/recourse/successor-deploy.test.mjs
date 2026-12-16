@@ -7,7 +7,7 @@ import { buildSuccessorPlan, batchSuccessorImports } from './successor-plan.mjs'
 import { readSuccessorArtifacts } from './successor-preflight.mjs';
 import { permanentPointerPlan, pointerRuntime, POINTER_CREATE2_FACTORY_CODE } from './permanent-pointer-plan.mjs';
 import { successorDeploymentSteps, successorDeploymentValidator } from './successor-deploy-cli.mjs';
-const root = new URL('../..', import.meta.url).pathname;
+const root = (process.env.PVT10_SOURCE_ROOT ?? new URL('../..', import.meta.url).pathname);
 const hash = n => '0x' + n.toString(16).padStart(64, '0');
 function fixture() {
   const facts = successorFixture(), artifacts = readSuccessorArtifacts(root);

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { zeroPadValue, toBeHex, keccak256 } from 'ethers';
 import template from './restoration-executor-runtime.generated.json';
-import held from './__test-helpers__/held-restoration-executor.json';
+import held from './__test-helpers__/held-pvt11-restoration-executor.json';
 import { authenticateRestorationExecutor, decodeRestorationExecutorRuntime, type RestorationExecutorRuntimePort } from './restoration-executor-runtime';
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}`, h = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
 const word = (value: string | number) => zeroPadValue(typeof value === 'number' ? toBeHex(value) : value, 32);
@@ -17,17 +17,18 @@ function runtime(overrides: Partial<Record<Name, string>> = {}): string {
   }
   return output;
 }
-// These cases authenticate against the compiled contracts in contracts/out, which a
-// local `forge build --root contracts` produces and the local gate requires. The nightly
+// These cases authenticate against the compiled contracts in the isolated production build, which a
+// local `scripts/recourse/build-pvt11.sh` produces and the local gate requires. The nightly
 // CI runner does not compile the contracts, so there, and only there, they are skipped.
 const COMPILED = ['ProvianRestorationAuthorization', 'ProvianHashAccountFactory'];
-const compiledPresent = COMPILED.every(name => existsSync(resolve(__dirname, `../../../../contracts/out/${name}.sol/${name}.json`)));
+const build = existsSync(resolve(__dirname, '../../../../contracts/out-pvt11')) ? 'out-pvt11' : 'out';
+const compiledPresent = COMPILED.every(name => existsSync(resolve(__dirname, `../../../../contracts/${build}/${name}.sol/${name}.json`)));
 const skipCompiled = !compiledPresent && process.env.CI === 'true';
 if (skipCompiled) console.warn('SKIPPED in CI: restoration executor cases need compiled contracts (contracts/out absent). '
   + 'They run in the local gate after `forge build --root contracts`.');
 const compiledTest = skipCompiled ? test.skip : test;
 function compiled(name: string): string {
-  const artifact = JSON.parse(readFileSync(resolve(__dirname, `../../../../contracts/out/${name}.sol/${name}.json`), 'utf8')) as { deployedBytecode: { object: string } };
+  const artifact = JSON.parse(readFileSync(resolve(__dirname, `../../../../contracts/${build}/${name}.sol/${name}.json`), 'utf8')) as { deployedBytecode: { object: string } };
   return artifact.deployedBytecode.object;
 }
 /**
@@ -36,7 +37,7 @@ function compiled(name: string): string {
  * different variant of the helpers it embeds, so the helper hashes are checked against the
  * held bytes, never against whatever a local build last wrote to contracts/out.
  */
-const HELD_EXECUTOR_CREATION_HASH = '0x4659d43f9bb6b298c985904589524ec18ce5f2ee22fa81683c721a5bf8a84d7b';
+const HELD_EXECUTOR_CREATION_HASH = '0x3d3e8e830ef8ef00883a1f0738c99e3277f6367ea4cd3f1b85cce2f34790aada';
 function embeddedFactory(creation: string = held.creation): string {
   expect(keccak256(creation)).toBe(HELD_EXECUTOR_CREATION_HASH);
   // The held executor is this exact implementation.
@@ -62,7 +63,7 @@ function fixture() {
   return { codes, port };
 }
 compiledTest('compiled runtime and actual factory helpers authenticate with repeated immutable sites', async () => {
-  expect(template.runtime).toBe(compiled('ProvianRestorationAuthorization'));
+  expect(keccak256(compiled('ProvianRestorationAuthorization'))).toBe(keccak256(template.runtime));
   const { port } = fixture(); await authenticateRestorationExecutor(a(2), a(1), h(30), port);
   expect(port.code).toHaveBeenCalledWith(a(4), h(30));
 });
@@ -94,7 +95,7 @@ compiledTest('ordinary inheritance authenticates the prior executor instead of t
 });
 test('the trusted factory is read from the held executor bytes, never from a fresh build', () => {
   expect(keccak256(embeddedFactory())).toBe(template.hashAccountFactoryHash);
-  // A fresh compile embeds a different helper variant: it is refused, not silently trusted.
+  // A substitution in the held helper must invalidate the creation hash.
   const fresh = held.creation.replace(embeddedFactory().slice(2, 202), '00'.repeat(100));
   expect(() => embeddedFactory(fresh)).toThrow();
 });

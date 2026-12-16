@@ -39,7 +39,7 @@ test('fresh reconstruction compares every executable field and a nonempty moneta
   assert.throws(() => assertFreshSuccessorPlan(buildSuccessorPlan(empty), empty), /empty_population/);
 });
 test('current artifact loader binds a nonempty compilation to all its source files', () => {
-  const root = new URL('../..', import.meta.url).pathname, artifacts = readSuccessorArtifacts(root);
+  const root = (process.env.PVT10_SOURCE_ROOT ?? new URL('../..', import.meta.url).pathname), artifacts = readSuccessorArtifacts(root);
   assert.ok(Object.keys(artifacts).length >= 18);
   for (const artifact of Object.values(artifacts)) {
     assert.ok(Object.keys(artifact.metadata.sources).length > 0);

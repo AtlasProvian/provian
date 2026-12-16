@@ -141,7 +141,7 @@ export async function readPrivateMembershipSuccession(db: Firestore, ownerIdenti
   if (account && account.pendingReservation !== null) {
     const p = await db.collection(C.reservations).doc(account.pendingReservation).get(), r = p.get('reservation') as PrivateMembershipReservation;
     if (!p.exists || p.get('status') !== 'pending' || !r || r.id !== account.pendingReservation || r.ownerIdentity !== ownerIdentity
-      || r.domain.pointer !== pointer.toLowerCase() || r.domain.pool !== cutoff.pool || r.domain.kernel !== cutoff.kernel
+      || r.domain.pointer !== before.pointer.toLowerCase() || r.domain.pool !== cutoff.pool || r.domain.kernel !== cutoff.kernel
       || (r.checkpoint.block < cutoff.block && (!cutoffScan || cutoffScan.receipts.some(receipt => membershipReceiptMatchesReservation(receipt,r))))) return fail('pending_reconciliation');
     if (r.kind === 'issuance' && r.checkpoint.block < cutoff.block) {
       const at = { blockHash: cutoff.blockHash, requireCanonical: true };
@@ -204,7 +204,7 @@ export async function readPrivateMembershipSuccession(db: Firestore, ownerIdenti
   }
   // Continuity begins at the chain activation, not when this relay catches up.
   // Complete pointer revision replay refuses an omitted publication event.
-  let revision = before.revision, lastManifest = before.manifestHash, publication: { block: number; blockHash: string; logIndex: number } | null = null;
+  let revision = before.pointer === next.pointer ? before.revision : 0n, lastManifest = before.manifestHash, publication: { block: number; blockHash: string; logIndex: number } | null = null;
   lastBlock = cutoff.block; lastIndex = -1;
   for (let start = cutoff.block + 1; start <= block; start += 500) {
     const end = Math.min(start + 499, block);

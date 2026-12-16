@@ -34,6 +34,9 @@ contract MemberAuthorizationMock {
 contract MemberTokenMock {
     address public immutable BOOTSTRAP_ADMIN;
     address public restorationAuthority;
+    function ownerGuard() external view returns(address) { return address(this); }
+    function predecessorSource() external pure returns(address) { return address(0x5555); }
+    function activeAdmin() external view returns (address) { return BOOTSTRAP_ADMIN; }
     MemberAuthorizationMock public ownerAuthorization;
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;

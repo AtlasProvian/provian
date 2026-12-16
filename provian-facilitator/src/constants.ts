@@ -21,7 +21,7 @@ export const BASE_USDC_EIP712 = { name: 'USD Coin', version: '2' } as const;
  * has retired stops settling without a code change. PVT has no EIP-3009 → paid through x402's
  * Permit2 path.
  */
-export const BASE_PROTOCOL_POINTER = '0xf641c227b328b10a9da4ddb1f12b698914c4cf7d' as const;
+export const BASE_PROTOCOL_POINTER = '0x73aea738b6842acd9d14fae4ccac34e7263fb34b' as const;
 /** The pointer slot that names the live PVT token. */
 export const POINTER_SLOT_PVT = 0n;
 /** The facilitator's Base gas EOA: the settler's operator AND its fee recipient. */

@@ -32,3 +32,7 @@ dist/
 .new-admin-key
 .foundation-treasury-key.json
 *.key
+
+# Isolated PVT deployment build
+out-pvt11/
+cache-pvt11/

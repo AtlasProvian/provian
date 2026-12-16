@@ -38,14 +38,12 @@ import {IPVT9EligibilityVerifier} from "./interfaces/IPVT9Verifiers.sol";
  * identical denials, so returning `false` is a complete denial — it reverts the whole
  * settlement (`ProvianRecourseKernel._requireTrueVerifierResult`).
  *
- * Configuration is immutable. A new eligibility policy version means deploying a new
- * verifier and calling `scheduleEligibilityVerifier` on the kernel for a future epoch,
- * which is the kernel's own designed path; it is not an in-place upgrade.
+ * The verifier changes only at kernel succession.
  */
 contract ProvianRecourseEligibilityVerifier is IPVT9EligibilityVerifier {
     /// @notice Sole administrator. Identical to `ProvianRecourseKernel.BOOTSTRAP_ADMIN` by
     /// construction, so the verifier answers to exactly the same principal as the kernel.
-    address public immutable BOOTSTRAP_ADMIN;
+    function BOOTSTRAP_ADMIN() external view returns (address) { return KERNEL.BOOTSTRAP_ADMIN(); }
 
     /// @dev Mirrors of the kernel's private domain separators. Every one of these is
     /// cross-checked against the kernel's own hashing functions on each approval, so a
@@ -126,7 +124,7 @@ contract ProvianRecourseEligibilityVerifier is IPVT9EligibilityVerifier {
     error KernelDerivationMismatch();
 
     modifier onlyBootstrapAdmin() {
-        if (msg.sender != BOOTSTRAP_ADMIN) revert OnlyBootstrapAdmin();
+        if (msg.sender != KERNEL.activeAdmin()) revert OnlyBootstrapAdmin();
         _;
     }
 
@@ -143,7 +141,6 @@ contract ProvianRecourseEligibilityVerifier is IPVT9EligibilityVerifier {
     }
 
     constructor(ProvianRecourseKernel kernel, bytes32 configurationId, uint64 configurationVersion) {
-        BOOTSTRAP_ADMIN = kernel.BOOTSTRAP_ADMIN();
         // The kernel's own `_requireConfiguredVerifier` rejects a zero id or version, so a
         // deployment that could never be scheduled is refused at construction instead.
         if (address(kernel) == address(0) || address(kernel).code.length == 0) revert InvalidConfiguration();

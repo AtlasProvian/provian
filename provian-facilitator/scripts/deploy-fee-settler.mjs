@@ -21,7 +21,7 @@ import { base } from 'viem/chains';
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const GAS_WALLET = '0xA37fC594E98e951571C771C9e77CDC73f67d3efB';
 const PERMIT2_PROXY = '0x402085c248EeA27D92E8b30b2C58ed07f9E20001';
-const POINTER = '0xf641c227b328b10a9da4ddb1f12b698914c4cf7d';
+const POINTER = '0x73aea738b6842acd9d14fae4ccac34e7263fb34b';
 const MAX_FEE = 50_000n;
 
 const abi = [
