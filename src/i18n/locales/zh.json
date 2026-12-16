@@ -5472,6 +5472,10 @@
     "unlock": {
       "title": "打开你的钱包",
       "presenceTitle": "确认是你本人",
+      "revealHint": "要显示助记词，请输入钱包 PIN 码并再次验证。如果出现二维码，请用保存了此通行密钥的手机扫码并在手机上确认。",
+      "pickHint": "验证失败。请将手机放在附近，开启蓝牙，然后选择此钱包的通行密钥。",
+      "pick": "选择已保存的通行密钥",
+      "otherWallet": "该通行密钥属于另一个钱包。请选择之前在这里使用的密钥。",
       "revealTitle": "显示你的恢复助记词",
       "moveTitle": "转移你的钱包",
       "hint": "使用此钱包的通行密钥：Touch ID、Face ID、Windows Hello 或安全密钥。",

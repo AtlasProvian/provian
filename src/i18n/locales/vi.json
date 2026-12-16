@@ -5471,6 +5471,10 @@
     "unlock": {
       "title": "Mở ví của bạn",
       "presenceTitle": "Xác nhận đó là bạn",
+      "revealHint": "Để xem các từ, hãy nhập mã PIN của ví và xác nhận lại. Nếu có mã QR, hãy quét bằng điện thoại đã lưu khoá truy cập này và phê duyệt trên điện thoại.",
+      "pickHint": "Xác nhận thất bại. Chọn khoá truy cập của ví này. Để điện thoại ở gần và bật Bluetooth.",
+      "pick": "Chọn khoá truy cập đã lưu",
+      "otherWallet": "Khoá này thuộc về ví khác. Chọn khoá bạn đã dùng ở đây.",
       "revealTitle": "Hiện cụm từ khôi phục của bạn",
       "moveTitle": "Chuyển ví của bạn",
       "hint": "Dùng khóa truy cập của ví này: Touch ID, Face ID, Windows Hello hoặc khóa bảo mật.",

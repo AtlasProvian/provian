@@ -5471,6 +5471,10 @@
     "unlock": {
       "title": "Open your wallet",
       "presenceTitle": "Confirm it's you",
+      "revealHint": "To show the words, enter your wallet PIN and confirm again. If a QR code appears, scan it with the phone that saved this passkey and approve on the phone.",
+      "pickHint": "Confirmation failed. Choose this wallet’s saved passkey. Keep your phone nearby with Bluetooth on.",
+      "pick": "Choose a saved passkey",
+      "otherWallet": "That passkey belongs to another wallet. Choose the one you used here.",
       "revealTitle": "Show your recovery phrase",
       "moveTitle": "Move your wallet",
       "hint": "Use this wallet's passkey: Touch ID, Face ID, Windows Hello or a security key.",

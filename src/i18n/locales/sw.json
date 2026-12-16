@@ -5471,6 +5471,10 @@
     "unlock": {
       "title": "Fungua pochi yako",
       "presenceTitle": "Thibitisha kuwa ni wewe",
+      "revealHint": "Ili kuona maneno, weka PIN ya pochi na uthibitishe tena. Msimbo wa QR ukionekana, uchanganue kwa simu iliyohifadhi ufunguo huu wa kuingia na uidhinishe kwenye simu.",
+      "pickHint": "Uthibitisho umeshindwa. Chagua ufunguo wa pochi hii. Weka simu karibu na uwashe Bluetooth.",
+      "pick": "Chagua ufunguo uliohifadhiwa",
+      "otherWallet": "Ufunguo huo ni wa pochi nyingine. Chagua uliotumia hapa.",
       "revealTitle": "Onyesha maneno yako ya urejesho",
       "moveTitle": "Hamisha pochi yako",
       "hint": "Tumia passkey ya pochi hii: Touch ID, Face ID, Windows Hello au ufunguo wa usalama.",

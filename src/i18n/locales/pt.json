@@ -5471,6 +5471,10 @@
     "unlock": {
       "title": "Abra sua carteira",
       "presenceTitle": "Confirme que é você",
+      "revealHint": "Para ver as palavras, digite o PIN da carteira e confirme novamente. Se aparecer um código QR, leia-o com o celular que salvou a chave de acesso e aprove no celular.",
+      "pickHint": "Falha na confirmação. Escolha a chave desta carteira. Mantenha o celular por perto com o Bluetooth ligado.",
+      "pick": "Escolher uma chave salva",
+      "otherWallet": "Essa chave é de outra carteira. Escolha a que usou aqui.",
       "revealTitle": "Mostre sua frase de recuperação",
       "moveTitle": "Mova sua carteira",
       "hint": "Use a chave de acesso desta carteira: Touch ID, Face ID, Windows Hello ou uma chave de segurança.",

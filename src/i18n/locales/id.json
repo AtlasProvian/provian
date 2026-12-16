@@ -5471,6 +5471,10 @@
     "unlock": {
       "title": "Buka dompet Anda",
       "presenceTitle": "Konfirmasi bahwa ini Anda",
+      "revealHint": "Untuk melihat kata-kata, masukkan PIN dompet dan konfirmasi lagi. Jika muncul kode QR, pindai dengan ponsel yang menyimpan kunci sandi ini dan setujui di ponsel.",
+      "pickHint": "Konfirmasi gagal. Pilih kunci sandi dompet ini. Dekatkan ponsel dan aktifkan Bluetooth.",
+      "pick": "Pilih kunci sandi tersimpan",
+      "otherWallet": "Kunci sandi itu milik dompet lain. Pilih yang Anda gunakan di sini.",
       "revealTitle": "Tampilkan frasa pemulihan Anda",
       "moveTitle": "Pindahkan dompet Anda",
       "hint": "Gunakan passkey dompet ini: Touch ID, Face ID, Windows Hello, atau kunci keamanan.",

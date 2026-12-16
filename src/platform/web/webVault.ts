@@ -268,11 +268,15 @@ function waitFor(failures: number): number {
  * Open the vault with the passkey and the PIN. Call from a click handler: Safari only shows the
  * passkey sheet in response to a user gesture, so the passkey is asked for first.
  */
-export async function unlockVault(pin: string, assertion?: PasskeyAssertion): Promise<void> {
+export async function unlockVault(pin: string, assertion?: PasskeyAssertion | 'picker'): Promise<void> {
     const record = readVault();
     if (!record) throw new VaultMissingError();
     if (record.lockedUntil && record.lockedUntil > Date.now()) throw new VaultLockedOutError(record.lockedUntil);
-    const passkey = assertion ?? await getPasskey({ allow: [fromB64Url(record.credentialId)] });
+    const passkey = assertion === 'picker'
+        ? await getPasskey()
+        : assertion ?? await getPasskey({ allow: [fromB64Url(record.credentialId)] });
+    // A browser picker can return another Provian wallet. Reject it before spending a PIN attempt.
+    if (toB64Url(passkey.credentialId) !== record.credentialId) throw new WrongWalletPasskeyError();
     const secret = secretFor(record, passkey);
     let dekRaw: Uint8Array;
     try {
@@ -291,6 +295,10 @@ export async function unlockVault(pin: string, assertion?: PasskeyAssertion): Pr
     void requestPersistentStorage();
     state = { dek, prf: secret, pin, verifiedAt: Date.now() };
     notify();
+}
+
+export class WrongWalletPasskeyError extends Error {
+    constructor() { super('wrong_wallet_passkey'); }
 }
 
 /** A fresh passkey check while the vault is open (each sensitive action, like Face ID per action on the phone). */
