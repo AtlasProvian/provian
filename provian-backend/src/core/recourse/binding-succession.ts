@@ -5,7 +5,7 @@ import { getOperatorBoundRpcLegs } from '../onchain/rpc-provider';
 import { rpcChainFactsEqual } from '../onchain/rpc-chain-facts';
 import { ARCHIVE_POINTER, resolveHistoricalProtocolDeployment, type PointerRpc } from '../protocol/pointer';
 import { PROTOCOL_POINTER_PIN } from '../protocol/pointer-pin.generated';
-import { createRecourseChainPort, snapshotRegisteredBalance } from './chain-ledger';
+import { createRecourseChainPort, predecessorLedger, snapshotRegisteredBalance, type FinalizedKernelHistory } from './chain-ledger';
 import { persistLedgerEvents, type LedgerCheckpoint } from './ledger-store';
 import { RECOURSE_COLLECTIONS as R, type RegisteredAddress } from './ownership';
 import { reconcilePrivateMembershipDomain } from './private-membership-domain';
@@ -66,7 +66,8 @@ export async function verifyBindingCohort(db:Firestore, cohort:BindingCohort, ap
 
 /** Run only after the pointer publication is final. The import mint is the
  * successor opening balance. It never counts again as this owner's earnings. */
-export async function carryConfirmedBindings(db: Firestore, boundary: BindingBoundary, apply: boolean, cohort: BindingCohort): Promise<number> {
+export async function carryConfirmedBindings(db: Firestore, boundary: BindingBoundary, apply: boolean, cohort: BindingCohort,
+  history?: FinalizedKernelHistory): Promise<number> {
   const { cutoff, cutoffHash, publication, publicationHash } = boundary;
   const pointer = PROTOCOL_POINTER_PIN.address, pin = PROTOCOL_POINTER_PIN.runtimeHash;
   const chain = createRecourseChainPort();
@@ -105,6 +106,7 @@ export async function carryConfirmedBindings(db: Firestore, boundary: BindingBou
   const rows = await db.collection(R.addresses).get();
   const owners = new Set<string>();
   const oldKernel = old.kernel.toLowerCase(), kernel = live.kernel.toLowerCase();
+  const predecessor = history ? await predecessorLedger(chain, history, oldKernel, cutoff, cutoffHash) : chain;
   let confirmed=0;
   const changes: Array<{ref: DocumentReference, b: Row, update: DocumentData}> = [];
   for (const row of rows.docs) {
@@ -122,7 +124,7 @@ export async function carryConfirmedBindings(db: Firestore, boundary: BindingBou
     }
     const c = b.checkpoint;
     const end = await snapshotRegisteredBalance({...b,boundBlock:c.block,boundBlockHash:c.blockHash,
-      openingBalanceAtomic:c.balanceAtomic},cutoff,chain);
+      openingBalanceAtomic:c.balanceAtomic},cutoff,predecessor);
     if (end.throughBlockHash !== cutoffHash || BigInt(end.balanceAtomic) !== await chain.balance(kernel,b.address,openingHash))
       return fail('balance');
     // Migration mints end before publication. Real transfers and burns in

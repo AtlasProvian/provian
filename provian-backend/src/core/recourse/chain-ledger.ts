@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 import { getOperatorBoundRpcLegs } from '../onchain/rpc-provider';
 import type { EconomicStateRpcLeg } from '../onchain/economic-state';
-import { getAgreedBaseLogs, readAgreedBaseBlockHash, ERC20_TRANSFER_TOPIC,
+import { getAgreedBaseLogs, normalizeLog, readAgreedBaseBlockHash, ERC20_TRANSFER_TOPIC,
   type CanonicalEconomicLog } from '../onchain/economic-discovery';
 import { registeredBalanceAt, type RegisteredAddress, type TransferEvent } from './ownership';
 
@@ -29,6 +29,50 @@ function decodeTransfer(log: CanonicalEconomicLog, kernel: string, address: stri
   if (sender !== address && recipient !== address) throw new Error('recourse_transfer_log_unrelated');
   return { block: log.blockNumber, blockHash: log.blockHash, transactionHash: log.transactionHash,
     logIndex: log.logIndex, from: sender, to: recipient, amountAtomic: BigInt(log.data).toString() };
+}
+
+export interface FinalizedKernelHistory {
+  readonly kernel: string;
+  readonly from: number;
+  readonly through: number;
+  readonly hash: string;
+  readonly logs: readonly unknown[];
+}
+
+/** Only the offline succession runner supplies this complete two-provider
+ * kernel scan. Keep the ordinary chain port for every state and header check,
+ * and for all successor transfers, including the publication block. */
+export async function predecessorLedger(chain: RecourseChainPort, history: FinalizedKernelHistory,
+  kernel: string, cutoff: number, cutoffHash: string): Promise<RecourseChainPort> {
+  const { from, through, hash } = history;
+  if (kernel !== history.kernel || !ADDRESS.test(kernel) || !Number.isSafeInteger(from) || from < 0
+    || through !== cutoff || from > cutoff || hash !== cutoffHash || !HASH.test(hash)
+    || await chain.finalizedBlock() < cutoff || await chain.blockHash(cutoff) !== hash) {
+    throw Error('recourse_history_scope');
+  }
+  const events: TransferEvent[] = [];
+  const seen = new Set<string>();
+  const positions = new Set<string>();
+  for (const raw of history.logs) {
+    const log = normalizeLog(raw);
+    if (log.address !== kernel || log.removed || log.blockNumber < from || log.blockNumber > cutoff)
+      throw Error('recourse_history_out_of_range');
+    if (log.topics[0] !== ERC20_TRANSFER_TOPIC) continue;
+    const key = log.transactionHash + ':' + log.logIndex;
+    const position = log.blockNumber + ':' + log.logIndex;
+    if (seen.has(key) || positions.has(position)) throw Error('recourse_transfer_log_duplicate');
+    seen.add(key);
+    positions.add(position);
+    if (log.topics.length !== 3) throw Error('recourse_transfer_log_invalid');
+    events.push(decodeTransfer(log, kernel, '0x' + log.topics[1].slice(26), from, cutoff));
+  }
+  events.sort((a, b) => a.block - b.block || a.logIndex - b.logIndex);
+  return { ...chain, async transfers(token, address, first, last) {
+    if (token !== kernel || !ADDRESS.test(address) || !Number.isSafeInteger(first)
+      || first < from || first > last || last !== cutoff || await chain.blockHash(cutoff) !== hash)
+      throw Error('recourse_history_scope');
+    return events.filter(e => e.block >= first && (e.from === address || e.to === address));
+  } };
 }
 
 /** Uses the existing guarded RPC transport, two independently operated providers and hash-pinned calls. */

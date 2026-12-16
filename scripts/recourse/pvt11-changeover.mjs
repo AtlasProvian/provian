@@ -79,7 +79,12 @@ export function mergedHistory(past,tail,boundary) {
 
 // The live cutoff comes exclusively from the canonical receipt, never a
 // preselected height, local clock, cached rehearsal or a transaction status.
-export async function prepareRetired({port,receipt,inputs,nonce,log}) {
+export async function prepareRetired(options) {
+  const {cutoff,input}=await rebuildRetired(options);
+  return {cutoff,input};
+}
+
+async function rebuildRetired({port,receipt,inputs,nonce,log}) {
   const {number}=await port.finalizedBlock();
   assert(number>=Number(receipt.blockNumber));
   const cutoff=await retirementCheckpoint(port,receipt,inputs.artifacts.ProvianRetiredRole);
@@ -89,7 +94,16 @@ export async function prepareRetired({port,receipt,inputs,nonce,log}) {
   const scoped={...port,logs:mergedHistory(past,port.logs,cutoff.block)};
   // Never let a scoped RPC wrapper silently replace the verified log population.
   delete scoped.withHistoricalSnapshot;
-  return {cutoff,input:await preparePVT11({...inputs,port:scoped,v1,cutoff,nonce,log})};
+  const input=await preparePVT11({...inputs,port:scoped,v1,cutoff,nonce,log});
+  // Only this fresh two-provider scan supplies predecessor events. Include
+  // retirement itself and require the full population used by the snapshot.
+  const kernel=cutoff.predecessor.toLowerCase();
+  assert.equal(kernel,input.ownerSnapshot.kernel.toLowerCase());
+  const logs=await scoped.logs(kernel,past.from,cutoff.block);
+  assert.equal(logs.length,input.plan.snapshot.counts.logs);
+  assert.equal(await port.blockHash(cutoff.block),cutoff.blockHash);
+  const history={kernel,from:past.from,through:cutoff.block,hash:cutoff.blockHash,logs};
+  return {cutoff,input,history};
 }
 
 export async function rehearsePVT11({archive,inputs,portNumber,holder,past,save,log,check,fundEscrow=false}) {
@@ -131,7 +145,7 @@ async function relayEvidence(settings,ownerSnapshot) {
   const cohort={kernel:ownerSnapshot.kernel.toLowerCase(),bindings:ownerSnapshot.state.bindings,
     confirmations:settings.holderConfirmations??{}};
   const db=scriptDb();
-  return {verify:applied=>verifyBindingCohort(db,cohort,applied),carry:(boundary,apply)=>carryConfirmedBindings(db,boundary,apply,cohort)};
+  return {verify:applied=>verifyBindingCohort(db,cohort,applied),carry:(boundary,apply,history)=>carryConfirmedBindings(db,boundary,apply,cohort,history)};
 }
 
 export async function verifyBeforeRetirement({inputs,port,settings,block,blockHash,v1}) {
@@ -146,12 +160,12 @@ export async function verifyBeforeRetirement({inputs,port,settings,block,blockHa
   return {count,inventory:result.institutions.digest,pool:result.poolSnapshot.root};
 }
 
-export async function migratePublishedBindings({settings,input,publication,apply=false}){
+async function migratePublishedBindings({settings,input,publication,history,apply=false}){
   const relay=await relayEvidence(settings,input.ownerSnapshot);
   const boundary={cutoff:input.plan.cutoff.number,cutoffHash:input.plan.cutoff.hash,
     publication:Number(publication.blockNumber),publicationHash:publication.blockHash};
-  const count=await relay.carry(boundary,apply);
-  if(apply) assert.equal(await relay.carry(boundary,false),0,'binding migration incomplete');
+  const count=await relay.carry(boundary,apply,history);
+  if(apply) assert.equal(await relay.carry(boundary,false,history),0,'binding migration incomplete');
   return count;
 }
 
@@ -165,7 +179,7 @@ export async function runPublishedSuccession({settings,prepared,receipt,port,sub
   assert.equal(typeof submit,'function');
   assert.equal(typeof head,'function');
   assert.notEqual(settings.gasPayer.toLowerCase(),prior.deployer.toLowerCase());
-  const live=await prepareRetired({port,receipt,inputs,nonce:prepared.input.plan.nonce,log});
+  const live=await rebuildRetired({port,receipt,inputs,nonce:prepared.input.plan.nonce,log});
   assert.equal(live.input.plan.digest,prepared.input.plan.digest,'plan changed');
   const {input,cutoff}=live;
   const relay=await relayEvidence(settings,input.ownerSnapshot);
@@ -180,7 +194,7 @@ export async function runPublishedSuccession({settings,prepared,receipt,port,sub
         await new Promise(resolve=>setTimeout(resolve,12000));
       }
       assert.equal(await port.blockHash(at),publication.blockHash);
-      const args={settings,input,publication};
+      const args={settings,input,publication,history:live.history};
       const count=await migratePublishedBindings(args);
       assert(count===0 || count===expected,'incomplete opening binding cohort');
       assert.equal(await migratePublishedBindings({...args,apply:true}),count);

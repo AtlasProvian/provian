@@ -1,4 +1,4 @@
-import { createRecourseChainPort, snapshotRegisteredBalance, type RecourseChainPort } from './chain-ledger';
+import { createRecourseChainPort, predecessorLedger, snapshotRegisteredBalance, type RecourseChainPort } from './chain-ledger';
 import type { RegisteredAddress, TransferEvent } from './ownership';
 
 const address = `0x${'11'.repeat(20)}`;
@@ -68,4 +68,41 @@ test('balance reads require independent operators, correct chain and matching wo
   const legs = [makeLeg('a', 100n), makeLeg('b', 100n)] as const;
   expect(await createRecourseChainPort(legs).balance(kernel, address, hash)).toBe(100n);
   expect(legs[0].send.mock.calls[1][0]).toBe('eth_call');
+});
+
+describe('finalized predecessor ledger', () => {
+  const topic = (who: string) => '0x' + who.slice(2).padStart(64, '0');
+  const log = { address: kernel, topics: [
+    '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', topic(kernel), topic(address)],
+    blockNumber: '0x65', transactionIndex: '0x0', logIndex: '0x0', blockHash: nextHash, removed: false,
+    transactionHash: hash, data: '0x' + '14'.padStart(64, '0') };
+  const batch = { kernel, from: 90, through: 101, hash: nextHash, logs: [log] };
+
+  it('includes the retirement block once, filters earlier and unrelated logs and retains balance validation', async () => {
+    const earlier = { ...log, blockNumber: '0x64', transactionHash: nextHash };
+    const unrelated = { ...log, logIndex: '0x1', topics: [log.topics[0], topic(kernel), topic(kernel)] };
+    const live = jest.fn(async () => { throw Error('unexpected rescan'); });
+    const checked = await predecessorLedger(port({ transfers: live }), { ...batch, logs: [earlier, unrelated, log] }, kernel, 101, nextHash);
+    expect((await snapshotRegisteredBalance(binding, 101, checked)).events).toEqual([transfer]);
+    expect(live).not.toHaveBeenCalled();
+    const incomplete = await predecessorLedger(port(), { ...batch, logs: [] }, kernel, 101, nextHash);
+    await expect(snapshotRegisteredBalance(binding, 101, incomplete)).rejects.toThrow('recourse_ledger_incomplete');
+  });
+
+  it('keeps one self transfer and refuses queries outside the verified scope', async () => {
+    const self = { ...log, topics: [log.topics[0], topic(address), topic(address)] };
+    const ledger = await predecessorLedger(port(), { ...batch, logs: [self] }, kernel, 101, nextHash);
+    expect(await ledger.transfers(kernel, address, 101, 101)).toHaveLength(1);
+    await expect(ledger.transfers(kernel, address, 89, 101)).rejects.toThrow('scope');
+    await expect(ledger.transfers(kernel, address, 101, 102)).rejects.toThrow('scope');
+    await expect(ledger.transfers(address, address, 101, 101)).rejects.toThrow('scope');
+  });
+
+  it('refuses a wrong boundary, unfinalized block, duplicate, removed or unrelated source', async () => {
+    await expect(predecessorLedger(port(), batch, kernel, 101, hash)).rejects.toThrow('scope');
+    await expect(predecessorLedger(port({ finalizedBlock: async () => 100 }), batch, kernel, 101, nextHash)).rejects.toThrow('scope');
+    for (const logs of [[log, log], [{ ...log, removed: true }], [{ ...log, address }], [{ ...log, blockNumber: '0x66' }]]) {
+      await expect(predecessorLedger(port(), { ...batch, logs }, kernel, 101, nextHash)).rejects.toThrow();
+    }
+  });
 });
