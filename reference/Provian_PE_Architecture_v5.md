@@ -48,7 +48,7 @@ A presentation is bound to a presenter, requester, and challenge. A reputation p
 
 PVT can fund a supported presentation burn. The token is transferable, but the presenter's history is not. A burn cannot purchase favorable evidence or remove adverse standing. A requester decides how long it trusts a presentation; Provian's own rail handshake windows permit repeated coordination on its rails; ordinary transfers and swaps do not universally require a presentation. Ownership and restoration bindings likewise require the address holder's own signature so unbound or third-party claims never earn credit or authorize settlement or recourse actions.
 
-The protocol delivers day-one utility without waiting on outside gate adoption: witnessed acts mint, local chains grow, and participants pay, hire, escrow, and record promises in the Commons immediately. Independently, each relying gate—whether run from open code or commercially via Provian Security at [security.provian.ai](https://security.provian.ai) while the relay stays protocol infrastructure—secures its own perimeter from its first request and increases the practical value of carrying an attested history across the network.
+No gate is a precondition for participation. Acts mint and chains grow whether or not any relying system asks for a presentation, and a gate verifies presentations at its own boundary without depending on any other gate.
 
 ## Economic identity and continuity
 

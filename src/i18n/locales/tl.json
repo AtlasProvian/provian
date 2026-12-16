@@ -5471,6 +5471,10 @@
     "unlock": {
       "title": "Buksan ang wallet mo",
       "presenceTitle": "Kumpirmahin na ikaw ito",
+      "revealHint": "Para makita ang mga salita, ilagay ang PIN ng wallet at kumpirmahin ulit. Kung may QR code, i-scan ito gamit ang teleponong may naka-save na passkey at aprubahan sa telepono.",
+      "pickHint": "Hindi nakumpirma. Piliin ang passkey ng wallet na ito. Ilapit ang telepono at i-on ang Bluetooth.",
+      "pick": "Pumili ng naka-save na passkey",
+      "otherWallet": "Para sa ibang wallet ang passkey na iyan. Piliin ang ginamit mo rito.",
       "revealTitle": "Ipakita ang recovery phrase mo",
       "moveTitle": "Ilipat ang wallet mo",
       "hint": "Gamitin ang passkey ng wallet na ito: Touch ID, Face ID, Windows Hello o isang security key.",

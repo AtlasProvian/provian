@@ -28,6 +28,7 @@ const passkeyState = vi.hoisted(() => ({
     credentialId: new Uint8Array(16).fill(3),
     flags: 0x05 | 0x18,
     getCancels: 0,
+    requests: [] as Array<Uint8Array[] | undefined>,
     calls: [] as string[],
     forgotten: [] as Uint8Array[],
 }));
@@ -49,7 +50,8 @@ vi.mock('../passkey', () => {
             const prf = passkeyState.createPrf === undefined ? passkeyState.prf : passkeyState.createPrf;
             return { credentialId: passkeyState.credentialId, prf, publicKeySpki: new Uint8Array([1, 2, 3]), publicKeyAlgorithm: -7, synced: synced(data()) };
         },
-        getPasskey: async () => {
+        getPasskey: async (options?: { allow?: Uint8Array[] }) => {
+            passkeyState.requests.push(options?.allow);
             passkeyState.calls.push('get');
             if (passkeyState.getCancels > 0) { passkeyState.getCancels -= 1; throw new PasskeyCancelledError('cancelled'); }
             return { credentialId: passkeyState.credentialId, prf: passkeyState.prf, authenticatorData: data(), clientDataJSON: new Uint8Array(2), signature: new Uint8Array(70) };
@@ -82,6 +84,7 @@ beforeEach(() => {
     passkeyState.createPrf = undefined;
     passkeyState.flags = SYNCED;
     passkeyState.getCancels = 0;
+    passkeyState.requests = [];
     passkeyState.calls = [];
     passkeyState.forgotten = [];
     vault.lockVault();
@@ -90,6 +93,23 @@ beforeEach(() => {
 const proof = (flags = SYNCED) => ({ credentialId: passkeyState.credentialId, prf: passkeyState.prf, authenticatorData: authData(flags), clientDataJSON: new Uint8Array(2), signature: new Uint8Array(70) });
 
 describe('browser vault', () => {
+    it('lets the user pick after a dismissed QR and refuses another wallet before checking the PIN', async () => {
+        await vault.createVault('246813', 'Provian wallet');
+        await vault.writeSeedItem('slot', MNEMONIC);
+        vault.lockVault();
+        const original = vault.readVault();
+        passkeyState.getCancels = 1;
+        await expect(vault.unlockVault('246813')).rejects.toThrow('cancelled');
+        // Even a matching test secret cannot substitute a different credential ID.
+        const other = { ...proof(), credentialId: new Uint8Array(16).fill(9) };
+        await expect(vault.unlockVault('246813', other)).rejects.toThrow('wrong_wallet_passkey');
+        expect(vault.isVaultOpen()).toBe(false);
+        expect(vault.readVault()).toEqual(original);
+        await vault.unlockVault('246813', 'picker');
+        expect(passkeyState.requests).toEqual([[passkeyState.credentialId], undefined]);
+        expect(await vault.readSeedItem('slot')).toBe(MNEMONIC);
+    });
+
     it('stores the seed sealed and opens it again with the passkey and PIN', async () => {
         await vault.createVault('246813', 'Provian wallet');
         await vault.writeSeedItem('slot', MNEMONIC);

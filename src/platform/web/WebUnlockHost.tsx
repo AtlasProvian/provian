@@ -9,9 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { ActionTouchable } from '../../components/ScreenActions';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
 import { subscribeUnlockRequests, settleUnlockRequest, UnlockCancelledError, type UnlockRequest } from './unlockRequests';
-import { confirmPresence, readVault, unlockVault, WrongPinError, VaultLockedOutError } from './webVault';
-import { getPasskey, PasskeyCancelledError } from './passkey';
-import { fromB64Url } from './webKv';
+import { confirmPresence, unlockVault, WrongPinError, VaultLockedOutError, WrongWalletPasskeyError, PasskeyNoPrfError } from './webVault';
+import { PasskeyCancelledError } from './passkey';
 import { MAX_PIN_LENGTH, MIN_PIN_LENGTH } from './keyDerivation';
 
 export default function WebUnlockHost(): React.ReactElement | null {
@@ -19,10 +18,12 @@ export default function WebUnlockHost(): React.ReactElement | null {
     const [request, setRequest] = useState<UnlockRequest | null>(null);
     const [pin, setPin] = useState('');
     const [busy, setBusy] = useState(false);
+    const [offerPicker, setOfferPicker] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => subscribeUnlockRequests(next => {
         setRequest(next);
+        setOfferPicker(false);
         setPin('');
         setError(null);
         setBusy(false);
@@ -35,7 +36,7 @@ export default function WebUnlockHost(): React.ReactElement | null {
         : request.mode === 'reveal' ? t('webApp.unlock.revealTitle')
         : request.mode === 'move' ? t('webApp.unlock.moveTitle') : t('webApp.unlock.title');
 
-    const submit = async () => {
+    const submit = async (pick = false) => {
         if (busy) return;
         if (needsPin && pin.length < MIN_PIN_LENGTH) {
             setError(t('webApp.unlock.pinTooShort', { min: MIN_PIN_LENGTH }));
@@ -45,19 +46,20 @@ export default function WebUnlockHost(): React.ReactElement | null {
         setError(null);
         try {
             if (needsPin) {
-                const record = readVault();
-                if (!record) throw new Error(t('webApp.unlock.noWallet'));
-                // The passkey sheet first: Safari shows it only inside the click.
-                const assertion = await getPasskey({ allow: [fromB64Url(record.credentialId)] });
-                await unlockVault(pin, assertion);
+                // Ask inside this click. A fresh picker lets a phone discover its saved credential
+                // when the browser's request for a specific credential failed.
+                await unlockVault(pin, pick ? 'picker' : undefined);
             } else {
                 await confirmPresence();
             }
             settleUnlockRequest(request.id);
         } catch (err) {
             setBusy(false);
-            if (err instanceof PasskeyCancelledError) setError(t('webApp.unlock.cancelled'));
-            else if (err instanceof WrongPinError) setError(err.remainingBeforeWait > 0
+            if (err instanceof PasskeyCancelledError || err instanceof WrongWalletPasskeyError || err instanceof PasskeyNoPrfError) {
+                setOfferPicker(needsPin);
+                if (err instanceof WrongWalletPasskeyError) setError(t('webApp.unlock.otherWallet'));
+                else setError(t(needsPin ? 'webApp.unlock.pickHint' : 'webApp.unlock.cancelled'));
+            } else if (err instanceof WrongPinError) setError(err.remainingBeforeWait > 0
                 ? t('webApp.unlock.wrongPin', { count: err.remainingBeforeWait })
                 : t('webApp.unlock.wrongPinNoCount'));
             else if (err instanceof VaultLockedOutError) setError(t('webApp.unlock.wait', { time: new Date(err.until).toLocaleTimeString() }));
@@ -72,8 +74,8 @@ export default function WebUnlockHost(): React.ReactElement | null {
             <View style={styles.backdrop}>
                 <View style={styles.card} accessibilityRole="none">
                     <Text style={styles.title} accessibilityRole="header">{title}</Text>
-                    {!!request.reason && <Text style={styles.reason}>{request.reason}</Text>}
-                    <Text style={styles.hint}>{t('webApp.unlock.hint')}</Text>
+                    {request.mode !== 'reveal' && !!request.reason && <Text style={styles.reason}>{request.reason}</Text>}
+                    <Text style={styles.hint}>{t(request.mode === 'reveal' ? 'webApp.unlock.revealHint' : 'webApp.unlock.hint')}</Text>
                     {needsPin && (
                         <TextInput
                             style={styles.input}
@@ -85,14 +87,20 @@ export default function WebUnlockHost(): React.ReactElement | null {
                             placeholder={t('webApp.unlock.pinPlaceholder')}
                             placeholderTextColor={COLORS.textMuted}
                             accessibilityLabel={t('webApp.unlock.pinLabel')}
-                            onSubmitEditing={() => { void submit(); }}
+                            editable={!busy}
+                            onSubmitEditing={() => { void submit(offerPicker); }}
                             autoComplete="current-password"
                         />
                     )}
                     {!!error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
-                    <ActionTouchable style={[styles.primary, busy && styles.disabled]} onPress={() => { void submit(); }} disabled={busy} accessibilityRole="button">
-                        {busy ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={styles.primaryText}>{t('webApp.unlock.continue')}</Text>}
+                    <ActionTouchable style={[styles.primary, busy && styles.disabled]} onPress={() => { void submit(offerPicker); }} disabled={busy} accessibilityRole="button">
+                        {busy ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={styles.primaryText}>{t(offerPicker ? 'webApp.unlock.pick' : 'webApp.unlock.continue')}</Text>}
                     </ActionTouchable>
+                    {offerPicker && !busy && (
+                        <ActionTouchable style={styles.secondary} onPress={() => { void submit(); }} accessibilityRole="button">
+                            <Text style={styles.secondaryText}>{t('webApp.unlock.continue')}</Text>
+                        </ActionTouchable>
+                    )}
                     <ActionTouchable style={styles.secondary} onPress={cancel} disabled={busy} accessibilityRole="button">
                         <Text style={styles.secondaryText}>{t('webApp.unlock.cancel')}</Text>
                     </ActionTouchable>

@@ -5471,6 +5471,10 @@
     "unlock": {
       "title": "Ouvrez votre portefeuille",
       "presenceTitle": "Confirmez que c'est bien vous",
+      "revealHint": "Pour afficher les mots, saisissez le code PIN du portefeuille et confirmez à nouveau. Si un code QR apparaît, scannez-le avec le téléphone qui a enregistré la clé et validez sur ce téléphone.",
+      "pickHint": "Échec de la confirmation. Choisissez la clé de ce portefeuille. Gardez le téléphone à proximité avec le Bluetooth activé.",
+      "pick": "Choisir une clé enregistrée",
+      "otherWallet": "Cette clé appartient à un autre portefeuille. Choisissez celle utilisée ici.",
       "revealTitle": "Affichez votre phrase de récupération",
       "moveTitle": "Déplacez votre portefeuille",
       "hint": "Utilisez la clé d'accès de ce portefeuille : Touch ID, Face ID, Windows Hello ou une clé de sécurité.",

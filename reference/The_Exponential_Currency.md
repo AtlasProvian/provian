@@ -16,7 +16,7 @@ Parity minting is the alternative: supply that grows as fast as verified output 
 
 At full scale this is a change in where money comes from. Wealth began as what people produced; money was a later invention for counting it, and its issuance has belonged to sovereigns and banks ever since. Parity minting moves the point of issue back to the output. Provian's purpose is to bring the abundance of an exponential economy to everyone in it. Making work the source of money is the means, and this paper is the monetary case for it.
 
-Operational security supplies the pull that keeps that circuit expanding: systems protecting APIs and infrastructure from unverified autonomous agents turn to presentation gates, consuming PVT at the boundary and driving more witnessed work. Provian Security serves commercial gate buyers at [security.provian.ai](https://security.provian.ai), while the protocol relay remains public infrastructure. Nor must any participant wait for a complete gate network to benefit: work mints, records accumulate, and participants transact, hire, escrow, and record promises in the Commons from day one, while a single standalone gate protects its own route the moment it launches. Every added door reinforces the economic case for carrying real history.
+Security is what pulls that circuit forward. A system that guards its accounts, APIs or infrastructure against agents it cannot vouch for asks them for proof, and every answer burns PVT that has to be earned again through witnessed work. That demand does not need to be universal to count. One guarded system creates it on the day it opens, and a participant who joins before any system asks already earns from the work they do.
 
 PVT, the currency of the Provian network, implements it end to end. Supply is uncapped. Every unit is minted from a witnessed act of work, once, at the value its evidence supports. New units go to the contributor, never to the holder. Participants use burns for specific functions: they destroy PVT to be trusted, to speak in public, and to commit to one another, so that the currency keeps circulating and the economy stays open to whoever arrives next. Those burns are also what the unit is for before it buys anything beyond the network (Part 6).
 
@@ -166,7 +166,7 @@ Under scarcity, burn is irrelevant; you cannot mint more regardless. Bitcoin has
 
 ### What burn says
 
-Supply is uncapped, but using the network destroys some of the currency, and the amount destroyed is proportional to how much trust the economy is actually asking for. Every checkpoint guarding a real boundary strengthens that demand, yet neither a contributor joining today nor a single gate needs an entire ecosystem of checkpoints before paying off.
+Supply is uncapped, but using the network destroys some of the currency, and the amount destroyed is proportional to how much trust the economy is actually asking for. Each system that starts asking adds to that amount.
 
 Burn is not a scarcity substitute. It is a circulation valve.
 

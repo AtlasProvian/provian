@@ -55,7 +55,8 @@ export function subscribeUnlockRequests(listener: (request: UnlockRequest | null
 export function requestVaultAccess(reason: string, mode: UnlockMode): Promise<void> {
     return new Promise<void>((resolve, reject) => {
         queue.push({ id: nextId++, reason, mode, resolve, reject });
-        notify();
+        // A background request must not reset the PIN or re-enable a pending browser prompt.
+        if (queue.length === 1) notify();
     });
 }
 
@@ -65,7 +66,7 @@ export function settleUnlockRequest(id: number, error?: Error): void {
     const [item] = queue.splice(index, 1);
     if (error) item.reject(error);
     else item.resolve();
-    notify();
+    if (index === 0) notify();
 }
 
 export function cancelAllUnlockRequests(): void {

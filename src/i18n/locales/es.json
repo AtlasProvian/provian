@@ -5471,6 +5471,10 @@
     "unlock": {
       "title": "Abre tu billetera",
       "presenceTitle": "Confirma que eres tú",
+      "revealHint": "Para ver las palabras, introduce el PIN de tu billetera y vuelve a confirmar. Si aparece un código QR, escanéalo con el teléfono donde guardaste la llave de acceso y aprueba allí.",
+      "pickHint": "No se pudo confirmar. Elige la llave de esta billetera. Mantén el teléfono cerca con Bluetooth activado.",
+      "pick": "Elegir una llave guardada",
+      "otherWallet": "Esa llave corresponde a otra billetera. Elige la que usaste aquí.",
       "revealTitle": "Muestra tu frase de recuperación",
       "moveTitle": "Mueve tu billetera",
       "hint": "Usa la llave de acceso de esta billetera: Touch ID, Face ID, Windows Hello o una llave de seguridad.",
