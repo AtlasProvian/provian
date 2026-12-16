@@ -24,7 +24,7 @@ Base transaction handling supports Denim’s faster block cadence. Wallet nonces
 
 ## PVT 11 deployment on Base
 
-The retirement transaction in block [`71021543`](https://basescan.org/tx/0x8afc992262a6782096f2d7a5294aa09a84f442a279fa53e68b9f4d73dddf01d4) fixed the snapshot. Pointer V2 published revision 1 in block [`71181761`](https://basescan.org/tx/0x7e3ddf79e9b8aa588fad19df7dbabed2c8d0315502aa0e0a5f165acde2613c2b). The [deployment record](../contracts/deployments/base-pvt11.json) includes the block hash, creation transactions and runtime commitments. Resolve the live manifest before signing.
+The retirement transaction in block [`71021543`](https://basescan.org/tx/0x8afc992262a6782096f2d7a5294aa09a84f442a279fa53e68b9f4d73dddf01d4) fixed the snapshot. Pointer V2 published revision 1 in block [`71181761`](https://basescan.org/tx/0x7e3ddf79e9b8aa588fad19df7dbabed2c8d0315502aa0e0a5f165acde2613c2b). The kernel lifted the issuance hold in block [`71218585`](https://basescan.org/tx/0x344110e1a5614b7e8f05a3d1dfa9740f8fedad9ba71175b45b9f44594790c7bd). The [deployment record](../contracts/deployments/base-pvt11.json) includes the block hash, creation transactions and runtime commitments. Resolve the live manifest before signing.
 
 | Slot | Contract | Address |
 |---|---|---|

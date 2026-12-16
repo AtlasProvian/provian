@@ -1518,11 +1518,14 @@ function auditCurrentTruth(overlay) {
     // work-package acceptance history belongs only in the operator record.
     'PVT9 HAS MINTED on Base mainnet (',
     'The standard (non-Genesis) lane HAS settled on mainnet',
-    'There is no admin transfer/recovery/renunciation',
+    'The pointer authority schedules, cancels and executes bootstrap-admin rotation through the owner guard.',
+    'Seven days of public notice precede execution.',
+    'Rotation reaches the kernel, verifier, institutions and restoration authority.',
   ]) {
     auditInvariant(claude.includes(truth), `CLAUDE current checkpoint truth missing: ${truth}`);
   }
   for (const staleClaim of [
+    'There is no admin transfer/recovery/renunciation on the kernel',
     'Legacy PVTv8 minting is active',
     'PVTv8 minting is live',
     // Deployment does not confer a continuously available public mint path;

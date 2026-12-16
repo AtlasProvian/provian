@@ -19,7 +19,7 @@ The CLI is **self-describing** — run `provian --help` (or `provian <command> -
 ## Install
 
 ```bash
-npm install -g @provian/cli@1.16.0
+npm install -g @provian/cli@1.17.0
 ```
 
 ## Quick start

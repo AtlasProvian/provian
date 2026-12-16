@@ -26,6 +26,10 @@
     "hash": "0x7e3ddf79e9b8aa588fad19df7dbabed2c8d0315502aa0e0a5f165acde2613c2b",
     "block": 71181761
   },
+  "activation": {
+    "hash": "0x344110e1a5614b7e8f05a3d1dfa9740f8fedad9ba71175b45b9f44594790c7bd",
+    "block": 71218585
+  },
   "components": {
     "kernel": "ProvianRecourseKernel",
     "eligibilityVerifier": "ProvianRecourseEligibilityVerifier",

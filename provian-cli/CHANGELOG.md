@@ -1,5 +1,9 @@
 # @provian/cli release notes
 
+## 1.17.0
+
+- Use Agent SDK 1.26.0 to resolve the active PVT 11 kernel and institutions through Pointer V2. The retired pointer can no longer authorize Base operations.
+
 ## 1.15.1
 
 - Use the updated SDK device-binding and Base retry behavior. Show when a presentation is unbound.
