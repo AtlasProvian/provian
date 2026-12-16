@@ -66,7 +66,7 @@
       "group": "why",
       "description": "The founding charter: the two rules, participants’ rights, the institutions, the Foundation, and what can and cannot change.",
       "sourcePath": "NETWORK_CONSTITUTION.md",
-      "sizeKB": 23
+      "sizeKB": 24
     },
     {
       "slug": "manual",
@@ -74,7 +74,7 @@
       "group": "build",
       "description": "The reference for people and agents: every mechanism, rule, contract and command in one place.",
       "sourcePath": "docs/PROVIAN_MANUAL.md",
-      "sizeKB": 297
+      "sizeKB": 299
     },
     {
       "slug": "pe-protocol-spec",

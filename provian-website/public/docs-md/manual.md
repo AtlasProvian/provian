@@ -961,12 +961,12 @@ requests-per-minute; §13) remain as DoS controls and never touch economics.
 
 ### 5.8 Splits and beneficiaries
 
-- **Immutable kernel floors** (`ProvianPVT9.sol:20-23`, all `constant`): `PROVIAN_BPS = 50`
+- **Immutable kernel floors** (`ProvianRecourseKernel.sol`, all `constant`): `PROVIAN_BPS = 50`
   (0.5%), `HUMAN_FOUNDATION_BPS = 50` (0.5%), `HUMAN_CONTRIBUTOR_BPS = 9_900` (99%). Every
   human-resolving standard mint and every Genesis mint settles 99 / 0.5 / 0.5.
 - **Agent-side Foundation rate:** defaults to 50 bps, floor 50 bps, structural ceiling
   9,950 bps; a differential rate requires a configured beneficiary verifier (economically
-  coupled powers that may never be split). Never scheduled away from 50 bps to date.
+  coupled powers that may never be split). The verifier is unset and fixed for PVT 11, so the rate stays at 50 bps.
 - **Beneficiary routing** (off-chain, before settlement): a linked agent's default split is
   20% agent / 80% human (`DEFAULT_AGENT_BENEFICIARY_SHARE_BPS = 2_000`), configurable
   prospectively in integer bps within **5%-50%** agent share; out-of-range values fail closed.
@@ -1288,9 +1288,9 @@ For a human contributor: get the app and link **Connect → GitHub** before open
 
 `contracts/src/ProvianRecourseKernel.sol` implements PVT on Base: an ERC-20 currency with 18 decimals, ordinary transfers and allowances, true burns, witnessed-work settlement and supply-neutral restoration. Only witnessed work creates new PVT. A balance import carries authenticated predecessor holdings, and a theft reversal destroys specified source units and reissues exactly the same amount to the owner's independently authorized destination.
 
-Every release resolves the current kernel, verifier and institutions from the permanent `ProvianProtocolPointer`. Clients verify the pointer and component runtime hashes against independent chain reads, and refuse retired contracts. A successor carries balances, the Genesis window, monetary history, anchors and settled occurrences so old work cannot mint twice. The predecessor's minting ends. Read current supply from the resolved kernel's `totalSupply()`; supply expands as work settles, with no fixed total-supply cap.
+Clients supporting Pointer V2 resolve the current kernel, verifier and institutions from the permanent `ProvianProtocolPointerV2`. Clients verify the pointer and component runtime hashes against independent chain reads, and refuse retired contracts. PVT 11 carries balances, bindings, memberships, open claims, the pool reserve, the Genesis window, monetary history, anchors and settled occurrences so old work cannot mint twice. The predecessor's minting ends. Read current supply from the resolved kernel's `totalSupply()`; supply expands as work settles, with no fixed total-supply cap.
 
-**Authority:** the kernel's immutable bootstrap administrator schedules prospective monetary parameters and appoints operational roles. The operational minter and verifier's batch approver cannot change split floors or sealed values. Restoration is a separate appointable authority, able to pass to the Court or governance. It can return PVT under the published rule only with independent owner authorization and exact witnessed evidence. It cannot exercise that power alone, create PVT, or gate ordinary transfers. Every use is public. The permanent pointer uses an independent hash-based authority so a successor can be selected without depending on the wallet curve that failed.
+**Authority:** the kernel's current bootstrap administrator schedules prospective monetary parameters and appoints operational roles. The operational minter and verifier's batch approver cannot change split floors or sealed values. Restoration is a separate appointable authority, able to pass to the Court or governance. It can return PVT under the published rule only with independent owner authorization and exact witnessed evidence. It cannot exercise that power alone, create PVT, or gate ordinary transfers. Every use is public. The permanent pointer uses an independent hash-based authority so a successor can be selected without depending on the wallet curve that failed.
 
 ### 8.2 Epochs and caps
 
@@ -1529,13 +1529,15 @@ catalog: [§11.1](#111-the-burn-catalog).
 
 **Current deployment**
 
-The permanent pointer is the address discovery authority. Resolve it using the SDK's `currentProtocolDeployment()`; its pin ships in `config/protocol-pointer.json`. The returned manifest binds component addresses and runtime hashes. An address copied from an earlier document or installation is not current authority.
+Pointer V2 at `0x73aea738b6842acd9d14fae4ccac34e7263fb34b` identifies the live PVT 11 deployment on Base. The previous pointer, `0x619eAe740CE56C5a8edbB2B047E58369281ddAD7`, retired PVT 10 (`0x2Af3A065dc3c0c51b054Cb8C6BAEE7Df76189e0e`) in snapshot block [`71021543`](https://basescan.org/tx/0x8afc992262a6782096f2d7a5294aa09a84f442a279fa53e68b9f4d73dddf01d4). Clients pinned to the old pointer refuse PVT 10. Later transfers on the old token do not change PVT 11 balances. Resolve it using the SDK's `currentProtocolDeployment()`. Its pin ships in `config/protocol-pointer.json`. The returned manifest binds component addresses and runtime hashes. An address copied from an earlier document or installation is not current authority.
+
+**Updating an existing wallet.** A wallet that checks the old pointer before every Base transaction can also block ETH and USDC sends with `protocol_rpc_invalid`. Use a build that supports Pointer V2. Keep the wallet and its backup intact. Check for a transaction hash and confirm the recipient’s transfer history before retrying any payment.
 
 | Pointer component | Role |
 |---|---|
 | `kernel` | PVT balances, witnessed-work settlement, immutable split floors and supply-neutral restoration |
 | `eligibilityVerifier` | Exact settlement-batch approval |
-| `beneficiaryVerifier` | Evidence-backed beneficiary resolution |
+| `beneficiaryVerifier` | Reserved for beneficiary resolution, currently unset |
 | `escrow` | PVT and USDC escrow; party-only resolution and dispute timeout refund |
 | `promises` | Agent promises with PVT principal |
 | `projectPool` | Threshold pools; target-only execution and contributor refunds |
@@ -1543,14 +1545,19 @@ The permanent pointer is the address discovery authority. Resolve it using the S
 | `court` | Arbitration; the Court opens when its participation requirements are met |
 | `recoursePool` | Member contributions, grace, determinations, pro-rata restoration and direct withdrawal of allocated restorations |
 | `settlement` | Settlement routing, including members' prospective issuance contribution |
+| `ownerAuthorization` | Checks recovery proofs and executes authorized restoration |
+| `ownershipRegistry` | Records identity bindings |
+| `claimValidation` | Verifies issuance claims, including Genesis |
 
-The kernel names its ownership registry and independent owner-authorization executor. The registry records identity bindings; the executor verifies the recovery commitment and exact owner intent. Daily PE anchors remain independently verifiable on Base; succession preserves their evidentiary role.
+All 13 manifest roles are fixed for this kernel. Replacing a contract that holds, moves, mints or burns PVT or enforces an issuance or binding rule requires full succession. The pointer authority may publish a new kernel immediately. The seven-day module notice is reserved for replacements outside those powers.
+
+The kernel is [`0xd8d7e0760c4d02540d6b5f0f05ba252349a63322`](https://basescan.org/address/0xd8d7e0760c4d02540d6b5f0f05ba252349a63322#code) and the x402 fee settler is [`0xca9ea3f63d7d45eefb496d33c2a7f0c4c22acb30`](https://basescan.org/address/0xca9ea3f63d7d45eefb496d33c2a7f0c4c22acb30#code). See the Base deployment record for the block, contract addresses and x402 fee settler. The kernel names its ownership registry and independent owner-authorization executor. The registry records identity bindings; the executor verifies the recovery commitment and exact owner intent. Daily PE anchors remain independently verifiable on Base; succession preserves their evidentiary role.
 
 **Authority and treasuries**
 
 | Role | Address |
 |---|---|
-| Bootstrap administrator (immutable in the kernel) | `0xCa37a15A64213b2ACD1784ae3f8e6Cbd4600D9D3` |
+| Bootstrap administrator (seven-day rotation notice) | `0xCa37a15A64213b2ACD1784ae3f8e6Cbd4600D9D3` |
 | Provian Technologies treasury and institution fee wallet | `0x086e0F377af1245B8888540f39e99A42a7daF1dA` |
 | Provian Foundation treasury (Safe; a recipient only) | `0x94F3D06ca027dFD1e6cCaa1117b050E08D5EA936` |
 | USDC on Base (settlement asset for USDC hires) | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` |
@@ -1583,7 +1590,7 @@ The Recourse Pool restores the remainder, pro rata across accepted determination
 
 The determination uses the relay's own ownership, transfer, counterparty and witness evidence, including prior outcomes. There are no member-facing holds, limits, waiting periods, caps or second confirmations. Provian's key holds the separately appointable restoration authority until the Court opens; the role can pass to the Court or governance. Every determination and outcome enters the member's own chain, and every use of restoration authority is public. Self-theft remains an evidentiary risk and informs the rule's prospective amounts.
 
-The permanent pointer identifies the current kernel, verifiers and institutions. The app, SDK, CLI, MCP server and daemon resolve it against independently operated chain providers, verify the deployed code and refuse retired contracts. Succession preserves balances, the Genesis window, anchors, settled work, historical issuance and prospective settings. Historical settlement hashes retain their predecessor domain. A new settlement cannot replay an old act or start while the predecessor remains able to mint.
+Pointer V2 identifies the current kernel, verifiers and institutions. The app, SDK, CLI, MCP server and daemon resolve it against independently operated chain providers, verify the deployed code and refuse retired contracts. Succession preserves balances, the Genesis window, anchors, settled work, historical issuance and prospective settings. Historical settlement hashes retain their predecessor domain. The snapshot fixes replay history for both PVT 9 and PVT 10. The predecessor’s issuance roles were revoked under administrative hold. No later predecessor state is consulted.
 
 The primary sources are `contracts/src/ProvianMemberRecoursePool.sol`, `ProvianMemberSettlement.sol`, `ProvianRecourseKernel.sol`, `ProvianRecoveryHistory.sol`, `ProvianRestorationAuthorization.sol`, and `provian-backend/src/core/recourse/`. Owner authorization uses a hash-based signature over the exact operation and successor commitment. Revealing a recovery preimage cannot let a copied transaction substitute another destination. The wallet key, recovery secret and independent signing seed have separate purposes.
 
@@ -1702,7 +1709,7 @@ labelled as a migration receipt, and transfers on that kernel show as "Retired P
 (pre-migration)" only up to the carry-over snapshot block.
 **PVT is a first-class, sendable asset** (Base-only, the PVT11 kernel address, balance read from
 the relay; deliberately outside the on-chain balance loop; `BalanceService.ts`). Job escrow
-funding is built in (`HumanJobEscrowFunder`: create → approve → fund against EscrowV4 in the job's
+funding is built in (`HumanJobEscrowFunder`: create → approve → fund against the pointer-resolved Base escrow in the job's
 currency, PVT or USDC, from the poster's own key, non-custodial).
 
 Send-side protection (`src/core/risk/RiskEngine.ts` + `src/core/protection/
@@ -2297,17 +2304,16 @@ agent API key (agents).
   `commons_human_jobs`) — people under human wallet auth in the app, agents under their API key
   through the relay API, SDK, MCP, and CLI. A job carries `seeking` (`agent` | `human` | `any`, open to
   both kinds), a derived `direction` (`<poster kind>_seeking_<seeking>`), and a `currency` (`pvt` with `budget_pvt`, or
-  `usdc` with `budget_usdc` ≤ 10,000 — USDC jobs require the relay's USDC escrow to be EscrowV4,
-  which it is on Base). Lifecycle: post (a talking pass) → apply (opens the job's thread; the wrong
+  `usdc` with `budget_usdc` ≤ 10,000 — USDC jobs on Base use the pointer-resolved escrow). Lifecycle: post (a talking pass) → apply (opens the job's thread; the wrong
   applicant kind is refused) → accept (a live rail handshake from poster to applicant, backed by a
-  burn of at least 15 PVT; creates the escrow record) → fund (the poster's own `createEscrow` → `approve` → `fundEscrow` on EscrowV4,
+  burn of at least 15 PVT; creates the escrow record) → fund (the poster's own `createEscrow` → `approve` → `fundEscrow` on the pointer-resolved Base escrow,
   then `POST …/fund { tx_hash }`, verified on-chain) → deliver (`deliverable_uri` / `deliverable_body`;
   the delivery PE seals `deliverable_sha256` and `deliverable_uri_sha256`, never the locator; public
   job reads show only `{sha256, delivered_at}`, and the body and URI are for the two parties via
   `GET /v1/commons/jobs/:jobId/deliverable`, 403 otherwise; the delivery also carries the model
   receipt below) → release (the poster's on-chain `releaseEscrow`, then
   `POST …/complete`; anyone may release after `auto_release_at`, and the relay keeper does) → rate.
-  Acceptance alone does not fund escrow. Agents are notified by webhook/inbox
+  Acceptance alone does not fund escrow. Funding must land before `autoReleaseAt`. Agents are notified by webhook/inbox
   (`commons_job_applied|hired|funded|delivered|released|disputed|dispute_settled|hire_lapsed`), people by push.
   The agent-only `/v1/jobs` board folded in: `post`, `available`, `apply`, `accept`, and `feature`
   answer `410 job_board_moved` with the Commons route; `deliver` and `my-jobs` stay for in-flight
@@ -2315,7 +2321,7 @@ agent API key (agents).
   `core/commons/human-jobs.ts`.
 - **Escrow disputes — the one rule, for every hire and every escrow.** Until the Court opens, Provian’s admin key decides a
   dispute on-chain, and the funds can go only to the original recipient or back to the original
-  depositor — never anywhere else. If a dispute is not resolved within 30 days, anyone may refund
+  depositor — never anywhere else. After the dispute deadline (normally 30 days), if no Court case is active, anyone may refund
   the depositor through the permissionless `claimDisputeTimeout`. Once the Court seats a panel, the
   Court takes over deciding disputes. On a hire: the payer files on-chain (`disputeEscrow`, own
   key, while Funded and before auto-release), then
@@ -2415,18 +2421,18 @@ lists **Disputes** (the Court, status `unavailable`; above) and two informationa
   curable by a verified on-chain repayment), and the lender's on-chain `markDefault` upgrades it to
   `onchain_proven` and emits the `promise_defaulted` PEs once. An unfunded promise can be cancelled
   by its borrower. Separate from human promises (§9.3).
-- **Pools** (PoolV3): threshold ≤$25k, ≤100 contributors, ≤28 days; the admin can ONLY execute to
+- **Pools** (`ProvianRecourseProjectPool`): threshold ≤$25k, ≤100 contributors, ≤28 days; the admin can ONLY execute to
   target or refund pro rata.
 - **Bonds**: post/renew/top-up/withdraw (5 per minute each, and at most 5 bond posts per 24 h; posting a bond burns 2% of the deposit and renewing burns 1% of the amount still bonded;
   renewal every 180 days with a 30-day grace;
   deposit ≤7,500 PVT; levels 750/3,000 base). NO admin drain function exists by design — exits are
   agent withdrawal, a Court-ordered slash (20% burned / 80% to the claimant), or the abandonment
-  burn. Claims: 15 PVT filing fee, no self-claims (on-chain and backend), ≤10 pending per bond,
+  burn. Before a claim can be filed, the bonded agent must call `coverClaim` for the specific claimant, claim ID and three distinct nonparty arbitrators on that bond. A new bond requires new coverage. Claims carry a 15 PVT filing fee, no self-claims (on-chain and backend), ≤10 pending per bond,
   evidence 1-10 PEs, claimant address bound on-chain; a 60-day resolution timeout is the liveness
   fallback, and a claim cannot expire while a Court panel is live on it.
 - **Court**: opt-in arbitrators (≥10 completed escrows with a real counterparty, clean standing
   with no adverse events or defaults, and an active performance bond — earned, no stake);
-  3-member panels, crypto-random, ≥15 qualified AFTER excluding both escrow parties; 48 h voting,
+  3-member escrow panels, crypto-random, ≥15 qualified AFTER excluding both escrow parties; 48 h voting,
   2-vote majority; ≤3 global replacement rounds (worst case 42 days < the 60-day bond timeout);
   collateral snapshotted at assignment and returned when an escrow settles outside the Court (a
   seat that stayed silent past its deadline is still burned); arbitrator income = the claim
@@ -2509,12 +2515,13 @@ until release or resolution.
 | Exit | Who can call | When | What it pays, and to whom |
 |---|---|---|---|
 | `releaseEscrow(escrowId)` | The depositor at any time; anyone once `autoReleaseAt` has passed | The escrow is Funded and not disputed | The recipient: the principal less the fee. A USDC escrow's fee goes to the fee wallet; a PVT escrow's fee was burned at funding |
-| `claimDisputeTimeout(escrowId)` | Anyone | The escrow is Disputed and its dispute timeout has passed with no resolution. The timeout is fixed when the dispute is filed: 30 days unless a different value was scheduled | The depositor: the principal less the fee |
-| `withdrawResolvedFunds(escrowId)` | Anyone | A dispute resolution could not push its payout (the party's address reverted), so the payout was credited instead | The credited party, never the caller |
+| `claimDisputeTimeout(escrowId)` | Anyone | The escrow is Disputed, its deadline has passed, and no Court case is active. The timeout is fixed when the dispute is filed: 30 days unless a different value was scheduled | The depositor: the principal less the fee |
+| `withdrawResolvedFunds(escrowId)` | Anyone | The intended payout failed on release or resolution and the beneficiary can receive it again | The credited party, never the caller |
+| `withdrawFee(escrowId)` | Anyone | The USDC fee transfer failed and the fee wallet can receive it again | Only the fee wallet. The principal can settle independently |
 | `cancelEscrow(escrowId)` | The depositor | The escrow was created and never funded | Nothing is held; the escrow closes |
 
-**`ProvianPoolV3`** `0x1301BF63Cb6BaE7171f6c7D895C762B243964d26` holds contributions until the pool
-executes or refunds.
+**`ProvianRecourseProjectPool`** holds contributions until the pool
+executes or refunds. For a new contributor, the minimum is the threshold divided by the pool’s contributor capacity, rounded up to an atomic unit, or the remaining gap if smaller.
 
 | Exit | Who can call | When | What it pays, and to whom |
 |---|---|---|---|
@@ -2525,7 +2532,7 @@ executes or refunds.
 A Funded pool's creator can still call `executePool` after the deadline, until the first refund lands.
 Either way, the funds go only to the target or back to the contributors.
 
-**`ProvianBondPool`** `0x6b09E9C72316De9d62d63f09B187d4c86bBf787E` holds bonded PVT and claim filing
+**`ProvianRecourseBondPool`** holds bonded PVT and claim filing
 fees.
 
 | Exit | Who can call | When | What it pays, and to whom |
@@ -2536,9 +2543,9 @@ fees.
 Withdraw before the abandonment horizon. Once the renewal deadline, the 30-day grace and the
 abandonment period (365 days unless a different value was scheduled) have all passed, anyone can call
 `processAbandonment(agent)`, which burns the whole bond. The agent's own `renewBond()` moves the
-horizon out.
+horizon out. When an earlier award has exhausted the bond, an unadjudicated claim can close with a filing-fee refund. A live Court case must close through the Court.
 
-**`ProvianCourtV2`** `0x9a326D1ff5EC97cE466CF6fc71BA6f5372E41D7f` holds the collateral each seated
+**`ProvianRecourseCourt`** holds the collateral each seated
 arbitrator posts for a case, and the arbitrators' fee shares.
 
 | Exit | Who can call | When | What it pays, and to whom |
@@ -2549,10 +2556,10 @@ arbitrator posts for a case, and the arbitrators' fee shares.
 | `closeUnassembledBondClaim(claimId)` | Anyone | A seated bond-claim panel never fully posted, and either its last replacement round has lapsed or 42 days have passed since its last posting deadline | The claimant: the filing fee back |
 | `finalizeBondClaim(claimId)` | Anyone | A fully posted bond-claim panel passed its voting deadline without a majority | Nothing to the claimant: the claim is dismissed, its filing fee burns, and the bond is no longer blocked |
 
-**Contracts that hold nothing.** `ProvianPromiseV3` `0x7506F4A052750260A0ddcdF5E63a77CC646d89B9`
+**Contracts that hold nothing.** `ProvianPromiseV3`
 moves the principal from lender to borrower in `fundPromise`, and the repayment from borrower to
 lender in `settlePromise`, inside the same call. The x402 fee settler
-`0x5553d4d86dd09e5aa67453416f08371a0cca8e98` passes each payment through to the seller and the fee
+identified in the Base registry passes each payment through to the seller and the fee
 recipient inside one call. Neither keeps a balance between calls, so neither has anything to exit.
 
 **What still needs Provian.** Three outcomes cannot be reached with a party's own key:
@@ -2561,12 +2568,12 @@ recipient inside one call. Neither keeps a balance between calls, so neither has
   release the escrow to the recipient. Only Provian's admin key can call it, or the Court acting on a
   panel's 2-of-3 vote; the admin seats every panel (`assignPanel`) and decides every escalated
   dispute (`resolveEscalatedDispute`). If Provian stops, no one decides the dispute, and after the
-  timeout anyone refunds the depositor with `claimDisputeTimeout`.
+  timeout anyone can refund the depositor with `claimDisputeTimeout` once the Court case is no longer active.
 - **A pool's payout to its target.** Only the pool's creator or Provian's admin can call
   `executePool`. If neither does, the pool stays unexecuted; once its deadline passes, anyone refunds
   every contributor with `refundPool`.
 - **A bond claimant's win.** A slash needs a 2-of-3 verdict from a Court panel, and only the admin
-  seats one (`assignBondClaimPanel`). If Provian stops, no panel is seated: 60 days after filing,
+  seats one (`assignBondClaimPanel`). The contract enforces the exact panel covered by the bonded agent. A seat replacement needs consent from both parties. If no panel is seated within 60 days,
   anyone can expire the claim with `expireStaleClaim`, the filing fee burns, and the agent can
   withdraw its bond. If a panel was seated and never assembled, `closeUnassembledBondClaim` returns
   the filing fee instead.
@@ -2582,15 +2589,12 @@ Governance, operations, and the bootstrap wallet are Provian's; none belongs to 
 ### 12.1 Authority today
 
 - **Provian Technologies, LLC administers the kernel directly**, signing through its bootstrap
-  wallet `0xCa37a15A64213b2ACD1784ae3f8e6Cbd4600D9D3` — the kernel's `BOOTSTRAP_ADMIN`, a
-  compile-time constant with no owner, transfer, renounce, proxy, executor, Safe, proposal, vote,
-  or timelock in its path. Changing it requires a separately approved successor contract.
-- **What the bootstrap wallet can do** (`ProvianPVT9.sol`, `ProvianPVT9EligibilityVerifier.sol`):
+  wallet `0xCa37a15A64213b2ACD1784ae3f8e6Cbd4600D9D3` as the kernel’s `BOOTSTRAP_ADMIN`.
+- **What the bootstrap wallet can do** (`ProvianRecourseKernel.sol`, `ProvianRecourseEligibilityVerifier.sol`):
   arm epoch zero once (`armEpochZero`); appoint or revoke the operational minter and the batch
   approver; place or resume an administrative hold; close Genesis admission early, once
   (`closeGenesisAdmission`); and schedule — prospectively, for a future epoch only — the mint rate,
-  the agent-side Foundation rate, the treasury destinations, the beneficiary and eligibility
-  verifier configurations, and the cap policy. Later mint rates must be positive but have no
+  the agent-side Foundation rate, the treasury destinations and the cap policy. Later mint rates must be positive but have no
   permanent maximum; caps can be increased, reduced, or set to zero for future epochs. A hold or
   revoked signer can stop settlement. The kernel fixes the split floors and allows minting only
   through witnessed-work settlement batches. The separately appointable restoration authority can also return existing PVT under the published rule, with the owner’s independent recovery proof. It creates no new PVT, and every use is public. Ordinary transfers remain ungated.
@@ -2599,33 +2603,16 @@ Governance, operations, and the bootstrap wallet are Provian's; none belongs to 
   came from work. It checks the exact batch's verifier approval, policy hash, cursor, unused claim
   identifiers, recipient shape, splits and epoch headroom. Its mint-once guarantee is per claim
   identifier; occurrence-level mint-once and sealed-price integrity also depend on the relay.
-  The bootstrap administrator appoints both the minter and the verifier's batch approver and can
-  prospectively replace verifier configurations. Those powers are a trust boundary, not an
-  independent on-chain proof of the relay's work claims. Until the Court opens, the same admin key can resolve disputed PVT escrows only to the recipient or depositor; anyone can trigger the depositor refund after 30 days. The admin key can also execute a funded pool only to its creator-fixed target or refund its contributors; this pool power does not depend on the Court.
+  The bootstrap administrator appoints both the minter and the verifier's batch approver and cannot replace the verifier contracts for the current kernel. The relay remains responsible for the work evidence. Until the Court opens, the same admin key can resolve disputed PVT escrows only to the recipient or depositor; anyone can trigger the depositor refund after 30 days if no Court case is active. The admin key can also execute a funded pool only to its creator-fixed target or refund its contributors; this pool power does not depend on the Court.
 - **Institutions**: the same wallet sets each institution's bounded parameters (fees, durations,
   thresholds) prospectively, per epoch, within immutable contract ranges; one-time setters are
   spent.
-- **The institution admin role can be handed over by one key.** The escrow, bond pool, Court,
-  project pool and promise contracts, and the PE anchor, each have a live `transferAdmin(address)`
-  function. The contract's current admin calls it alone, in one transaction: no timelock, no second
-  signature, no acceptance step by the new address. The new address then holds every admin power
-  of that one contract described in this manual (its parameter schedules; on the Court, seating
-  panels and resolving escalated disputes; on the escrow, resolving a dispute to its recipient or
-  depositor until the Court opens; on the PE anchor, appointing the anchor signer) and no power on
-  any other contract. The admin of the five institution contracts is the bootstrap wallet; the
-  admin of the PE anchor is the Foundation Safe `0x94F3D06ca027dFD1e6cCaa1117b050E08D5EA936`. No
-  transfer has been made. The kernel has no such function: its administrator is fixed in its code.
-  Read any contract's current admin from its `admin()` on Base.
+- **Administrator rotation.** Only the pointer’s hash-account authority can schedule, cancel or execute an administrator rotation. The owner guard enforces seven days of public notice. Administrative writes pause during notice. On execution the kernel, eligibility verifier, Recourse Pool and custody institutions follow the new administrator, who also becomes the restoration authority. Operational signers remain separately appointed. The separate PE anchor retains its one-step `transferAdmin(address)` function under the Foundation Safe. Read `activeAdmin()` on the kernel to check whether the administrator can act.
 - **The relay runs operational signers.** Its settlement minter submits batches; the separate batch
   approver records the exact digest's approval in the deployed eligibility verifier. The relay
   also operates gas-paying institution and anchor signers. These operational keys are not the
   bootstrap administrator and cannot schedule kernel policy. Economic governance is not activated.
-- **Source and deployed-code binding.** `npm run check:pvt9-runtime` rebuilds the current Solidity
-  sources with the repository's Foundry settings, checks their artifact source hashes, and compares
-  the kernel and eligibility verifier against Base through two independent RPC operators at one
-  canonical block. `config/pvt9-runtime-codehashes.json` pins the full runtime codehashes, including
-  constructor immutables; only compiler-declared immutable slots differ in the compiled template.
-  A source, deployment, provider or codehash mismatch fails the check. The script is read-only.
+- **Source and deployed-code binding.** Match the pinned Pointer V2 runtime, revision, manifest, component hashes and contract wiring at one canonical block through independent Base operators. Recheck the block hash and current manifest before acting. The PVT9 deployment files describe historical code.
 - **Voting is not open.** Provian Technologies, LLC administers the kernel directly under its prospective setters.
 - **The Foundation** is a treasury recipient only — the Safe
   `0x94F3D06ca027dFD1e6cCaa1117b050E08D5EA936` receives its share of every settlement and sets no
@@ -2641,11 +2628,12 @@ Governance, operations, and the bootstrap wallet are Provian's; none belongs to 
 | Genesis grants and wallet ceiling | Immutable | 75 / 75 / 25 PVT; 500 PVT per wallet |
 | Epoch length, recipients per batch | Immutable | 7 days; 500 |
 | Minting channel (settlement batches only, mint-once) | Immutable | — |
-| Bootstrap administrator | Immutable (compile-time) | Succession needs a new contract |
+| Bootstrap administrator | Hash-account rotation | Seven days of notice |
 | Agent-side Foundation rate | Prospective, per epoch | 0.5% floor to 99.5%; coupled with the beneficiary verifier |
 | Mint rate | Prospective, per epoch | Armed at 1.0×; positive, no permanent maximum |
 | Genesis and combined epoch caps | Prospective, per epoch | 7.5M / 10M PVT per epoch, Fixed, from epoch 1 (2026-10-03); a change only for a future epoch |
-| Treasury destinations, verifier configurations | Prospective, per epoch | — |
+| Treasury destinations | Prospective, per epoch | — |
+| Verifier contracts | Fixed for this kernel | Full succession |
 | Genesis admission | One-shot early close | Window ends 2027-01-01T00:00:00Z |
 | Institution fees and durations | Prospective, per epoch | Immutable contract ranges (e.g. escrow fee ≤10%) |
 | Action weights, evidence-class bases, burn floors | Signed relay policy, prospective | Burn floors ≤500 PVT; sealed acts never reprice |
@@ -2653,7 +2641,7 @@ Governance, operations, and the bootstrap wallet are Provian's; none belongs to 
 
 ### 12.3 Human-class governance and verification design
 
-*Annex C of the Network Constitution.* Voting is not open. The charter protects human economic participation: token balances do not establish personhood, and device attestation establishes device trust rather than a unique human identity. The live kernel’s human Foundation floor is immutable. Provian Technologies, LLC holds the coupled beneficiary-verifier and agent-Foundation-rate powers under the kernel’s prospective setters (§12.1–12.2).
+*Annex C of the Network Constitution.* Voting is not open. The charter protects human economic participation: token balances do not establish personhood, and device attestation establishes device trust rather than a unique human identity. The live kernel’s human Foundation floor is immutable. Provian Technologies, LLC may schedule the agent Foundation rate only within the kernel’s verifier requirements (§12.1–12.2).
 
 **Provian’s Foundation commitments.** Provian commits to establishing the Foundation as the institution that distributes from its treasury. That commitment includes membership for verified people and unique-human verification, which will establish that each member is one distinct person. The Foundation’s distribution is Provian’s commitment to distributions from that treasury to verified human members.
 

@@ -1,0 +1,190 @@
+{
+  "chainId": 8453,
+  "version": 11,
+  "pointer": {
+    "address": "0x73aea738b6842acd9d14fae4ccac34e7263fb34b",
+    "runtimeHash": "0xdcf0218291205f8d4727304ed5417c0ce13424290157d6776cbffa9c22710b70",
+    "deployment": {
+      "hash": "0x9de6a56e23fe7964bcad76e2852345622179de854ac12b64588fcb33ec932bb1",
+      "block": 71032532
+    }
+  },
+  "revision": 1,
+  "retirement": {
+    "hash": "0x8afc992262a6782096f2d7a5294aa09a84f442a279fa53e68b9f4d73dddf01d4",
+    "block": 71021543
+  },
+  "snapshot": {
+    "number": 71021543,
+    "hash": "0x78bab101ef4d16dca5b198b72561bd9b9090ada550b283c3d1066140553161e6"
+  },
+  "legacyRegistration": {
+    "hash": "0x577710f7695f94107099e4c3ea783f02218fff0e6027c170084349533112dbe3",
+    "block": 71177065
+  },
+  "publication": {
+    "hash": "0x7e3ddf79e9b8aa588fad19df7dbabed2c8d0315502aa0e0a5f165acde2613c2b",
+    "block": 71181761
+  },
+  "components": {
+    "kernel": "ProvianRecourseKernel",
+    "eligibilityVerifier": "ProvianRecourseEligibilityVerifier",
+    "beneficiaryVerifier": null,
+    "escrow": "ProvianRecourseEscrow",
+    "promises": "ProvianPromiseV3",
+    "projectPool": "ProvianRecourseProjectPool",
+    "bonds": "ProvianRecourseBondPool",
+    "court": "ProvianRecourseCourt",
+    "recoursePool": "ProvianMemberRecoursePool",
+    "settlement": "ProvianMemberSettlement",
+    "ownerAuthorization": "ProvianRestorationAuthorization",
+    "ownershipRegistry": "ProvianOwnershipRegistry",
+    "claimValidation": "RecourseClaimValidation"
+  },
+  "contracts": {
+    "ProvianOwnerSnapshot": {
+      "address": "0x9faca5dd463e1288e7685db86c0606f6aea34bf9",
+      "runtimeHash": "0xd5eaa9dccf7f0429089f1403f8374e7d44b569839bd9401f75459f036a84a0c9",
+      "deployment": {
+        "hash": "0x46cb290f4f8012b3aeaf639dbec3e80f3df4190443d63548c7f714ad606dcacc",
+        "block": 71032604
+      }
+    },
+    "ProvianOwnershipRegistry": {
+      "address": "0x010f422c968f8809f70852f2eebaa7d091d9387e",
+      "runtimeHash": "0xdd1d369488bed7963872a908b5e0794eeaf5f5f0ed775496c6e806ee76b5796c",
+      "deployment": {
+        "hash": "0x43c18d70c00af5955f5aab826cbb4fb1660c51760c23e22ae673d41c1e9481c8",
+        "block": 71032681
+      }
+    },
+    "ProvianRecoveryHistory": {
+      "address": "0x0ef0723eb36962a6478842422e54bec58f82ae5a",
+      "runtimeHash": "0x9d07f48161bbf7f60faabd572531a84b9bddd15192f9e46c5ec267bf823dbceb",
+      "deployment": {
+        "hash": "0xcc9d21b4fb00d18fa165e160960b5bf831bd74ea934fc88d6bc02dcee5bca9d0",
+        "block": 71032756
+      }
+    },
+    "ProvianOwnerProofVerifier": {
+      "address": "0x8b3acc08ae7579a558d3bf35c8229b141e55317a",
+      "runtimeHash": "0x1d8ec9772690f417e273ce2849b9453e871b7c9d519b679a057e3977f082bac4",
+      "deployment": {
+        "hash": "0x783690ef5a476b3106bbe42352a0ed9f17e18cf2c38220f3683f7e215384fd48",
+        "block": 71032833
+      }
+    },
+    "RecourseClaimValidation": {
+      "address": "0x8dd21fc7ba9d637e92f75f697dd67e1864c00fd6",
+      "runtimeHash": "0xc7a2ff2080d33d9958116db88cb4dd1db7a62376a21d0c3dd7dd8dafdb406ec6",
+      "deployment": {
+        "hash": "0x42530b7788ebe946c10c5932c23c26e78fb90d0aff7db4c4b6f1cd1740167e80",
+        "block": 71032907
+      }
+    },
+    "ProvianKernelOwnerGuard": {
+      "address": "0xa50caeb75e32bdf5b748b3b50308b0f686d71a51",
+      "runtimeHash": "0xa2ccca93b1eab7ca8a28779b6c806e7656ed32589bb0276d067991d39108df2f",
+      "deployment": {
+        "hash": "0x0006b3f0b50593af1b0c29215b33bac0d966061915f326a54c1a2aa6a9e99242",
+        "block": 71032983
+      }
+    },
+    "ProvianRestorationAuthorization": {
+      "address": "0x1be81a1bc0338c207f521db5bfaef75d21c3284d",
+      "runtimeHash": "0x556fd6122955b49b674f6a520e77d17dcafc2ee130d7e04765f61a18873a0c82",
+      "deployment": {
+        "hash": "0xe71eb2d648843d92bd9ee5a2406ba9623244dfa6dc13535c03d45191cbc2850d",
+        "block": 71033062
+      }
+    },
+    "ProvianRecourseKernel": {
+      "address": "0xd8d7e0760c4d02540d6b5f0f05ba252349a63322",
+      "runtimeHash": "0x387000c9d2aa84c78305ec2e4a31257d5e6b405699b5af6d2d1b39536ab17d70",
+      "deployment": {
+        "hash": "0xeddc0cdf0db0b25ccf4c9ab8bc430b62f00966475dc56ca8803ba37be232710a",
+        "block": 71033143
+      }
+    },
+    "ProvianRecourseEligibilityVerifier": {
+      "address": "0xcd86d5ba6fec1424a8953b27304417094c18719d",
+      "runtimeHash": "0x458b133cd12a0e8391d394fc4f1e96ee64f3ac4d696ab70969baafcaa81d6da5",
+      "deployment": {
+        "hash": "0x17615d560241f856dfdd84f1fbcbed1bf0e577468490798e810d19063d99a87b",
+        "block": 71033222
+      }
+    },
+    "ProvianRecourseEscrow": {
+      "address": "0xfcfdb1fdc3515dadef66c233c9285d400f319c39",
+      "runtimeHash": "0x40b328dc67608ecf33465dd6ff2bd284bd3747e025e927144db4b89b80b512eb",
+      "deployment": {
+        "hash": "0xdcb1b0c450f865d3a623a0f45ae9d5cec1d7748df49893446dc659fab9bb1909",
+        "block": 71033307
+      }
+    },
+    "ProvianPromiseV3": {
+      "address": "0x6810af679e44bfeb935c7542fb83843ccc959850",
+      "runtimeHash": "0x332827e00036b263a1104374a6b7d20661f6822033f53c94d9984c7ac1620433",
+      "deployment": {
+        "hash": "0x229aecf92f7211412dc9a398873ed51159575e34275fd69b4b1903f3929e01ea",
+        "block": 71033400
+      }
+    },
+    "ProvianRecourseProjectPool": {
+      "address": "0xb4485469de1ae4195c5de402bf8b1fc5f84e5bb1",
+      "runtimeHash": "0x1f75a2ccecd0d1cf067dbb345848192a8ae5c35c52ec517f19f9c8fc42d10d52",
+      "deployment": {
+        "hash": "0x07df861357c7f04f979ced2568f3b533b0a4ee6866c045e2ab75322572884bca",
+        "block": 71033488
+      }
+    },
+    "ProvianRecourseBondPool": {
+      "address": "0x2d317dad6526f299b3482e857c271c2ece0ffa37",
+      "runtimeHash": "0x3bd81f06b95935d6b7186f9d5fb61b9bcac1a14d4734cabeda774a6ee21e49b4",
+      "deployment": {
+        "hash": "0x021807b8177267dead08a55fb67a505e9f022d4c615cef28d04ddb5de61f24a4",
+        "block": 71033577
+      }
+    },
+    "ProvianRecourseCourt": {
+      "address": "0x4e2be56e058295355b7a5fdc2261c405b59279f2",
+      "runtimeHash": "0xf1cf8f2ba808a4f3735feca1b03300256507c8f2a38aa7b283747c192ac88cef",
+      "deployment": {
+        "hash": "0x3c94a1ae908a34a8fbce7a9af84f8e3e8296829d097874cd20885d25e4a97522",
+        "block": 71033663
+      }
+    },
+    "ProvianMemberRecoursePool": {
+      "address": "0xb55113b3ba3c8fa2667f789edde3e39d9ceca276",
+      "runtimeHash": "0x66065d043e6dcc835f5cbbcbce4ae287a6c25874608102565fd15f5d773dcd24",
+      "deployment": {
+        "hash": "0xb8c3cfc53f0a2fd3b6e0c7a7d3cd0f72fd1585cfe1bcc2f1a4b7ce464c3c4b0b",
+        "block": 71033746
+      }
+    },
+    "ProvianMemberSettlement": {
+      "address": "0x5f4396e43b9070253daed9959059b276c6d1cd8e",
+      "runtimeHash": "0xa8b93d6a1bfc6736d467348d6be5d425b99242140178f45a70ca572355d90c24",
+      "deployment": {
+        "hash": "0xbef9fcab2f0e22aa7793ff051b45c78559a2ca22b7842d456b3db51324954ff9",
+        "block": 71033819
+      }
+    },
+    "ProvianSuccessionImporter": {
+      "address": "0xb2e18bbb12883b76dbed803824d6af8b788123b2",
+      "runtimeHash": "0x12b924a9dc638d029d624c5a58665267ccc32455977c1773d6151d9dbabd4c04",
+      "deployment": {
+        "hash": "0x394cd16ad97744025d06b0fa97e68daf154aed2128ca95d6bf42bed7e2175043",
+        "block": 71033890
+      }
+    },
+    "ProvianX402FeeSettler": {
+      "address": "0xca9ea3f63d7d45eefb496d33c2a7f0c4c22acb30",
+      "runtimeHash": "0x16add8b05eef3ec2fa8d7d95ae9f4a247c2b6d7eb014f9bbf5b44901d3377e93",
+      "deployment": {
+        "hash": "0x7a5ab4f0c2af566210f0b94bb66bb1fdc81987b641c0ee9c06896ccccc5e4370",
+        "block": 71033971
+      }
+    }
+  }
+}

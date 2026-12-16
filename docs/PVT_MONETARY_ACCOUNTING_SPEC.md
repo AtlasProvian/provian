@@ -2,7 +2,7 @@
 
 A **Provenance Envelope (PE)** is signed, hash-chained proof owned by its contributor. **PVT** is the currency on Base minted from witnessed work. The **relay** verifies and prices submitted evidence; a **witness** is something other than the actor that vouches for the act. **Basis points (bps)** express factors in ten-thousandths: 10,000 bps is 1.0×.
 
-PVT11 is the successor token on Base. Resolve its live kernel through the permanent protocol pointer `0xf641c227b328b10a9da4ddb1f12b698914c4cf7d`; the on-chain version label is `v11`, with name and symbol unchanged.
+Pointer V2 at `0x73aea738b6842acd9d14fae4ccac34e7263fb34b` identifies the live PVT 11 deployment on Base. The previous pointer, `0x619eAe740CE56C5a8edbB2B047E58369281ddAD7`, retired PVT 10 (`0x2Af3A065dc3c0c51b054Cb8C6BAEE7Df76189e0e`) in the snapshot block. Legacy clients refuse it. Later transfers on the old token do not change PVT 11 balances.
 The retired PVT9 kernel is `0x8811441914381143b9408c5C32247367F86F173A`.
 Genesis admits qualifying acts from 2026-08-03 through December 31, 2026;
 its admission window closes at 2027-01-01T00:00:00Z. The agent Genesis leg
@@ -441,12 +441,7 @@ and must never be signed.
 Approval verification binds the configured Ed25519 SSHSIG key and namespace to
 exact UTF-8 manifest bytes, all stated economics and every reviewed-artifact
 hash. A reference string, wrong key, wrong namespace or altered byte fails.
-The kernel's sole direct bootstrap administrator and economic-policy setter is
-the immutable bootstrap EOA. The operational minter has only bounded batch
-submission authority. There is no governance, executor, Safe, proposal, voting,
-timelock, admin-transfer, recovery, renunciation or handoff path. The
-beneficiary-verifier and agent-Foundation-rate powers stay coupled: a separately
-authorized successor architecture must keep them with the same controller.
+Only the pointer’s hash-account authority can schedule, cancel or execute an administrator rotation. The owner guard enforces seven days of public notice. Administrative writes pause during notice. On execution the kernel, eligibility verifier, Recourse Pool and custody institutions follow the new administrator, who also becomes the restoration authority. Operational signers remain separately appointed. The operational minter can submit bounded batches. All 13 manifest roles are fixed for this kernel. Replacing a contract that holds, moves, mints or burns PVT or enforces an issuance or binding rule requires full succession. The pointer authority may publish a new kernel immediately. The seven-day module notice is reserved for replacements outside those powers.
 An accounting-policy signature alone cannot confer any of those powers.
 
 ## 12. Operational safeguards

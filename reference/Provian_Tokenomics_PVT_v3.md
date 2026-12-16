@@ -266,7 +266,7 @@ These values are the principal economic constants and seeds of the live kernel. 
 
 # Appendix B. Finding the current contracts
 
-The permanent protocol pointer on Base names the current kernel, verifier and institutions. Every app and SDK shipped with this release and afterward resolves that pointer directly, verifies deployed code and contract links through independent chain reads, and refuses retired contracts. An address change does not require another client rebuild. The pointer's permanent address and runtime commitment ship in the public client configuration; current component addresses come from the chain.
+Pointer V2 on Base names the PVT 11 kernel, verifier and institutions. The previous pointer retired PVT 10 in the snapshot block. Later changes on PVT 10 cannot affect PVT 11. Every app and SDK shipped with this release and afterward resolves that pointer directly, verifies deployed code and contract links through independent chain reads, and refuses retired contracts. An address change does not require another client rebuild. The pointer's permanent address and runtime commitment ship in the public client configuration; current component addresses come from the chain.
 
 Successors carry balances, the Genesis window, anchors, settled occurrences and institution obligations. The old kernel's minting ends. A migration cannot turn previously witnessed work into a second issuance or turn institutional custody into an administrator's funds.
 

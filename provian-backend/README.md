@@ -27,7 +27,7 @@ From the repository root, `npm run check:wp2` and `npm run money-path` run the p
 
 ## Running it locally
 
-Copy [`.env.example`](.env.example) to `.env` and fill in the values it marks as required; the server refuses to start without them. The template is hand-maintained and does not list every optional variable the relay reads. Contract addresses come from the permanent protocol pointer and the deployment records under `contracts/deployments/`; see [docs/CHAIN_STATUS.md](../docs/CHAIN_STATUS.md).
+Copy [`.env.example`](.env.example) to `.env` and fill in the values it marks as required; the server refuses to start without them. The template is hand-maintained and does not list every optional variable the relay reads. Contract addresses come from Pointer V2 on Base and the deployment records under `contracts/deployments/`; see [docs/CHAIN_STATUS.md](../docs/CHAIN_STATUS.md).
 
 ```bash
 npm run dev
