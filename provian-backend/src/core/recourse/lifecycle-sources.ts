@@ -2,6 +2,7 @@ import { Interface, keccak256 } from 'ethers';
 import type { Firestore } from 'firebase-admin/firestore';
 import { currentProtocolDeployment } from '../protocol/runtime';
 import { getOperatorBoundRpcLegs } from '../onchain/rpc-provider';
+import { retirementHistory, RETIREMENT_BLOCK } from '../protocol/retirement-history';
 import { createRecourseChainPort } from './chain-ledger';
 
 export interface LifecycleSource { readonly address: string; readonly kind: 'pool' | 'registry' | 'restoration'; readonly from: number; readonly through: number }
@@ -30,9 +31,9 @@ function productionPort(): LifecycleSourcePort {
 export async function recourseLifecycleSources(port: LifecycleSourcePort = productionPort(), db?: Firestore): Promise<readonly LifecycleSource[]> {
   const store = db ?? (await import('../../firestore-db')).relayDb();
   const deployment = await port.deployment(), finalized = await port.finalized();
-  const tag = { blockHash: deployment.blockHash, requireCanonical: true };
+  let domain = deployment;
   const call = async (to: string, name: string) => abi.decodeFunctionResult(name,
-    await port.read('eth_call', [{ to, data: abi.encodeFunctionData(name) }, tag]));
+    await port.read('eth_call', [{ to, data: abi.encodeFunctionData(name) }, { blockHash: domain.blockHash, requireCanonical: true }]));
   const birth = async (address: string, through: number): Promise<number> => {
     const code = await port.read('eth_getCode', [address, `0x${through.toString(16)}`]);
     if (code === '0x') return through + 1;
@@ -61,15 +62,18 @@ export async function recourseLifecycleSources(port: LifecycleSourcePort = produ
   while (pool !== zero) {
     if (seen.has(pool)) throw Error('recourse_lifecycle_history_cycle');
     seen.add(pool);
-    const code = await port.read('eth_getCode', [pool, tag]);
-    if (code === '0x' || (seen.size === 1 && keccak256(code) !== deployment.runtimeHashes[8])
-      || String((await call(pool, 'pointer'))[0]).toLowerCase() !== deployment.pointer.toLowerCase()) throw Error('recourse_lifecycle_source_invalid');
+    const pinned = pool === domain.addresses.recoursePool.toLowerCase();
+    const code = await port.read('eth_getCode', [pool, { blockHash: domain.blockHash, requireCanonical: true }]);
+    if (code === '0x' || (pinned && keccak256(code) !== domain.runtimeHashes[8])
+      || String((await call(pool, 'pointer'))[0]).toLowerCase() !== domain.pointer.toLowerCase()) throw Error('recourse_lifecycle_source_invalid');
     const kernel = String((await call(pool, 'token'))[0]).toLowerCase();
-    if (seen.size === 1 && kernel !== deployment.addresses.kernel.toLowerCase()) throw Error('recourse_lifecycle_source_invalid');
+    if (pinned && kernel !== domain.addresses.kernel.toLowerCase()) throw Error('recourse_lifecycle_source_invalid');
     const registry = String((await call(kernel, 'registryOperator'))[0]).toLowerCase();
     const executor = String((await call(kernel, 'ownerAuthorization'))[0]).toLowerCase();
+    if (pinned && (registry !== domain.addresses.ownershipRegistry.toLowerCase()
+      || executor !== domain.addresses.ownerAuthorization.toLowerCase())) throw Error('recourse_lifecycle_source_invalid');
     if (String((await call(executor, 'kernel'))[0]).toLowerCase() !== kernel
-      || String((await call(registry, 'pointer'))[0]).toLowerCase() !== deployment.pointer.toLowerCase()) throw Error('recourse_lifecycle_source_invalid');
+      || String((await call(registry, 'pointer'))[0]).toLowerCase() !== domain.pointer.toLowerCase()) throw Error('recourse_lifecycle_source_invalid');
     for (const [address, kind] of [[pool, 'pool'], [registry, 'registry'], [executor, 'restoration']] as const) {
       const from = await birth(address, through);
       if (from <= through) result.push({ address, kind, from, through });
@@ -77,8 +81,12 @@ export async function recourseLifecycleSources(port: LifecycleSourcePort = produ
     const ancestry = await call(pool, 'poolSnapshot');
     const previous = String(ancestry[0]).toLowerCase(), cutoff = Number(ancestry[1]);
     if (!Number.isSafeInteger(cutoff) || cutoff < 0 || (previous !== zero && (cutoff === 0 || cutoff > through))) throw Error('recourse_lifecycle_cutoff_invalid');
+    if (previous !== zero && cutoff === RETIREMENT_BLOCK) {
+      domain = await retirementHistory();
+      if (previous !== domain.addresses.recoursePool.toLowerCase()) throw Error('recourse_lifecycle_source_invalid');
+    }
     through = Math.min(through, cutoff); pool = previous;
   }
-  if ((await port.deployment()).manifestHash !== deployment.manifestHash) throw Error('protocol_pointer_changed');
+  if ((await port.deployment({ fresh: true })).manifestHash !== deployment.manifestHash) throw Error('protocol_pointer_changed');
   return result.reverse();
 }

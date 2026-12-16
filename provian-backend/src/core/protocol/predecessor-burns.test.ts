@@ -39,3 +39,39 @@ test('deployment changes cannot admit a burn using an obsolete current token', a
   jest.mocked(currentProtocolDeployment).mockResolvedValueOnce(deployment).mockResolvedValue({ ...deployment, manifestHash: 'new' });
   await expect(predecessorBurnAcceptances(current)).rejects.toThrow('changed');
 });
+
+test('the retirement snapshot is read-only, and the old executor is read only at retirement', async () => {
+  const snapshot = address(30), hash = '0x78bab101ef4d16dca5b198b72561bd9b9090ada550b283c3d1066140553161e6';
+  const pointer = await import('./pointer');
+  const resolve = jest.spyOn(pointer, 'resolveHistoricalProtocolDeployment').mockResolvedValue({
+    ...deployment, runtimeHashes: Array(10).fill(hash), pointer: pointer.ARCHIVE_POINTER.address, manifestHash: pointer.ARCHIVE_POINTER.manifest, blockHash: hash,
+    addresses: { ...deployment.addresses, kernel: prior, ownerAuthorization: priorExecutor },
+  });
+  const frozen = new Interface(['function snapshotHash() view returns(bytes32)']);
+  let wrong = false, reorg = false;
+  jest.mocked(getOperatorBoundRpcLegs).mockReturnValue([0, 1].map(index => ({ operatorId: String(index),
+    provider: { send: async (_method: string, params: readonly unknown[]) => {
+      if (_method === 'eth_getBlockByNumber') return { number: params[0], hash: reorg && index === 1 ? deployment.blockHash : hash };
+      const { to, data } = params[0] as { to: string; data: string };
+      expect(params[1]).toEqual({ blockHash: to === priorExecutor ? hash : deployment.blockHash, requireCanonical: true });
+      if (data === frozen.encodeFunctionData('snapshotHash')) return frozen.encodeFunctionResult('snapshotHash', [wrong ? deployment.blockHash : hash]);
+      const name = abi.parseTransaction({ data })!.name;
+      if (to === snapshot && name === 'predecessor') throw Error('snapshot is not an executor');
+      const v = name === 'ownerAuthorization' ? executor : name === 'kernel' ? to === executor ? current : prior
+        : name === 'predecessor' ? to === executor ? prior : legacy
+        : name === 'previousAuthorization' ? to === executor ? snapshot : to === snapshot ? priorExecutor : address(0)
+        : to === priorExecutor ? 100 : 71_021_543;
+      return abi.encodeFunctionResult(name, [v]);
+    } },
+  })) as unknown as ReturnType<typeof getOperatorBoundRpcLegs>);
+  try {
+    resolve.mockRejectedValueOnce(Error('provider unavailable'));
+    await expect(predecessorBurnAcceptances(current)).rejects.toThrow('provider unavailable');
+    expect(await predecessorBurnAcceptances(current)).toEqual([{address: prior, maxBlock: 71_021_543}, {address: legacy, maxBlock: 100}]);
+    wrong = true;
+    await expect(predecessorBurnAcceptances(current)).rejects.toThrow('protocol_predecessor_invalid');
+    wrong = false; reorg = true;
+    await expect(predecessorBurnAcceptances(current)).rejects.toThrow('protocol_archive_reorg');
+    expect(resolve).toHaveBeenCalledTimes(2);
+  } finally { resolve.mockRestore(); }
+});

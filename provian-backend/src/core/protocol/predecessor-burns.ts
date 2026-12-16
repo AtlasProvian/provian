@@ -1,6 +1,8 @@
 import { Interface } from 'ethers';
 import { currentProtocolDeployment } from './runtime';
 import { getOperatorBoundRpcLegs } from '../onchain/rpc-provider';
+import { retirementHistory, RETIREMENT_BLOCK } from './retirement-history';
+const snapshotAbi = new Interface(['function snapshotHash() view returns(bytes32)']);
 const kernelAbi = new Interface(['function ownerAuthorization() view returns(address)']);
 const executorAbi = new Interface(['function kernel() view returns(address)', 'function predecessor() view returns(address)',
   'function lastGoodBlock() view returns(uint256)', 'function previousAuthorization() view returns(address)']);
@@ -13,8 +15,9 @@ export async function predecessorBurnAcceptances(expectedKernel: string): Promis
   if (deployment.addresses.kernel.toLowerCase() !== expectedKernel.toLowerCase()) throw new Error('protocol_pointer_changed');
   const legs = getOperatorBoundRpcLegs('base');
   if (legs[0].operatorId === legs[1].operatorId) throw new Error('protocol_rpc_operators_not_independent');
+  let blockHash = deployment.blockHash;
   const call = async (target: string, abi: Interface, method: string) => {
-    const params = [{ to: target, data: abi.encodeFunctionData(method) }, { blockHash: deployment.blockHash, requireCanonical: true }];
+    const params = [{ to: target, data: abi.encodeFunctionData(method) }, { blockHash, requireCanonical: true }];
     const replies: unknown[] = await Promise.all(legs.map(leg => leg.provider.send('eth_call', params)));
     if (typeof replies[0] !== 'string' || replies[0] !== replies[1]) throw new Error('protocol_predecessor_disagreement');
     return abi.decodeFunctionResult(method, replies[0])[0];
@@ -32,6 +35,20 @@ export async function predecessorBurnAcceptances(expectedKernel: string): Promis
     result.push({ address: previous, maxBlock: cutoff });
     maximumCutoff = cutoff; currentKernel = previous;
     executor = String(await call(executor, executorAbi, 'previousAuthorization')).toLowerCase();
+    if (cutoff === RETIREMENT_BLOCK && executor !== ZERO) {
+      // The successor points at frozen owner state. It describes the prior
+      // executor but has no predecessor() and adds no extra generation.
+      const prior = await retirementHistory();
+      if (previous !== prior.addresses.kernel.toLowerCase() || seen.has(executor)
+        || String(await call(executor, executorAbi, 'kernel')).toLowerCase() !== previous
+        || Number(await call(executor, executorAbi, 'lastGoodBlock')) !== cutoff
+        || await call(executor, snapshotAbi, 'snapshotHash') !== prior.blockHash
+        || String(await call(executor, executorAbi, 'previousAuthorization')).toLowerCase() !== prior.addresses.ownerAuthorization.toLowerCase())
+        throw Error('protocol_predecessor_invalid');
+      seen.add(executor);
+      executor = prior.addresses.ownerAuthorization.toLowerCase();
+      blockHash = prior.blockHash;
+    }
   }
   if ((await currentProtocolDeployment({ fresh: true })).manifestHash !== deployment.manifestHash) throw new Error('protocol_pointer_changed');
   return result;

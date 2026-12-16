@@ -134,7 +134,7 @@ import {
   openProvenOutboundRange,
 } from './proven-outbound-ranges';
 import { addressTopic, movesValue } from './wallet-exchange';
-import { observationBaseAssets } from '../protocol/observation-assets';
+import { observationAssetHistory } from '../protocol/observation-assets';
 
 export { CHAIN_RECORD_SCAN_CHECKPOINT_COLLECTION };
 export const CHAIN_RECORD_INBOUND_SCAN_CHECKPOINT_ID = 'base_inbound_non_usdc';
@@ -190,13 +190,14 @@ function isSetAside(row: ChainRecordScanListing): row is ChainRecordScanSetAside
 }
 
 export interface ChainRecordInboundScanDeps {
-  readonly assets?: () => Promise<Readonly<Record<string, string>>>;
+  readonly assetHistory?: typeof observationAssetHistory;
   readonly initialFromBlock?: (head: number) => Promise<number>;
-  readonly getCompactWindow?: (args: { readonly fromBlock: number; readonly toBlock: number; readonly watched: ReadonlySet<string> }) => Promise<CompactDiscoveryWindow>;
+  readonly getCompactWindow?: (args: { readonly assets: string[]; readonly fromBlock: number; readonly toBlock: number; readonly watched: ReadonlySet<string> }) => Promise<CompactDiscoveryWindow>;
   readonly db: Firestore;
   readonly getHead: () => Promise<number>;
   /** Transfer logs on the known non-USDC assets whose `to` is one of `toAddresses`. */
   readonly getLogs: (args: {
+    readonly assets: string[];
     readonly fromBlock: number;
     readonly toBlock: number;
     readonly toAddresses: readonly string[];
@@ -451,8 +452,9 @@ export async function runChainRecordInboundScan(
     signed_transactions_seen: 0, proven_outbound_queued: 0,
   };
 
-  const assets = await (deps.assets ?? observationBaseAssets)();
   const head = await deps.getHead();
+  const assetsAt = await (deps.assetHistory ?? observationAssetHistory)();
+  const assets = assetsAt();
   const finalizedThrough = head - BASE_WATCHER_CONFIRMATION_FLOOR;
   const stored = await readCheckpoint(deps.db);
   if (stored === null && !deps.initialFromBlock) throw new Error('chain_record_scan_initial_time_unavailable');
@@ -553,13 +555,14 @@ export async function runChainRecordInboundScan(
       // Every read settles before the window is used or its failure thrown: a
       // read that failed fast must not leave the others running on after this
       // scan returns (relay heap OOM, 2026-10-17).
+      const windowAssets = Object.keys(assetsAt(cursor));
       const [logs, transfers, internals] = compact
-        ? await compact({ fromBlock: cursor, toBlock: end, watched: watchedSet })
+        ? await compact({ assets: windowAssets, fromBlock: cursor, toBlock: end, watched: watchedSet })
           .then((window) => [window.logs, window.transfers, window.internals] as const)
         : await allSettledOrThrow<[
         CanonicalEconomicLog[], BlockTransfers, InternalEthTransferPointer[],
       ]>([
-        mapBounded(batches, 4, batch => deps.getLogs({ fromBlock: cursor, toBlock: end, toAddresses: batch })).then(lists => lists.flat()),
+        mapBounded(batches, 4, batch => deps.getLogs({ assets: windowAssets, fromBlock: cursor, toBlock: end, toAddresses: batch })).then(lists => lists.flat()),
         blockTransfers
           ? blockTransfers({ fromBlock: cursor, toBlock: end, toAddresses: watchedSet, fromAddresses: watchSet.signers })
           : native
@@ -681,7 +684,7 @@ export async function runChainRecordInboundScan(
             break;
           }
           calls += 1;
-          const logs = await deps.getLogs({ fromBlock: next, toBlock: end, toAddresses: [wallet.address] });
+          const logs = await deps.getLogs({ assets: Object.keys(assetsAt(next)), fromBlock: next, toBlock: end, toAddresses: [wallet.address] });
           if (native) calls += end - next + 1;
           if (internal) calls += 1;
           const [natives, internals] = await allSettledOrThrow<[
@@ -1087,20 +1090,17 @@ async function deleteSetAside(db: Firestore, id: string): Promise<void> {
 /** Production deps: the agreed two-leg Base reads and the canonical native enumeration. */
 export function buildChainRecordInboundScanDeps(db: Firestore): ChainRecordInboundScanDeps {
   return {
-    assets: observationBaseAssets,
     db,
     initialFromBlock: async (head) => {
       const time = await readAgreedBaseBlockTimestampMs(head);
       return firstBlockAtOrAfter(async (number) => ({ number,
         timestamp: Math.floor((await readAgreedBaseBlockTimestampMs(number)) / 1000) }), { number: head, timestamp: Math.floor(time / 1000) }, Math.floor(time / 1000) - CHAIN_RECORD_SCAN_INITIAL_LOOKBACK_SECONDS);
     },
-    getCompactWindow: async ({ fromBlock, toBlock, watched }) => {
-      const assets = Object.keys(await observationBaseAssets(fromBlock));
+    getCompactWindow: async ({ fromBlock, toBlock, watched, assets }) => {
       return withRateLimitRetry(() => readAdaptivePrimaryDiscoveryWindow({ fromBlock, toBlock, watched, assets }));
     },
     getHead: () => withRateLimitRetry(() => readAgreedBaseHead()),
-    getLogs: async ({ fromBlock, toBlock, toAddresses }) => {
-      const assets = Object.keys(await observationBaseAssets(fromBlock));
+    getLogs: async ({ fromBlock, toBlock, toAddresses, assets }) => {
       return withRateLimitRetry(() => getAgreedBaseLogs({
       address: assets,
       topics: [ERC20_TRANSFER_TOPIC, null, toAddresses.map(addressTopic)],

@@ -22,3 +22,14 @@ test('unknown succession or a changed pointer cannot silently drop old work as a
  (currentProtocolDeployment as jest.Mock).mockResolvedValueOnce({addresses:{kernel:current},manifestHash:'before'}).mockResolvedValueOnce({addresses:{kernel:current},manifestHash:'after'});
  await expect(observationBaseAssets(100)).rejects.toThrow('pointer_changed');
 });
+
+test('a single scan selects each window by its first block and never shares history with the next scan', async () => {
+  const { observationAssetHistory } = await import('./observation-assets');
+  const assets = await observationAssetHistory();
+  expect(assets(100)).toHaveProperty(oldest);
+  expect(assets(200)).toHaveProperty(previous);
+  expect(assets(201)).not.toHaveProperty(previous);
+  expect(predecessorBurnAcceptances).toHaveBeenCalledTimes(1);
+  jest.mocked(predecessorBurnAcceptances).mockRejectedValueOnce(Error('disagreement'));
+  await expect(observationAssetHistory()).rejects.toThrow('disagreement');
+});

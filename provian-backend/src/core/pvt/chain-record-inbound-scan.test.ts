@@ -78,6 +78,26 @@ describe('runChainRecordInboundScan', () => {
     failAt = null;
   });
 
+  it('uses one history for the sampled head and drops retired assets in later windows', async () => {
+    const seen: string[][] = [];
+    let resolutions = 0;
+    const report = await runChainRecordInboundScan(deps({
+      assetHistory: async () => {
+        ++resolutions;
+        return (block?: number) => {
+          const assets: Record<string, string> = { [DAI]: 'DAI' };
+          if (block === undefined || block <= FINAL - 500) assets[STRANGER] = 'PVT';
+          return assets;
+        };
+      },
+      getLogs: async ({ assets }) => { seen.push(assets); return []; },
+    }), { blockChunk: 500 });
+    expect(report.error).toBeNull();
+    expect(resolutions).toBe(1);
+    expect(seen).toEqual([[DAI, STRANGER], [DAI]]);
+    expect(checkpoint()).toBe(FINAL + 1);
+  });
+
   it('first run starts a short lookback behind the finalized head and queues a stranger\'s DAI to the human', async () => {
     const block = FINAL - 5;
     chainLogs = [at(block, transferLog(tx(1), DAI, STRANGER, HUMAN, 5n, 0))];

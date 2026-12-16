@@ -129,27 +129,32 @@ export async function runRecourseLifecycleWatcher(db: Firestore, port: Lifecycle
     return records;
   };
   for (const source of sources) {
-    const ref = db.collection(LIFECYCLE_CURSORS).doc(`${source.kind}:${source.address}`), prior = await ref.get();
-    const block: unknown = prior.get('block'), blockHash: unknown = prior.get('blockHash');
-    if (prior.exists && (typeof block !== 'number' || !Number.isSafeInteger(block) || block < source.from - 1
-      || typeof blockHash !== 'string' || await port.blockHash(block) !== blockHash)) throw Error('recourse_lifecycle_cursor_invalid');
-    const from = prior.exists ? Number(block) + 1 : source.from;
-    if (from > source.through) continue;
-    const through = source.through, hash = await port.blockHash(through);
-    if (!hash) throw Error('recourse_lifecycle_block_unavailable');
-    for (const record of await read(source, from, through)) {
+    const ref = db.collection(LIFECYCLE_CURSORS).doc(`${source.kind}:${source.address}`);
+    // Persist bounded, contiguous progress even if a later RPC window fails.
+    for (;;) {
+      const prior = await ref.get();
+      const block: unknown = prior.get('block'), blockHash: unknown = prior.get('blockHash');
+      if (prior.exists && (typeof block !== 'number' || !Number.isSafeInteger(block) || block < source.from - 1
+        || typeof blockHash !== 'string' || await port.blockHash(block) !== blockHash)) throw Error('recourse_lifecycle_cursor_invalid');
+      const from = prior.exists ? Number(block) + 1 : source.from;
+      if (from > source.through) break;
+      const through = Math.min(source.through, from + 9_999), hash = await port.blockHash(through);
+      if (!hash) throw Error('recourse_lifecycle_block_unavailable');
+      for (const record of await read(source, from, through)) {
+        await db.runTransaction(async tx => {
+          const pending = db.collection(LIFECYCLE_PENDING).doc(record.id);
+          const [queued, delivered] = await Promise.all([tx.get(pending), tx.get(db.collection(LIFECYCLE_RECORDS).doc(record.id))]);
+          if (!queued.exists && !delivered.exists) tx.create(pending, { record, kind: source.kind, lastAttemptAtMs: 0 });
+        });
+      }
+      if (await port.blockHash(through) !== hash) throw Error('recourse_lifecycle_reorg');
       await db.runTransaction(async tx => {
-        const pending = db.collection(LIFECYCLE_PENDING).doc(record.id);
-        const [queued, delivered] = await Promise.all([tx.get(pending), tx.get(db.collection(LIFECYCLE_RECORDS).doc(record.id))]);
-        if (!queued.exists && !delivered.exists) tx.create(pending, { record, kind: source.kind, lastAttemptAtMs: 0 });
+        const current = await tx.get(ref);
+        if (prior.exists ? current.get('block') !== block || current.get('blockHash') !== blockHash : current.exists) throw Error('recourse_lifecycle_cursor_changed');
+        tx.set(ref, { block: through, blockHash: hash });
       });
+      if (through === source.through) break;
     }
-    if (await port.blockHash(through) !== hash) throw Error('recourse_lifecycle_reorg');
-    await db.runTransaction(async tx => {
-      const current = await tx.get(ref);
-      if (prior.exists ? current.get('block') !== block || current.get('blockHash') !== blockHash : current.exists) throw Error('recourse_lifecycle_cursor_changed');
-      tx.set(ref, { block: through, blockHash: hash });
-    });
   }
   // Least-recently attempted first ensures permanently unavailable owners do
   // not starve later records, even when the pending queue exceeds one page.

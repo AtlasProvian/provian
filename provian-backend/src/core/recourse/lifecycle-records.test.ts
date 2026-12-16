@@ -68,3 +68,25 @@ test('direct monetary outcomes are recorded and a withdrawal requires independen
   const records = lifecycleRecords(source, [{ ...log(), ...withdrawal }], 99, 101, new Map([[h(300), h(1)]]));
   expect(records[0]).toMatchObject({ identity: h(1), events: [{ name: 'RestorationWithdrawn', values: { amount: '10' } }] });
 });
+
+test('a failed catch-up resumes at the first unverified block', async () => {
+  const fake = createFakeFirestore(), db = fake as unknown as Firestore;
+  let failing = true;
+  const ranges: number[] = [];
+  const port: LifecycleWatcherPort = { sources: async () => [{ ...source, through: 50_000 }],
+    logs: async range => {
+      ranges.push(range.fromBlock);
+      if (failing && range.toBlock > 20_000) throw Error('provider unavailable');
+      return [];
+    }, blockHash: async height => h(height), withdrawalOwners: async () => new Map(), record: jest.fn() };
+  await expect(runRecourseLifecycleWatcher(db, port)).rejects.toThrow('provider unavailable');
+  const key = LIFECYCLE_CURSORS + '/pool:' + source.address;
+  const resume = ranges[ranges.length - 1];
+  expect(resume).toBeGreaterThan(source.from);
+  expect(fake.store.get(key)?.block).toBe(resume - 1);
+  failing = false;
+  ranges.length = 0;
+  await runRecourseLifecycleWatcher(db, port);
+  expect(ranges[0]).toBe(resume);
+  expect(fake.store.get(key)?.block).toBe(50_000);
+});
