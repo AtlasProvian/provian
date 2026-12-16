@@ -1,3 +1,7 @@
+## 1.13.0
+
+- Resolve PVT 11 on Base through Pointer V2. Check the 13 roles and their deployed code against independent providers. Refuse the retired PVT 10 set before signing.
+
 ## 1.11.2
 
 - Carry the faster bounded-concurrency adaptive protocol-pointer verification RPC client and parallel single-pass confirmation.

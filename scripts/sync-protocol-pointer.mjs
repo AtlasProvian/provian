@@ -76,7 +76,9 @@ const outputs = new Map([
   ['provian-backend/src/core/recourse/pool-abi.ts', poolAbi],
   ['provian-mcp/src/core/protocol-pointer.ts', resolver],
   ['provian-mcp/src/core/protocol-pointer-pin.generated.ts', pin],
-  ...['guarded-fetch', 'egress-guard', 'pinned-connection', 'pinned-agent'].map(name => [`provian-mcp/src/core/${name}.ts`, readFileSync(resolve(root, `provian-agent-sdk/src/${name}.ts`), 'utf8')]),
+  // MCP owns its connector. The SDK variant reads the local agent's
+  // credentials file, which neither standalone nor hosted MCP should load.
+  ...['guarded-fetch', 'egress-guard', 'pinned-agent'].map(name => [`provian-mcp/src/core/${name}.ts`, readFileSync(resolve(root, `provian-agent-sdk/src/${name}.ts`), 'utf8')]),
   ['src/core/protocol/transaction.ts', transactionGuard],
   ['src/core/recourse/binding-chain.ts', bindingChain],
   ['src/core/recourse/binding.ts', binding],

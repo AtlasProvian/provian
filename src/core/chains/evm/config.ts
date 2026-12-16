@@ -267,26 +267,6 @@ export const JOB_ESCROW_V4 = {
 } as const;
 
 /**
- * The live Provian contract set on Base (successor): the PVT9 kernel, its eligibility
- * verifier, the five institutions and the keyless migration distributor. The app transacts only
- * with `PVT9_TOKEN` and `JOB_ESCROW_V4`; this full list exists so the WalletConnect
- * reserved-message guard (`walletconnect/provianReserved.ts`) refuses any external dApp's typed
- * data whose EIP-712 `verifyingContract` is a Provian contract. Bound to
- * `contracts/deployments/base-pvt9-institutions.json` by `provianReserved.test.ts`.
- */
-export const PROVIAN_BASE_CONTRACTS = {
-    get pvt9Kernel() { return PVT9_TOKEN.address; },
-    get eligibilityVerifier() { return verifiedProtocolSnapshot().addresses.eligibilityVerifier; },
-    get escrowV4() { return JOB_ESCROW_V4.address; },
-    get promiseV3() { return verifiedProtocolSnapshot().addresses.promises; },
-    get poolV3() { return verifiedProtocolSnapshot().addresses.projectPool; },
-    get bondPool() { return verifiedProtocolSnapshot().addresses.bonds; },
-    get courtV2() { return verifiedProtocolSnapshot().addresses.court; },
-    get recoursePool() { return verifiedProtocolSnapshot().addresses.recoursePool; },
-    get settlement() { return verifiedProtocolSnapshot().addresses.settlement; },
-} as const;
-
-/**
  * Get token addresses for a chain.
  * @param chainId The chain ID to get tokens for
  * @returns Token addresses or empty object if chain not configured

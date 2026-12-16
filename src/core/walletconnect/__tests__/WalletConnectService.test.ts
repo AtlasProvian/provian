@@ -200,9 +200,7 @@ vi.mock('../../security/requireBiometric', () => {
     return { BiometricAuthError, requireBiometric: vi.fn().mockResolvedValue(true) };
 });
 
-vi.mock('../../chains/evm/config', async (importOriginal) => ({
-    // the reserved-message guard reads the REAL Provian contract set.
-    PROVIAN_BASE_CONTRACTS: (await importOriginal<typeof import('../../chains/evm/config')>()).PROVIAN_BASE_CONTRACTS,
+vi.mock('../../chains/evm/config', () => ({
     getActiveChains: vi.fn().mockReturnValue([
         { chainId: 8453, name: 'Base', shortName: 'base', symbol: 'ETH', decimals: 18, rpcUrl: 'https://mainnet.base.org', explorerUrl: '', isTestnet: false },
         { chainId: 42161, name: 'Arbitrum One', shortName: 'arbitrum', symbol: 'ETH', decimals: 18, rpcUrl: 'https://arb1.arbitrum.io/rpc', explorerUrl: '', isTestnet: false },

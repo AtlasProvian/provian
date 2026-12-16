@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ethers } from 'ethers';
+import { BUILT_IN_PROTOCOL_PROOF } from '../../protocol/proof.generated';
 import { decodeTransactionCall, resolveToken } from '../decodeCalldata';
 
 const BASE = 8453;
@@ -190,7 +191,8 @@ describe('decodeTransactionCall', () => {
     });
 
     it('resolves live PVT on Base and flags huge PVT approvals as unlimited', () => {
-        const pvtAddr = '0x2Af3A065dc3c0c51b054Cb8C6BAEE7Df76189e0e';
+        const pvtAddr = (JSON.parse(BUILT_IN_PROTOCOL_PROOF) as { addresses: { kernel: string } }).addresses.kernel;
+        expect(resolveToken('0x2Af3A065dc3c0c51b054Cb8C6BAEE7Df76189e0e', BASE).known).toBe(false);
         const data = IFACE.encodeFunctionData('approve', [SPENDER, ethers.parseUnits('1000000000000', 18)]);
         const d = decodeTransactionCall(pvtAddr, data, BASE);
         expect(d.kind).toBe('erc20_approve');

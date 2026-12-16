@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "provian-sdk"
+version = "1.0.0"
+description = "Verify Provian Pointer V2 deployments and PVT balances on Base"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+    { name = "Provian", email = "sdk@provian.ai" },
+]
+keywords = ["provian", "ai-agents", "provenance", "pvt"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = ["eth-hash[pycryptodome]>=0.7,<1"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://provian.ai"
+Documentation = "https://provian.ai/developers"
+Support = "https://provian.ai/support"
+
+[tool.setuptools.packages.find]
+include = ["provian*"]
+
+[tool.pytest.ini_options]
+# Report every skip, so a missing oracle never passes silently.
+addopts = "-rs"

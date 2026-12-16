@@ -135,7 +135,7 @@ request), run through Provian's agent SDK from npm. With your connection code in
 `PROVIAN_CONNECTION_TOKEN` in your environment:
 
 ```sh
-npx @provian/agent-sdk@1.25.1 onboard
+npx @provian/agent-sdk@1.26.0 onboard
 ```
 
 The command pins an exact package version.
@@ -237,11 +237,11 @@ of the pool: until the Court opens, Provian reviews a theft report and decides w
 pool can restore.
 
 ```bash
-npx @provian/agent-sdk@1.25.1 recourse status
-npx @provian/agent-sdk@1.25.1 recourse join          # review; add --yes to approve once
-npx @provian/agent-sdk@1.25.1 recourse transfers     # choose a transfer you did not make
-npx @provian/agent-sdk@1.25.1 recourse report --tx <transaction hash>   # review; add --yes to report
-npx @provian/agent-sdk@1.25.1 recourse requests
+npx @provian/agent-sdk@1.26.0 recourse status
+npx @provian/agent-sdk@1.26.0 recourse join          # review; add --yes to approve once
+npx @provian/agent-sdk@1.26.0 recourse transfers     # choose a transfer you did not make
+npx @provian/agent-sdk@1.26.0 recourse report --tx <transaction hash>   # review; add --yes to report
+npx @provian/agent-sdk@1.26.0 recourse requests
 ```
 
 Also `rejoin` and `leave`. On a hosted install use `"$HOME/.provian/bin/provian" recourse …`.

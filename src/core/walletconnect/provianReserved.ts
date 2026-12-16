@@ -60,7 +60,7 @@
  */
 
 import bs58 from 'bs58';
-import { PROVIAN_BASE_CONTRACTS } from '../chains/evm/config';
+import { verifiedProtocolSnapshot } from '../protocol/runtime';
 import { SOLANA_PROOF_MESSAGE_HEADER } from '../chains/solana/solanaProofMessage';
 import { PROVIAN_EVM_TREASURY } from '../fees/FeeConfig';
 import { PVT9_BASE_CONFIG } from '../pvt/pvt9-base-config.generated';
@@ -147,15 +147,18 @@ const NON_MESSAGE_METHODS: ReadonlySet<string> = new Set(['eth_sendTransaction']
  * kernel from the generated runtime config, every retired PVT token on its forbidden list, the
  * recovery domain's verifyingContract (the Foundation Safe) and the Provian treasury.
  */
-const reservedAddresses = (): ReadonlySet<string> => new Set(
-    [
-        ...Object.values(PROVIAN_BASE_CONTRACTS),
+const reservedAddresses = (): ReadonlySet<string> => {
+    // Cover the entire verified manifest, including new roles added at succession.
+    const current = verifiedProtocolSnapshot();
+    return new Set([
+        current.pointer,
+        ...Object.values(current.addresses).filter(address => !/^0x0{40}$/i.test(address)),
         PVT9_BASE_CONFIG.assets.pvt9.address,
         ...PVT9_BASE_CONFIG.validation.forbidden_pvt_addresses,
         RELAY_RECOVERY_DOMAIN.verifyingContract,
         PROVIAN_EVM_TREASURY,
-    ].map((address) => address.toLowerCase()),
-);
+    ].map(address => address.toLowerCase()));
+};
 
 /** The reserved address set, for tests and diagnostics. */
 export function provianReservedAddresses(): readonly string[] {

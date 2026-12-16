@@ -1,3 +1,7 @@
+## 1.26.0
+
+- Resolve PVT 11 on Base through Pointer V2. Check the 13 roles and their deployed code against independent providers. Refuse the retired PVT 10 set before signing.
+
 ## 1.24.2
 
 - Speed up Base transaction and burn-to-present pre-broadcast protocol-pointer verification from ~35–45 s to under 1 s: bounded concurrent adaptive RPC pacing (still honoring HTTP 429 and `Retry-After` backoff), single-pass parallel pointer + retired-address confirmation, and removing duplicate fresh-signing checks while keeping broadcast re-checks on resumed and recovered transactions.

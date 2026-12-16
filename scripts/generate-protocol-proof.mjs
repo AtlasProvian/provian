@@ -24,7 +24,19 @@ import {guardedFetch} from './src/guarded-fetch';
 import {PROTOCOL_POINTER_PIN as pin} from './src/protocol-pointer-pin.generated';
 const urls=['https://mainnet.base.org','https://base.drpc.org'];
 (async()=>{if(!pin.address||!pin.runtimeHash)throw Error('protocol_pointer_not_deployed');
-const proof=await buildProtocolProof(urls.map(url=>protocolRpc(url,async(u,init)=>{const r=await guardedFetch(u,init);if(!r.ok)console.error(new URL(u).host,JSON.parse(init.body).method,'HTTP',r.status,'Retry-After',r.headers.get('retry-after'));return r;})),pin.address,pin.runtimeHash,urls,${JSON.stringify(previous) ?? 'undefined'});
+// A full release proof touches all thirteen roles. Space build-time reads
+// independently on each public endpoint, including after a cached proof.
+function releaseRpc(url) {
+  let ready = 0;
+  const rpc = protocolRpc(url, guardedFetch);
+  return {async request(method, params) {
+    const now = Date.now(), start = Math.max(now, ready);
+    ready = start + 1250;
+    if (start > now) await new Promise(resolve => setTimeout(resolve, start - now));
+    return rpc.request(method, params);
+  }};
+}
+const proof=await buildProtocolProof(urls.map(releaseRpc),pin.address,pin.runtimeHash,urls,${JSON.stringify(previous) ?? 'undefined'});
 process.stdout.write(proof);})().catch(e=>{console.error(e.message);process.exitCode=1;});`;
   const outfile = join(temp, 'generate.cjs');
   await build({ stdin: { contents: entry, resolveDir: join(root, 'provian-agent-sdk'), loader: 'ts' },

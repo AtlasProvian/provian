@@ -8,13 +8,15 @@ import { createProtocolVerification } from './verification';
 import type { OwnerChainNetwork } from '../recourse/owner-chain';
 
 const urls = ['https://mainnet.base.org', 'https://base.drpc.org'] as const;
-const revisionKey = 'provian.protocol.pointer.revision';
-const verificationKey = 'provian.protocol.verified.v1';
 let verification: ReturnType<typeof createProtocolVerification> | undefined;
 function transport(url: typeof urls[number]): PointerRpc { return protocolRpc(url, fetch); }
 function verifier(): ReturnType<typeof createProtocolVerification> {
   const { address, runtimeHash } = PROTOCOL_POINTER_PIN;
   if (!address || !runtimeHash) throw new Error('protocol_pointer_not_deployed');
+  // Each pointer starts its own revision sequence. An installed wallet can
+  // retain the old proof without using it to authorize or block the new set.
+  const revisionKey = 'provian.protocol.pointer.revision.' + address;
+  const verificationKey = 'provian.protocol.verified.v1.' + address;
   return verification ??= createProtocolVerification({ pointer: address, runtimeHash, operators: urls, builtInProof: BUILT_IN_PROTOCOL_PROOF,
     rpcs: [transport(urls[0]), transport(urls[1])],
     minimumRevision: async () => {

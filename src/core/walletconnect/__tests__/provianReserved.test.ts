@@ -130,7 +130,8 @@ describe('provianReserved — inputs bound to their sources of truth', () => {
 
     it('reserves every current protocol component named by the verified pointer', async () => {
         const { verifiedProtocolSnapshot } = await import('../../protocol/runtime');
-        const current = Object.values(verifiedProtocolSnapshot().addresses).filter(address => !/^0x0{40}$/i.test(address));
+        const snapshot = verifiedProtocolSnapshot();
+        const current = [snapshot.pointer, ...Object.values(snapshot.addresses)].filter(address => !/^0x0{40}$/i.test(address));
         const reserved = new Set(provianReservedAddresses());
         for (const address of current) expect(reserved.has(address.toLowerCase())).toBe(true);
     });

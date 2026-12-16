@@ -15,7 +15,8 @@ const COMMONS_HIRE_BASE_PINS = { chainId: 8453, escrow: '0x96560fdf49e563efcdc2d
 const deployment = { pointer: `0x${'99'.repeat(20)}`, revision: 1n, manifestHash: `0x${'aa'.repeat(32)}`,
   blockHash: `0x${'bb'.repeat(32)}`, runtimeHashes: [], addresses: { kernel: COMMONS_HIRE_BASE_PINS.tokens.pvt,
     escrow: COMMONS_HIRE_BASE_PINS.escrow, eligibilityVerifier: '', beneficiaryVerifier: '', promises: '',
-    projectPool: '', bonds: '', court: '', recoursePool: '', settlement: '' } };
+    projectPool: '', bonds: '', court: '', recoursePool: '', settlement: '',
+    ownerAuthorization: '', ownershipRegistry: '', claimValidation: '' } };
 beforeEach(() => { vi.mocked(currentProtocolDeployment).mockReset().mockResolvedValue(deployment); });
 const AUTH = { apiKey: 'pvn_live_k', apiSecret: 'pvns_s' };
 const ID = '0x' + '7'.repeat(64);
