@@ -1,7 +1,6 @@
 /** Published product facts. Consumers read the relay's policy and chain answers;
  * none of these fields grants execution authority or reprices a sealed act. */
 import type { Firestore } from 'firebase-admin/firestore';
-import { PVT9_BASE_CONFIG } from './pvt9-base-config.generated';
 import { DEPLOYED_TREE_GIT_HEAD } from './tree-stamp.generated';
 import { PROPOSED_ACTION_POLICY_ENTRIES, PROPOSED_ACTION_POLICY_MANIFEST } from './policy/proposed-action-policy';
 import { hashProposedMonetaryPolicyTemplate } from './policy/proposed-monetary-policy';
@@ -45,7 +44,12 @@ export function publicRuntimeGasWallets(env: Readonly<Record<string, string | un
 export async function publishRuntimeReadModel(db: Firestore): Promise<void> {
   const observedAt = Date.now();
   let capClock: ReturnType<typeof evaluateCapClock> | null = null;
-  try { capClock = evaluateCapClock(await readCapClockObservation(await resolvePvt9Target(process.env))); }
+  let kernelAddress: string | null = null;
+  try {
+    const target = await resolvePvt9Target(process.env);
+    kernelAddress = target.kernelAddress;
+    capClock = evaluateCapClock(await readCapClockObservation(target));
+  }
   catch { /* Unknown is represented explicitly; consumers cannot manufacture a verdict. */ }
   const factors = await readPvt9SettlementFactors();
   const gasWalletStates = publicRuntimeGasWallets(process.env);
@@ -67,13 +71,14 @@ export async function publishRuntimeReadModel(db: Firestore): Promise<void> {
     scheduler_manifest: JSON.parse(fs.readFileSync(path.join(__dirname, '../../../scheduler-jobs.json'), 'utf8')) as unknown,
     scheduler_source_paths: JSON.parse(fs.readFileSync(path.join(__dirname, '../../scheduler-source-paths.json'), 'utf8')) as unknown,
     deployed_tree_git_head: DEPLOYED_TREE_GIT_HEAD,
-    kernel_address: PVT9_BASE_CONFIG.assets.pvt9.address,
+    kernel_address: kernelAddress,
     pages,
     action_policy_manifest: manifestMetadata,
     template_digest: hashProposedMonetaryPolicyTemplate(),
     earning_type_projection: projectionMetadata,
     genesis_window: genesisArmedWindow(),
-    settlement_factors: factors,
+    settlement_factors: kernelAddress && factors?.globalMintRate.source.toLowerCase().startsWith(kernelAddress.toLowerCase() + '.')
+      ? factors : null,
     cap_clock: capClock,
     witness_classes: WITNESS_CLASSES.map((witnessClass) => ({
       class: witnessClass, base_bps: PROPOSED_EVIDENCE_CLASS_BASES_BPS[witnessClass],
