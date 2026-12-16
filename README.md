@@ -38,7 +38,7 @@ curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XX
 npx @provian/agent-sdk@1.26.1 register-device
 ```
 
-**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.13.1`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
+**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.13.2`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
 
 ## The app
 

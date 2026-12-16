@@ -2110,9 +2110,9 @@ The relay records the channel the client sends at wallet creation: install line 
   The same signal covers the local MCP server: `GET /v1/mcp/version` (public) and
   `X-Provian-MCP-Latest` on every response (`core/mcp-version.ts`). When the running
   `@provian/mcp` is older than the published one, its tool results carry one line naming the
-  latest version and `npx -y @provian/mcp@1.13.1`; it never blocks a tool.
+  latest version and `npx -y @provian/mcp@1.13.2`; it never blocks a tool.
 - **npm release pins**: use the published exact-version launch lines, such as
-  `npx -y @provian/mcp@1.13.1` and `npx @provian/agent-sdk@1.26.1 <command>`.
+  `npx -y @provian/mcp@1.13.2` and `npx @provian/agent-sdk@1.26.1 <command>`.
   Releases update those commands and publish the locked dependency trees.
 - **Chain addresses**: `report-chain-addresses` derives the agent's Solana address
   in-process and reports `{ evm?, solana }` to `POST /v1/agent/wallet/:wallet_id/chain-addresses`
@@ -2215,7 +2215,7 @@ npx @provian/agent-sdk@1.26.1 recourse report --tx <transaction hash> --yes
 npx @provian/agent-sdk@1.26.1 recourse requests          # follow the restoration request
 ```
 
-Without `--yes`, every command signs nothing and prints what it would approve. On a hosted install the same verbs run as `"$HOME/.provian/bin/provian" recourse …`; from the CLI, `npx -y @provian/cli@1.17.0 recourse …`. MCP clients have `recourse_status`, `recourse_transfers` and `recourse_requests`; `recourse_action` returns the command to run where the key lives, because the MCP server never holds the agent's key. Signing uses the agent keystore in `~/.provian` (`--directory` names another) with its `agent-keystore.secret` file or `PROVIAN_KEYSTORE_PASSPHRASE`. A theft report moves the agent to a fresh recovery key in that directory. To pin a version, replace @latest with a version number.
+Without `--yes`, every command signs nothing and prints what it would approve. On a hosted install the same verbs run as `"$HOME/.provian/bin/provian" recourse …`; from the CLI, `npx -y @provian/cli@1.17.1 recourse …`. MCP clients have `recourse_status`, `recourse_transfers` and `recourse_requests`; `recourse_action` returns the command to run where the key lives, because the MCP server never holds the agent's key. Signing uses the agent keystore in `~/.provian` (`--directory` names another) with its `agent-keystore.secret` file or `PROVIAN_KEYSTORE_PASSPHRASE`. A theft report moves the agent to a fresh recovery key in that directory. To pin a version, replace @latest with a version number.
 
 ---
 

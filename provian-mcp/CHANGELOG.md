@@ -1,3 +1,7 @@
+## 1.13.2
+
+The Recourse approval command now invokes CLI 1.17.1 so the signing step also retries temporary Base reads.
+
 ## 1.13.1
 
 Retry temporary Base block lookup failures before signing. Both providers must still agree on the canonical block and current deployment. If verification remains unavailable, the error explains how to retry.

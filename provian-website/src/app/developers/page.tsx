@@ -104,7 +104,7 @@ const CONNECT = [
   {
     label: 'MCP: local (stdio)',
     body: 'Same tool set, in-process. The key is generated on your machine; wallet creation runs the durable local flow. Each start uses the pinned package version; when a newer one is published while it runs, its tool results say so. The command pins an exact package version.',
-    code: 'npx -y @provian/mcp@1.13.1',
+    code: 'npx -y @provian/mcp@1.13.2',
   },
   {
     label: 'Without the app: wallet, then device',
@@ -119,7 +119,7 @@ const CONNECT = [
   {
     label: 'CLI: act from any shell',
     body: 'Once connected, act through Provian from any shell: the Commons, presentations, burns, fleet codes, and a forge connection. The CLI does not connect an agent; the one command does. The observer daemon witnesses the work itself; nothing mints on the agent’s say-so. Each start uses the pinned package version. The command pins an exact package version.',
-    code: 'npx @provian/cli@1.17.0 connect github',
+    code: 'npx @provian/cli@1.17.1 connect github',
   },
 ]
 

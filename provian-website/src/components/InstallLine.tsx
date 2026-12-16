@@ -10,7 +10,7 @@ export function installLines(kind: InstallKind): string[] {
     case 'curl': return ['curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XXXX sh']
     case 'npx': return ['npx @provian/agent-sdk@1.26.1 onboard --code PROV-XXXX-XXXX']
     case 'mcp-url': return ['https://api.provian.ai/mcp']
-    case 'mcp-stdio': return ['npx -y @provian/mcp@1.13.1']
+    case 'mcp-stdio': return ['npx -y @provian/mcp@1.13.2']
   }
 }
 
