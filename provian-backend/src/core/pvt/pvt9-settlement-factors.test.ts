@@ -129,3 +129,27 @@ describe('readPvt9AgentFoundationBps', () => {
   });
 });
 
+
+it('takes the rate and its source from the pointer, and refuses a missing deployment', async () => {
+  const runtime = await import('../protocol/runtime');
+  const address = '0x' + 'ab'.repeat(20);
+  const deployment = jest.spyOn(runtime, 'currentProtocolDeployment')
+    .mockRejectedValueOnce(new Error('no agreement'))
+    .mockResolvedValue({ addresses: { kernel: address } } as Awaited<ReturnType<typeof runtime.currentProtocolDeployment>>);
+  const { ethers } = await import('ethers');
+  const contract = jest.spyOn(ethers, 'Contract').mockImplementation((target) => {
+    if (target !== address) throw new Error('retired rate source');
+    return { lastOpenedEpoch: async () => 11n, getEpochPolicy: async () => ({ mintRate: 10n ** 18n, agentFoundationBps: 50n }) } as unknown as InstanceType<typeof ethers.Contract>;
+  });
+  const block = jest.spyOn(ethers.JsonRpcProvider.prototype, 'getBlockNumber').mockResolvedValue(123);
+  try {
+    __resetPvt9SettlementFactorsCacheForTest();
+    expect(await readPvt9SettlementFactors()).toBeNull();
+    expect(contract).not.toHaveBeenCalled();
+    __resetPvt9SettlementFactorsCacheForTest();
+    expect((await readPvt9SettlementFactors())?.globalMintRate.source).toBe(address + '.getEpochPolicy(11).mintRate');
+  } finally {
+    deployment.mockRestore(); contract.mockRestore(); block.mockRestore();
+    __resetPvt9SettlementFactorsCacheForTest();
+  }
+});

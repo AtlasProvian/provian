@@ -27,6 +27,7 @@
  * never signs, mints, or writes.
  */
 
+import { currentProtocolDeployment } from '../protocol/runtime';
 import { ethers } from 'ethers';
 import { requireConfiguredPvt9Runtime } from './pvt9-base-config.generated';
 import { disclosedRationalFactor } from './policy/monetary-accounting';
@@ -80,35 +81,26 @@ export interface Pvt9SettlementFactorsDeps {
   readonly now?: () => number;
 }
 
-let cachedContract: ethers.Contract | null = null;
 let cachedProvider: ethers.JsonRpcProvider | null = null;
 
-/** Lazily builds a provider-only, read-only PVT9 contract from the generated runtime. */
+/** The generated ABI describes the getters. Only the verified pointer names the kernel. */
 function defaultReadEpochRate(): () => Promise<EpochRateObservation> {
   return async (): Promise<EpochRateObservation> => {
-    if (cachedContract === null || cachedProvider === null) {
-      const runtime = requireConfiguredPvt9Runtime();
-      cachedProvider = new ethers.JsonRpcProvider(
-        process.env.BASE_RPC_URL || 'https://mainnet.base.org',
-        runtime.chainId,
-      );
-      cachedContract = new ethers.Contract(
-        runtime.address,
-        runtime.abi as ethers.InterfaceAbi,
-        cachedProvider,
-      );
-    }
-    // lastOpenedEpoch — the epoch settlement actually mints against (matches the
-    // chain adapter's own read), never the time-derived currentEpoch.
-    const epoch = BigInt(await cachedContract.lastOpenedEpoch());
-    const policy = await cachedContract.getEpochPolicy(epoch);
-    const blockNumber = await cachedProvider.getBlockNumber();
+    const { addresses: { kernel: kernelAddress } } = await currentProtocolDeployment();
+    const runtime = requireConfiguredPvt9Runtime();
+    const provider = cachedProvider ??= new ethers.JsonRpcProvider(
+      process.env.BASE_RPC_URL || 'https://mainnet.base.org', runtime.chainId,
+    );
+    const contract = new ethers.Contract(kernelAddress, runtime.abi as ethers.InterfaceAbi, provider);
+    const blockNumber = await provider.getBlockNumber();
+    const epoch = BigInt(await contract.lastOpenedEpoch({ blockTag: blockNumber }));
+    const policy = await contract.getEpochPolicy(epoch, { blockTag: blockNumber });
     return {
       epoch,
       mintRateAtomic: BigInt(policy.mintRate),
       agentFoundationBps: BigInt(policy.agentFoundationBps),
       blockNumber,
-      kernelAddress: requireConfiguredPvt9Runtime().address,
+      kernelAddress,
     };
   };
 }
@@ -145,10 +137,10 @@ export async function readPvt9SettlementFactors(
       kernelAddress: obs.kernelAddress,
       nowMs,
     });
-  } catch (err) {
+  } catch {
     // Read-only, fail-closed: an RPC/adapter error shows the PE count, never a
     // fabricated or stale-wrong rate.
-    console.error('[PVT9] settlement-factors read unavailable:', err);
+    console.error('[PVT] settlement-factors read unavailable');
     context = null;
   }
   // Both come from the one policy read, or neither is used.
@@ -170,6 +162,6 @@ export async function readPvt9AgentFoundationBps(
 /** Test-only: reset the in-process memo + lazy contract handle. */
 export function __resetPvt9SettlementFactorsCacheForTest(): void {
   cache = null;
-  cachedContract = null;
+  cachedProvider?.destroy();
   cachedProvider = null;
 }
