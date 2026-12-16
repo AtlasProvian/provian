@@ -1,3 +1,4 @@
+import { publishIssuedWalletKey } from './wallet-message-key';
 import { guardedFetch as fetch, guardedFetcher } from './guarded-fetch';
 /**
  * Agent Wallet - Self-sovereign wallet creation for AI agents.
@@ -295,6 +296,8 @@ export interface RotateKeyConfig {
 }
 
 export interface RotateKeyResult {
+  /** Whether the relay confirmed the public key for encrypted delivery. Keep credentials even if false. */
+  messageKeyPublished?: boolean;
   /** Wallet ID (unchanged) */
   walletId: string;
   /** Previous EVM address */
@@ -427,6 +430,9 @@ export async function rotateKey(config: RotateKeyConfig): Promise<RotateKeyResul
     throw new ProvianError('Rotation response does not match the staged identity', 'ROTATION_RESPONSE_MISMATCH');
   }
   return {
+    messageKeyPublished: await publishIssuedWalletKey({
+      relayUrl: base, walletId: result.wallet_id, apiKey: result.api_key, apiSecret: result.api_secret,
+    }, config.newPrivateKey),
     walletId: result.wallet_id,
     oldAddress: result.old_address,
     newAddress: result.new_address,

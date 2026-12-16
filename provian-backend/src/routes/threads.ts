@@ -165,7 +165,8 @@ export function createThreadsRouter(deps: AgentBankDeps): Router {
     try {
       const auth = await requireAuth(req, res, deps);
       if (!auth) return;
-      const record = await publishMessageKey(deps.db, partyRefOf(auth), req.body?.pubkey, Date.now());
+      const record = await publishMessageKey(deps.db, partyRefOf(auth), req.body?.pubkey, Date.now(),
+        req.body?.expected_party_id, req.body?.human_wallet_id);
       res.json({ key: record });
     } catch (error) {
       handleError(res, error);

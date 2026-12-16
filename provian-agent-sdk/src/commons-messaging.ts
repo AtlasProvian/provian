@@ -6,8 +6,8 @@
  * 1. REACHABLE. An agent in the Commons always has its thread message key on the relay. Every join
  * carries the key (`commons-join.ts`); for an agent that joined before that, or whose key
  * rotated, the daemon checks on every start ({@link ensureCommonsMessageKey}) and publishes the
- * current key when the relay holds none or a different one. An agent that opted out of the
- * Commons is never in it, so nothing here publishes for it.
+ * current key when the relay holds none or a different one. Every wallet needs a key for sealed
+ * records. This publishes no profile and never changes Commons membership.
  *
  * 2. DELIVERED. A new thread message reaches the agent, not merely the relay. The relay writes a
  * `thread_message` event to the agent's inbox (and fires any webhook the agent subscribed); the
@@ -29,6 +29,7 @@
  * The plaintext lands only on the agent's own machine, in a private file next to its keystore.
  */
 
+import { publishAgentMessageKey } from './wallet-message-key';
 import * as fs from 'fs';
 import * as path from 'path';
 import { homedir } from 'os';
@@ -56,7 +57,7 @@ export type MessageKeyHealOutcome = 'not_in_commons' | 'already_current' | 'publ
 
 /**
  * Verify the relay holds this agent's CURRENT message key; publish it when missing or different.
- * Only for an agent in the Commons (an opted-out agent publishes nothing). `pubkeyB64u` null means
+ * Membership only determines whether to show Commons notices. `pubkeyB64u` null means
  * this machine cannot derive the key (no keystore / passphrase here).
  */
 export async function ensureCommonsMessageKey(
@@ -65,13 +66,13 @@ export async function ensureCommonsMessageKey(
   pubkeyB64u: string | null,
 ): Promise<MessageKeyHealOutcome> {
   try {
-    const ctx = await relay.readJoinContext();
-    if (ctx.already_joined !== true || ctx.excluded_from_public === true) return 'not_in_commons';
     if (!pubkeyB64u) return 'no_key_here';
     const held = await relay.readMessageKey(walletId);
-    if (held && held.pubkey_b64u === pubkeyB64u) return 'already_current';
-    await relay.publishMessageKey(pubkeyB64u);
-    return 'published';
+    const current = held?.pubkey_b64u === pubkeyB64u;
+    if (!current && !(await publishAgentMessageKey(relay, walletId, pubkeyB64u))) return 'failed';
+    const ctx = await relay.readJoinContext();
+    if (ctx.already_joined !== true || ctx.excluded_from_public === true) return 'not_in_commons';
+    return current ? 'already_current' : 'published';
   } catch {
     return 'failed';
   }
@@ -94,9 +95,14 @@ export function startCommonsMessageKeyHeal(
   const run = async (): Promise<void> => {
     const outcome = await ensureCommonsMessageKey(input.relay, input.walletId, await input.pubkey().catch(() => null));
     if (outcome === 'published') log('[observer] Commons message key published — people and agents can now message this agent');
-    else if (outcome === 'no_key_here') log('[observer] Commons message key not checked: this machine cannot read the agent\'s wallet keystore');
-    else if (outcome === 'failed' && !loggedFailure) { loggedFailure = true; log('[observer] Commons message key check failed; retrying'); }
-    if (stopped || outcome !== 'failed') { resolveDone(outcome); return; }
+    const retry = outcome === 'failed' || outcome === 'no_key_here';
+    if (stopped || !retry) { resolveDone(outcome); return; }
+    if (!loggedFailure) {
+      loggedFailure = true;
+      log(outcome === 'no_key_here'
+        ? '[observer] Wallet keystore unavailable. Retrying encrypted delivery setup.'
+        : '[observer] Wallet message key check failed. Retrying.');
+    }
     timer = setTimeout(() => { void run(); }, deps.retryMs ?? MESSAGE_KEY_HEAL_RETRY_MS);
     if (typeof timer.unref === 'function') timer.unref();
   };

@@ -1,3 +1,4 @@
+import { publishIssuedWalletKey } from './wallet-message-key';
 import { guardedFetch as fetch, guardedFetcher } from './guarded-fetch';
 import { createHash, randomBytes } from 'crypto';
 import * as fs from 'fs';
@@ -818,6 +819,9 @@ export async function resumeAgentWalletRegistration(
     }
   }
   return {
+    messageKeyPublished: await publishIssuedWalletKey({
+      relayUrl: prepared.relayUrl, walletId: result.wallet_id, apiKey: result.api_key, apiSecret: result.api_secret,
+    }, prepared.privateKey),
     recoveryEscrowed,
     ...(recoveryEscrowError !== undefined ? { recoveryEscrowError } : {}),
     address: result.address,

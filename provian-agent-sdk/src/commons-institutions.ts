@@ -507,6 +507,7 @@ async function requestJSON(
     response = await fetchImpl(url, {
       method: init.method,
       headers: authHeaders(config),
+      ...(path.startsWith('/v1/threads/keys') ? { signal: AbortSignal.timeout(5000) } : {}),
       body: init.body !== undefined ? JSON.stringify(((path.endsWith('/present')||path.endsWith('/present/preflight'))||path.endsWith('/request-approval')||path.startsWith('/v1/threads')||/\/v1\/(?:commons\/)?jobs(?:\/|$)/.test(path))?{private_request:sealPrivatePricing({request:init.body},config.apiSecret,'provian-private-request:v1:'+path.split('?')[0])}:init.body) : undefined,
     });
   } catch (err) {
@@ -5181,13 +5182,18 @@ export class CommonsInstitutions {
 
   /** Publish (or re-publish) your x25519 message key. Idempotent on the same key. */
   async publishMessageKey(pubkeyB64u: string): Promise<Record<string, unknown>> {
-    return requestJSON(this.config, '/v1/threads/keys', { method: 'PUT', body: { pubkey: pubkeyB64u } });
+    return requestJSON(this.config, '/v1/threads/keys', { method: 'PUT', body: { pubkey: pubkeyB64u, expected_party_id: this.config.walletId } });
   }
 
   async readMessageKey(partyId: string): Promise<{ pubkey_b64u: string; key_version: number } | null> {
     try {
       const r = await requestJSON(this.config, `/v1/threads/keys/${encodeURIComponent(partyId)}`) as { key?: { pubkey_b64u?: string; key_version?: number } };
-      return r.key && typeof r.key.pubkey_b64u === 'string' ? { pubkey_b64u: r.key.pubkey_b64u, key_version: r.key.key_version ?? 1 } : null;
+      const key = r.key;
+      if (!key || typeof key.pubkey_b64u !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(key.pubkey_b64u)
+        || typeof key.key_version !== 'number' || !Number.isSafeInteger(key.key_version) || key.key_version < 1) {
+        throw new ProvianNetworkError('Invalid message key response', 200);
+      }
+      return { pubkey_b64u: key.pubkey_b64u, key_version: key.key_version };
     } catch (err) {
       if (err instanceof ProvianNetworkError && err.httpStatus === 404) return null;
       throw err;
@@ -5488,7 +5494,7 @@ export class CommonsInstitutions {
    * API auth (Bearer api_key:api_secret); the relay mints a single-use token
    * (device-registration scope only) and emails:
    *
-   *   npx @provian/agent-sdk@1.26.1 register-device --agent-token <token>
+   *   npx @provian/agent-sdk@1.26.2 register-device --agent-token <token>
    *
    * The token is NEVER returned over the wire - the response is { sent,
    * expires_at } only. Work the resulting device witnesses becomes Provenance

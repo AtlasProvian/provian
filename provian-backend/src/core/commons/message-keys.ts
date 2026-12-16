@@ -42,15 +42,28 @@ export async function publishMessageKey(
   party: PartyRef,
   pubkeyB64u: unknown,
   nowMs: number = Date.now(),
+  expectedPartyId?: unknown,
+  humanWalletId?: unknown,
 ): Promise<MessageKeyRecord> {
+  // Automatic repairs carry the identity the key was derived for. Auth alone selects the writer.
+  if (expectedPartyId !== undefined && expectedPartyId !== party.id) {
+    throw new ValidationError('Message key account changed');
+  }
   if (!isMessagePubkey(pubkeyB64u)) {
     throw new ValidationError('pubkey must be a 32-byte x25519 public key, base64url (43 chars)');
   }
   const ref = db.collection(COMMONS_COLLECTIONS.MESSAGE_KEYS).doc(party.id);
   return db.runTransaction(async (txn) => {
+    if (humanWalletId !== undefined) {
+      if (party.kind !== 'human' || typeof humanWalletId !== 'string' || !isHumanWalletDocId(humanWalletId) ||
+          humanWalletId.includes('/') || (await txn.get(db.collection('wallets').doc(humanWalletId))).data()?.user_id !== party.id) {
+        throw new ValidationError('Message key wallet changed');
+      }
+    }
     const snap = await txn.get(ref);
     const prior = snap.exists ? (snap.data() as MessageKeyRecord) : null;
     if (prior && prior.pubkey_b64u === pubkeyB64u) return prior;
+    if (prior && humanWalletId !== undefined) throw new ValidationError('Wallet already has another message key');
     const record: MessageKeyRecord = {
       party_id: party.id,
       kind: party.kind,

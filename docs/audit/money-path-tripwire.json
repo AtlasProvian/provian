@@ -122,7 +122,7 @@
     "provian-agent-sdk/src/commons-institutions.requestPresentation.test.ts": "2b850fa2c31c3e46289a80c17ccbab40130af325de2e6b6176f8473da2d36969",
     "provian-agent-sdk/src/commons-institutions.respondToChallenge.test.ts": "fa8cd69249f469bb4a36c5f676ac0743fbc95cdf786cad290414953dbd2ecf0c",
     "provian-agent-sdk/src/commons-institutions.test.ts": "150558beb4ccc37d75383f074af8124aa712fdf0972a29d709e3fe58d1223f02",
-    "provian-agent-sdk/src/commons-institutions.ts": "4dbb306e80b94e98c8574ae60c1f52f49499cbf3b6b7d347e3ed0d1645357eb1",
+    "provian-agent-sdk/src/commons-institutions.ts": "5a8074565ba4cb19ece4e0bd144be36b1c7e5c101d97057aaccf81185d357546",
     "provian-agent-sdk/src/commons-institutions.withdrawPool.test.ts": "21f69263ac0c44ef7107f57e8ea932dd8eeecf1e5ab40683cf260432b37756cc",
     "provian-agent-sdk/src/contract-addresses.test.ts": "a248fb365c4554e37cd14b90dcec7636af2861fa78dccc1bf403af91a602d6c3",
     "provian-agent-sdk/src/contract-addresses.ts": "a89f55c820649bc477fef87019d320e94c14282fa97e43ebcc48496c68d325f6",
@@ -183,7 +183,7 @@
     "provian-agent-sdk/src/recourse-agent-credential.ts": "fb1890d2b89b4bcfb553b2f244fa9df10bc2a80536b304cae6122c12bc95cb46",
     "provian-agent-sdk/src/recourse-agent-wiring.test.ts": "ea5c581bf055f355dbc06ac16beba240d3f2fcd78be353f8d0dd85e0f0410f63",
     "provian-agent-sdk/src/recourse-agent.test.ts": "33b0d2e8c4f1cf2b346a548a302d81d9402a5c965b6adc1982273ce8f925e630",
-    "provian-agent-sdk/src/recourse-agent.ts": "5ac97aadf5b11bebbee41b2c9cefa9119345d10a70ecc3f836386781c985fefd",
+    "provian-agent-sdk/src/recourse-agent.ts": "aa59c5016a04f40a92eb286ede7ba9e084c465545f3f03da203725d9e2b79baf",
     "provian-agent-sdk/src/recourse-binding-chain.test.ts": "9d193170f01c0107d1675b48eb18a94532a6e38eabc4ab4407d6df169ef3d02b",
     "provian-agent-sdk/src/recourse-binding-chain.ts": "d61ac9aa6222af894ac6a6034b99a783f1e8c69307f94c17cd86985526a91a8c",
     "provian-agent-sdk/src/recourse-binding-heal.test.ts": "220a6827735d4812ab2d264941b714cef0b6b279e3a9de5999317395d803155f",
@@ -216,7 +216,7 @@
     "provian-agent-sdk/src/recourse-theft-transfers.ts": "e1bf667a0cd6966e1668e2bf502ffabd6fc48c1742617f684f486526fbe60c2a",
     "provian-agent-sdk/src/rotate-key-flow.test.ts": "a42520d8b46358a14e50eff6f051c58204e7701decb044f672a702e4d69e91db",
     "provian-agent-sdk/src/rotate-key-flow.ts": "b3bd0f970ed4e94f86548559de45e556b4007d88e4b031bee464fedac1f464ed",
-    "provian-agent-sdk/src/scripts/export-agent-keystore.ts": "d6962adec7b7bdb0afff6f1aac01f10914717910d4903a527a587d54e4e99999",
+    "provian-agent-sdk/src/scripts/export-agent-keystore.ts": "278b1e0637efab13adbed6ff2a8ad4abcd80e29731eaa6bd15fc00217a2aad03",
     "provian-agent-sdk/src/scripts/prepare-break-recovery.ts": "650a91c94c20615e0457728f22a08cddacbbd12580ddb675cccae5a4372f9d6a",
     "provian-agent-sdk/src/scripts/recover-recourse.ts": "a7ee6cae0e5a2f1052b4620c4231c32e35cc7fa76cb3c08e13a50875eba021d7",
     "provian-agent-sdk/src/scripts/recovery-custom-passphrase.test.ts": "8899dfb14a391b16014d602845e4973249070289545cbe2eab249097a25a81d7",
@@ -1459,7 +1459,7 @@
     "src/core/wallet/SeedManager.ts": "33a01cdf507527d7f61de9bd70f4381789a365eca311556846cb588a0ddb1ed2",
     "src/core/wallet/TransactionService.estimateFee.test.ts": "9394177a5dda5906ac311d646026fb84bfdb44179c0c3198c8e21714af3e3d17",
     "src/core/wallet/TransactionService.ts": "7bc0e446464d5637680ced7835e467837f87b5c70f5ca29fad57cbedbe2ed44f",
-    "src/services/RelayAPIService.ts": "af5b9cf97e87b4a881e2c29ec0af0297046bd7e07b45dbe66c18f7c3e1fc41a7",
+    "src/services/RelayAPIService.ts": "0d5474a4f0e186d65803212713ad42e2a39b22620b53c87aa6fd72afb7419f16",
     "src/services/__tests__/RelayAPIService.recoursePrivate.test.ts": "39fa20e46326412277da2d86d1ec3d404f6c7093fb1b562c81b43e22bb9800a5"
   }
 }

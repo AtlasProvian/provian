@@ -2466,6 +2466,7 @@ class RelayAPIService {
                 // Narrow a fresh-address authorization to the account that now holds the address.
                 const boundUserId = await this.getUserId();
                 if (boundUserId) await this.recordAddressProofAuthorization({ address, userId: boundUserId });
+                let registeredWalletId: string | undefined;
                 // Persist the relay `wallets` doc id (idempotent — the endpoint
                 // returns the existing id on a repeat call). Needed for per-wallet
                 // reads such as genesis status, which the route gates by doc-id
@@ -2473,6 +2474,7 @@ class RelayAPIService {
                 try {
                     const data = await response.json() as { walletId?: string; firstEnvelope?: unknown };
                     if (data?.walletId) {
+                        registeredWalletId = data.walletId;
                         await AsyncStorage.setItem(RELAY_WALLET_ID_KEY, data.walletId);
                     }
                     // PE METER: the relay returns the person's own `wallet_created` PE v2 and keeps
@@ -2486,6 +2488,15 @@ class RelayAPIService {
                     // Non-fatal: registration succeeded; the id can be resolved later.
                 }
                 if (biometricAction && isBiometricActionValid(biometricAction)) {
+                    // Prepare encrypted delivery before the first ownership event. Failure never
+                    // rolls back registration. The meter retries while unlocked and at next unlock.
+                    const walletId = registeredWalletId;
+                    if (walletId && boundUserId) {
+                        const published = await import('../core/meter/phoneMeterRuntime')
+                            .then(m => m.ensureRegisteredMessageKey(walletId, boundUserId, biometricAction))
+                            .catch(() => false);
+                        if (!published) console.warn('[RelayAPI] Wallet encryption key publication deferred');
+                    }
                     try { await asSlowStep('ownership_on_chain', () => this.bindRecourseOwnership(address, biometricAction)); }
                     catch { console.warn('[RelayAPI] Ownership binding remains pending for the next wallet action'); }
                 }

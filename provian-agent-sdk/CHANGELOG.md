@@ -1,3 +1,7 @@
+## 1.26.2
+
+Agent wallets publish their public encryption key at registration and rotation so they can receive sealed records even outside the Commons. The observer retries a missing key on startup and after temporary failures. Creation and rotation return `messageKeyPublished` so callers can check delivery setup separately from wallet credentials.
+
 ## 1.26.1
 
 Retry temporary Base block lookup failures before signing. Both providers must still agree on the canonical block and current deployment. If verification remains unavailable, the error explains how to retry.

@@ -1,3 +1,5 @@
+import { openPrivateAuthenticatedRequest } from '../../provian-backend/src/core/meter/private-pricing';
+import { messagePublicKeyOf } from './thread-crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVerify } from 'crypto';
 import { generateAgentKeyPair, rotateKey } from './wallet';
@@ -59,6 +61,9 @@ describe('rotateKey (activation re-enabled)', () => {
     rotate: unknown | (() => never);
   }) {
     mockFetch.mockImplementation(async (url: string) => {
+      if (String(url).endsWith('/threads/keys')) return { ok: true, status: 200, json: async () => ({ key: {
+        party_id: config.walletId, kind: 'agent', pubkey_b64u: messagePublicKeyOf(config.newPrivateKey), key_version: 2,
+      } }) };
       if (String(url).endsWith('/recovery-anchor')) {
         if (typeof opts.anchor === 'function') return (opts.anchor as () => never)();
         return opts.anchor ?? { ok: false, status: 404, json: async () => ({ error: 'no_recovery_escrow' }) };
@@ -99,7 +104,13 @@ describe('rotateKey (activation re-enabled)', () => {
     expect(verify(newKeyPair.publicKey, oldMsg, body.proof_of_old_key)).toBe(false);
     expect(verify(oldKeyPair.publicKey, newMsg, body.proof_of_new_key)).toBe(false);
 
+    const [, keyInit] = mockFetch.mock.calls.find(([u]) => String(u).endsWith('/threads/keys'))!;
+    expect(keyInit.headers.Authorization).toBe('Bearer ' + result.apiKey + ':' + result.apiSecret);
+    const request = { body: JSON.parse(keyInit.body), path: '/v1/threads/keys' };
+    openPrivateAuthenticatedRequest(request, result.apiSecret);
+    expect(request.body).toEqual({ pubkey: messagePublicKeyOf(config.newPrivateKey), expected_party_id: config.walletId });
     expect(result).toEqual({
+      messageKeyPublished: true,
       walletId: config.walletId,
       oldAddress: oldKeyPair.address,
       newAddress: newKeyPair.address,
@@ -156,10 +167,14 @@ describe('rotateKey (activation re-enabled)', () => {
   it('retries a committed rotation after response loss with the staged credentials', async () => {
     const durableRotation = { rotationId:'rotation_12345678-1234-1234-1234-123456789abc', apiKey:'pvn_live_'+'c'.repeat(32), apiSecret:'pvns_'+'d'.repeat(64) };
     let committed=false, cuts=0;
-    const auth: string[]=[];
+    const auth: string[]=[], keyAuth: string[]=[];
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/recovery-anchor')) return {ok:false,status:404};
       const credential = (init!.headers as Record<string,string>).Authorization;
+      if (url.endsWith('/threads/keys')) {
+        keyAuth.push(credential);
+        return {ok:false,status:503,json:async()=>({})};
+      }
       auth.push(credential);
       if (!committed && credential === `Bearer ${durableRotation.apiKey}:${durableRotation.apiSecret}`) return {ok:false,status:401};
       if (!committed) { committed=true;cuts++;throw new Error('response lost'); }
@@ -168,6 +183,8 @@ describe('rotateKey (activation re-enabled)', () => {
     await expect(rotateKey({...config,durableRotation})).rejects.toThrow('response lost');
     const result=await rotateKey({...config,durableRotation});
     expect(result.apiKey).toBe(durableRotation.apiKey);expect(cuts).toBe(1);
+    expect(result.messageKeyPublished).toBe(false);
+    expect(keyAuth).toEqual(Array(2).fill(`Bearer ${durableRotation.apiKey}:${durableRotation.apiSecret}`));
     expect(auth).toEqual([`Bearer ${durableRotation.apiKey}:${durableRotation.apiSecret}`,`Bearer ${config.apiKey}:${config.apiSecret}`,`Bearer ${durableRotation.apiKey}:${durableRotation.apiSecret}`]);
   });
 

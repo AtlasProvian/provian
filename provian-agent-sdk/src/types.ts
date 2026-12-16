@@ -260,6 +260,8 @@ export interface MultiChainAddresses {
 }
 
 export interface AgentWalletResult {
+  /** Whether the relay confirmed the public key for encrypted delivery. Keep credentials even if false. */
+  messageKeyPublished?: boolean;
   /** Primary EVM wallet address (0x-prefixed, checksummed) */
   address: string;
   /** Receive addresses for all supported chain families */

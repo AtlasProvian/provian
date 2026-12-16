@@ -29,7 +29,6 @@ import { translate } from '../../i18n/translate';
 import { refreshBackgroundMailbox, stagedMailbox, stopBackgroundMailbox, writeMailboxMeterFile } from './mailboxBackground';
 import { legalAcceptanceCurrent } from '../legal/legalAcceptance';
 
-const MESSAGE_KEY_PUBLISHED_KEY = 'provian_meter_message_key_published_v1';
 const mailboxKeyReason = (): string => translate('biometricPrompts.openAgentRecords', 'Open the records your agents sent you');
 const publishKeyReason = (): string => translate('biometricPrompts.letAgentsSendRecords', 'Let your agents send you their records');
 
@@ -88,64 +87,75 @@ async function messageSecretKey(options: { allowPrompt: boolean; biometricAction
     if (!isBiometricActionValid(biometricAction)) return null;
     try {
         const pair = await getMessageKeyPair(mailboxKeyReason(), biometricAction);
-        await publishIfNeeded(pair.pubkeyB64u, biometricAction);
+        void ensureMessageKeyAtLaunch({ allowPrompt: false }, biometricAction);
         return pair.secretKey;
     } catch {
         return null;
     }
 }
 
-async function publishIfNeeded(pubkeyB64u: string, biometricAction?: BiometricAction): Promise<boolean> {
-    if ((await AsyncStorage.getItem(MESSAGE_KEY_PUBLISHED_KEY)) === pubkeyB64u) return true;
-    const CommonsService = await import('../commons/CommonsService');
-    await CommonsService.publishMessageKey(pubkeyB64u, biometricAction);
-    await AsyncStorage.setItem(MESSAGE_KEY_PUBLISHED_KEY, pubkeyB64u);
-    return true;
+/** Remember only a verified lookup for this process, account, wallet and derived public key.
+ * An unlock rechecks the relay even after a successful publication on an earlier unlock. */
+let confirmedKey: string | null = null;
+const checkingKeys = new Map<string, Promise<boolean>>();
+
+export async function ensureRegisteredMessageKey(
+    walletId: string, userId: string, biometricAction?: BiometricAction,
+): Promise<boolean> {
+    try {
+        const { cachedMessageKeyPair, getMessageKeyPair } = await import('../commons/threadCrypto');
+        const approved = isBiometricActionValid(biometricAction);
+        const pair = cachedMessageKeyPair() ?? (approved ? await getMessageKeyPair(publishKeyReason(), biometricAction) : null);
+        const service = await import('../commons/CommonsService');
+        const identity = JSON.stringify([walletId, userId, pair?.pubkeyB64u]);
+        if (pair && !approved && confirmedKey === identity) return true;
+        const pending = checkingKeys.get(identity);
+        if (pending) return await pending;
+        confirmedKey = null;
+        const check = async () => {
+            let held = await service.readMessageKey(walletId, biometricAction);
+            if (!pair) return !!held;
+            if (!held) {
+                // A delayed read must never publish a key after lock, reset or an identity switch.
+                const relay = (await import('../../services/RelayAPIService')).default;
+                if (await relay.getUserId() !== userId || cachedMessageKeyPair() !== pair) return false;
+                const { key } = await service.publishMessageKey(pair.pubkeyB64u, biometricAction, { userId, walletId });
+                if (key?.party_id !== userId || key.pubkey_b64u !== pair.pubkeyB64u ||
+                    !Number.isSafeInteger(key.key_version) || key.key_version < 1) return false;
+                held = await service.readMessageKey(walletId, biometricAction);
+            }
+            if (held?.pubkey_b64u !== pair.pubkeyB64u || cachedMessageKeyPair() !== pair) return false;
+            confirmedKey = identity;
+            return true;
+        };
+        const attempt = check();
+        checkingKeys.set(identity, attempt);
+        try { return await attempt; }
+        finally { checkingKeys.delete(identity); }
+    } catch {
+        return false;
+    }
 }
 
-/**
- * Publish the person's message key (HKDF over the seed) if it has not been, so the relay can seal
- * relay-authored PEs to them and their linked agents can seal theirs. Silent unless allowed to prompt.
- */
+/** Ticks retry with an already unlocked key only. They never initiate a biometric prompt. */
 async function ensureMessageKeyPublished(options: { allowPrompt: boolean; biometricAction?: BiometricAction }, biometricAction?: BiometricAction): Promise<boolean> {
     biometricAction ??= options.biometricAction;
-    const { cachedMessageKeyPair, getMessageKeyPair } = await import('../commons/threadCrypto');
-    const cached = cachedMessageKeyPair();
-    if (cached) return publishIfNeeded(cached.pubkeyB64u, biometricAction);
-    if (!isBiometricActionValid(biometricAction)) return false;
-    const pair = await getMessageKeyPair(publishKeyReason(), biometricAction);
-    return publishIfNeeded(pair.pubkeyB64u, biometricAction);
+    const { cachedMessageKeyPair } = await import('../commons/threadCrypto');
+    if (!cachedMessageKeyPair() && !isBiometricActionValid(biometricAction)) return false;
+    return ensureMessageKeyAtLaunch(options, biometricAction);
 }
 
-/**
- * At launch and at wallet unlock: make sure the person's message key is published. The relay seals
- * relay-authored PEs — and the history it hands back — to `commons_message_keys/{wallets doc id}`;
- * with no key there nothing can reach this phone. Order, so a prompt is shown only when needed:
- *   1. already confirmed on this install → done;
- *   2. ask the relay (no prompt): a key is there → remember it, done;
- *   3. missing → derive it from the seed (HKDF, the same key `threadCrypto` uses for Commons
- *      threads and that opens the mailbox) and publish it: silently inside a live biometric
- *      action. Without an explicit capability, wait for the next unlock.
- * Idempotent; never throws.
- */
+/** Resolve the wallet the meter actually delivers to. Registration passes the returned id directly. */
 export async function ensureMessageKeyAtLaunch(options: { allowPrompt: boolean; biometricAction?: BiometricAction }, biometricAction?: BiometricAction): Promise<boolean> {
     biometricAction ??= options.biometricAction;
     try {
-        if (await AsyncStorage.getItem(MESSAGE_KEY_PUBLISHED_KEY)) return true;
         const relay = (await import('../../services/RelayAPIService')).default;
         if (!(await relay.isRegistered())) return false;
-        const walletDocId = await relay.getRelayWalletId(biometricAction);
-        if (!walletDocId) return false;
-        const CommonsService = await import('../commons/CommonsService');
-        const remote = await CommonsService.readMessageKey(walletDocId, biometricAction);
-        if (remote?.pubkey_b64u) {
-            // Remembered as published; if this seed's key ever differs, the next derivation republishes.
-            await AsyncStorage.setItem(MESSAGE_KEY_PUBLISHED_KEY, remote.pubkey_b64u);
-            return true;
-        }
-        return await ensureMessageKeyPublished({ allowPrompt: false, biometricAction }, biometricAction);
-    } catch (err) {
-        console.error('[PE meter] message key not published yet:', err instanceof Error ? err.message : String(err));
+        const walletId = await relay.getRelayWalletId(biometricAction);
+        const userId = await relay.getUserId();
+        if (!walletId || !userId) return false;
+        return await ensureRegisteredMessageKey(walletId, userId, biometricAction);
+    } catch {
         return false;
     }
 }

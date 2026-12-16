@@ -7,7 +7,7 @@ import { describe, it, expect } from '@jest/globals';
 import type { Firestore } from 'firebase-admin/firestore';
 import { createFakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 import { COMMONS_COLLECTIONS } from './types';
-import { readMessageKey } from './message-keys';
+import { publishMessageKey, readMessageKey } from './message-keys';
 
 const KEY = { party_id: 'user_frank', kind: 'human', pubkey_b64u: 'pk_frank', key_version: 1, published_at: 1 };
 
@@ -34,4 +34,21 @@ describe('readMessageKey', () => {
     (db as unknown as { store: Map<string, unknown> }).store.set('wallets/wallet_aw_x', { user_id: 'user_frank' });
     expect(await readMessageKey(db, 'wallet_aw_x')).toBeNull();
   });
+});
+
+it('rejects automatic publication after an account switch before writing any key', async () => {
+  const db = seeded();
+  await expect(publishMessageKey(db, { id: 'user_other', kind: 'human' }, 'a'.repeat(43), 1, 'user_frank')).rejects.toThrow();
+  expect(await readMessageKey(db, 'wallet_other')).toBeNull();
+});
+
+it('binds repair to the human wallet and cannot replace a concurrently published key', async () => {
+  const db = seeded();
+  const party = { id: 'user_other', kind: 'human' } as const;
+  const put = (wallet: string, key: string) => publishMessageKey(db, party, key.repeat(43), 1, party.id, wallet);
+  await expect(put('wallet_frank', 'a')).rejects.toThrow();
+  await expect(put('wallet_other', 'a')).resolves.toMatchObject({ key_version: 1 });
+  await expect(put('wallet_other', 'a')).resolves.toMatchObject({ key_version: 1 });
+  await expect(put('wallet_other', 'b')).rejects.toThrow();
+  expect(await readMessageKey(db, 'wallet_other')).toMatchObject({ pubkey_b64u: 'a'.repeat(43) });
 });

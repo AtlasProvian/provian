@@ -1403,13 +1403,18 @@ export interface ThreadPresentationRequest {
   note?: string | null;
 }
 
-export async function publishMessageKey(pubkey: string, biometricAction?: BiometricAction): Promise<{ key: { party_id: string; pubkey_b64u: string; key_version: number } }> {
-  return familyRequest('/v1/threads', 'PUT', '/keys', { pubkey }, biometricAction);
+export async function publishMessageKey(pubkey: string, biometricAction?: BiometricAction, target?: { userId: string; walletId: string }): Promise<{ key: { party_id: string; pubkey_b64u: string; key_version: number } }> {
+  return familyRequest('/v1/threads', 'PUT', '/keys', {
+    pubkey, ...(target && { expected_party_id: target.userId, human_wallet_id: target.walletId }),
+  }, biometricAction);
 }
 export async function readMessageKey(partyId: string, biometricAction?: BiometricAction): Promise<{ pubkey_b64u: string; key_version: number } | null> {
   try {
     const r = await familyRequest<{ key: { pubkey_b64u: string; key_version: number } }>('/v1/threads', 'GET', `/keys/${encodeURIComponent(partyId)}`, undefined, biometricAction);
-    return r.key ?? null;
+    if (!r.key || !/^[A-Za-z0-9_-]{43}$/.test(r.key.pubkey_b64u) || !Number.isSafeInteger(r.key.key_version) || r.key.key_version < 1) {
+      throw new Error('Invalid message key response');
+    }
+    return r.key;
   } catch (err) {
     if (err instanceof CommonsError && err.status === 404) return null;
     throw err;

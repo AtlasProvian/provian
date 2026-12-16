@@ -1,3 +1,5 @@
+import { openPrivateAuthenticatedRequest } from '../../provian-backend/src/core/meter/private-pricing';
+import { messagePublicKeyOf } from './thread-crypto';
 /**
  * Tests for Agent Wallet module.
  *
@@ -147,6 +149,13 @@ describe('prepared agent wallet registration', () => {
         }),
       };
     });
+    mockFetch.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      const request = { body: JSON.parse(String(init.body)), path: '/v1/threads/keys' };
+      openPrivateAuthenticatedRequest(request, 'pvns_' + 'b'.repeat(64));
+      return { ok: true, status: 200, json: async () => ({ key: {
+        party_id: request.body.expected_party_id, kind: 'agent', pubkey_b64u: request.body.pubkey, key_version: 1,
+      } }) };
+    });
   }
 
   async function prepare(config: AgentWalletConfig) {
@@ -201,8 +210,15 @@ describe('prepared agent wallet registration', () => {
     const prepared = await prepare(config);
     const result = await resumeAgentWalletRegistration(prepared);
 
-    // Verify both fetches were made
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(result.messageKeyPublished).toBe(true);
+    const [keyUrl, keyInit] = mockFetch.mock.calls[2];
+    expect(keyUrl).toBe('https://api.provian.ai/v1/threads/keys');
+    expect(keyInit.method).toBe('PUT');
+    expect(keyInit.headers.Authorization).toBe('Bearer ' + result.apiKey + ':' + result.apiSecret);
+    const request = { body: JSON.parse(keyInit.body), path: '/v1/threads/keys' };
+    openPrivateAuthenticatedRequest(request, result.apiSecret);
+    expect(request.body).toEqual({ pubkey: messagePublicKeyOf(result.privateKey), expected_party_id: result.walletId });
+    expect(mockFetch).toHaveBeenCalledTimes(3);
 
     // Step 1: GET /challenge with public_key in query string
     const [challengeUrl, challengeInit] = mockFetch.mock.calls[0];
@@ -267,7 +283,7 @@ describe('prepared agent wallet registration', () => {
     await resumeAgentWalletRegistration(prepared);
 
     // Acceptance is optional: the flow proceeds and the flag is forwarded.
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
     const body = JSON.parse(mockFetch.mock.calls[1][1].body);
     expect(body.constitution_accepted).toBe(false);
   });
@@ -283,7 +299,7 @@ describe('prepared agent wallet registration', () => {
     });
     await resumeAgentWalletRegistration(prepared);
 
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
     const body = JSON.parse(mockFetch.mock.calls[1][1].body);
     expect(body.constitution_version).toBe('network-constitution-2026-01-01');
   });

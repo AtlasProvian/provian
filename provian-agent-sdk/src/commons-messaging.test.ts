@@ -40,7 +40,7 @@ function fakeRelay(opts: { joined?: boolean; excluded?: boolean; heldKey?: strin
     published,
     readJoinContext: vi.fn(async () => ({ already_joined: opts.joined ?? true, excluded_from_public: opts.excluded ?? false })),
     readMessageKey: vi.fn(async () => (held ? { pubkey_b64u: held, key_version: 1 } : null)),
-    publishMessageKey: vi.fn(async (k: string) => { held = k; published.push(k); return {}; }),
+    publishMessageKey: vi.fn(async (k: string) => { held = k; published.push(k); return { key: { party_id: AGENT, kind: 'agent', pubkey_b64u: k, key_version: 1 } }; }),
     readInbox: vi.fn(async ({ cursor, limit }: { cursor?: string; limit?: number }) => {
       const sorted = [...inbox].sort((a, b) => (a.event_id < b.event_id ? -1 : 1));
       const after = cursor ? sorted.filter((e) => e.event_id > cursor) : sorted;
@@ -86,16 +86,30 @@ describe('ensureCommonsMessageKey — joining = reachable, for agents already in
     expect(relay.published).toEqual([]);
   });
 
-  it('RED: an agent that is NOT in the Commons (opted out) publishes nothing', async () => {
+  it('RED: an opted-out wallet gets encrypted records without joining', async () => {
     const { relay } = fakeRelay({ joined: false });
     expect(await ensureCommonsMessageKey(relay, AGENT, agentKey.pubkeyB64u)).toBe('not_in_commons');
-    expect(relay.publishMessageKey).not.toHaveBeenCalled();
+    expect(relay.published).toEqual([agentKey.pubkeyB64u]);
   });
 
-  it('a test-platform agent (excluded from the public Commons) publishes nothing', async () => {
+  it('an excluded wallet gets encrypted records without joining', async () => {
     const { relay } = fakeRelay({ joined: true, excluded: true });
     expect(await ensureCommonsMessageKey(relay, AGENT, agentKey.pubkeyB64u)).toBe('not_in_commons');
-    expect(relay.publishMessageKey).not.toHaveBeenCalled();
+    expect(relay.published).toEqual([agentKey.pubkeyB64u]);
+  });
+
+  it('rejects a success reply for a different wallet', async () => {
+    const { relay } = fakeRelay();
+    relay.publishMessageKey = async k => ({ key: { party_id: 'wrong', kind: 'agent', pubkey_b64u: k, key_version: 1 } });
+    expect(await ensureCommonsMessageKey(relay, AGENT, agentKey.pubkeyB64u)).toBe('failed');
+  });
+
+  it('retries when the keystore becomes available even outside Commons', async () => {
+    const { relay } = fakeRelay({ joined: false });
+    let attempts = 0;
+    const h = startCommonsMessageKeyHeal({ relay, walletId: AGENT, pubkey: async () => ++attempts === 1 ? null : agentKey.pubkeyB64u }, { retryMs: 5 });
+    expect(await h.done).toBe('not_in_commons');
+    expect(relay.published).toEqual([agentKey.pubkeyB64u]);
   });
 
   it('no keystore here → no_key_here; a relay failure → failed (never throws)', async () => {
@@ -107,7 +121,7 @@ describe('ensureCommonsMessageKey — joining = reachable, for agents already in
   it('the startup heal retries after a failure and settles once the relay answers', async () => {
     const { relay } = fakeRelay({ heldKey: null });
     let calls = 0;
-    const flaky = { ...relay, readJoinContext: async () => { calls += 1; if (calls === 1) throw new Error('down'); return { already_joined: true }; } };
+    const flaky = { ...relay, readMessageKey: async () => { calls += 1; if (calls === 1) throw new Error('down'); return null; } };
     const lines: string[] = [];
     const h = startCommonsMessageKeyHeal({ relay: flaky, walletId: AGENT, pubkey: async () => agentKey.pubkeyB64u }, { retryMs: 5, log: (l) => lines.push(l) });
     expect(await h.done).toBe('published');

@@ -1,3 +1,5 @@
+import { openPrivateAuthenticatedRequest } from '../../provian-backend/src/core/meter/private-pricing';
+import { messagePublicKeyOf } from './thread-crypto';
 /**
  * invariant, SDK side: every agent is escrowed for recovery AT BIRTH.
  *
@@ -64,6 +66,13 @@ function relayMock(opts: { anchor: string | null; escrowStatus?: number[]; walle
     }
     if (url.includes('/wallet/challenge')) {
       return { ok: true, status: 200, json: async () => ({ challenge_id: 'ch', challenge: 'a'.repeat(64) }) };
+    }
+    if (url.endsWith('/threads/keys')) {
+      const request = { body: JSON.parse(String(init?.body)), path: '/v1/threads/keys' };
+      openPrivateAuthenticatedRequest(request, API_SECRET);
+      return { ok: true, status: 200, json: async () => ({ key: {
+        party_id: walletId, kind: 'agent', pubkey_b64u: request.body.pubkey, key_version: 1,
+      } }) };
     }
     if (url.endsWith('/recovery-escrow')) {
       const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -145,8 +154,12 @@ describe('a parent-spawned child is escrowed at birth (createChildAgentWallet)',
     expect(result.recoveryEscrowed).toBe(true);
     expect(recorded.createBodies[0].parent_wallet_id).toBe(PARENT_WALLET_ID);
     expectEscrowOpensTo(recorded, 'wallet_aw_child0001', result.privateKey);
-    // The escrow is the LAST call: it follows the create, and seals the child's key, not the parent's.
-    expect(recorded.urls.at(-1)).toContain('/recovery-escrow');
+    expect(recorded.urls.at(-2)).toContain('/recovery-escrow');
+    expect(recorded.urls.at(-1)).toContain('/threads/keys');
+    expect(result.messageKeyPublished).toBe(true);
+    const request = { body: JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body)), path: '/v1/threads/keys' };
+    openPrivateAuthenticatedRequest(request, API_SECRET);
+    expect(request.body).toEqual({ pubkey: messagePublicKeyOf(result.privateKey), expected_party_id: result.walletId });
     expect(result.privateKey).not.toBe(PARENT.privateKey);
   });
 
