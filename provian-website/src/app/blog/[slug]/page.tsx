@@ -39,7 +39,7 @@ export default function BlogPostPage({ params }: { params: Params }) {
             <ArrowLeft size={15} />
             Blog
           </Link>
-          <p className="eyebrow mt-8 text-provian-blue-bright/80">Developer writeup</p>
+          <p className="eyebrow mt-8 text-provian-blue-bright/80">{post.category ?? 'Developer writeup'}</p>
           <h1 className="mt-5 font-display text-4xl font-semibold leading-[1.02] tracking-[-0.03em] md:text-5xl">
             {post.title}
           </h1>
@@ -59,7 +59,7 @@ export default function BlogPostPage({ params }: { params: Params }) {
 
       <section className="px-6 py-12 md:px-10 md:py-16 lg:px-14">
         <div className="mx-auto max-w-4xl">
-          <article className="prose-provian" dangerouslySetInnerHTML={{ __html: post.html }} />
+          <article className="prose-provian [overflow-wrap:anywhere]" dangerouslySetInnerHTML={{ __html: post.html }} />
 
           <div className="mt-16 flex flex-col gap-4 sm:flex-row sm:flex-wrap">
             <Link

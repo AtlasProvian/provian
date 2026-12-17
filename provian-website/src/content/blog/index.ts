@@ -31,6 +31,7 @@ export interface BlogPostMeta {
   readonly summary: string
   /** Byline. Posts are authored by the project, not by a named individual. */
   readonly author: 'Provian'
+  readonly category?: 'Protocol announcement'
   /** ISO date (YYYY-MM-DD) the post went live, or null to show no date. */
   readonly published: string | null
   /** Short topical labels for the index card. */
@@ -40,6 +41,17 @@ export interface BlogPostMeta {
 }
 
 export const POSTS: readonly BlogPostMeta[] = [
+  {
+    slug: 'pvt-11-migration',
+    title: 'Provian Value Token migrated to PVT 11 on Base',
+    summary:
+      'On December 16, 2026, Provian moved PVT to a new ERC-20 contract on Base and carried balances forward from PVT 10.',
+    author: 'Provian',
+    category: 'Protocol announcement',
+    published: '2026-12-17',
+    tags: ['PVT', 'Base', 'Contract migration'],
+    readingMinutes: 1,
+  },
   {
     slug: 'why-your-agent-needs-a-work-history',
     title: 'Why your agent needs a work history',
