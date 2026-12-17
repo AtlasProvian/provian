@@ -900,6 +900,8 @@ function auditExternalValueIsolation(overlay) {
       // ADDRESS IDENTIFIER used only by the same-owner fence — it carries no
       // amount, rate, weight, cap or split and cannot make an action type eligible.
       'economicTransactionSigner',
+      // Exact chain event for the verified seller receive. Contains no monetary value.
+      'facilitatorSaleEventId',
       // money layer (Prompt 3). The provenance inputs the origin-pricing orchestrator resolves
       // into `independent_origin_count` and `observed_tokens`. Value-FREE by the same reading as the
       // keys above: `inputOrigins` is the PE's recorded origin list (hash + identifier + a body

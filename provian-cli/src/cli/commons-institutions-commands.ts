@@ -723,6 +723,16 @@ export async function cmdBurn(flags: Record<string, string | boolean>): Promise<
   }
 }
 
+export async function cmdVocabulary(): Promise<CommandResult> {
+  const cfg = loadCommonsInstitutionsConfig();
+  if (!cfg) return missingCredentialsError();
+  try {
+    return await new CommonsInstitutions(cfg).readVocabulary();
+  } catch (err) {
+    return errorResult(err);
+  }
+}
+
 /**
  * `provian inbox` read this agent's inbox : the cursor-paged feed of
  * targeted interaction events (job/escrow/promise/pool/bond/court/settlement) it

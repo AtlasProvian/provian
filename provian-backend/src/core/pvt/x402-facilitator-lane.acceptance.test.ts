@@ -9,8 +9,7 @@ jest.mock('../protocol/predecessor-burns', () => ({ predecessorBurnAcceptances: 
  *
  * the invariant: one transaction mints once per actor however many lanes see it. Proven in both
  * orders for both parties, with the RED control that makes the proof non-vacuous: the SAME two
- * lanes keyed on DIVERGENT anchors (the pre-B1 `send` label on the buyer's leg; another log for the
- * seller) both mint.
+ * buyer lanes keyed on divergent anchors both mint. A different seller log has no sale evidence.
  */
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import type { FakeFirestore } from './__test-helpers__/fake-firestore';
@@ -60,6 +59,7 @@ import { baseAssetsForKernel } from './wallet-exchange';
 import { baseChainRecordProfile } from './chain-record-chains';
 import type { Firestore } from 'firebase-admin/firestore';
 import { recordPEAccrual } from '../../pvt-accrual';
+import { readActorStats } from './actor-stats';
 import { actRecorded, meterActRow } from './__test-helpers__/meter-acts';
 import type { AgentBankDeps } from '../agent-bank/types';
 import { BASE_USDC_ADDRESS, type BaseTransactionEvidence, type CanonicalEconomicLog } from '../onchain/economic-discovery';
@@ -87,6 +87,7 @@ const OWNER = 'human_owner_1';
 const H = { wallet: 'hw1', user: OWNER, address: '0xcccc00000000000000000000000000000000000c' };
 const A = { wallet: 'wA', agent: 'agentA', address: '0xaaaa00000000000000000000000000000000000a' };
 const STRANGER = '0x5000000000000000000000000000000000000005';
+const originalSettler = process.env.FACILITATOR_SETTLER_ADDRESS;
 const SETTLER = '0x5e77100000000000000000000000000000000b01';
 const FEE = '0xa37fc594e98e951571c771c9e77cdc73f67d3efb';
 const PVT = protocolDeploymentFixture.addresses.kernel.toLowerCase();
@@ -127,11 +128,6 @@ function seedAgent(linkedHuman: string | null): void {
   mockDb.store.set(`${NATIVE_AGENT_REGISTRATION_INDEX_COLLECTION}/${nativeAgentRegistrationIndexId(A.agent)}`, {
     wallet_id: A.wallet,
   });
-}
-
-/** The seller (H) has dealt with the buyer (A) before, so its receive is not unsolicited. */
-function sellerHasDealtWithBuyer(): void {
-  mockDb.store.set('escrows/e_prior', { depositor_address: H.address, recipient_address: A.address });
 }
 
 let txSeq = 0xb100;
@@ -198,10 +194,13 @@ async function watcherBuyer(tx: string, label: 'x402_payment' | 'send'): Promise
 
 /** The inbound USDC watcher's production emit of the seller's receive of log `logIndex`. */
 async function watcherSeller(tx: string, logIndex = 1): Promise<string> {
-  await buildBaseInboundDeps(realDeps()).emitFundingPE(
+  const lane = buildBaseInboundDeps(realDeps(), async (hash) => chain.get(hash)!);
+  await lane.emitFundingPE(
     { walletId: H.wallet, agentId: H.user, address: H.address, createdAtMs: 1, eligibilityStartBlock: 0, ownerType: 'human' },
     { txHash: tx, logIndex, blockNumber: TEST_BLOCK, fromAddress: A.address, amountUsd: 1, amountAtomic: '1000000', observedAtMs: DAY },
-    { verified: true, finality_confirmations: 12, tx_hash: tx, log_index: logIndex, asset: 'USDC' },
+    { verified: true, finality_confirmations: 12, tx_hash: tx, log_index: logIndex, asset: 'USDC',
+      source_type: 'x402_facilitator', chain_verified: true },
+    'receive', { transactionSubmitter: FEE, transactionTo: SETTLER, blockHash: chain.get(tx)!.blockHash },
   );
   return inboundUsdcPeId(8453, tx, logIndex);
 }
@@ -222,12 +221,16 @@ beforeEach(() => {
   mockDb.store.clear();
   mockDb.ops.length = 0;
   chain.clear();
+  process.env.FACILITATOR_SETTLER_ADDRESS = SETTLER;
   seedHuman();
   seedAgent('someone_else'); // a different owner: the buyer and seller are not the same owner
-  sellerHasDealtWithBuyer();
 });
 
-afterEach(() => { jest.spyOn(Date, 'now').mockRestore(); });
+afterEach(() => {
+  jest.spyOn(Date, 'now').mockRestore();
+  if (originalSettler === undefined) delete process.env.FACILITATOR_SETTLER_ADDRESS;
+  else process.env.FACILITATOR_SETTLER_ADDRESS = originalSettler;
+});
 
 describe('B1 — a facilitator settlement is a witnessed PE for buyer and seller', () => {
   it('GREEN: the buyer\'s x402_payment and the seller\'s receive both seal and mint', async () => {
@@ -338,6 +341,14 @@ describe('B1 — mint-once: one transaction mints once per actor, whichever lane
     expect(minted(watcherPe)).toBe(true);
   });
 
+  it('a stranger transfer without settlement evidence stays record_only even with facilitator metadata', async () => {
+    const tx = nextTx();
+    const evidence = settlementTx(tx, A.address, H.address);
+    chain.set(tx, { ...evidence, logs: evidence.logs.slice(0, 1) });
+    const pe = await watcherSeller(tx);
+    expect(sealed(pe)).toMatchObject({ actionType: 'receive', mint_disposition: 'record_only', estimatedPVT: 0 });
+  });
+
   it('SELLER, watcher first: the inbound USDC watcher\'s receive mints; the facilitator lane\'s earns nothing', async () => {
     const tx = nextTx();
     chain.set(tx, settlementTx(tx, A.address, H.address));
@@ -356,13 +367,34 @@ describe('B1 — mint-once: one transaction mints once per actor, whichever lane
     expect(sealed(watcherPe)).toMatchObject({ actionType: 'receive', estimatedPVT: 0 });
   });
 
-  it('RED (anchors diverged): a receive keyed on ANOTHER log of the tx mints beside the facilitator\'s', async () => {
+  it('two witnesses of one sale count as one payment for repeat payers', async () => {
+    for (const expected of [1, 2]) {
+      const tx = nextTx();
+      chain.set(tx, settlementTx(tx, A.address, H.address));
+      if (expected === 1) await watcherSeller(tx);
+      await processFacilitatorSettlement(laneDeps(), claimOf(tx, A.address, H.address));
+      if (expected === 2) await watcherSeller(tx);
+      const stats = await readActorStats(realDeps().db, H.user);
+      expect(stats.payers[A.address]).toBe(expected);
+    }
+  });
+
+  it('a different log cannot borrow sale authorship, even with facilitator metadata', async () => {
     const tx = nextTx();
     chain.set(tx, settlementTx(tx, A.address, H.address));
     await processFacilitatorSettlement(laneDeps(), claimOf(tx, A.address, H.address));
     const otherLog = await watcherSeller(tx, 7);
     expect(minted(facilitatorActPeId('base', tx, 'seller'))).toBe(true);
-    expect(minted(otherLog)).toBe(true);
+    expect(sealed(otherLog)).toMatchObject({ mint_disposition: 'record_only', estimatedPVT: 0 });
+  });
+
+  it('independently authored transfers on different log indices retain distinct claims', async () => {
+    mockDb.store.set('escrows/e_prior', { depositor_address: H.address, recipient_address: A.address });
+    const tx = nextTx();
+    chain.set(tx, settlementTx(tx, A.address, H.address));
+    await processFacilitatorSettlement(laneDeps(), claimOf(tx, A.address, H.address));
+    expect(minted(facilitatorActPeId('base', tx, 'seller'))).toBe(true);
+    expect(minted(await watcherSeller(tx, 7))).toBe(true);
   });
 
   it('SELLER of a PVT payment: the chain-record lane and the facilitator lane share the one claim, in both orders', async () => {

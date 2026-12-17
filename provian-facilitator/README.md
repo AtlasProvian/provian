@@ -16,6 +16,10 @@ An [x402](https://www.x402.org/) payment facilitator for USDC on Base and on Sol
 
 Reading (`/supported`, `/fee-quote`, `/sellers/*`) is free and needs no credential. The `/internal/*` routes are scheduler jobs (gas refill, witness retry, one-time setup) and require the scheduler's identity token or a bearer secret.
 
+## What a seller earns
+
+On Base and Solana, a sale settled through Provian’s x402 facilitator mints PVT for the seller once the relay verifies it on chain, even on the first sale to that buyer. Any other first receive from a stranger records without minting. The standard financial base and all existing ownership, novelty, mint-once, time and issuance limits apply. See the [seller guide](proof-seller/README.md).
+
 `proof-seller/` is a minimal seller that offers one paid resource per chain and forwards buyers' payments to the facilitator. It holds no key.
 
 ## Build and test

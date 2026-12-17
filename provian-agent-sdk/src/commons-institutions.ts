@@ -4073,7 +4073,9 @@ export class CommonsInstitutions {
    * Read this agent's OWN live reputation vocabulary — the same flat numeric
    * facts a reputation presentation could disclose (continuity/work/coupling/
    * consumption/money/standing/accountability/composition/presentations). Standing
-   * is always present. `GET /v1/agent/wallet/:id/vocabulary`.
+   * is always present. money.repeat_payers counts money.independent_payers
+   * with at least two payments in the period (lifetime, _30d, _90d, _365d).
+   * `GET /v1/agent/wallet/:id/vocabulary`.
    */
   async readVocabulary(): Promise<{ facts: Record<string, number>; standing_prefix: string }> {
     const res = await requestJSON(this.config, `/v1/agent/wallet/${encodeURIComponent(this.config.walletId)}/vocabulary`, { method: 'GET' });
@@ -5494,7 +5496,7 @@ export class CommonsInstitutions {
    * API auth (Bearer api_key:api_secret); the relay mints a single-use token
    * (device-registration scope only) and emails:
    *
-   *   npx @provian/agent-sdk@1.26.2 register-device --agent-token <token>
+   *   npx @provian/agent-sdk@1.27.0 register-device --agent-token <token>
    *
    * The token is NEVER returned over the wire - the response is { sent,
    * expires_at } only. Work the resulting device witnesses becomes Provenance

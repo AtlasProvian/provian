@@ -1,12 +1,12 @@
 {
   "name": "@provian/cli",
-  "version": "1.17.1",
+  "version": "1.18.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "@provian/cli",
-      "version": "1.17.1",
+      "version": "1.18.0",
       "license": "MIT",
       "dependencies": {
         "@provian/agent-sdk": "1.26.1"

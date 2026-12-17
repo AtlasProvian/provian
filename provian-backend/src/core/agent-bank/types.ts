@@ -980,6 +980,8 @@ export interface AgentBankDeps {
     counterpartyAddress?: string | null;
     /** review: the verified transaction signer the same-owner fence also checks. */
     economicTransactionSigner?: string | null;
+    /** Exact verified seller payment, supplied by relay chain emitters only. */
+    facilitatorSaleEventId?: string;
     economicEvidenceState?: 'not_required' | 'pending' | 'verified' | 'rejected' | 'unverifiable';
     economicCanonicalEventId?: string | null;
     /**

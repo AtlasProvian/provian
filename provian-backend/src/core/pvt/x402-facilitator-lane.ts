@@ -36,8 +36,8 @@ import { observationBaseAssets } from '../protocol/observation-assets';
  * lane (a PVT payment) key the same log identically.
  * Whichever lane seals first owns the claim; the other records and earns 0.
  *
- * On SOLANA the same two claims, keyed on the Solana facts (no other lane witnesses Solana today,
- * so they bind replays; the keys are what a future second lane must share):
+ * On SOLANA the same two claims, keyed on the Solana facts (the Solana watcher waits
+ * for the verified facilitator act before deciding whether it may emit):
  * - the buyer's `x402_payment` the x402 claim (payer = the buyer's base58 address, settlement =
  * the transaction signature);
  * - the seller's `receive` the financial-settlement claim (the seller's base58 address,
@@ -703,6 +703,9 @@ export function buildFacilitatorEmit(deps: AgentBankDeps): FacilitatorLaneDeps['
         witness: relayObservationWitness(RELAY_WITNESS_CHAIN_WATCHER, `eip155:${FACILITATOR_BASE_CHAIN_ID}`),
         derivedOrigins: derived,
       },
+      // This emitter is reached only after the relay has verified the payment
+      // and fee and identified the exact payment log or instruction.
+      facilitatorSale: role === 'seller',
       observedCanonicalEventId: canonicalEventId,
       peIdOverride: facilitatorActPeId('base', claim.txHash, role),
       timestampOverride: evidence.blockTimestampMs,
@@ -769,6 +772,9 @@ export function buildFacilitatorSolanaEmit(deps: AgentBankDeps): NonNullable<Fac
         witness: relayObservationWitness(RELAY_WITNESS_CHAIN_WATCHER, FACILITATOR_SOLANA_NETWORK),
         derivedOrigins: derived,
       },
+      // This emitter is reached only after the relay has verified the payment
+      // and fee and identified the exact payment log or instruction.
+      facilitatorSale: role === 'seller',
       observedCanonicalEventId: canonicalEventId,
       peIdOverride: facilitatorActPeId('solana', claim.txHash, role),
       timestampOverride: blockTimeMs,

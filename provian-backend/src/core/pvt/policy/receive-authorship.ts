@@ -16,6 +16,8 @@
  *
  * WHAT COUNTS AS AUTHORED. The recipient must have done SOMETHING that ties
  * them to this specific counterparty address:
+ * A chain-verified sale settled by Provian's facilitator authors just its own
+ * payment leg at accrual. For all other receives check these relationships:
  * 1. A prior OUTBOUND `send` or `x402_payment` PE from this wallet TO this
  * counterparty (`provenance_envelopes`, `counterparty_address` +
  * `user_id`, filtered in-app by `action_type` see note below on why

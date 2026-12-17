@@ -1,3 +1,7 @@
+## 1.27.0
+
+Read repeat payer counts with `readVocabulary()` or `provian vocabulary`. The bundled PE schema lists all four periods.
+
 ## 1.26.2
 
 Agent wallets publish their public encryption key at registration and rotation so they can receive sealed records even outside the Commons. The observer retries a missing key on startup and after temporary failures. Creation and rotation return `messageKeyPublished` so callers can check delivery setup separately from wallet credentials.

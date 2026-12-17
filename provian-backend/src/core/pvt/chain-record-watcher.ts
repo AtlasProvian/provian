@@ -140,6 +140,7 @@ import crypto from 'crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import type * as admin from 'firebase-admin';
 import type { AgentBankDeps } from '../agent-bank/types';
+import { isBaseFacilitatorSale } from './x402-facilitator-settlement';
 import { generatePE } from '../agent-bank/pe-utils';
 import { resolvableOrigin, chainWatcherWitness } from '../provenance/origin-capture';
 import { relayObservationWitness, RELAY_WITNESS_CHAIN_WATCHER } from './relay-observation-witness';
@@ -1435,6 +1436,12 @@ export function buildChainRecordWatcherDeps(deps: AgentBankDeps): ChainRecordWat
         ownerType: wallet.ownerType,
         walletAddress: wallet.address,
         counterpartyAddress: act.counterpartyAddress,
+        facilitatorSale: evidence.chainId === 8453 && act.actionType === 'receive'
+          && act.assetSymbol === 'PVT' && act.assetAddress !== null && act.logIndex !== null
+          && isBaseFacilitatorSale(evidence, {
+            buyer: act.counterpartyAddress, seller: wallet.address, asset: act.assetAddress,
+            amount: act.amountAtomic, logIndex: act.logIndex,
+          }),
         // review: a receive that reached the wallet through a contract — the
         // same-owner fence checks the verified signer too.
         transactionSignerAddress: act.actionType === 'receive' && evidence.fromAddress !== act.counterpartyAddress

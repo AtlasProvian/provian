@@ -40,13 +40,13 @@ export type LaunchGate = 'live' | 'opens_at_launch';
 export interface ConnectLaunchGates {
     /** The agent adds Provian's MCP server (`/mcp`,). */
     mcp: LaunchGate;
-    /** `npx @provian/agent-sdk@1.26.2 onboard` (the published SDK). */
+    /** `npx @provian/agent-sdk@1.27.0 onboard` (the published SDK). */
     sdk: LaunchGate;
     /** `"$HOME/.provian/bin/provian" fleet-code` — the installed agent script, live today. */
     fleetInstalled: LaunchGate;
-    /** `npx @provian/agent-sdk@1.26.2 fleet-code`. */
+    /** `npx @provian/agent-sdk@1.27.0 fleet-code`. */
     fleetNpx: LaunchGate;
-    /** `npx @provian/cli@1.17.1 fleet-code`. */
+    /** `npx @provian/cli@1.18.0 fleet-code`. */
     fleetCli: LaunchGate;
     /** MCP tool `issue_fleet_code`. */
     fleetMcp: LaunchGate;

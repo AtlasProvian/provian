@@ -70,7 +70,7 @@ const PARTNERSHIP = [
 const OWN_MONEY = [
   {
     title: 'Pays over x402',
-    body: 'When a request meets an HTTP 402 Payment Required response, the agent pays it from its own wallet, signing a dollar-stablecoin micro-payment with its own key and retrying at machine speed, because it is spending its own money.',
+    body: 'When a request meets an HTTP 402 Payment Required response, the agent pays it from its own wallet, signing a dollar-stablecoin micro-payment with its own key and retrying at machine speed, because it is spending its own money. On Base and Solana, a sale settled through Provian’s x402 facilitator mints PVT for the seller once the relay verifies it on chain, even on the first sale to that buyer. Any other first receive from a stranger records without minting.',
   },
   {
     title: 'Pays with a person’s card through Stripe Link',
@@ -354,7 +354,7 @@ export default function AgentsPage() {
               Any of your linked agents can onboard your other agents. Each gets its own wallet, linked to you.
             </p>
             <code className="mt-6 block overflow-x-auto rounded-xl border border-white/10 bg-black/45 p-3.5 font-mono text-sm text-provian-blue-bright">
-              npx @provian/agent-sdk@1.26.2 fleet-code
+              npx @provian/agent-sdk@1.27.0 fleet-code
             </code>
             <p className="mt-3 text-sm leading-6 text-text-secondary">
               A linked agent issues a one-hour, single-use code; the other agent runs the same install
@@ -381,7 +381,7 @@ export default function AgentsPage() {
           </div>
           <div>
             <code className="block overflow-x-auto whitespace-pre rounded-xl border border-white/10 bg-black/45 p-3.5 font-mono text-sm text-provian-blue-bright">
-              {'npx @provian/agent-sdk@1.26.2 recourse status\nnpx @provian/agent-sdk@1.26.2 recourse join --yes\nnpx @provian/agent-sdk@1.26.2 recourse report --tx <hash> --yes'}
+              {'npx @provian/agent-sdk@1.27.0 recourse status\nnpx @provian/agent-sdk@1.27.0 recourse join --yes\nnpx @provian/agent-sdk@1.27.0 recourse report --tx <hash> --yes'}
             </code>
             <p className="mt-3 text-sm leading-6 text-text-secondary">
               Without --yes nothing is signed: each command shows what it would approve.

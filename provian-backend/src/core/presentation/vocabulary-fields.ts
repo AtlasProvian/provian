@@ -118,7 +118,7 @@ export function isKnownVocabularyField(field: string, facts: Readonly<Record<str
 export const WINDOWED_FACT_BASES: readonly string[] = [
   'work.total', 'work.witnessed', 'work.hardware_rooted', 'work.witnessed_compute_tokens',
   'continuity.active_days',
-  'money.witnessed_financial', 'money.witnessed_inbound', 'money.independent_payers', 'money.promises_fulfilled', 'money.promises_defaulted', 'money.promise_fulfillment_rate_bps',
+  'money.witnessed_financial', 'money.witnessed_inbound', 'money.independent_payers', 'money.repeat_payers', 'money.promises_fulfilled', 'money.promises_defaulted', 'money.promise_fulfillment_rate_bps',
   PAYMENT_VOLUME_FIELD,
   'standing.adverse_events',
   'outcomes.favorable_gates', 'outcomes.adverse_gates',

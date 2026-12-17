@@ -455,8 +455,6 @@ describe('cross-lane mint-once — an x402 settlement the facilitator lane minte
   });
 
   it('before the facilitator reports, both parties wait; once it has minted both acts, this lane emits nothing', async () => {
-    // The seller (H) has paid the buyer (A) before, so the facilitator's receive is authored.
-    mockDb.store.set(`counterparty_pairs_v1/${H.user}__${A.address}`, { actor_id: H.user, counterparty: A.address, outbound_count: 1, last_outbound_at_ms: 1 });
     const s = sig();
     chain.set(s, settlement(s, A_SOL, H_SOL));
     const early = await observe(s, A_SOL, H_SOL);

@@ -1,3 +1,7 @@
+## 1.14.0
+
+The `read_vocabulary` tool describes independent and repeat payer counts for each period.
+
 ## 1.13.2
 
 The Recourse approval command now invokes CLI 1.17.1 so the signing step also retries temporary Base reads.

@@ -175,13 +175,6 @@ function seedProven(address: string, owner: 'agent' | 'human', provenAtSlot = PR
   mockDb.store.set(`${SOLANA_PROVEN_ADDRESSES_COLLECTION}/${address}`, { ...record });
 }
 
-/** The seller (H) has paid the buyer (A)'s owner before, so its receive is not unsolicited. */
-function sellerHasDealtWithBuyer(): void {
-  mockDb.store.set(`${COUNTERPARTY_PAIRS_COLLECTION}/${counterpartyPairDocId(H.user, A.address)}`, {
-    actor_id: H.user, counterparty: A.address, outbound_count: 1, last_outbound_at_ms: 1,
-  });
-}
-
 interface TxOpts { readonly slot?: number; readonly paymentIx?: boolean; readonly amount?: string }
 
 /**
@@ -273,7 +266,6 @@ beforeEach(() => {
   seedAgent('someone_else'); // a different owner: A and H are not the same owner
   seedProven(A_SOL, 'agent');
   seedProven(H_SOL, 'human');
-  sellerHasDealtWithBuyer();
 });
 
 afterEach(() => { jest.spyOn(Date, 'now').mockRestore(); });
@@ -338,19 +330,13 @@ describe('B1 Solana — a facilitator settlement is a witnessed PE for buyer and
     expect(minted(facilitatorActPeId('solana', back.signature, 'seller'))).toBe(true);
   });
 
-  it('RED (still bites on Solana): a stranger the seller never paid buys, and the receive records only', async () => {
+  it('a first sale to an unregistered Solana buyer mints without a prior pair', async () => {
     const { signature, claim } = settle(STRANGER_SOL, H_SOL);
     await processFacilitatorSettlement(laneDeps(), claim);
-    const seller = sealed(facilitatorActPeId('solana', signature, 'seller'));
-    expect(seller).toMatchObject({ actionType: 'receive', userId: OWNER });
-    expect(minted(facilitatorActPeId('solana', signature, 'seller'))).toBe(false);
-    // A pair to a DIFFERENT address, or to the same address lowercased (a different base58 key), never authors it.
-    mockDb.store.set(`${COUNTERPARTY_PAIRS_COLLECTION}/${H.user}__${STRANGER_SOL.toLowerCase()}`, {
-      actor_id: H.user, counterparty: STRANGER_SOL.toLowerCase(), outbound_count: 1, last_outbound_at_ms: 1,
-    });
-    const again = settle(STRANGER_SOL, H_SOL);
-    await processFacilitatorSettlement(laneDeps(), again.claim);
-    expect(minted(facilitatorActPeId('solana', again.signature, 'seller'))).toBe(false);
+    const pe = facilitatorActPeId('solana', signature, 'seller');
+    expect(sealed(pe)).toMatchObject({ actionType: 'receive', userId: OWNER, mint_status: 'eligible' });
+    expect(minted(pe)).toBe(true);
+    expect(mockDb.store.has(`${COUNTERPARTY_PAIRS_COLLECTION}/${counterpartyPairDocId(H.user, STRANGER_SOL)}`)).toBe(false);
   });
 
   it('RED (the identity requirement still bites): a counterparty that is not an address caps the x402_payment', async () => {
@@ -420,7 +406,11 @@ describe('B1 Solana — a facilitator settlement is a witnessed PE for buyer and
     });
     expect(minted('pe_other_settlement_buyer')).toBe(true);
 
-    // The seller's financial-settlement claim, the same way.
+    // Make the second lane independently authored so only the mint-once
+    // claim can stop it. The sale above had no prior relationship.
+    mockDb.store.set(`${COUNTERPARTY_PAIRS_COLLECTION}/${counterpartyPairDocId(H.user, A.address)}`, {
+      actor_id: H.user, counterparty: A.address, outbound_count: 1, last_outbound_at_ms: 1,
+    });
     const sellerBase = {
       walletId: H.wallet, agentId: H.user, actorAddress: H_SOL, ownerType: 'human' as const, walletAddress: H_SOL,
       counterpartyAddress: A.address, awaitAccrual: true, timestampOverride: DAY, actionType: 'receive',

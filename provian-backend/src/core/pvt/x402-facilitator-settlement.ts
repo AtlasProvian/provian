@@ -281,7 +281,7 @@ function isFeeSettled(
  */
 export function verifyBaseFacilitatorEvidence(
   evidence: BaseTransactionEvidence,
-  claim: FacilitatorSettlementClaim,
+  claim: Omit<FacilitatorSettlementClaim, 'scheme'>,
   config: { readonly settler: string; readonly feeRecipient: string },
 ): BaseFacilitatorVerdict {
   if (claim.chain !== 'base') return { ok: false, reason: 'chain_mismatch' };
@@ -289,6 +289,9 @@ export function verifyBaseFacilitatorEvidence(
   if (evidence.transactionHash.toLowerCase() !== claim.txHash) return { ok: false, reason: 'evidence_transaction_mismatch' };
   if (evidence.toAddress === null || evidence.toAddress.toLowerCase() !== config.settler) {
     return { ok: false, reason: 'settler_target_mismatch' };
+  }
+  if (evidence.fromAddress.toLowerCase() !== config.feeRecipient) {
+    return { ok: false, reason: 'not_facilitator_operator' };
   }
   const payment = evidence.logs.find((log) => isTransfer(log, claim.asset, claim.buyer, claim.seller, claim.amount));
   if (!payment) return { ok: false, reason: 'payment_transfer_missing' };
@@ -307,6 +310,36 @@ export function verifyBaseFacilitatorEvidence(
     blockNumber: evidence.blockNumber,
     blockTimestampMs: evidence.blockTimestampMs,
   };
+}
+
+/**
+ * A watcher can win the seal before the authenticated pointer arrives. Recover
+ * the fee from the settler event and apply the same full receipt verification.
+ * Only the exact payment log qualifies, never the fee or a sibling transfer.
+ * Callers supply only Base USDC or the PVT asset resolved at this block.
+ */
+export function isBaseFacilitatorSale(
+  evidence: BaseTransactionEvidence,
+  leg: { buyer: string; seller: string; asset: string; amount: string; logIndex: number },
+  env: Env = process.env,
+): boolean {
+  const settler = facilitatorSettlerAddress(env);
+  const feeRecipient = facilitatorBaseGasAddress(env);
+  if (!settler || !feeRecipient || evidence.toAddress !== settler || !POSITIVE_ATOMIC.test(leg.amount)) return false;
+  const buyer = leg.buyer.toLowerCase();
+  const seller = leg.seller.toLowerCase();
+  const asset = leg.asset.toLowerCase();
+  if (buyer === seller) return false;
+  const event = evidence.logs.find(log => isFeeSettled(log, settler, {
+    buyer, seller, token: asset, value: leg.amount, fee: null,
+  }));
+  if (!event) return false;
+  const fee = BigInt('0x' + event.data.slice(66)).toString();
+  if (fee === '0') return false;
+  const verdict = verifyBaseFacilitatorEvidence(evidence, {
+    chain: 'base', txHash: evidence.transactionHash.toLowerCase(), buyer, seller, asset, amount: leg.amount, fee,
+  }, { settler, feeRecipient });
+  return verdict.ok && verdict.paymentLogIndex === leg.logIndex;
 }
 
 /**

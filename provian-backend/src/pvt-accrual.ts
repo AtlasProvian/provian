@@ -296,6 +296,8 @@ export interface RecordPEAccrualParams {
    * through a contract to their own wallet still records only.
    */
   economicTransactionSigner?: string | null;
+  /** Exact verified seller payment, supplied by relay chain emitters only. */
+  facilitatorSaleEventId?: string;
   /**
    * money layer (Prompt 3), pieces 1–4. The PE's `input_origins` (from
    * `provenance_envelopes`, hashed into the PE preimage), the relay-authoritative non-actor witness
@@ -1503,7 +1505,14 @@ async function recordPEAccrualAttempt(
     // is byte-identical - both new fields default to false below.
     let receiveUnsolicited = false;
     let receiveAuthorshipUnresolvable = false;
-    if (params.actionType === 'receive' && params.counterpartyAddress) {
+    // The verified sale authors only its own receive. It creates no lasting
+    // outbound relationship and changes no other disposition or pricing input.
+    const facilitatorSale = sealedWitnessClass === 'chain_witnessed'
+      && params.integrationSource === 'agent_bank_generate_pe'
+      && params.economicEvidenceState === 'verified'
+      && !!params.facilitatorSaleEventId
+      && params.facilitatorSaleEventId === params.economicCanonicalEventId;
+    if (params.actionType === 'receive' && params.counterpartyAddress && !facilitatorSale) {
       const authorshipVerdict = await resolveReceiveAuthorship(db, {
         economicActorId: params.userId,
         walletAddress: params.walletAddress ?? null,
@@ -2081,12 +2090,13 @@ async function recordPEAccrualAttempt(
       bodyDeclaredTokens: params.bodyDeclaredTokens ?? null,
       independentOriginCount: originPricing.independentOriginCount,
       approvalsCited: originPricing.consumptionEdges.filter((e) => e.citedActionType === 'human_approval').length,
-      // Trust layer extension (2026-10-10): the inbound payer of a `receive` the same-owner fence
-      // PASSED rides the stats bump (never metadata), so `money.independent_payers` counts only
-      // payments from parties the fence could not resolve to the recipient's own identity set.
+      // Count a chain payment once for independent and repeat payers. A second
+      // witness of the same financial event is not a second payment. This only
+      // changes the payer facet, never the act, its pricing or corroboration.
       composition: withInboundPayer(
         params.compositionSignals ?? null,
-        inboundPayerKey(params.actionType, params.counterpartyAddress, !detectedSelfReferencing && !detectedSharedOwnership && !sameOwnerUnresolvable),
+        inboundPayerKey(params.actionType, params.counterpartyAddress,
+          !financialSettlementDuplicate && !detectedSelfReferencing && !detectedSharedOwnership && !sameOwnerUnresolvable),
       ),
     };
     if (params.meter) {

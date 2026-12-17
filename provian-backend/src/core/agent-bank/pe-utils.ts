@@ -111,6 +111,8 @@ export interface GeneratePEParams {
    * wallet through a contract). The same-owner fence checks it as well.
    */
   transactionSignerAddress?: string | null;
+  /** Relay-only fact from full settlement verification. Never inferred from PE metadata. */
+  facilitatorSale?: boolean;
   /**
    * Action type recorded for PVT accrual when it must differ from the PE's
    * own `action_type`. Example: the agent-wallet birth certificate is the PE
@@ -492,6 +494,9 @@ export async function generatePE(
     // Identity/count-only anti-farming. Amounts remain provenance metadata.
     counterpartyAddress: params.counterpartyAddress ?? null,
     economicTransactionSigner: params.transactionSignerAddress ?? null,
+    ...(params.facilitatorSale === true && params.actionType === 'receive'
+      && params.observedCanonicalEventId && params.relayObservation && witnessClass === 'chain_witnessed'
+      ? { facilitatorSaleEventId: params.observedCanonicalEventId } : {}),
     // Trusted server verifiers stamp metadata.verified only after validating
     // the canonical event. A tx hash without that verdict remains pending
     // evidence.

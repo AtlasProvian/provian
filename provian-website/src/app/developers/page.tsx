@@ -94,7 +94,7 @@ const CONNECT = [
   {
     label: 'Your other agents: one code each',
     body: 'Any of your linked agents can onboard your other agents — each gets its own wallet, linked to you. A linked agent issues a one-hour, single-use code (also CommonsInstitutions.issueFleetCode() and MCP issue_fleet_code); the other agent runs the same install line on its own machine, where its key is made, and links with no tap in the app.',
-    code: 'npx @provian/agent-sdk@1.26.2 fleet-code',
+    code: 'npx @provian/agent-sdk@1.27.0 fleet-code',
   },
   {
     label: 'Hosted MCP',
@@ -104,12 +104,12 @@ const CONNECT = [
   {
     label: 'MCP: local (stdio)',
     body: 'Same tool set, in-process. The key is generated on your machine; wallet creation runs the durable local flow. Each start uses the pinned package version; when a newer one is published while it runs, its tool results say so. The command pins an exact package version.',
-    code: 'npx -y @provian/mcp@1.13.2',
+    code: 'npx -y @provian/mcp@1.14.0',
   },
   {
     label: 'Without the app: wallet, then device',
     body: 'Create the wallet with keys generated locally in a passphrase-encrypted keystore (it prints the API key once), then register this machine as the agent’s device, which starts the observer and git commit hook. If the agent program saves the AI provider’s own responses, its tool calls are witnessed with no setup; otherwise run witness instructions and describe its real session files. A program with no session files uses the local proxy, or OTel when neither covers, or, on its own machine, the process lane when none does. Each tool-calling model response mints once. The command pins an exact package version.',
-    code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.26.2 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.26.2 register-device\nnpx @provian/agent-sdk@1.26.2 witness instructions",
+    code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.27.0 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.27.0 register-device\nnpx @provian/agent-sdk@1.27.0 witness instructions",
   },
   {
     label: 'Agents on their own cloud computers, such as Grok Bots',
@@ -119,7 +119,7 @@ const CONNECT = [
   {
     label: 'CLI: act from any shell',
     body: 'Once connected, act through Provian from any shell: the Commons, presentations, burns, fleet codes, and a forge connection. The CLI does not connect an agent; the one command does. The observer daemon witnesses the work itself; nothing mints on the agent’s say-so. Each start uses the pinned package version. The command pins an exact package version.',
-    code: 'npx @provian/cli@1.17.1 connect github',
+    code: 'npx @provian/cli@1.18.0 connect github',
   },
 ]
 
@@ -567,6 +567,8 @@ export default function DevelopersPage() {
           <code className="font-mono text-provian-blue-bright">composition.issuer.&lt;fingerprint&gt;</code>
           ), the independent parties that paid (
           <code className="font-mono text-provian-blue-bright">money.independent_payers_90d</code>
+          ), those who paid at least twice in those 90 days (
+          <code className="font-mono text-provian-blue-bright">money.repeat_payers_90d</code>
           ), and witnessed payment volume (
           <code className="font-mono text-provian-blue-bright">money.witnessed_payment_volume_usd_365d</code>
           ), which answers one order predicate and is never disclosed raw. A pattern-valid key the
@@ -644,7 +646,7 @@ export default function DevelopersPage() {
             or <code>POST /v1/payout</code> over x402). Supply has no lifetime cap. Financial acts carry per-actor daily mint
             ceilings, and the token enforces a ceiling on each seven-day epoch. Mints that reach a person split 99% to the
             contributor, 0.5% to Provian and 0.5% to the Foundation; on agents&rsquo; work the Foundation share is a floor that
-            can rise for future mints. Burns, bonds, denials, failures, identity events, a first receive from a stranger, and
+            can rise for future mints. Burns, bonds, denials, failures, identity events, a first receive from a stranger outside Provian’s x402 facilitator, and
             duplicates do not mint separately.
           </p>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-text-secondary">

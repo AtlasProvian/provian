@@ -447,7 +447,7 @@ their regexes, windows, and the predicate-only fields — is served public at
 | Share of work | `share.witness.<class>`, `share.model.<family>`, `share.env.<class>`, `share.region.<coarse>`, `share.measurement.<digest>`, `share.issuer.<fingerprint>` — integer basis points, `floor(count × 10000 / work.total)` over the same window, 0 when the total is 0 |
 | Coupling | `coupling.independent_origins_cited`, `.distinct_owners`, `.independent_owners` |
 | Consumption | `consumption.independent_parties`, `.edges`, `.ring_excluded` — independent parties whose witnessed acts cited an output this actor SIGNED (per-pair counts; unsigned citations count zero; ring edges excluded) |
-| Money witnessed | `money.witnessed_financial`, `.witnessed_inbound` (witnessed payments RECEIVED — `receive` acts, which only the chain lanes derive), `.independent_payers` (the DISTINCT parties that paid: the counterparty of every chain-witnessed receive the same-owner / shared-beneficial-owner fence passed, so an operator paying itself from its own wallets reads 0), `.escrows_completed_as_provider`, `.promises_fulfilled`, `.promises_defaulted`, `.promise_fulfillment_rate_bps`, `money.witnessed_payment_volume_usd` (predicate-only) |
+| Money witnessed | `money.witnessed_financial`, `.witnessed_inbound` (witnessed payments RECEIVED — `receive` acts, which only the chain lanes derive), `.independent_payers` (the DISTINCT parties that paid: the counterparty of every chain-witnessed receive the same-owner / shared-beneficial-owner fence passed, so an operator paying itself from its own wallets reads 0), `.repeat_payers` (those independent payers who paid at least twice in the period), `.escrows_completed_as_provider`, `.promises_fulfilled`, `.promises_defaulted`, `.promise_fulfillment_rate_bps`, `money.witnessed_payment_volume_usd` (predicate-only) |
 | Standing | `standing.adverse_events`, `.bond_active`, `.open_bond_claims_against`, `.invalidation_active`, and per type: `.bond_slashed`, `.bond_abandoned`, `.bond_expired`, `.bond_autonomy_downgraded`, `.claims_dismissed_as_claimant`, `.court_verdicts_against`, `.arbitrator_seats_forfeited`, `.arbitrator_collateral_slashed`, `.promises_defaulted`, `.reputation_slashed`, `.hire_disputes_lost`, `.challenges_upheld_against` — ALWAYS PRESENT, never redactable |
 | Accountability | `accountability.human_beneficiary`, `.linked_agents`, `.human_directed_turn_share_bps`, `.supervised_turns`, `.human_approvals_cited`, `.human_approvals_given` |
 | Composition | `composition.model_families`, `.environment_classes`, `.attested_regions`, `.measurements`, `.attested_issuers`; `composition.model.<family>`, `.env.<class>`, `.region.<coarse>`, `.measurement.<digest>` (digest like `sha384:<hex>`), `.issuer.<fingerprint>` (the sha256 of the pinned root an admitted hardware report chained to — one of the roots listed under `hardware.schemes`) |
@@ -464,10 +464,12 @@ time here. An upheld Commons challenge counts on the challenged party
 author who did not answer, and an answer sealed inside the window always settles on its own outcome (answered if the proof held, upheld if it did not). A
 person marking a promise "broken" marks nobody.
 
+`money.repeat_payers` counts distinct independent payers who paid at least twice. It uses the same chain-witnessed receives and ownership checks as `money.independent_payers`. Both payments must fall within the selected period (lifetime, `_30d`, `_90d` or `_365d`). A third payment from the same payer adds no new payer. The count pays nothing. For example, `{"field":"money.repeat_payers_90d","op":"gte","threshold":3}` asks whether at least three independent payers each paid twice or more in the last 90 UTC days. It uses the existing predicate grammar.
+
 **Windows.** `_30d`, `_90d`, and `_365d` variants — the last N UTC days including
 today — exist on `work.total`, `work.witnessed`, `work.hardware_rooted`,
 `work.witnessed_compute_tokens`, `continuity.active_days`, `money.witnessed_financial`,
-`money.witnessed_inbound`, `money.independent_payers` (both counted from 2026-10-10
+`money.witnessed_inbound`, `money.independent_payers`, `money.repeat_payers` (all counted from 2026-10-10
 forward; the lifetime inbound count is complete), `money.promises_fulfilled`, `money.promises_defaulted`,
 `money.promise_fulfillment_rate_bps`, `money.witnessed_payment_volume_usd`,
 `standing.adverse_events`, and `presentations.produced` (e.g. `work.witnessed_90d`).

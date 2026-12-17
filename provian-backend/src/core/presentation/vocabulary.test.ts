@@ -570,6 +570,19 @@ describe('2026-10-10 money.independent_payers + money.witnessed_inbound windows'
     return s;
   }
 
+  it('counts each repeat payer once with both payments inside the same window', () => {
+    let stats = railStats();
+    for (const [age, payer] of [[1, PAYER_A], [0, PAYER_B], [100, 'third'], [101, 'third'], [366, 'old'], [367, 'old']] as const) {
+      stats = applyActorStatsBump(stats, b({ actionType: 'receive', family: 'financial', witnessClass: 'chain_witnessed', timestampMs: T0 - age * DAY, composition: withInboundPayer(null, payer) }), T0);
+    }
+    const v = assembleVocabulary({ ...base, stats });
+    expect(v['money.repeat_payers']).toBe(4);
+    expect(v['money.repeat_payers_30d']).toBe(1);
+    expect(v['money.repeat_payers_90d']).toBe(2);
+    expect(v['money.repeat_payers_365d']).toBe(3);
+    expect(assembleVocabulary({ ...base, stats: emptyActorStats('z') })['money.repeat_payers']).toBe(0);
+  });
+
   it('counts DISTINCT payers lifetime and per window; a repeat payer and a same-owner receive add no party', () => {
     const v = assembleVocabulary({ ...base, stats: railStats() });
     expect(v['money.witnessed_inbound']).toBe(4);
@@ -587,6 +600,7 @@ describe('2026-10-10 money.independent_payers + money.witnessed_inbound windows'
     const o = assembleVocabulary({ ...base, stats: own });
     expect(o['money.witnessed_inbound']).toBe(3);
     expect(o['money.independent_payers']).toBe(0);
+    expect(o['money.repeat_payers']).toBe(0);
     expect(o['money.independent_payers_90d']).toBe(0);
     // RED: a payer on a non-chain lane counts nothing.
     const relay = applyActorStatsBump(emptyActorStats('r'), b({ actionType: 'receive', family: 'financial', witnessClass: 'relay_verified', composition: withInboundPayer(null, PAYER_A) }), T0);
@@ -597,6 +611,7 @@ describe('2026-10-10 money.independent_payers + money.witnessed_inbound windows'
   it('the served schema names both facts with their windows, and both are in the ONE windowed list', () => {
     const money = (buildPeSchema() as unknown as { presentation: { vocabulary: { groups: { group: string; fields: string[] }[] } } })
       .presentation.vocabulary.groups.find((g) => g.group === 'money')!;
+    for (const suffix of ['', '_30d', '_90d', '_365d']) expect(money.fields).toContain('money.repeat_payers' + suffix);
     expect(money.fields).toContain('money.independent_payers');
     expect(money.fields).toContain('money.independent_payers_90d');
     expect(money.fields).toContain('money.witnessed_inbound_90d');

@@ -15,6 +15,7 @@ import {
   facilitatorBaseAssets,
   facilitatorBaseGasAddress,
   facilitatorSettlementNamesLeg,
+  isBaseFacilitatorSale,
   facilitatorSettlerAddress,
   parseFacilitatorSettlementBody,
   verifyBaseFacilitatorEvidence,
@@ -70,6 +71,21 @@ const claim = (over: Partial<FacilitatorSettlementClaim> = {}): FacilitatorSettl
   amount: '1000000', fee: '300', scheme: 'eip3009', ...over,
 });
 const config = { settler: SETTLER, feeRecipient: FEE_RECIPIENT };
+
+describe('a watcher must witness the exact seller payment', () => {
+  const env = { FACILITATOR_SETTLER_ADDRESS: SETTLER, FACILITATOR_BASE_GAS_ADDRESS: FEE_RECIPIENT };
+  const leg = { buyer: BUYER, seller: SELLER, asset: BASE_USDC_ADDRESS, amount: '1000000', logIndex: 1 };
+  it('rejects a wrong log, caller, target, asset, buyer, seller, amount, fee or missing event', () => {
+    expect(isBaseFacilitatorSale(settlement(), leg, env)).toBe(true);
+    for (const change of [{ logIndex: 2 }, { buyer: FEE_RECIPIENT }, { seller: BUYER }, { amount: '1' }, { asset: PVT }]) {
+      expect(isBaseFacilitatorSale(settlement(), { ...leg, ...change }, env)).toBe(false);
+    }
+    for (const bad of [settlement({ to: BUYER }), settlement({ fee: null }), settlement({ payment: null }),
+      settlement({ settled: null }), { ...settlement(), fromAddress: BUYER }]) {
+      expect(isBaseFacilitatorSale(bad, leg, env)).toBe(false);
+    }
+  });
+});
 
 describe('the pointer parser (Unknown = Block)', () => {
   const body = {

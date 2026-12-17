@@ -73,6 +73,8 @@ import {
   type BaseTransactionEvidence,
   type BaseUsdcTransferEvidence,
 } from '../onchain/economic-discovery';
+import { facilitatorSettlerAddress, isBaseFacilitatorSale } from './x402-facilitator-settlement';
+import { BASE_USDC_ADDRESS } from '../onchain/economic-discovery';
 import { usdcLegIsWalletExchange } from './wallet-exchange';
 import {
   createWatcherClaim,
@@ -356,6 +358,7 @@ export interface InboundUsdcScanDeps {
     event: InboundFundingEvent,
     metadata: Record<string, unknown>,
     activityType?: 'receive' | 'swap',
+    finality?: Pick<BaseUsdcTransferEvidence, 'transactionSubmitter' | 'transactionTo' | 'blockHash'>,
   ) => Promise<{ peId: string; peHash: string; bountyPvt?: number }>;
   /** Test/fault-injection seam. Throwing here models a process crash after all
    *  range logs are durably claimed but before the per-address cursor advances. */
@@ -803,6 +806,7 @@ export async function processInboundClaim(
     canonicalEvent,
     metadata,
     exchange ? 'swap' : 'receive',
+    finality,
   );
   await markWatcherClaimComplete(deps.db, activeHandle, emitted.peId, (deps.now ?? Date.now)());
   return { peId: emitted.peId, bountyPvt: emitted.bountyPvt ?? 0 };
@@ -2044,7 +2048,11 @@ function topicToAddress(topic: string): string {
  * device anchor is NOT zeroed - and it is not in GENESIS_ACTION_TYPES, so the
  * PVT9 standard lane settles it, not the Genesis lane.
  */
-export function buildBaseInboundDeps(deps: AgentBankDeps): InboundUsdcScanDeps {
+export function buildBaseInboundDeps(
+  deps: AgentBankDeps,
+  readTransaction: (txHash: string) => Promise<BaseTransactionEvidence> =
+    (transactionHash) => verifyBaseTransactionEvidence({ transactionHash }),
+): InboundUsdcScanDeps {
   // the exclusions of the most recent enumeration, classified on take.
   let lastExclusions = new WatcherEnumerationExclusionLog();
   let currentExclusions = (): WatcherEnumerationExclusionLog => lastExclusions;
@@ -2143,8 +2151,8 @@ export function buildBaseInboundDeps(deps: AgentBankDeps): InboundUsdcScanDeps {
       expectedTo: wallet.address,
       expectedAmountAtomic: event.amountAtomic,
     }),
-    readTransactionEvidence: (txHash) => verifyBaseTransactionEvidence({ transactionHash: txHash }),
-    emitFundingPE: async (wallet, event, metadata, activityType = 'receive') => {
+    readTransactionEvidence: readTransaction,
+    emitFundingPE: async (wallet, event, metadata, activityType = 'receive', finality) => {
       // Permanent activity mapping: an inbound USDC deposit is a standard `receive`
       // PE on the SHARED mint path (generatePE -> recordPEAccrual -> PVT9 settlement),
       // NOT a Genesis bounty. It is priced by the weight framework, routed by the
@@ -2177,6 +2185,20 @@ export function buildBaseInboundDeps(deps: AgentBankDeps): InboundUsdcScanDeps {
       // pvt-accrual.ts's resolveReceiveAuthorship-driven disposition hold,
       // and the public summary, via financial-activity.ts's live
       // disposition lookup. See receive-authorship.ts for the shared check.
+      // Only settler calls need a second, full receipt read. On RPC failure or
+      // a conflicting block, let the watcher retry before any irreversible seal.
+      let sale = false;
+      if (activityType === 'receive' && finality?.transactionTo
+        && finality.transactionTo === facilitatorSettlerAddress()) {
+        const receipt = await readTransaction(event.txHash);
+        if (receipt.transactionHash.toLowerCase() !== event.txHash.toLowerCase()
+          || receipt.blockHash !== finality.blockHash || receipt.fromAddress !== finality.transactionSubmitter
+          || receipt.toAddress !== finality.transactionTo) throw new Error('inbound_settlement_evidence_mismatch');
+        sale = isBaseFacilitatorSale(receipt, {
+          buyer: event.fromAddress, seller: wallet.address, asset: BASE_USDC_ADDRESS,
+          amount: event.amountAtomic, logIndex: event.logIndex,
+        });
+      }
       const isExternal = wallet.isExternalProven === true;
       const peMetadata: Record<string, unknown> = {
         ...metadata,
@@ -2212,6 +2234,7 @@ export function buildBaseInboundDeps(deps: AgentBankDeps): InboundUsdcScanDeps {
         ownerType: wallet.ownerType ?? 'agent',
         walletAddress: wallet.address,
         counterpartyAddress: event.fromAddress,
+        ...(sale ? { facilitatorSale: true, transactionSignerAddress: finality?.transactionSubmitter } : {}),
         metadata: peMetadata,
         input_origins: inboundOrigins,
         // The chain-verified watcher witnesses the origins the

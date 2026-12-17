@@ -181,7 +181,11 @@ export default function GatesPage() {
           <div className="mt-8 max-w-4xl space-y-6 text-lg leading-8 text-text-secondary">
             <p>
               A record proves time under witness. Months of work that something other than the actor
-              observed. Parties who built on its output. Payments that arrived from strangers. A standing
+              observed. Parties who built on its output. How many independent payers paid it
+              (<code>money.independent_payers</code>) and how many paid at least twice
+              (<code>money.repeat_payers</code>). Both count chain-witnessed payments that pass the
+              ownership checks. Ask for lifetime counts or require the payments to fall within the
+              same 30, 90 or 365 days. A standing
               that cannot be edited. None of that can be minted in a millisecond — and whoever carries it
               carries its consequences. A record can be grown on purpose, but only in real time, at real
               cost, and everything it was grown from stays attached. One exposed graduate is a thread back

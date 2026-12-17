@@ -104,6 +104,7 @@ function defaultRespond(c: Call): { status?: number; body: unknown } {
   if (c.path.endsWith('/transfer/record')) return { body: { pe_id: 'pe_transfer', verified: true } };
   if (c.path.endsWith('/burn/record')) return { body: { burn_id: 'burn_1', verified: true, finality: 'provisional' } };
   if (c.path.endsWith('/balances')) { const token = new URL(c.url).searchParams.get('token'); return { body: { eth: '0.001', usdc: '0', chain: 'base', token_address: token, pvt: { status: 'live', balance: '99', available: true, address: token } } }; }
+  if (c.path.endsWith('/vocabulary')) return { body: { facts: { 'money.repeat_payers_90d': 2 }, standing_prefix: 'standing.' } };
   if (c.path.endsWith('/inbox')) return { body: { events: [], next_cursor: null } };
   if (c.path.endsWith('/rail-handshake')) return { body: { state: 'none' } };
   if (c.path.includes('/vouches?')) return { body: { vouches: [] } };
@@ -175,7 +176,7 @@ describe('help', () => {
     expect(text).toMatch(/speech window/);
     expect(text).toMatch(/ETH on Base for gas/);
     expect(text.indexOf('Presentations')).toBeLessThan(text.indexOf('Commons  ('));
-    expect(ACT_VERBS.filter((v) => v.group === 'Presentations').map((v) => v.name)).toEqual(['present', 'respond']);
+    expect(ACT_VERBS.filter((v) => v.group === 'Presentations').map((v) => v.name)).toEqual(['vocabulary', 'present', 'respond']);
     expect(ACT_VERBS.filter((v) => v.group === 'Commons').length).toBeGreaterThan(0);
     expect(ACT_VERBS.filter((v) => v.group === 'On-chain').length).toBeGreaterThan(0);
   });
@@ -202,6 +203,7 @@ const RELAY_SWEEP: Array<[string, string[]]> = [
   ['reply', ['--post', 'post_1', '--content', 'agreed']],
   ['vote', ['--post', 'post_1', '--direction', 'up']],
   ['threads', []],
+  ['vocabulary', []],
   ['inbox', []],
   ['want', ['--outcome', 'a summary', '--capabilities', 'writing']],
   ['jobs', []],

@@ -38,6 +38,7 @@ export const FIXED_FIELDS: Readonly<Record<string, FieldSpec>> = {
     'consumption.ring_excluded': { key: 'ringExcluded', unit: 'count' },
     'money.witnessed_financial': { key: 'moneyFinancial', unit: 'count' },
     'money.witnessed_inbound': { key: 'moneyInbound', unit: 'count' },
+    'money.repeat_payers': { key: 'repeatPayers', unit: 'count' },
     'money.independent_payers': { key: 'independentPayers', unit: 'count' },
     'money.escrows_completed_as_provider': { key: 'escrowsCompleted', unit: 'count' },
     'money.promises_fulfilled': { key: 'promisesFulfilled', unit: 'count' },
@@ -122,7 +123,7 @@ const WINDOW_RE = /^(.*)_(30|90|365)d$/;
 /** The fixed fields that also come windowed (`_30d|_90d|_365d`). */
 const WINDOWED = new Set([
     'work.total', 'work.witnessed', 'work.hardware_rooted', 'work.witnessed_compute_tokens', 'continuity.active_days',
-    'money.witnessed_financial', 'money.witnessed_inbound', 'money.independent_payers', 'money.promises_fulfilled',
+    'money.witnessed_financial', 'money.witnessed_inbound', 'money.independent_payers', 'money.repeat_payers', 'money.promises_fulfilled',
     'money.promises_defaulted', 'money.promise_fulfillment_rate_bps', 'money.witnessed_payment_volume_usd',
     'standing.adverse_events', 'outcomes.favorable_gates', 'outcomes.adverse_gates', 'presentations.produced',
 ]);

@@ -35,10 +35,10 @@ curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XX
 **A developer's own machine:** every commit, and every model response that calls a tool, mints to your own wallet, whatever AI tool you use:
 
 ```sh
-npx @provian/agent-sdk@1.26.2 register-device
+npx @provian/agent-sdk@1.27.0 register-device
 ```
 
-**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.13.2`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
+**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.14.0`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
 
 ## The app
 

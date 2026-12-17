@@ -202,6 +202,14 @@ function mergeMaps(buckets: readonly ActorStatsDayBucket[], pick: (b: ActorStats
   return out;
 }
 
+// Sum a payer's day counts before applying the repeat test. Both payments must
+// be inside this window and a third payment adds no new party.
+function payerFacts(facts: Record<string, number>, counts: Readonly<Record<string, number>>, suffix = ''): void {
+  const payments = Object.values(counts);
+  facts[`money.independent_payers${suffix}`] = payments.length;
+  facts[`money.repeat_payers${suffix}`] = payments.filter(n => n >= 2).length;
+}
+
 function setFact(facts: Record<string, number>, field: string, value: number): void {
   if (field.length <= VOCABULARY_FIELD_MAX_LENGTH) facts[field] = value;
 }
@@ -312,7 +320,7 @@ export function assembleVocabulary(input: {
   // Distinct parties that PAID this actor — the counterparty of
   // every chain-witnessed `receive` the same-owner fence passed (an operator paying itself from its
   // own wallets adds nothing). Counted from the landing forward.
-  facts['money.independent_payers'] = Object.keys(stats.payers).length;
+  payerFacts(facts, stats.payers);
   facts['money.escrows_completed_as_provider'] = sumTypes(stats, ESCROW_COMPLETED_TYPES);
   facts['money.promises_fulfilled'] = fulfilled;
   facts['money.promises_defaulted'] = defaulted;
@@ -397,7 +405,7 @@ export function assembleVocabulary(input: {
     facts[`continuity.active_days${sfx}`] = active;
     facts[`money.witnessed_financial${sfx}`] = fin;
     facts[`money.witnessed_inbound${sfx}`] = inb;
-    facts[`money.independent_payers${sfx}`] = Object.keys(mergeMaps(buckets, (b) => b.py)).length;
+    payerFacts(facts, mergeMaps(buckets, (b) => b.py), sfx);
     facts[`money.promises_fulfilled${sfx}`] = pf;
     facts[`money.promises_defaulted${sfx}`] = pd;
     facts[`money.promise_fulfillment_rate_bps${sfx}`] = rateBps(pf, pd);
