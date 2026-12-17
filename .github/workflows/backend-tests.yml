@@ -220,12 +220,14 @@ jobs:
         working-directory: provian-backend
         env:
           METER_COST_DAYS: '42'
+        # The 42-day run can exhaust Node 20's default ~2 GiB heap. Give only the
+        # in-band Jest process more room, not the Firebase CLI or other suites.
         # jest runs on this job's Node 20 by absolute path, whatever node the emulator's shell finds.
         run: |
           NODE20="$(command -v node)"
           "$NODE20" -e "if (!process.versions.node.startsWith('20.')) { console.error('jest must run on Node 20, not ' + process.version); process.exit(1); }"
           "$GITHUB_WORKSPACE/.github/emulator-tools/node_modules/.bin/firebase" emulators:exec --only firestore --project demo-cost \
-            "\"$NODE20\" node_modules/jest/bin/jest.js --silent --runInBand src/core/meter/meter-cost.emulator.test.ts"
+            "\"$NODE20\" --max-old-space-size=4096 node_modules/jest/bin/jest.js --silent --runInBand src/core/meter/meter-cost.emulator.test.ts"
 
   full-suite:
     if: >
