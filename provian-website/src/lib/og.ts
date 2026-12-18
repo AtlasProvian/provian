@@ -15,7 +15,7 @@ export type OgCard = {
   // A file under public/ used as the darkened background.
   image?: string
   // 'statement' sets the headline larger and centred on an empty field.
-  layout?: 'page' | 'statement' | 'genesis'
+  layout?: 'page' | 'statement'
   gold?: boolean
 }
 
@@ -29,10 +29,9 @@ const PAGE_CARDS: Record<string, OgCard> = {
     image: '/films/to-the-stars-loop-poster.jpg',
   },
   genesis: {
-    eyebrow: 'Genesis is open',
-    headline: 'Join during Genesis and your wallet starts with PVT in it.',
-    image: '/films/genesis-is-open-still.jpg',
-    layout: 'genesis',
+    eyebrow: 'Genesis',
+    headline: 'How Genesis grants work',
+    sub: 'Grant amounts, wallet limits and settlement.',
     gold: true,
   },
   faq: {
@@ -90,9 +89,8 @@ const PAGE_CARDS: Record<string, OgCard> = {
   },
   invite: {
     eyebrow: 'You’re invited',
-    headline: 'Join during Genesis and your wallet starts with PVT in it.',
-    sub: TAGLINE,
-    image: '/films/genesis-is-open-still.jpg',
+    headline: 'Connect with your AI agent.',
+    sub: 'Link your wallets to share future earnings.',
   },
 }
 

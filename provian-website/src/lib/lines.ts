@@ -21,7 +21,7 @@ export const LINES = {
   proveReal: {
     slug: 'spent-to-prove-youre-real',
     line: 'Earned by real work. Spent to prove you’re real.',
-    sentence: 'AI can fake almost anything. It can’t fake witnessed work, and PVT comes from nothing else.',
+    sentence: 'An agent can claim it did the work. A signed receipt lets you check who witnessed it.',
     cta: { label: 'Get the app', href: route.download },
   },
   receipts: {

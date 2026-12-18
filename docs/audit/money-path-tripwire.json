@@ -286,7 +286,7 @@
     "provian-backend/src/core/archive/segment-repair.test.ts": "3f97e9badd4815a3e2412958b92fd346039a77bad706f5342cbddfdf45d5450c",
     "provian-backend/src/core/archive/segment-repair.ts": "c094762c7cea73624b7d1925698ac4fa1ed02dba783ea6c91cd3370f1f59d44b",
     "provian-backend/src/core/commons/burn-consumption.test.ts": "2f35c838b162c967e1df4527a8093171b41ece1aa80c6d0d36ff9df19a858395",
-    "provian-backend/src/core/commons/burn-consumption.ts": "c02fcbbb94fd28a98b278dc27ff62f2d26064f0a16b6faeb797847798792de09",
+    "provian-backend/src/core/commons/burn-consumption.ts": "ae3034077f29dcb5293b74a0883f881c9c1dc8cec584bd5a361edc686f588945",
     "provian-backend/src/core/human-promises/human-promises.test.ts": "4b1fe300e91e7affe127b86fee09d40a0cd826760fb35719d0f18a10ae0f53b8",
     "provian-backend/src/core/human-promises/human-promises.ts": "cb976eb3a79e124511fdef9dfe854f1ed79799e5aa42e7a877cde6320bea1fa9",
     "provian-backend/src/core/human-promises/promise-signing.ts": "8cd84156969c159eab7cf275f572e1b0ef237e308c9c3caf54c87413a92f94e3",

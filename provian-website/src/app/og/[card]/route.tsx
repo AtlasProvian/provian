@@ -1,12 +1,9 @@
 // Share cards, rendered once at build time (static export) to /og/<card>.png.
-// One per page, per film and per line (src/lib/og.ts). The Genesis card carries
-// the days left as of the build.
+// Keep static previews accurate even after a campaign ends.
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ImageResponse } from 'next/og'
 import { OG_CARDS, OG_SIZE, type OgCard } from '@/lib/og'
-import { GENESIS_GRANTS } from '@/lib/genesisCopy'
-import { genesisDaysLeft, isGenesisOpen } from '@/lib/genesis'
 
 export const dynamic = 'force-static'
 export const dynamicParams = false
@@ -53,9 +50,6 @@ export async function GET(_req: Request, { params }: { params: { card: string } 
 
   const accent = card.gold ? GOLD : BLUE
   const statement = card.layout === 'statement'
-  const genesis = card.layout === 'genesis'
-  const open = isGenesisOpen()
-  const days = genesisDaysLeft()
 
   return new ImageResponse(
     (
@@ -115,7 +109,7 @@ export async function GET(_req: Request, { params }: { params: { card: string } 
                 color: accent,
               }}
             >
-              {genesis && !open ? 'Genesis' : card.eyebrow}
+              {card.eyebrow}
             </div>
             <div style={{ display: 'flex', alignItems: 'center' }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -153,7 +147,7 @@ export async function GET(_req: Request, { params }: { params: { card: string } 
                 maxWidth: 1040,
               }}
             >
-              {genesis && !open ? 'Genesis closed December 31, 2026.' : card.headline}
+              {card.headline}
             </div>
             {card.sub ? (
               <div
@@ -170,25 +164,6 @@ export async function GET(_req: Request, { params }: { params: { card: string } 
                 {card.sub}
               </div>
             ) : null}
-            {genesis && open ? (
-              <div style={{ display: 'flex', alignItems: 'flex-end', marginTop: 30 }}>
-                {GENESIS_GRANTS.map((g, i) => (
-                  <div key={i} style={{ display: 'flex', alignItems: 'flex-end' }}>
-                    {i > 0 ? (
-                      <div style={{ display: 'flex', fontFamily: 'Mono', fontSize: 64, color: '#5f6a80', margin: '0 18px' }}>
-                        /
-                      </div>
-                    ) : null}
-                    <div style={{ display: 'flex', fontFamily: 'Mono', fontSize: 84, lineHeight: 1, color: TEXT }}>
-                      {g.amount}
-                    </div>
-                  </div>
-                ))}
-                <div style={{ display: 'flex', fontFamily: 'Mono', fontSize: 28, color: SECONDARY, marginLeft: 20, marginBottom: 8 }}>
-                  PVT
-                </div>
-              </div>
-            ) : null}
           </div>
 
           <div
@@ -203,25 +178,8 @@ export async function GET(_req: Request, { params }: { params: { card: string } 
               color: SECONDARY,
             }}
           >
-            <div style={{ display: 'flex' }}>
-              {genesis && open ? 'Through December 31, 2026' : 'provian.ai'}
-            </div>
-            {genesis && open ? (
-              <div
-                style={{
-                  display: 'flex',
-                  color: VOID,
-                  backgroundColor: GOLD,
-                  borderRadius: 999,
-                  padding: '10px 22px',
-                  letterSpacing: 3,
-                }}
-              >
-                {days === 1 ? 'Last day' : `${days} days left`}
-              </div>
-            ) : (
-              <div style={{ display: 'flex', color: TEXT }}>Proving provenance</div>
-            )}
+            <div style={{ display: 'flex' }}>provian.ai</div>
+            <div style={{ display: 'flex', color: TEXT }}>Proving provenance</div>
           </div>
         </div>
       </div>

@@ -96,7 +96,7 @@ export default function GatesPage() {
           </p>
           <p className="mt-5">
             <a href={route.security} className="text-provian-blue-bright underline underline-offset-4 hover:text-text-primary">
-              Running a business that agents call? Provian Security runs gates for you.
+              Running a business that agents call? Pilot a gate with Provian Security.
             </a>
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">

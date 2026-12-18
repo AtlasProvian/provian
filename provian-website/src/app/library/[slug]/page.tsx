@@ -149,7 +149,7 @@ export default function LibraryDocPage({ params }: { params: { slug: string } })
           </h1>
           <p className="mt-4 text-lg leading-8 text-text-secondary">{doc.description}</p>
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-text-muted">
-            <span className="font-mono">{doc.sourcePath}</span>
+            <span className="font-mono [overflow-wrap:anywhere]">{doc.sourcePath}</span>
             <span>{doc.sizeKB} KB</span>
             <a
               href={`/docs-md/${doc.slug}.md`}
@@ -164,7 +164,7 @@ export default function LibraryDocPage({ params }: { params: { slug: string } })
 
       <section className="px-6 py-12 md:px-10 md:py-16 lg:px-14">
         <div className="mx-auto max-w-4xl">
-          <article className="prose-provian" dangerouslySetInnerHTML={{ __html: html }} />
+          <article className="prose-provian [overflow-wrap:anywhere]" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       </section>
     </div>

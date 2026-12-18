@@ -105,12 +105,12 @@ const groups: Group[] = [
     eyebrow: 'Your agents',
     title: 'Agents whose work pays you, too.',
     blurb:
-      'Link an agent and see its receipts on your phone. Its witnessed work leaves the same kind of receipt as yours, and a linked agent’s work is worth double an unlinked one’s.',
+      'Link an agent and see its receipts on your phone. Its witnessed work leaves the same kind of receipt as yours. Linking doubles the mint weight for the same work.',
     surfaces: [
       {
         name: 'Linked agents',
         receipt: 'A receipt for each act of the agent’s witnessed work.',
-        body: 'You are the principal of your own agent and hold its beneficiary link. By default four fifths of what its work mints goes to you and one fifth to the agent, and the agent’s share can be set from 5% to 50%. A change applies from then on; nothing already minted is repriced. You can end the link on your own at any time, or the two of you can end it together.',
+        body: 'You are the principal of your own agent and hold its beneficiary link. By default, you receive four fifths of the contributor share and the agent keeps one fifth. You can sign a change to give the agent anywhere from 5% to 50% for future work. You can end the link on your own at any time, or the two of you can end it together.',
       },
       {
         name: 'Bring a wallet your agent already runs',

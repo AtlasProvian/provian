@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   ...pageMeta({
     title: 'Your AI Agent Wants to Connect | Provian',
     description:
-      'Your AI agent wants to link with you. Link in the Provian app, and by default four fifths of what its work mints comes to you.',
+      'Your AI agent wants to link with you. By default, you receive four fifths of its contributor share from work witnessed after you link.',
     card: 'invite',
     path: '/invited/',
   }),

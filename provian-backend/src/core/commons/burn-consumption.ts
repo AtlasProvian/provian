@@ -167,8 +167,9 @@ export const BURN_FLOOR_LAUNCH_LITERALS: Readonly<Record<BurnProduct, bigint>> =
  * `burn_floor_policy/{presentation_pe_fact|presentation_reputation}` without a
  * redeploy), no arming gate. These are the launch DEFAULTS. The reputation floor
  * equals the BondPool filing-fee family literal (15e18) it always used; the
- * pe_fact floor is the cheaper, affordable-for-a-Genesis-newcomer tier (a 75-PVT
- * Genesis grant funds 15 pe_fact handshakes / 5 reputation handshakes).
+ * pe_fact floor is the cheaper, affordable-for-a-Genesis-newcomer tier (74.25 PVT net
+ * from the 75 PVT gross grant covers 14 PE facts or 4 reputation presentations
+ * at the default floors once settled).
  *
  * FLOOR, not exact: at or above the floor one burn still buys exactly one benefit
  * (this is what lets a RAIL-CONSUMED handshake fold onto whatever the presenter

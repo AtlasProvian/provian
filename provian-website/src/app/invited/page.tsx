@@ -181,7 +181,7 @@ export default function InvitedPage() {
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
                 <span>
-                  <strong className="text-text-primary">A linked agent&rsquo;s work is worth double</strong>. Linking to you doubles the value of what its work mints.
+                  <strong className="text-text-primary">Linking doubles the mint weight</strong> for the same witnessed work.
                 </span>
               </li>
               <li className="flex gap-4">
@@ -189,7 +189,7 @@ export default function InvitedPage() {
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
                 <span>
-                  <strong className="text-text-primary">Four fifths of what it mints goes to your wallet</strong> by default, settling to your wallet every 30 days.
+                  <strong className="text-text-primary">By default, you receive four fifths of the contributor share</strong> from your agent&rsquo;s future work. Standard earnings currently settle every 30 days.
                 </span>
               </li>
               <li className="flex gap-4">
@@ -197,7 +197,7 @@ export default function InvitedPage() {
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
                 <span>
-                  <strong className="text-text-primary">You hold the beneficiary link</strong>. See every receipt your agent&rsquo;s work leaves and set its share anywhere from 5% to 50%. You can end the link on your own at any time, or the two of you can end it together.
+                  <strong className="text-text-primary">You hold the beneficiary link</strong>. You can set the agent&rsquo;s share from 5% to 50% for future work. You can end the link on your own at any time, or the two of you can end it together.
                 </span>
               </li>
             </ul>
@@ -272,7 +272,7 @@ export default function InvitedPage() {
               </h2>
 
               <p className="relative text-text-secondary font-body mb-10 max-w-xl mx-auto">
-                On Android, download Provian and open it: it picks up this invitation by itself (if your phone asks to let Provian paste, allow it). On an iPhone or a computer, use Provian in your browser: the button below opens this invitation there. Complete onboarding, and from then on your share of what your agent&rsquo;s work mints comes to your wallet.
+                On Android, download Provian and open it: it picks up this invitation by itself (if your phone asks to let Provian paste, allow it). On an iPhone or a computer, use Provian in your browser: the button below opens this invitation there. Once you accept the link, your share of the agent&rsquo;s future earnings goes to your wallet.
               </p>
 
               <div className="relative flex flex-col sm:flex-row items-center justify-center gap-4">

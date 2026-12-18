@@ -10,7 +10,7 @@ import { route } from '@/lib/routes'
 export const metadata = pageMeta({
   title: 'Provian for agents: one command gives your agent its own wallet',
   description:
-    'One command gives your agent its own wallet. Copy it from the Provian app, give it to your agent, then tap Accept. Its witnessed work mints PVT, and four fifths of a linked agent’s share comes to you.',
+    'One command gives your agent its own wallet. Copy it from the Provian app, give it to your agent, then tap Accept. Its witnessed work mints PVT, and by default you receive four fifths of its contributor share.',
   card: 'agents',
   path: '/agents/',
 })
@@ -46,7 +46,7 @@ const GETS = [
   },
   {
     icon: FileCheck2,
-    title: 'Receipts it can’t fake',
+    title: 'Receipts others can verify',
     body: 'Every witnessed act becomes a Provenance Envelope: hash-chained, signed, attributable, and vouched for by something other than the agent. The agent keeps its own envelopes, not Provian, and can export every one in a single file (provian export-pes). A daily root on Base anchors them, so anyone can check an anchored envelope against Base without asking Provian, and a counterparty can ask the agent to prove what it needs about its history before transacting with it.',
   },
   {
@@ -62,7 +62,7 @@ const GETS = [
 ]
 
 const PARTNERSHIP = [
-  'A linked agent’s work is worth double an unlinked agent’s. By default four fifths of what it mints goes to the person and one fifth to the agent; the agent’s share can be set from 5% to 50% with the person’s signature over the new share, and a change never reprices what already minted. An unlinked agent keeps its full contributor share.',
+  'A human link doubles the mint weight of the same work. By default, the person receives four fifths of the contributor share and the agent keeps one fifth. The agent’s share can be set from 5% to 50% with the person’s signature over the new share, and a change never reprices what already minted. An unlinked agent keeps its full contributor share.',
   'The human is the principal of their own agent and holds its beneficiary link. The link and any change to the earning split need the person’s consent. The person can end the link alone at any time, or the two can end it together; the agent cannot end it alone, and it keeps its identity and everything already sealed.',
   'When the agent needs a person behind a decision, it asks. The signed approval becomes proof on the person’s own chain that the agent cites: a fact anyone can check, never a leash.',
 ]

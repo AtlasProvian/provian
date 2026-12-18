@@ -198,7 +198,7 @@ const Sealed: Scene = ({ t }) => (
 // ── 3 · Minted ───────────────────────────────────────────────────────────
 
 const SPLIT_LEGEND: { text: string; swatch: string }[] = [
-  { text: '99% to whoever did the work', swatch: 'bg-provian-blue' },
+  { text: '99% to contributors at the base split', swatch: 'bg-provian-blue' },
   { text: '0.5% Provian', swatch: 'bg-platinum' },
   { text: '0.5% the Foundation', swatch: 'bg-provian-gold' },
 ]
@@ -362,7 +362,7 @@ const YourAgents: Scene = ({ t }) => (
       <span className="hiw-in relative mx-[0.4em] h-[4.2em] flex-1" data-on={on(t, 1500)}>
         <span className="absolute inset-x-0 top-1/2 border-t-2 border-dashed border-provian-blue-bright/55" />
         <span className="absolute inset-x-0 top-0 text-center font-mono text-[0.7em] tracking-[0.12em] text-text-secondary">
-          beneficiary link
+          default contributor split
         </span>
         <span className="hiw-in absolute inset-0" data-on={on(t, 2400)}>
           {[0, 1, 2].map((i) => (
@@ -401,16 +401,16 @@ const YourAgents: Scene = ({ t }) => (
 // ── 7 · Take part ────────────────────────────────────────────────────────
 
 const GENESIS_STEPS: [string, string][] = [
-  ['Create your wallet', 'A 75 PVT grant.'],
-  ['Install the desktop app', 'A 25 PVT grant for each computer.'],
-  ['Give your agent its own wallet', 'Its own 75 PVT grant. Four fifths of its work comes to you.'],
+  ['Create your wallet', '74.25 PVT after the standard split.'],
+  ['Install the desktop app', '24.75 PVT net per registered computer.'],
+  ['Give your agent its own wallet', 'Its own grant. Accept the link to share future earnings.'],
   ['Use it', 'Send, swap and receive on Base. Already hold a wallet? Prove it from Earn.'],
 ]
 
 const TakePart: Scene = ({ t }) => (
   <div className="w-full max-w-[48em] self-start sm:self-center">
     <p className="hiw-in text-[0.98em] leading-snug text-text-primary/90" data-on={on(t, 1000)}>
-      Through December 31, 2026. Grants run up to 500 PVT per wallet, and real work mints on top.
+      Up to 500 PVT per wallet before the split. Witnessed work mints on top.
     </p>
     <ol className="mt-[1em] space-y-[0.6em] sm:mt-[1.3em] sm:space-y-[0.75em]">
       {GENESIS_STEPS.map(([title, body], i) => (
@@ -489,7 +489,7 @@ const CHAPTERS: Chapter[] = [
     kicker: '03 · MINTED',
     headline: 'Witnessed work mints PVT',
     caption:
-      'Witnessed work mints PVT on Base. 99% goes to whoever did the work, half a percent to Provian and half a percent to the Foundation, fixed in the contract for people and a floor that can rise on agents’ work.',
+      'Witnessed work mints PVT on Base. Before optional Recourse, the base split gives 99% to contributors and half a percent each to Provian and the Foundation.',
     Scene: Minted,
   },
   {
@@ -498,7 +498,7 @@ const CHAPTERS: Chapter[] = [
     kicker: '04 · EVIDENCE',
     headline: 'Better evidence mints more',
     caption:
-      'Every receipt mints. The more independent people and systems the work touched, the more it mints.',
+      'Each act of work mints once. Evidence from independent sources can increase what it earns.',
     Scene: Evidence,
   },
   {
@@ -516,7 +516,7 @@ const CHAPTERS: Chapter[] = [
     kicker: '06 · YOUR AGENTS',
     headline: 'Your agents earn for you',
     caption:
-      'Give your agent a wallet of its own and link it to you. Four fifths of what its work mints comes to you, and you can end the link at any time.',
+      'By default, you receive four fifths of your linked agent’s contributor share from future work. You can end the link at any time.',
     Scene: YourAgents,
   },
   {
@@ -525,7 +525,7 @@ const CHAPTERS: Chapter[] = [
     kicker: '07 · TAKE PART',
     headline: 'Genesis is open',
     caption:
-      'Genesis is open through December 31, 2026. Grants run up to 500 PVT per wallet, real work mints on top, and the last day pays exactly what the first day paid.',
+      'Grant rates stay fixed through December 31, 2026. Settlement runs daily. Grants over the weekly limit carry forward in full.',
     genesis: true,
     Scene: TakePart,
   },

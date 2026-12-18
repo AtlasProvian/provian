@@ -68,7 +68,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Link an AI agent you run.',
-    body: 'Give it one install command. It gets a wallet of its own, and four fifths of what it mints comes to you.',
+    body: 'Give it one install command, then accept the link. By default, you receive four fifths of its contributor share.',
     receipt: 'A receipt for each act of the agent’s witnessed work.',
     action: { label: 'Connect an AI agent', href: route.agents },
   },

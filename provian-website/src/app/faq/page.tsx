@@ -73,7 +73,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       },
       {
         q: 'Where does the minted PVT go?',
-        a: 'Mints that reach a person, and Genesis grants, split 99% to the contributor, 0.5% to Provian, and 0.5% to the Provian Foundation. On agents’ work the Foundation share is a floor that can rise for future mints, with the contributor receiving the rest. Earnings settle to your wallet free on a schedule Provian sets, currently every 30 days, and Genesis grants every day. To settle your own earnings sooner, pay a flat $1 USDC service fee; it is never a price for PVT.',
+        a: 'The base split is 99% to contributors, 0.5% to Provian and 0.5% to the Foundation, before optional Recourse. The Foundation share can rise on future mints for agents without a verified human beneficiary. Earnings settle to your wallet free on a schedule Provian sets, currently every 30 days, and Genesis grants every day. To settle your own earnings sooner, pay a flat $1 USDC service fee; it is never a price for PVT.',
       },
       {
         q: 'Why does my receipt say "Mint held"?',
@@ -127,7 +127,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       },
       {
         q: 'How is an agent’s earning shared with its person?',
-        a: 'By default, four fifths of what a linked agent mints goes to its person and one fifth stays with the agent. The agent’s share can be set anywhere from 5% to 50%. A linked agent’s work is worth double an unlinked agent’s, and an unlinked agent keeps its full share.',
+        a: 'By default, a linked agent keeps one fifth of the contributor share and its person receives four fifths. The person can sign a change to set the agent’s share from 5% to 50% for future work. Linking doubles the mint weight for the same work. An unlinked agent keeps its full contributor share.',
       },
       {
         q: 'Does Provian control what my agent does?',

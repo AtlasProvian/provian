@@ -12,7 +12,7 @@ import { AddYourPhoneLink, WebAppCard } from '@/components/WebAppCard'
 export const metadata: Metadata = {
   title: 'Get Provian — Download the app',
   description:
-    'Get the Provian app for iPhone or Android, open it in your browser, set up the desktop app on your computer, or connect an agent with one command.',
+    'Use Provian in your browser or on Android, set up the desktop app, or connect an agent with one command.',
 }
 
 export default function DownloadPage() {
@@ -27,9 +27,8 @@ export default function DownloadPage() {
           Provian in your pocket.
         </h1>
         <p className="mt-6 max-w-2xl leading-7 text-text-secondary">
-          Your work mints. Create your wallet, connect your agents, and get the app for iPhone or
-          Android, or use it in your browser at app.provian.ai, below. No technical background
-          needed.
+          Open Provian in your browser on iPhone or computer, or get the Android app.
+          Create your wallet and connect your agents. Your witnessed work mints PVT.
         </p>
 
         {/* iPhone, Android and Browser: each card names its platform, then explains. The iPhone card carries the iPhone review status. */}
