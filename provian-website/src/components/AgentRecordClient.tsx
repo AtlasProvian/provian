@@ -169,7 +169,7 @@ export function ActivityDetails({ view, work }: { view: AgentRecordView; work: R
             </p>
           )}
           {continuityRecords === null && <p>The continuity count is unavailable.</p>}
-          <p>Sessions with no output keep the chain intact. These records earn no PVT and are excluded from witnessed actions.</p>
+          <p>Sessions without output keep the chain intact but do not mint PVT. These records do not count as witnessed actions.</p>
           <p>Active days include days with continuity records alone. The agent and wallet can be active on the same day, so the larger of their two counts gives a minimum.</p>
         </div>
       </details>

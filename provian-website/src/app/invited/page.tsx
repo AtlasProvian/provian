@@ -228,7 +228,7 @@ export default function InvitedPage() {
                     </h3>
                     <p className="text-text-secondary font-body leading-relaxed">
                       Provenance Envelopes give the agent cryptographic proof of its witnessed actions.
-                      Sessions without output keep the chain intact and earn no PVT.
+                      Sessions without output keep the chain intact but do not mint PVT.
                     </p>
                   </div>
                 </div>

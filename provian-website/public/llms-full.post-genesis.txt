@@ -2535,7 +2535,7 @@ test-platform wallets never accrue. Consumed by the streak badges only.
   agent wallet id, the agent id or registered display name, or its native address.
   Private external addresses never resolve to that public record.
   Use `provenance.witnessed_actions` for the headline across the agent and wallet keys.
-  Sessions without output keep the chain intact and earn no PVT. Their count,
+  Sessions without output keep the chain intact but do not mint PVT. Their count,
   `provenance.continuity_records`, plus witnessed actions equals `provenance.total_envelopes`.
   The legacy `pe_count` can include historical adjustments. Each activity and witness
   breakdown totals its own rows. Active days include continuity-only days and use the
