@@ -36,8 +36,9 @@ function headlineSize(card: OgCard): number {
   return n <= 20 ? 104 : n <= 40 ? 78 : n <= 56 ? 66 : 56
 }
 
-export async function GET(_req: Request, { params }: { params: { card: string } }) {
-  const key = params.card.replace(/\.png$/, '')
+export async function GET(_req: Request, { params }: { params: Promise<{ card: string }> }) {
+  const resolved = await params
+  const key = resolved.card.replace(/\.png$/, '')
   const card = OG_CARDS[key]
   if (!card) return new Response('Not found', { status: 404 })
 

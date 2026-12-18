@@ -14,8 +14,9 @@ export function generateStaticParams(): { slug: string }[] {
   return LINE_ORDER.map((line) => ({ slug: line.slug }))
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
-  const line = LINE_ORDER.find((l) => l.slug === params.slug)
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const resolved = await params
+  const line = LINE_ORDER.find((l) => l.slug === resolved.slug)
   if (!line) return {}
   return pageMeta({
     title: `${line.line} | Provian`,
@@ -25,8 +26,9 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
   })
 }
 
-export default function LinePage({ params }: { params: { slug: string } }) {
-  const line = LINE_ORDER.find((l) => l.slug === params.slug)
+export default async function LinePage({ params }: { params: Promise<{ slug: string }> }) {
+  const resolved = await params
+  const line = LINE_ORDER.find((l) => l.slug === resolved.slug)
   if (!line) notFound()
 
   return (

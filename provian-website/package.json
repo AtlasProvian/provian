@@ -11,10 +11,10 @@
     "deploy": "npm run build"
   },
   "dependencies": {
-    "katex": "^0.16.47",
+    "katex": "0.18.2",
     "lucide-react": "^0.460.0",
     "marked": "^15.0.12",
-    "next": "^14.2.18",
+    "next": "15.5.29",
     "qrcode": "1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
@@ -27,12 +27,12 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",
-    "postcss": "^8.4.49",
+    "postcss": "8.5.23",
     "tailwindcss": "^3.4.16",
     "typescript": "^5.7.2"
   },
   "engines": {
-    "node": ">=20 <21"
+    "node": ">=24.24.0 <25"
   },
   "repository": {
     "type": "git",
@@ -41,5 +41,8 @@
   "homepage": "https://provian.ai",
   "bugs": {
     "url": "https://github.com/LongevityManiac/provian/issues"
+  },
+  "overrides": {
+    "postcss": "8.5.23"
   }
 }

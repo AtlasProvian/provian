@@ -3,7 +3,7 @@
 #   docker build -f provian-website/Dockerfile -t provian-website .
 # The repo-root .dockerignore narrows the context to provian-website/ only.
 
-FROM node:20-alpine AS builder
+FROM node:24.24.0-alpine AS builder
 WORKDIR /app
 
 COPY provian-website/package.json provian-website/package-lock.json ./

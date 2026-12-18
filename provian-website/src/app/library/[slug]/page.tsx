@@ -102,16 +102,18 @@ export function generateStaticParams() {
   return docs.map((d) => ({ slug: d.slug }))
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
-  const doc = docs.find((d) => d.slug === params.slug)
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const resolved = await params
+  const doc = docs.find((d) => d.slug === resolved.slug)
   return {
     title: doc ? `${doc.title} | Provian Library` : 'Provian Library',
     description: doc?.description,
   }
 }
 
-export default function LibraryDocPage({ params }: { params: { slug: string } }) {
-  const doc = docs.find((d) => d.slug === params.slug)
+export default async function LibraryDocPage({ params }: { params: Promise<{ slug: string }> }) {
+  const resolved = await params
+  const doc = docs.find((d) => d.slug === resolved.slug)
   if (!doc) {
     return (
       <div className="bg-void text-text-primary">

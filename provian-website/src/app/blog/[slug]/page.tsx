@@ -15,8 +15,9 @@ export function generateStaticParams(): Params[] {
   return POSTS.map((p) => ({ slug: p.slug }))
 }
 
-export function generateMetadata({ params }: { params: Params }): Metadata {
-  const post = findPost(params.slug)
+export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
+  const resolved = await params
+  const post = findPost(resolved.slug)
   if (!post) return { title: 'Blog | Provian' }
   return {
     title: `${post.title} | Provian`,
@@ -24,8 +25,9 @@ export function generateMetadata({ params }: { params: Params }): Metadata {
   }
 }
 
-export default function BlogPostPage({ params }: { params: Params }) {
-  const post = loadPost(params.slug)
+export default async function BlogPostPage({ params }: { params: Promise<Params> }) {
+  const resolved = await params
+  const post = loadPost(resolved.slug)
 
   return (
     <div className="bg-void text-text-primary">

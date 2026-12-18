@@ -22,8 +22,9 @@ function filmBySlug(slug: string): FilmInfo | undefined {
   return FILM_ORDER.map((key) => FILMS[key]).find((f) => f.slug === slug)
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
-  const film = filmBySlug(params.slug)
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const resolved = await params
+  const film = filmBySlug(resolved.slug)
   if (!film) return {}
   return pageMeta({
     title: `${film.title} — a Provian film`,
@@ -67,8 +68,9 @@ function Watch({ film }: { film: FilmInfo }) {
   )
 }
 
-export default function FilmPage({ params }: { params: { slug: string } }) {
-  const film = filmBySlug(params.slug)
+export default async function FilmPage({ params }: { params: Promise<{ slug: string }> }) {
+  const resolved = await params
+  const film = filmBySlug(resolved.slug)
   if (!film) notFound()
 
   if (!film.genesis) {
