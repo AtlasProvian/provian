@@ -42,9 +42,15 @@ suite('permanent bare occurrence fingerprints: dormant archive and fail-closed r
   afterAll(async () => { await raw.terminate(); if (secret === undefined) delete process.env.RELAY_SIGNING_KEY; else process.env.RELAY_SIGNING_KEY = secret; });
   async function commit(batch: BatchOccurrences): Promise<void> { await db.runTransaction(async txn => { await batch.inspect(txn); batch.commit(txn); }); }
   async function seed(actor: string): Promise<void> {
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(first);
-    try { const batch = new BatchOccurrences(db, residency); expect(await batch.claim(actor, hash(actor))).toBe(true); await commit(batch); }
-    finally { clock.mockRestore(); }
+    const batch = new BatchOccurrences(db, residency);
+    expect(await batch.claim(actor, hash(actor))).toBe(true);
+    await db.runTransaction(async txn => {
+      await batch.inspect(txn);
+      // Freeze only the synchronous activity timestamp. Firestore calculates RPC deadlines on the real clock.
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(first);
+      try { batch.commit(txn); }
+      finally { clock.mockRestore(); }
+    });
   }
   it('retains a bare 32-byte fingerprint forever and restores it before another device can price', async () => {
     const actor = 'dormant-actor'; await seed(actor);

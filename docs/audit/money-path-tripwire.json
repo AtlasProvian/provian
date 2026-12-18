@@ -401,7 +401,7 @@
     "provian-backend/src/core/meter/mobile-act.ts": "1fb2b1ec701e3b7f30bde3b5ae7fd6d3d631957c7aff0dc6166141ca42e47e44",
     "provian-backend/src/core/meter/mobile-meter-admission.test.ts": "6a883f99c5b36391bb79c43f1444bd2360a2cc24d5360f55f613ee7378507b08",
     "provian-backend/src/core/meter/mobile-meter-admission.ts": "04131d30a3a148aac4c91eeedb9d3f50846052075cc28faa59b392c13621c9e5",
-    "provian-backend/src/core/meter/occurrence-residency.emulator.test.ts": "d20fc754ab29801809db77c398c176a3f4e0e464f5cfa74e4992258652d0bb57",
+    "provian-backend/src/core/meter/occurrence-residency.emulator.test.ts": "23eae061161b3eaf42a9ab873561f7ab0ebde21c07838a251a19ef106b259c7a",
     "provian-backend/src/core/meter/occurrence-residency.ts": "58e45f4c7361d67d83723234bf46fb2143f21955c4da4f8c6ec3e57c6aa07c70",
     "provian-backend/src/core/meter/occurrence-tree.ts": "a53d5852606919100da25e439229e8c26231ca4f1ab181375ae015af5f77fc1d",
     "provian-backend/src/core/meter/output-signature-mcp-parity.test.ts": "b946c6eab0dd0471f712a2429d62c95c8b23ae317b9c72a457cb5bf9dc4ce6da",
