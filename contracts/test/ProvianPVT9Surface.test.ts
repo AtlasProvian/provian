@@ -164,15 +164,17 @@ describe("ProvianPVT9 bounded surface", function () {
     }
   });
 
-  it("keeps the Base runtime configuration null, undeployed, unarmed, and legacy-inert", function () {
+  it("records the historical Base deployment without granting activation or fallback authority", function () {
     const configPath = path.resolve(__dirname, "../../config/pvt9-base.json");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    expect(config.status).to.equal("unconfigured");
-    expect(config.assets.pvt9).to.deep.equal({
-      address: null,
-      abi: null,
-      deployment_status: "not_deployed",
-    });
+    expect(config.status).to.equal("configured");
+    expect(config.network.chain_id).to.equal(8453);
+    expect(config.assets.pvt9.address).to.equal("0x8811441914381143b9408c5C32247367F86F173A");
+    expect(config.assets.pvt9.deployment_status).to.equal("deployed");
+    const functions = config.assets.pvt9.abi
+      .filter((entry: { type: string }) => entry.type === "function")
+      .map((entry: { name: string }) => entry.name);
+    expect(functions).to.include.members(["totalSupply", "balanceOf"]);
     expect(config.genesis).to.deep.include({
       armed: false,
       window_approved: false,

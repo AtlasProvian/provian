@@ -1,0 +1,27 @@
+diff --git a/node_modules/@expo/cli/build/src/utils/npm.js b/node_modules/@expo/cli/build/src/utils/npm.js
+index 3b13756..b112397 100644
+--- a/node_modules/@expo/cli/build/src/utils/npm.js
++++ b/node_modules/@expo/cli/build/src/utils/npm.js
+@@ -184,11 +184,16 @@
+     transformStream.on('data', (chunk)=>{
+         hash.update(chunk);
+     });
+-    await pipeline(stream, transformStream, (0, _tar().extract)({
+-        cwd,
+-        filter,
+-        onentry: (0, _createFileTransform.createEntryResolver)(name),
+-        strip: strip ?? 1
+-    }, fileList));
++    await pipeline(stream, transformStream, async (source)=>{
++        await (0, _tar().extract)({
++            input: source.iterator({ destroyOnReturn: false }),
++            cwd,
++            filter,
++            onentry: (0, _createFileTransform.createEntryResolver)(name),
++            strip: strip ?? 1
++        }, fileList);
++        // tar 8 stops at the archive end. The checksum covers the complete stream.
++        await require('node:stream/promises').finished(source.resume());
++    });
+     return hash.digest('hex');
+ }

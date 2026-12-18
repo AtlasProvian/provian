@@ -1,0 +1,36 @@
+diff --git a/node_modules/metro/src/Assets.js b/node_modules/metro/src/Assets.js
+--- a/node_modules/metro/src/Assets.js
++++ b/node_modules/metro/src/Assets.js
+@@ -14,7 +14,7 @@
+ );
+ var _crypto = _interopRequireDefault(require("crypto"));
+ var _fs = _interopRequireDefault(require("fs"));
+-var _imageSize = _interopRequireDefault(require("image-size"));
++const { imageSize } = require("image-size");
+ var _path = _interopRequireDefault(require("path"));
+ function _interopRequireDefault(e) {
+   return e && e.__esModule ? e : { default: e };
+@@ -65,7 +65,7 @@
+   if (content.length === 0) {
+     throw new Error(`Image asset \`${filePath}\` cannot be an empty file.`);
+   }
+-  const { width, height } = (0, _imageSize.default)(content);
++  const { width, height } = imageSize(content);
+   return {
+     width,
+     height,
+@@ -167,10 +167,10 @@
+   assetUrlPath = (0, _pathUtils.normalizePathSeparatorsToPosix)(assetUrlPath);
+   const isImage = isAssetTypeAnImage(_path.default.extname(assetPath).slice(1));
+   const assetInfo = await getAbsoluteAssetInfo(assetPath, platform);
+-  const isImageInput = assetInfo.files[0].includes(".zip/")
+-    ? _fs.default.readFileSync(assetInfo.files[0])
+-    : assetInfo.files[0];
+-  const dimensions = isImage ? (0, _imageSize.default)(isImageInput) : null;
++  // The buffer API also supports assets in virtual filesystems.
++  const dimensions = isImage
++    ? imageSize(await _fs.default.promises.readFile(assetInfo.files[0]))
++    : null;
+   const scale = assetInfo.scales[0];
+   const assetData = {
+     __packager_asset: true,

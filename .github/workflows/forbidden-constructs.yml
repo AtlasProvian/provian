@@ -38,7 +38,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
           cache: npm
           cache-dependency-path: provian-backend/package-lock.json
 
@@ -63,7 +63,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
       # Self-tests FIRST. Each plants the exact defect it exists to catch and
       # requires detection, so a check that has silently stopped checking fails

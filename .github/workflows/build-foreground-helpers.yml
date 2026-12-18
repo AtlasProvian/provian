@@ -183,7 +183,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
       - name: Download macOS helper
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -261,7 +261,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
       - name: Install CLI dependencies from its lockfile
         working-directory: provian-cli
@@ -331,7 +331,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
       # Byte-identical core mirror gate:
       # the relay's bundled MCP core must match the canonical provian-mcp core.
@@ -393,7 +393,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
       - name: Pack
         working-directory: provian-commons
@@ -449,9 +449,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
-      # Trusted publishing needs npm 11.5.1 or later; Node 20 ships npm 10.
+      # Pin the trusted publishing client across all release jobs.
       - name: Use an npm with trusted publishing
         run: npm install -g npm@11.21.2 && npm --version
 
@@ -517,9 +517,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
-      # Trusted publishing needs npm 11.5.1 or later; Node 20 ships npm 10.
+      # Pin the trusted publishing client across all release jobs.
       - name: Use an npm with trusted publishing
         run: npm install -g npm@11.21.2 && npm --version
 
@@ -577,9 +577,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
-      # Trusted publishing needs npm 11.5.1 or later; Node 20 ships npm 10.
+      # Pin the trusted publishing client across all release jobs.
       - name: Use an npm with trusted publishing
         run: npm install -g npm@11.21.2 && npm --version
 
@@ -637,9 +637,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
 
-      # Trusted publishing needs npm 11.5.1 or later; Node 20 ships npm 10.
+      # Pin the trusted publishing client across all release jobs.
       - name: Use an npm with trusted publishing
         run: npm install -g npm@11.21.2 && npm --version
 

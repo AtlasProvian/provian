@@ -76,7 +76,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
           # COST: cache ~/.npm keyed on this project's lockfile so `npm install`
           # skips the registry download on every run (all 9 workspaces have a lock).
           cache: npm
@@ -154,7 +154,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24.24.0'
           cache: npm
           cache-dependency-path: provian-backend/package-lock.json
       - name: Install backend dependencies

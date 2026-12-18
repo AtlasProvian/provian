@@ -11,7 +11,17 @@
     }
   },
   "overrides": {
-    "elliptic": "6.6.1"
+    "elliptic": "6.6.1",
+    "tar": "8.0.2",
+    "ws@8": "8.23.0",
+    "ws@7": "7.5.14",
+    "ws@6": "6.2.7",
+    "undici@6": "6.29.1",
+    "brace-expansion@2": "2.1.8",
+    "semver@7": "7.8.6",
+    "postcss": "8.5.35",
+    "image-size": "2.0.3",
+    "decode-uri-component": "0.5.1"
   },
   "scripts": {
     "start": "expo start",
@@ -153,15 +163,16 @@
     "@types/json-stable-stringify": "^1.1.0",
     "@types/node": "^25.0.10",
     "@types/react": "~19.1.0",
-    "happy-dom": "^20.9.0",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
     "jsqr": "1.2.0",
     "patch-package": "8.0.1",
     "typescript": "~5.9.2",
-    "vitest": "^4.0.18",
+    "vitest": "^4.1.12",
     "yaml": "2.9.0"
   },
   "engines": {
-    "node": ">=20 <21"
+    "node": ">=24.24.0 <25"
   },
   "repository": {
     "type": "git",
