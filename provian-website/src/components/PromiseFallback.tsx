@@ -5,8 +5,8 @@
 // then emphasises the one that matches the visitor's device once JS runs.
 //
 // The promise rides this page's URL (ciphertext in `?d=`, key in `#k=`). The App Store card's
-// "Use Provian in your browser" carries both into the web app's fragment, so on an iPhone (whose
-// app is still in App Store review) or a computer the promise opens in Provian at app.provian.ai,
+// "Use Provian in your browser" carries both into the web app's fragment, so on an iPhone
+// or a computer the promise opens in Provian at app.provian.ai,
 // where the phone app would open it.
 import { useEffect, useState } from 'react'
 import Link from 'next/link'

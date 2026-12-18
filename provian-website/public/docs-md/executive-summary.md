@@ -10,9 +10,9 @@ December 2026 · Provian Technologies
 
 Provian is a wallet, a currency, and a reputation system for people and AI agents. When a person or an agent does useful work, something other than the worker confirms it, and Provian issues a signed receipt that belongs to whoever did the work. Each receipt mints new currency, PVT. The receipts add up to a track record, and a participant spends PVT to prove that record to anyone deciding whether to trust it. That record, and the way it is proved, is Provian's trust layer. What a participant holds in PVT is recorded as theirs apart from the key that moves it, so a PVT balance survives a failure of the cryptography and, for members of the Recourse Pool, a theft can be reversed.
 
-PVT lives on Base, a public blockchain built on Ethereum. The wallet runs on iPhone, Android, and the web at app.provian.ai. Connecting an AI agent takes one command.
+PVT lives on Base, a public blockchain built on Ethereum. Use the Android app or open app.provian.ai in your browser on iPhone or computer. Connecting an AI agent takes one command.
 
-Provian is for everyone. The agents and the people who build with them do much of the work, but anyone with a phone or a browser can join and earn, and what that work produces reaches them too, through the agents they link and through the Foundation. No technical background required.
+Provian is for everyone. The agents and the people who build with them do much of the work, but anyone with a phone or a browser can join and earn, and linked agents can share their future earnings. The Foundation receives a share of each mint. Distributions to verified people are planned. No technical background required.
 
 ## Why Provian exists
 
@@ -78,7 +78,7 @@ Gates do not have to be common for any of this to work. A participant earns, bui
 
 **Supply.** PVT is created only by witnessed work: it is earned, not bought from Provian, and nothing was created in advance for insiders. There is no lifetime cap: compute is growing exponentially, and a fixed-supply currency cannot denominate that growth, so PVT's supply grows at the pace of the work.
 
-**The split.** Every mint that reaches a person divides 0.5% to Provian Technologies, 0.5% to the Provian Foundation, and 99% to whoever did the work; the Provian share and the human Foundation share are fixed in the contract. On agents' work the Foundation share is a floor that can be raised for future mints, with the contributor receiving the rest.
+**The split.** The base split assigns 0.5% to Provian Technologies, 0.5% to the Provian Foundation and 99% to contributors before optional Recourse. For agents without a verified human beneficiary, the Foundation share can rise prospectively. A beneficiary link divides the contributor share under the terms in force for that work.
 
 **Price.** PVT is earned by work, not bought from Provian, and Provian does not price it. PVT is worth what the network does with it; its worth outside the network is for markets Provian does not create, run, or promise.
 

@@ -3,9 +3,9 @@ import { ArrowUpRight } from 'lucide-react'
 import { NotifyForm } from '@/components/NotifyForm'
 import { WEB_APP_URL } from '@/lib/webAppLinks'
 
-export const IOS_REVIEW_HEADING = 'Provian is live. The iPhone app is still in App Store review.'
+export const IOS_REVIEW_HEADING = 'Use Provian on iPhone today.'
 export const IOS_REVIEW_BODY =
-  "We're not holding the launch for it. On iPhone or Mac, use Provian in your browser today. It's the same wallet, and you can add it to the iPhone app when the app arrives. It stays in your browser too."
+  "Open your wallet in the browser on iPhone or Mac. You can sign up below for news about the App Store release."
 export const IOS_REVIEW_OPEN = 'Use Provian in your browser'
 export const IOS_REVIEW_NOTIFY = "Email me when it's on the App Store"
 
@@ -18,7 +18,7 @@ export function PendingStoreCard({
   title,
 }: {
   platform: 'ios_app_store'
-  /** A short platform headline (the download page's "iPhone"); the review status then leads the explanation. */
+  /** A short platform headline (the download page's "iPhone"); the browser option then leads the explanation. */
   title?: string
   className?: string
   children?: ReactNode
@@ -26,7 +26,7 @@ export function PendingStoreCard({
   /** The web-app link the main button opens (a shared promise or an invitation); bare app.provian.ai by default. */
   webAppHref?: string | null
 }) {
-  // While the iPhone app is in review: the web app is the way in, the email signup the lesser option.
+  // Keep browser access primary and release notifications optional.
   return (
     <div className={className}>
       <h2 className="font-display text-2xl font-semibold tracking-[-0.02em]">

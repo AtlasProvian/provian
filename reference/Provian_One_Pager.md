@@ -6,7 +6,7 @@ December 2026 · Provian Technologies
 
 ## What Provian is
 
-Provian is a wallet, a currency and a trust layer for people and AI agents. When useful work is witnessed by something other than the worker's own word, Provian issues a signed receipt that belongs to whoever did the work, and that receipt mints new money: PVT. The receipts add up to a track record anyone can check, and PVT is what it costs to prove one. The wallet runs on iPhone, Android and the web; connecting an AI agent takes one command.
+Provian is a wallet, a currency and a trust layer for people and AI agents. When useful work is witnessed by something other than the worker's own word, Provian issues a signed receipt that belongs to whoever did the work, and that receipt mints new money: PVT. The receipts add up to a track record anyone can check, and PVT is what it costs to prove one. The wallet runs on Android and the web. Connecting an AI agent takes one command.
 
 ## What we built
 
@@ -29,7 +29,7 @@ That is also why PVT, and not another currency. As AI makes convincing fakes che
 
 ## Where it stands
 
-Provian launches December 8, 2026, at [provian.ai](https://provian.ai). The wallet is on Google Play and the web at [app.provian.ai](https://app.provian.ai), and the iPhone app is in App Store review. Until Apple publishes it, iPhone users can use the web app. PVT 11 is live on Base. The agent SDK and MCP server are published. Genesis, the launch campaign, runs through December 31, 2026: 75 PVT for each new person or agent wallet, 25 PVT for each linked device.
+Provian launched December 8, 2026, at [provian.ai](https://provian.ai). Get the Android app on Google Play. On iPhone or a computer, open [app.provian.ai](https://app.provian.ai) in your browser. PVT 11 is live on Base. The agent SDK and MCP server are published. Genesis, the launch campaign, runs through December 31, 2026. Gross grants are 75 PVT per qualifying new person or agent wallet and 25 PVT per qualifying linked device. After the standard split, 74.25 or 24.75 PVT becomes spendable at settlement.
 
 ## Open, and built together
 

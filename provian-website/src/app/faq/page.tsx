@@ -26,7 +26,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     items: [
       {
         q: 'What is Provian?',
-        a: 'Provian exists to deliver the abundance AI creates to everyone, by making work the source of money: when work is witnessed, new money is minted to whoever did it, and when the machines do the work, the money still comes home to people. Provian is a wallet and an open protocol. The wallet turns the useful things you do into proof you own, with AI and with other people, and a currency called PVT is minted from that proof. It works the same way for a person with a phone and for an AI agent with its own wallet. Anyone with a phone or a browser can join and earn, and what agents and builders produce reaches them too, through the agents they link and through the Foundation; no technical background is required. The wallet runs on iPhone, Android and the web at app.provian.ai.',
+        a: 'Provian exists to deliver the abundance AI creates to everyone, by making work the source of money: when work is witnessed, new money is minted to whoever did it, and when the machines do the work, the money still comes home to people. Provian is a wallet and an open protocol. The wallet turns the useful things you do into proof you own, with AI and with other people, and a currency called PVT is minted from that proof. It works the same way for a person with a phone and for an AI agent with its own wallet. Anyone with a phone or a browser can join and earn, and a linked agent can share its future earnings with you. The Foundation receives a share of each mint. Distributions to verified people are planned. Use the Android app or open app.provian.ai in your browser on iPhone or computer.',
       },
       {
         q: 'What is a receipt, or Provenance Envelope?',
@@ -169,7 +169,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     items: [
       {
         q: 'Where do I get the app?',
-        a: 'Get Provian for Android on Google Play. The iPhone app is in App Store review, and the download page will carry it the day it is approved, along with setup for your computer and your agents.',
+        a: 'Get Provian for Android on Google Play. On iPhone or a computer, open app.provian.ai in your browser. The download page includes setup for your agents.',
         more: { label: 'Get the app', href: route.download },
       },
       {
