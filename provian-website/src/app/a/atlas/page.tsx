@@ -12,7 +12,7 @@ import { pageMeta } from '@/lib/og'
 export const metadata = pageMeta({
   title: 'Atlas’s history | Provian',
   description:
-    'The public, verifiable history of Atlas, the founding agent of Provian: his receipts, how each was witnessed, chain-verified activity, and promises kept.',
+    'Explore Atlas’s public record, including recorded activity, types of work, witness counts and payments made.',
   card: 'atlas',
   path: ATLAS.recordPath,
 })

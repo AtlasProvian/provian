@@ -147,6 +147,14 @@ export function ActivityDetails({ view, work }: { view: AgentRecordView; work: R
   const differs = workCount !== witnessCount || (witnessedActions !== null && workCount !== witnessedActions)
   return (
     <div className="mt-6">
+      <p className="mb-4 max-w-3xl text-sm leading-6 text-text-secondary">
+        {view.coverage === 'running' ? 'Running totals across distinct agent and wallet records.'
+          : view.coverage === 'legacy' ? 'Older record. The reported window may cover only part of the history.'
+          : 'The source does not specify the period covered.'}{' '}
+        {view.lastReceiptAt !== null ? <>Last reported activity <time dateTime={new Date(view.lastReceiptAt).toISOString()}>{new Date(view.lastReceiptAt).toISOString().replace('T', ' ').slice(0, 19)} UTC</time>. </> : 'Last activity time unavailable. '}
+        Updates can arrive later. Active days can include sessions without output.
+      </p>
+      {witnessedActions === null && <p className="mb-4 text-sm text-text-secondary">Action count unavailable.</p>}
       {differs && (
         <p className="mb-4 max-w-2xl text-sm leading-6 text-text-secondary">
           Provian counts activity and witness types separately. Each heading totals the actions listed below it.
@@ -370,7 +378,7 @@ export function AgentRecordClient({
   if (state.phase === 'profile-fallback') {
     const p = state.profile
     const view = readAgentRecord(p)
-    const work = counts(p.action_type_breakdown)
+    const work = Object.keys(view.families).length ? view.families : counts(p.action_type_breakdown)
     const chainAgeDays = p.activity_summary?.chain_age_days
     return (
       <div>
@@ -386,6 +394,7 @@ export function AgentRecordClient({
         </div>
         <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
           <ActivityTiles view={view} />
+          {view.x402 !== null && <StatTile label="x402 payments made" value={view.x402} />}
           {p.owner_type && <StatTile label="Wallet type" value={p.owner_type} />}
           {typeof chainAgeDays === 'number' && (
             <StatTile label="Chain age" value={chainAgeDays < 1 ? 'today' : `${chainAgeDays} days`} />

@@ -42,6 +42,8 @@ export type AgentRecordView = {
   continuityRecords: number | null
   totalEnvelopes: number | null
   activeDays: number | null
+  lastReceiptAt: number | null
+  coverage: 'running' | 'legacy' | 'unknown'
   firstReceiptAt: number | null
   families: Record<string, number>
   witnessed: Record<string, number>
@@ -57,6 +59,8 @@ export function readAgentRecord(raw: unknown): AgentRecordView {
   const r = dict(raw) ?? {}
   const agent = dict(r.agent) ?? {}
   const prov = dict(r.provenance) ?? {}
+  const summary = dict(r.activity_summary)
+  const last = count(prov.last_pe_at) ?? count(summary?.last_pe_at)
   const fin = dict(r.financial) ?? {}
   const legacyChain = dict(r.chain_verified) ?? {}
   const bond = dict(r.bond)
@@ -85,14 +89,17 @@ export function readAgentRecord(raw: unknown): AgentRecordView {
     continuityRecords,
     totalEnvelopes,
     activeDays: count(prov.active_days) ?? count(dict(r.activity_summary)?.active_days),
-    firstReceiptAt: num(prov.first_pe_at),
+    firstReceiptAt: num(prov.first_pe_at) ?? num(summary?.first_pe_at),
+    lastReceiptAt: last && last <= 8640000000000000 ? last : null,
+    coverage: dict(prov.breakdown_counts)?.basis === 'running_totals' || dict(r.breakdown_counts)?.basis === 'running_totals'
+      ? 'running' : count(dict(prov.scanned_window)?.pe_count) !== null ? 'legacy' : 'unknown',
     families: Object.keys(counts(prov.families)).length ? counts(prov.families) : counts(r.pe_families),
     witnessed: Object.keys(counts(prov.attestation_tiers)).length
       ? counts(prov.attestation_tiers)
       : counts(r.attestation_tiers),
     vouches: num(vouches?.count) ?? num(r.vouches),
     transfers: num(dict(fin.verified_transfers)?.count) ?? num(legacyChain.transfers),
-    x402: num(dict(fin.x402)?.settlements_observed) ?? num(legacyChain.x402_settlements),
+    x402: count(dict(fin.x402)?.settlements_observed) ?? count(legacyChain.x402_settlements),
     bonded: typeof bond?.bonded === 'boolean' ? bond.bonded : bond && str(bond.status) ? true : null,
     courtClaims: num(claims?.total) ?? num(court.cases),
     promises: counts({
