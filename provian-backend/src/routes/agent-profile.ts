@@ -20,6 +20,7 @@ import { makeAgentProfileUrl, makeAgentProvenanceUrl } from '../provenance-links
 import { agentRecordDiscoveryGate, appClientDiscoveryGate } from './middleware/public-launch-gate';
 import { countActiveAuthorMappingsForAgent } from '../core/agent-attribution/author-mappings';
 import { isTestPlatformWallet } from '../core/pvt/genesis-award-state-machine';
+import { publicActivityCounts, type PublicActivityCounts } from '../core/agent-wallet/public-activity';
 import { readActorStats } from '../core/pvt/actor-stats';
 import { readActorMeterTotals } from '../core/meter/actor-meter-totals';
 import { isAgentWalletHidden, isHiddenAccount, loadHiddenAccounts } from '../core/commons/hidden-accounts';
@@ -105,7 +106,26 @@ interface IdentitySignal {
   attribution_model: 'agent_owned_device' | 'agent_key_or_owned_device' | 'public_record_only';
 }
 
-interface ProvenanceSummary {
+// These counters are maintained independently. Counts describe the returned maps,
+// not a partition of accrual.totalPEs. scanned_window is retained for older clients.
+export interface BreakdownCounts {
+  basis: 'running_totals';
+  actor_pe_count: number;
+  by_type: number;
+  by_attestation_tier: number;
+}
+
+export function breakdownCounts(stats: PEStats): BreakdownCounts {
+  return {
+    basis: 'running_totals',
+    actor_pe_count: stats.activityCounts.witnessed_actions,
+    by_type: Object.values(stats.actionTypeBreakdown).reduce((total, n) => total + n, 0),
+    by_attestation_tier: Object.values(stats.attestationTiers).reduce((total, n) => total + n, 0),
+  };
+}
+
+interface ProvenanceSummary extends PublicActivityCounts {
+  breakdown_counts: BreakdownCounts;
   pe_count: number;
   total_estimated_pvt: number;
   source: 'pvt_accrual' | 'actor_stats' | 'provisional_wallet' | 'none';
@@ -165,7 +185,7 @@ export interface ResolvedIdentifier {
 }
 
 export interface PEStats {
-  peCount: number;
+  activityCounts: PublicActivityCounts;
   scannedEstimatedPvt: number;
   attestationTiers: AttestationTiers;
   actionTypeBreakdown: Record<string, number>;
@@ -205,7 +225,7 @@ export const MAX_PE_SCAN = 1000;
 const MAX_IDENTIFIER_LENGTH = 200;
 
 const PROFILE_DISCLAIMER =
-  'Public aggregate provenance record. Legacy estimated-PVT fields are non-settled compatibility projections and do not mint. The PVT kernel is live on Base; every act of work mints once at its best-supported value through batch settlement (standard earnings on a schedule Provian sets, currently every 30 days, Genesis grants daily), and a record here is not a balance and creates no right to PVT.';
+  'Public aggregate provenance record. Use provenance.witnessed_actions for activity. Continuity records preserve the chain without earning PVT. The legacy pe_count can include historical adjustments. Legacy estimated-PVT fields are non-settled compatibility projections and do not mint. The PVT kernel is live on Base; every act of work mints once at its best-supported value through batch settlement (standard earnings on a schedule Provian sets, currently every 30 days, Genesis grants daily), and a record here is not a balance and creates no right to PVT.';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -328,7 +348,7 @@ export function emptyPVTAccrualStats(): PVTAccrualStats {
 
 export function emptyPEStats(): PEStats {
   return {
-    peCount: 0,
+    activityCounts: publicActivityCounts([]),
     scannedEstimatedPvt: 0,
     attestationTiers: emptyAttestationTiers(),
     actionTypeBreakdown: {},
@@ -546,14 +566,12 @@ export async function computePEStats(
 
   const tiers = emptyAttestationTiers();
   const actionTypes: Record<string, number> = {};
-  let peCount = 0;
   let firstPeAt: number | null = null;
   let lastPeAt: number | null = null;
   let activeDays = 0;
   let humanAttestations = 0;
 
   for (const stats of statsDocs) {
-    peCount += stats.pe_count;
     for (const [type, n] of Object.entries(stats.by_type)) actionTypes[type] = (actionTypes[type] ?? 0) + n;
     if (stats.first_pe_at_ms !== null && (firstPeAt === null || stats.first_pe_at_ms < firstPeAt)) firstPeAt = stats.first_pe_at_ms;
     if (stats.last_pe_at_ms !== null && (lastPeAt === null || stats.last_pe_at_ms > lastPeAt)) lastPeAt = stats.last_pe_at_ms;
@@ -570,7 +588,7 @@ export async function computePEStats(
     : 0;
 
   return {
-    peCount,
+    activityCounts: publicActivityCounts(statsDocs),
     // Running totals carry no estimated PVT; `pvt_accrual` (loadPVTAccrual) is the PVT source.
     scannedEstimatedPvt: 0,
     attestationTiers: tiers,
@@ -783,9 +801,9 @@ function pickProfileTotals(
     };
   }
 
-  if (stats.peCount > 0) {
+  if (stats.activityCounts.witnessed_actions > 0) {
     return {
-      peCount: stats.peCount,
+      peCount: stats.activityCounts.witnessed_actions,
       estimatedPvt: stats.scannedEstimatedPvt,
       source: 'actor_stats',
     };
@@ -857,7 +875,9 @@ function buildResponse(params: {
     action_type_breakdown: stats.actionTypeBreakdown,
     activity_summary: activitySummary,
     provenance: {
+      ...stats.activityCounts,
       pe_count: totals.peCount,
+      breakdown_counts: breakdownCounts(stats),
       total_estimated_pvt: totals.estimatedPvt,
       source: totals.source,
       category_breakdown: accrual.categoryBreakdown,
@@ -865,7 +885,7 @@ function buildResponse(params: {
       latest_attestation_depth: accrual.attestationDepth,
       last_pe_at: activitySummary.last_pe_at,
       scanned_window: {
-        pe_count: stats.peCount,
+        pe_count: stats.activityCounts.witnessed_actions,
         estimated_pvt: stats.scannedEstimatedPvt,
         limit: MAX_PE_SCAN,
         includes_legacy_field_fallback: stats.usedLegacyFieldFallback,
@@ -957,7 +977,7 @@ export function createAgentProfileRouter(deps: AgentProfileDeps): Router {
 
       const historyState = await readPublicRecordHistoryState(db);
       if (historyState === null && isPrivateFirestore(db)) throw new PublicRecordHistoryUnavailableError();
-      const cacheKey = `agent_profile:v3:${historyState?.generation ?? 'legacy'}:${identifier}`;
+      const cacheKey = `agent_profile:v4:${historyState?.generation ?? 'legacy'}:${identifier}`;
       // An account hidden on its profile or wallet document (moderation, prelaunch fixture) has no
       // public profile: it answers 404 with the body an unknown identifier gets. Check the wallet
       // on cache hits so hiding takes effect immediately.

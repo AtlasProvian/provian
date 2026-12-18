@@ -295,6 +295,10 @@ describe('GET /v1/agents/:identifier/record', () => {
     expect(res.body.provenance.pe_count).toBe(4);
     expect(res.body.provenance.source).toBe('pvt_accrual');
     expect(res.body.provenance.total_estimated_pvt).toBe(6.5);
+    // A tally may also exceed the accrual count. Never clamp, subtract or invent a category.
+    expect(res.body.provenance.breakdown_counts).toEqual({
+      basis: 'running_totals', actor_pe_count: 5, by_type: 5, by_attestation_tier: 5,
+    });
     expect(res.body.provenance.families).toMatchObject({ compute: 1, financial: 3 });
     expect(JSON.stringify(res.body.provenance.families)).not.toContain('planted');
     expect(res.body.provenance.attestation_tiers.software).toBe(4);
@@ -326,6 +330,37 @@ describe('GET /v1/agents/:identifier/record', () => {
     const text = JSON.stringify(res.body);
     expect(text).toContain('every act of work mints PVT once at its best-supported value');
     expect(text).not.toMatch(/\$\d/);
+  });
+
+  it('keeps the accrual total and both breakdown denominators distinct, even beyond the legacy scan limit', async () => {
+    fake.store.set(`pvt_accrual/${AGENT_ID}`, { totalPEs: 17770 });
+    fake.store.set(`${ACTOR_STATS_COLLECTION}/${AGENT_ID}`, {
+      ...emptyActorStats(AGENT_ID), pe_count: 13472, continuity_records: 4297, by_type: { receive: 13000, send: 472 },
+    });
+    const res = await request(buildApp(fake)).get(`/v1/agents/${WALLET_ID}/record`);
+    expect(res.status).toBe(200);
+    expect(res.body.provenance).toMatchObject({
+      witnessed_actions: 13472, continuity_records: 4297, total_envelopes: 17769,
+      pe_count: 17770, source: 'pvt_accrual',
+      families: { financial: 13472 },
+      breakdown_counts: {
+        basis: 'running_totals', actor_pe_count: 13472, by_type: 13472, by_attestation_tier: 5,
+      },
+    });
+  });
+
+  it('counts continuity-only days without claiming any witnessed action or tier', async () => {
+    fake.store.set(`${ACTOR_STATS_COLLECTION}/${AGENT_ID}`, {
+      ...emptyActorStats(AGENT_ID), active_days: 2, continuity_records: 3,
+    });
+    const app = buildApp(fake);
+    const res = await request(app).get(`/v1/agents/${WALLET_ID}/record`);
+    expect(res.body.provenance).toMatchObject({
+      witnessed_actions: 0, continuity_records: 3, total_envelopes: 3, active_days: 2,
+    });
+    const badge = svgText(await request(app).get(`/v1/agents/${WALLET_ID}/badge.svg`));
+    expect(badge).toContain('0 witnessed actions');
+    expect(badge).not.toMatch(/hardware|software/);
   });
 
   it('resolves public agent identifiers but never reverse-resolves a private external address', async () => {
@@ -456,14 +491,14 @@ describe('GET /v1/agents/:identifier/badge.svg', () => {
     else process.env.PUBLIC_LAUNCH = priorLaunch;
   });
 
-  it('renders a cache-friendly SVG with PE count, tier, and bond state', async () => {
+  it('renders a cache-friendly SVG with witnessed actions, tier, and bond state', async () => {
     const res = await request(buildApp(fake)).get(`/v1/agents/${WALLET_ID}/badge.svg`);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('image/svg+xml');
     expect(res.headers['cache-control']).toBe('public, max-age=300');
     const svg = svgText(res);
     expect(svg).toContain('<svg');
-    expect(svg).toContain('4 PEs');
+    expect(svg).toContain('5 witnessed actions');
     expect(svg).toContain('hardware'); // highest tier present (hardware_full)
     expect(svg).toContain('bonded');
     // No Tier-3 sentinel can ride an SVG either.

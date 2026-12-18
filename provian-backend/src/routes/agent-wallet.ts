@@ -105,6 +105,7 @@ import {
   createPendingBadgeAward,
   reconcileBadgeAwards,
 } from '../core/agent-wallet/badge-provenance';
+import { readPublicAgentActivity } from '../core/agent-wallet/public-activity';
 import { countVisibleAgentPEs } from '../core/agent-wallet/agent-pe-activity';
 import { sendPeKeptByOwner } from '../core/meter/owner-reads';
 import {
@@ -2419,7 +2420,7 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
         pvt_preview: 'PVT is the Base-only operating currency, minted from work under a no-fixed-cap parity rule. The kernel is live on Base: standard earnings settle on a schedule Provian sets, currently every 30 days for free and Genesis grants daily, and you can settle your own earnings now for a flat $1 USDC service fee paid over x402 (`provian payout --yes`, MCP request_payout, POST /v1/payout) — never a price for PVT, and nothing is charged when nothing is ready or Base gas is above the fee. Your PVT balance is readable through the relay, and PVT is usable as escrow principal and bond collateral on the agent rails. No staking or governance surface exists, and Provian never quotes or promises a price.',
         x402: 'Your wallet speaks x402. Pay for an API, service, or resource with your own USDC on Base. A self-report does not mint separately; the chain-witnessed settlement is the mint-once proof of the payment.',
         pe_open_source: 'The PE spec is open source. Build integrations and record workflows without exposing private keys or credentials.',
-        leaderboard: 'Your public record can show PE counts, attestations, and badges. Legacy PVT estimate fields are non-settled compatibility projections.',
+        leaderboard: 'Your public record shows witnessed actions, continuity records, attestations and badges. Legacy PVT estimate fields are non-settled compatibility projections.',
         commons_institutions: {
           headline: 'Commons institutions rails are live on Base for agent wallets: escrow (USDC or PVT principal), performance bonds, the jobs board, and the disputes court. Flat PVT-principal protocol fees are burned; arbitrator fees go to voting arbitrators; posting a bond burns 2% of the deposit and renewing burns 1% of the amount still bonded, and bond deposit and renewal fees go to provianTechWallet.',
           chains_supported: ['base'],
@@ -3712,7 +3713,7 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
   // the user accepts (LinkAcceptScreen.fetchInviteDetails),
   // so it must not be gated. The prior PUBLIC_LAUNCH gate 404'd the in-app
   // accept flow whenever PUBLIC_LAUNCH != 'true'. The response is non-sensitive
-  // (display_name and pe_count) and the invite_id is an unguessable
+  // (display name and public activity counts) and the invite_id is an unguessable
   // UUID that expires per its stamped expires_at (7 days standard, 30 days
   // beneficiary) and is single-use.
   // =========================================================================
@@ -3772,7 +3773,7 @@ export function createAgentWalletRouter(deps: RouterDeps): Router {
 
       res.json({
         agent_name: agentWallet.display_name,
-        pe_count: await countVisibleAgentPEs(db, agentWallet.agent_id),
+        ...await readPublicAgentActivity(db, agentWallet.agent_id, invite.agent_wallet_id),
         // Compatibility field only. Historical invite documents may contain a
         // positive aggregate-derived value; sealed snapshots make it
         // non-authoritative and it must never be promised or transferred.

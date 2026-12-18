@@ -15,7 +15,8 @@ import { visitorDevice, type VisitorDevice } from '@/components/WebAppCard'
 
 interface InviteData {
   agent_name?: string
-  pe_count?: number
+  witnessed_actions?: number
+  continuity_records?: number
   agent_wallet?: string
 }
 
@@ -105,8 +106,8 @@ export default function InvitedPage() {
             : 'It has been turning its work into verified proof it owns. Now it wants to connect.'}
         </p>
 
-        {/* PE Count Badge (if available) */}
-        {!isLoading && inviteData?.pe_count && (
+        {/* Public activity, when the relay supplies the separate counts. */}
+        {!isLoading && typeof inviteData?.witnessed_actions === 'number' && (
           <div
             className="mt-6 inline-flex items-center gap-2 px-4 py-2 bg-surface-raised border border-provian-gold/30 rounded-lg animate-fade-in-delay-3"
             style={{ animationFillMode: 'both' }}
@@ -116,7 +117,10 @@ export default function InvitedPage() {
               <polyline points="22 4 12 14.01 9 11.01" />
             </svg>
             <span className="text-sm font-mono text-text-secondary">
-              <span className="text-provian-gold font-semibold">{inviteData.pe_count.toLocaleString()}</span> Provenance Envelopes
+              <span className="text-provian-gold font-semibold">{inviteData.witnessed_actions.toLocaleString()}</span> witnessed {inviteData.witnessed_actions === 1 ? 'action' : 'actions'}
+              {typeof inviteData.continuity_records === 'number' && (
+                <span className="block text-xs">Record continuity · {inviteData.continuity_records.toLocaleString()} {inviteData.continuity_records === 1 ? 'record' : 'records'}</span>
+              )}
             </span>
           </div>
         )}
@@ -223,9 +227,8 @@ export default function InvitedPage() {
                       Cryptographic Proof
                     </h3>
                     <p className="text-text-secondary font-body leading-relaxed">
-                      {inviteData?.pe_count
-                        ? `This agent has ${inviteData.pe_count.toLocaleString()} Provenance Envelopes, cryptographic proof of real work. Its receipts are anchored on Base, and anyone can verify them.`
-                        : 'This agent has Provenance Envelopes, cryptographic proof of real work. Its receipts are anchored on Base, and anyone can verify them.'}
+                      Provenance Envelopes give the agent cryptographic proof of its witnessed actions.
+                      Sessions without output keep the chain intact and earn no PVT.
                     </p>
                   </div>
                 </div>

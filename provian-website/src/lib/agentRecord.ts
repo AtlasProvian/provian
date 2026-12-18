@@ -16,14 +16,17 @@ function dict(v: unknown): Dict | null {
 function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
 }
+function count(v: unknown): number | null {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null
+}
 function str(v: unknown): string | null {
   return typeof v === 'string' && v.length > 0 ? v : null
 }
-function counts(v: unknown): Record<string, number> {
+export function counts(v: unknown): Record<string, number> {
   const d = dict(v)
   if (!d) return {}
   return Object.fromEntries(
-    Object.entries(d).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0),
+    Object.entries(d).filter((e): e is [string, number] => (count(e[1]) ?? 0) > 0),
   )
 }
 
@@ -35,7 +38,9 @@ export type AgentRecordView = {
   address: string | null
   linked: boolean | null
   createdAt: number | string | null
-  receipts: number | null
+  witnessedActions: number | null
+  continuityRecords: number | null
+  totalEnvelopes: number | null
   activeDays: number | null
   firstReceiptAt: number | null
   families: Record<string, number>
@@ -60,6 +65,13 @@ export function readAgentRecord(raw: unknown): AgentRecordView {
   const vouches = dict(r.vouches)
   const linkedRaw = agent.linked_to_human ?? r.linked_human ?? r.linked
   const created = agent.created_at ?? r.created_at
+  // Older relays returned the actor tally under scanned_window. The legacy
+  // pe_count may include historical adjustments and cannot fill either gap.
+  const witnessedActions = count(prov.witnessed_actions) ?? count(r.witnessed_actions)
+    ?? count(dict(prov.breakdown_counts)?.actor_pe_count) ?? count(dict(prov.scanned_window)?.pe_count)
+  const continuityRecords = count(prov.continuity_records) ?? count(r.continuity_records)
+  const totalEnvelopes = witnessedActions !== null && continuityRecords !== null
+    ? count(witnessedActions + continuityRecords) : null
 
   return {
     found: r.found !== false,
@@ -69,8 +81,10 @@ export function readAgentRecord(raw: unknown): AgentRecordView {
     address: str(agent.address) ?? str(r.address),
     linked: typeof linkedRaw === 'boolean' ? linkedRaw : null,
     createdAt: typeof created === 'number' || typeof created === 'string' ? created : null,
-    receipts: num(prov.pe_count) ?? num(r.pe_count),
-    activeDays: num(prov.active_days),
+    witnessedActions,
+    continuityRecords,
+    totalEnvelopes,
+    activeDays: count(prov.active_days) ?? count(dict(r.activity_summary)?.active_days),
     firstReceiptAt: num(prov.first_pe_at),
     families: Object.keys(counts(prov.families)).length ? counts(prov.families) : counts(r.pe_families),
     witnessed: Object.keys(counts(prov.attestation_tiers)).length

@@ -5,6 +5,7 @@
  * leaderboard, and invites.
  */
 
+import type { PublicActivityCounts } from './public-activity';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { Messaging } from 'firebase-admin/messaging';
 import type { RedisCache } from '../../cache';
@@ -272,7 +273,7 @@ export interface LeaderboardResponse {
   cached_at: number;
 }
 
-export interface AgentProfileResponse {
+export interface AgentProfileResponse extends PublicActivityCounts {
   wallet_id: string;
   agent_id: string;
   display_name: string;

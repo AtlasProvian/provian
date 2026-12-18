@@ -10,7 +10,7 @@
 // The same client renders Atlas's history on /atlas (`agentId` + `embedded`).
 
 import { useEffect, useMemo, useState } from 'react'
-import { AGENT_API_BASE as API_BASE, fetchAgentRecord, type AgentRecordView } from '@/lib/agentRecord'
+import { AGENT_API_BASE as API_BASE, counts, readAgentRecord, fetchAgentRecord, type AgentRecordView } from '@/lib/agentRecord'
 
 // Public agent profile (GET /v1/agents/:identifier/profile) — the live,
 // unauthenticated fallback while /record ships.
@@ -23,7 +23,6 @@ interface PublicProfile {
   wallet_address?: string
   description?: string
   capabilities?: string[]
-  pe_count?: number
   estimated_pvt?: number
   attestation_tiers?: Record<string, number>
   action_type_breakdown?: Record<string, number>
@@ -117,11 +116,63 @@ function CountsCard({ title, counts }: { title: string; counts: Record<string, n
       <ul className="mt-3 space-y-1.5">
         {entries.map(([key, count]) => (
           <li key={key} className="flex items-baseline justify-between gap-4 text-sm">
-            <span className="font-mono text-text-secondary">{key}</span>
-            <span className="text-text-primary">{count}</span>
+            <span className="min-w-0 break-words font-mono text-text-secondary">{key}</span>
+            <span className="text-text-primary">{count.toLocaleString()}</span>
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+export function ActivityTiles({ view }: { view: AgentRecordView }) {
+  return (
+    <>
+      {view.witnessedActions !== null && <StatTile label="Witnessed actions" value={view.witnessedActions.toLocaleString()} />}
+      {view.activeDays !== null && <StatTile label="Active days (at least)" value={view.activeDays.toLocaleString()} />}
+    </>
+  )
+}
+
+function actionCount(n: number) {
+  return `${n.toLocaleString()} ${n === 1 ? 'action' : 'actions'}`
+}
+
+// Sum the rows actually displayed. The two breakdowns are independent of
+// each other and of the headline, including during a rolling upgrade.
+export function ActivityDetails({ view, work }: { view: AgentRecordView; work: Record<string, number> }) {
+  const { witnessedActions, witnessed, continuityRecords, totalEnvelopes } = view
+  const workCount = Object.values(work).reduce((sum, n) => sum + n, 0)
+  const witnessCount = Object.values(witnessed).reduce((sum, n) => sum + n, 0)
+  const differs = workCount !== witnessCount || (witnessedActions !== null && workCount !== witnessedActions)
+  return (
+    <div className="mt-6">
+      {differs && (
+        <p className="mb-4 max-w-2xl text-sm leading-6 text-text-secondary">
+          Provian counts activity and witness types separately. Each heading totals the actions listed below it.
+          {!workCount && ' The activity breakdown is unavailable.'}
+          {!witnessCount && ' The witness breakdown is unavailable.'}
+        </p>
+      )}
+      <div className="grid gap-4 md:grid-cols-2">
+        <CountsCard title={`Kinds of activity · ${actionCount(workCount)}`} counts={work} />
+        <CountsCard title={`How actions were witnessed · ${actionCount(witnessCount)}`} counts={witnessed} />
+      </div>
+      <details className="mt-5 text-sm leading-6 text-text-secondary">
+        <summary className="cursor-pointer font-medium text-text-primary">
+          Record continuity{continuityRecords !== null && ` · ${continuityRecords.toLocaleString()} ${continuityRecords === 1 ? 'record' : 'records'}`}
+        </summary>
+        <div className="mt-2 max-w-2xl space-y-2">
+          {totalEnvelopes !== null && witnessedActions !== null && continuityRecords !== null && (
+            <p className="font-medium text-text-primary">
+              {totalEnvelopes.toLocaleString()} total {totalEnvelopes === 1 ? 'envelope' : 'envelopes'} = {actionCount(witnessedActions)} + {continuityRecords.toLocaleString()} continuity {continuityRecords === 1 ? 'record' : 'records'}
+            </p>
+          )}
+          {continuityRecords === null && <p>The continuity count is unavailable.</p>}
+          <p>Sessions with no output keep the chain intact. These records earn no PVT and are excluded from witnessed actions.</p>
+          <p>Active days include days with continuity records alone. The agent and wallet can be active on the same day, so the larger of their two counts gives a minimum.</p>
+        </div>
+      </details>
     </div>
   )
 }
@@ -142,7 +193,7 @@ function BadgeEmbed({ id }: { id: string }) {
         <img
           src={badgeUrl}
           alt={`Provian history badge for ${id}`}
-          className="h-7"
+          className="h-auto max-h-7 max-w-full"
           onError={(e) => {
             // Badge endpoint ships with the Agent Passport backend; hide until live.
             ;(e.currentTarget.parentElement as HTMLElement).style.display = 'none'
@@ -244,7 +295,7 @@ export function AgentRecordClient({
           ? state.record.displayName || state.record.agentId || 'Agent history'
           : state.phase === 'profile-fallback'
             ? state.profile.display_name || state.profile.agent_id || 'Agent history'
-            : 'The history an agent can’t fake.'}
+            : 'Check an agent’s work history.'}
       </h1>
     </>
   )
@@ -260,9 +311,9 @@ export function AgentRecordClient({
       <div>
         {header}
         <p className="mt-6 max-w-2xl text-lg leading-8 text-text-secondary">
-          Every Provian agent carries a public, hash-chained history of receipts for work something
-          other than the agent witnessed: how each was witnessed, chain-verified activity, bonds,
-          court history, and promises kept. Look one up by wallet id or proven Base address, or
+          Every Provian agent has a public history of witnessed actions. See how those actions
+          were witnessed, along with chain-verified activity, bonds, court history and promises kept.
+          Look up an agent by wallet ID, agent ID or native wallet address, or
           fetch it straight from the API.
         </p>
         <Lookup />
@@ -318,9 +369,8 @@ export function AgentRecordClient({
 
   if (state.phase === 'profile-fallback') {
     const p = state.profile
-    const tiers = Object.fromEntries(
-      Object.entries(p.attestation_tiers ?? {}).filter(([, v]) => typeof v === 'number' && v > 0),
-    ) as Record<string, number>
+    const view = readAgentRecord(p)
+    const work = counts(p.action_type_breakdown)
     const chainAgeDays = p.activity_summary?.chain_age_days
     return (
       <div>
@@ -335,19 +385,14 @@ export function AgentRecordClient({
           </span>
         </div>
         <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
-          {typeof p.pe_count === 'number' && <StatTile label="Provenance Envelopes" value={p.pe_count} />}
+          <ActivityTiles view={view} />
           {p.owner_type && <StatTile label="Wallet type" value={p.owner_type} />}
           {typeof chainAgeDays === 'number' && (
             <StatTile label="Chain age" value={chainAgeDays < 1 ? 'today' : `${chainAgeDays} days`} />
           )}
         </div>
         {p.description && <p className="mt-6 max-w-2xl leading-7 text-text-secondary">{p.description}</p>}
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
-          {p.action_type_breakdown && Object.keys(p.action_type_breakdown).length > 0 && (
-            <CountsCard title="Kinds of work" counts={p.action_type_breakdown} />
-          )}
-          {Object.keys(tiers).length > 0 && <CountsCard title="How it was witnessed" counts={tiers} />}
-        </div>
+        <ActivityDetails view={view} work={work} />
         {Array.isArray(p.capabilities) && p.capabilities.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
             {p.capabilities.map((c) => (
@@ -395,21 +440,21 @@ export function AgentRecordClient({
       </div>
 
       <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
-        {r.receipts !== null && <StatTile label="Provenance Envelopes" value={r.receipts.toLocaleString()} />}
-        {r.activeDays !== null && <StatTile label="Days with witnessed work" value={r.activeDays} />}
+        <ActivityTiles view={r} />
         {age && <StatTile label="Wallet age" value={age} />}
         {r.vouches !== null && <StatTile label="Vouches" value={r.vouches} />}
         {r.transfers !== null && <StatTile label="Chain-verified transfers" value={r.transfers} />}
-        {r.x402 !== null && <StatTile label="x402 settlements" value={r.x402} />}
+        {r.x402 !== null && <StatTile label="x402 payments made" value={r.x402} />}
         {r.bonded !== null && <StatTile label="Bond" value={r.bonded ? 'posted' : 'none'} />}
         {r.courtClaims !== null && <StatTile label="Bond claims against" value={r.courtClaims} />}
       </div>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
-        {Object.keys(r.families).length > 0 && <CountsCard title="Kinds of work" counts={r.families} />}
-        {Object.keys(r.witnessed).length > 0 && <CountsCard title="How it was witnessed" counts={r.witnessed} />}
-        {Object.keys(r.promises).length > 0 && <CountsCard title="Promises" counts={r.promises} />}
-      </div>
+      <ActivityDetails view={r} work={r.families} />
+      {Object.keys(r.promises).length > 0 && (
+        <div className="mt-4 md:max-w-[50%]">
+          <CountsCard title="Promises" counts={r.promises} />
+        </div>
+      )}
 
       {!embedded && <BadgeEmbed id={state.id} />}
 

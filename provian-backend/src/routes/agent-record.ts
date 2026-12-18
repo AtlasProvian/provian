@@ -23,6 +23,9 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { RedisCache } from '../cache';
 import {
   computePEStats,
+  breakdownCounts,
+  emptyPEStats,
+  type BreakdownCounts,
   loadPVTAccrual,
   ownerAggregationKeys,
   loadBondSignal,
@@ -43,6 +46,7 @@ import {
   type ChainVerifiedActivitySummary,
 } from '../core/public-record/financial-activity';
 import { assertPublicRecordHistoryVisible, PublicRecordHistoryUnavailableError, readPublicRecordHistory, readPublicRecordHistoryState } from '../core/public-record/history-snapshot';
+import type { PublicActivityCounts } from '../core/agent-wallet/public-activity';
 import { isPrivateFirestore } from '../core/provenance/private-store';
 import { stripTier3Fields } from '../core/commons/publication';
 import { isAgentRecordDiscoveryAdmissible } from './middleware/public-launch-gate';
@@ -105,7 +109,7 @@ interface ProvenanceRecordResponse {
     linked_to_human: boolean;
     external_address: null;
   };
-  provenance: {
+  provenance: PublicActivityCounts & {
     pe_count: number;
     source: 'pvt_accrual' | 'actor_stats' | 'none';
     total_estimated_pvt: number;
@@ -115,6 +119,7 @@ interface ProvenanceRecordResponse {
     first_pe_at: number | null;
     last_pe_at: number | null;
     active_days: number;
+    breakdown_counts: BreakdownCounts;
     scanned_window: { pe_count: number; limit: number };
   };
   financial: ChainVerifiedActivitySummary;
@@ -147,7 +152,7 @@ const NOT_FOUND_CACHE_TTL_SECONDS = 60;
 const MAX_IDENTIFIER_LENGTH = 200;
 
 const RECORD_DISCLAIMERS = [
-  'Public aggregate Provenance Record. Legacy estimated-PVT fields are non-settled compatibility projections and do not mint. The PVT kernel is live on Base; every act of work mints once at its best-supported value through batch settlement (standard earnings on a schedule Provian sets, currently every 30 days, Genesis grants daily), and a record here is not a balance and creates no right to PVT.',
+  'Public aggregate Provenance Record. Use provenance.witnessed_actions for activity. Continuity records preserve the chain without earning PVT. The legacy pe_count can include historical adjustments. Legacy estimated-PVT fields are non-settled compatibility projections and do not mint. The PVT kernel is live on Base; every act of work mints once at its best-supported value through batch settlement (standard earnings on a schedule Provian sets, currently every 30 days, Genesis grants daily), and a record here is not a balance and creates no right to PVT.',
   ELIGIBILITY_DISCLAIMER,
   'Financial summaries include chain-verified events only; self-reported activity is excluded.',
 ];
@@ -292,8 +297,10 @@ function notFoundRecord(identifier: string): ProvenanceRecordResponse {
       external_address: null,
     },
     provenance: {
+      ...emptyPEStats().activityCounts,
       pe_count: 0,
       source: 'none',
+      breakdown_counts: breakdownCounts(emptyPEStats()),
       total_estimated_pvt: 0,
       families: {},
       action_types: {},
@@ -352,11 +359,11 @@ function buildRecordResponse(params: {
   const { identifier, subject, stats, accrual, bond, commons, vouchCount, burnVouchCount, financial, court, promises } = params;
   const resolved = subject.resolved!;
 
-  const peCount = accrual.exists && accrual.totalPEs > 0 ? accrual.totalPEs : stats.peCount;
+  const peCount = accrual.exists && accrual.totalPEs > 0 ? accrual.totalPEs : stats.activityCounts.witnessed_actions;
   const source: 'pvt_accrual' | 'actor_stats' | 'none' =
     accrual.exists && accrual.totalPEs > 0
       ? 'pvt_accrual'
-      : stats.peCount > 0
+      : stats.activityCounts.witnessed_actions > 0
         ? 'actor_stats'
         : 'none';
   const totalEstimatedPvt = accrual.exists && accrual.totalEstimatedPVT > 0
@@ -389,7 +396,9 @@ function buildRecordResponse(params: {
       external_address: null,
     },
     provenance: {
+      ...stats.activityCounts,
       pe_count: peCount,
+      breakdown_counts: breakdownCounts(stats),
       source,
       total_estimated_pvt: totalEstimatedPvt,
       families: familiesFromActionTypes(stats.actionTypeBreakdown),
@@ -398,7 +407,7 @@ function buildRecordResponse(params: {
       first_pe_at: stats.activitySummary.first_pe_at,
       last_pe_at: stats.activitySummary.last_pe_at ?? accrual.lastPETimestamp,
       active_days: stats.activitySummary.active_days,
-      scanned_window: { pe_count: stats.peCount, limit: MAX_PE_SCAN },
+      scanned_window: { pe_count: stats.activityCounts.witnessed_actions, limit: MAX_PE_SCAN },
     },
     financial,
     bond: {
@@ -433,7 +442,7 @@ async function loadRecord(
 ): Promise<ProvenanceRecordResponse> {
   const historyState = await readPublicRecordHistoryState(db);
   if (historyState === null && isPrivateFirestore(db)) throw new PublicRecordHistoryUnavailableError();
-  const cacheKey = `agent_record:v4:${historyState?.generation ?? 'legacy'}:${identifier}`;
+  const cacheKey = `agent_record:v5:${historyState?.generation ?? 'legacy'}:${identifier}`;
   const cached = await cache.get<ProvenanceRecordResponse>(cacheKey);
   if (cached) {
     await assertPublicRecordHistoryVisible(db, historyState);
@@ -548,13 +557,12 @@ function badgeFromRecord(record: ProvenanceRecordResponse): string {
   if (!record.found) {
     return renderBadgeSvg('provian record', 'unknown agent', '#9f9f9f');
   }
-  const peCount = record.provenance.pe_count;
-  if (peCount === 0) {
-    return renderBadgeSvg('provian record', 'no PEs yet', '#9f9f9f');
-  }
-  const tier = highestTierLabel(record.provenance.attestation_tiers) ?? 'software';
+  const n = record.provenance.witnessed_actions;
+  const headline = `${n} witnessed ${n === 1 ? 'action' : 'actions'}`;
+  if (n === 0) return renderBadgeSvg('provian record', headline, '#9f9f9f');
+  const tier = highestTierLabel(record.provenance.attestation_tiers);
   const bonded = record.bond.bonded ? 'bonded' : 'unbonded';
-  const value = `${peCount} PEs · ${tier} · ${bonded}`;
+  const value = [headline, tier, bonded].filter(Boolean).join(' · ');
   return renderBadgeSvg('provian record', value, record.bond.bonded ? '#3fb950' : '#4c8cd1');
 }
 

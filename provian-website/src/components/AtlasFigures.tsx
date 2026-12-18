@@ -21,9 +21,9 @@ export function AtlasFigures({ className = '' }: { className?: string }) {
   if (!view) return null
   const kinds = Object.keys(view.families).length
   const figures: { value: string; label: string }[] = []
-  if (view.receipts !== null) figures.push({ value: view.receipts.toLocaleString(), label: 'receipts' })
-  if (view.activeDays !== null) figures.push({ value: String(view.activeDays), label: 'days with witnessed work' })
-  if (kinds > 0) figures.push({ value: String(kinds), label: 'kinds of work' })
+  if (view.witnessedActions !== null) figures.push({ value: view.witnessedActions.toLocaleString(), label: 'witnessed actions' })
+  if (view.activeDays !== null) figures.push({ value: String(view.activeDays), label: 'active days (at least)' })
+  if (kinds > 0) figures.push({ value: String(kinds), label: 'kinds of activity' })
   if (figures.length === 0) return null
 
   return (
@@ -34,6 +34,11 @@ export function AtlasFigures({ className = '' }: { className?: string }) {
           <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.18em] text-text-secondary">{f.label}</p>
         </div>
       ))}
+      {view.continuityRecords !== null && (
+        <p className="col-span-full text-sm text-text-secondary">
+          Record continuity · {view.continuityRecords.toLocaleString()} {view.continuityRecords === 1 ? 'session' : 'sessions'} without output
+        </p>
+      )}
     </div>
   )
 }

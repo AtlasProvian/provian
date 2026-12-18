@@ -16,6 +16,7 @@ import { isExcludedFromPublicDisplay } from '../commons/public-visibility';
 import { isHiddenAccount, loadHiddenAccounts } from '../commons/hidden-accounts';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { RedisCache } from '../../cache';
+import { readPublicAgentActivity } from './public-activity';
 import { readActorStats } from '../pvt/actor-stats';
 import { makeAgentProvenanceUrl } from '../../provenance-links';
 import { readPublishedAgentActivityRank } from '../../network-stats-snapshot';
@@ -162,7 +163,7 @@ export async function getAgentProfile(
   cache: RedisCache,
   agentId: string,
 ): Promise<AgentProfileResponse | null> {
-  const cacheKey = `agent:profile:snapshot-v1:${agentId}`;
+  const cacheKey = `agent:profile:snapshot-v2:${agentId}`;
   const cached = await cache.get<AgentProfileResponse>(cacheKey);
   if (cached) return cached;
 
@@ -177,12 +178,12 @@ export async function getAgentProfile(
 
   const wallet = snapshot.docs[0].data() as AgentWalletDocument;
   const walletId = wallet.id || snapshot.docs[0].id;
-  const [livePeCount, publicRank] = await Promise.all([
-    livePECount(db, wallet.agent_id),
+  const [activity, publicRank] = await Promise.all([
+    readPublicAgentActivity(db, wallet.agent_id, walletId),
     readPublishedAgentActivityRank(db, wallet.economic_activity_usd),
   ]);
   if (!publicRank) throw new AgentProfileRankUnavailable('Public agent rankings are temporarily unavailable');
-  const compositeScore = compositeFrom(wallet, livePeCount);
+  const compositeScore = compositeFrom(wallet, activity.pe_count);
 
   // Rank by counting active agents with higher economic activity (the candidate
   // order key). Approximate — the leaderboard re-ranks by full composite.
@@ -194,7 +195,7 @@ export async function getAgentProfile(
     display_name: wallet.display_name,
     platform: wallet.platform,
     address: wallet.address,
-    pe_count: livePeCount,
+    ...activity,
     badges: wallet.badges,
     streak_days: wallet.streak_days,
     economic_activity_usd: wallet.economic_activity_usd,

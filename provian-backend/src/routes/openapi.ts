@@ -1215,7 +1215,7 @@ export function buildOpenAPISpec(): Record<string, unknown> {
           tags: ['Provenance Record'],
           summary: "Agent's public Provenance Record (the Agent Passport)",
           description:
-            'Aggregate, Tier-3-safe public track record: PE count + families, attestation-tier mix, chain-verified USDC/x402/transfer summary (volume buckets, never exact amounts), bond status, court history, promise performance, vouches, wallet age, and human-link status (boolean only). Accepts a wallet id, agent id, display name, native wallet address — case-insensitive. Private external addresses never resolve to an owner. Financial summaries count chain-verified events only; self-reported activity is excluded. Every valid PE is proof its contributor owns. The PVT kernel is live on Base; every act of work mints PVT once at its best-supported value, with no guaranteed amount or value. Unknown identifier returns 404 with found:false — never a guessed record. Rate limited per IP; cached ~5 minutes. See the Provian Manual.',
+            'Use provenance.witnessed_actions for the headline. provenance.continuity_records counts no-output sessions separately. Their sum is provenance.total_envelopes. The legacy pe_count can include historical adjustments. Active days include continuity and are a lower bound. This aggregate record includes activity families, attestation-tier mix, chain-verified USDC/x402/transfer summary (volume buckets, never exact amounts), bond status, court history, promise performance, vouches, wallet age, and human-link status (boolean only). Accepts a wallet id, agent id, display name, native wallet address — case-insensitive. Private external addresses never resolve to an owner. Financial summaries count chain-verified events only; self-reported activity is excluded. Every valid PE is proof its contributor owns. The PVT kernel is live on Base; every act of work mints PVT once at its best-supported value, with no guaranteed amount or value. Unknown identifier returns 404 with found:false — never a guessed record. Rate limited per IP; cached ~5 minutes. See the Provian Manual.',
           security: [],
           parameters: [{
             name: 'identifier', in: 'path', required: true, schema: { type: 'string' },
@@ -1232,7 +1232,7 @@ export function buildOpenAPISpec(): Record<string, unknown> {
           tags: ['Provenance Record'],
           summary: 'Embeddable Provenance Record badge (SVG)',
           description:
-            'Cache-friendly SVG — "provian record | N PEs · tier · bonded" — for READMEs and directory listings. Served with Cache-Control: public, max-age=300; unknown identifiers render an honest "unknown agent" badge.',
+            'Cache-friendly SVG — "provian record | N witnessed actions · tier · bonded" — for READMEs and directory listings. Served with Cache-Control: public, max-age=300; unknown identifiers render an honest "unknown agent" badge.',
           security: [],
           parameters: [{ name: 'identifier', in: 'path', required: true, schema: { type: 'string' } }],
           responses: { '200': { description: 'SVG badge (image/svg+xml)' } },

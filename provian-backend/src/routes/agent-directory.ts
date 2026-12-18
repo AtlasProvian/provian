@@ -114,7 +114,12 @@ export function createAgentDirectoryRouter(deps: AgentBankDeps): Router {
   router.get('/profile/:wallet_id', async (req: Request, res: Response) => {
     try {
       const profile = await getDirectoryProfile(deps, req.params.wallet_id);
-      res.json(serializeDirectoryProfile(profile));
+      res.json({
+        ...serializeDirectoryProfile(profile),
+        witnessed_actions: profile.witnessed_actions,
+        continuity_records: profile.continuity_records,
+        total_envelopes: profile.total_envelopes,
+      });
     } catch (error) {
       handleError(res, error);
     }

@@ -18,6 +18,7 @@ import type { AgentWalletDocument } from '../agent-wallet/types';
 import { ValidationError, NotFoundError } from './errors';
 import { paymentCurrencyFromAmounts } from './payment-currency';
 import { generatePE } from './pe-utils';
+import { readPublicAgentActivity, type PublicActivityCounts } from '../agent-wallet/public-activity';
 import { countVisibleAgentPEs } from '../agent-wallet/agent-pe-activity';
 import { isTestPlatformWallet } from '../pvt/genesis-award-state-machine';
 import { isExcludedFromPublicDisplay } from '../commons/public-visibility';
@@ -178,7 +179,7 @@ export async function browseDirectory(
 export async function getDirectoryProfile(
   deps: AgentBankDeps,
   walletId: string,
-): Promise<AgentDirectoryDocument> {
+): Promise<AgentDirectoryDocument & PublicActivityCounts> {
   const dirDoc = await deps.db.collection('agent_directory').doc(walletId).get();
   if (!dirDoc.exists) {
     throw new NotFoundError('Agent not found in directory');
@@ -201,7 +202,6 @@ export async function getDirectoryProfile(
     throw new NotFoundError('Agent not found in directory');
   }
   const wallet = walletDoc.data() as AgentWalletDocument;
-  profile.pe_count = await countVisibleAgentPEs(deps.db, wallet.agent_id);
-
-  return profile;
+  const activity = await readPublicAgentActivity(deps.db, wallet.agent_id, walletId);
+  return { ...profile, ...activity };
 }

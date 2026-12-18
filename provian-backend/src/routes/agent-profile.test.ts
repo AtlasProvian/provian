@@ -389,7 +389,7 @@ describe('Agent Provenance Record route', () => {
     // Agent-id chain running totals (PE meter: no stored PEs to scan).
     fake.seed(ACTOR_STATS_COLLECTION, 'stranger', {
       ...emptyActorStats('stranger'),
-      pe_count: 2,
+      pe_count: 2, continuity_records: 4,
       by_type: { agent_wallet_created: 1, genesis_signup: 1 },
       first_pe_at_ms: day1,
       last_pe_at_ms: day1 + 1,
@@ -398,7 +398,7 @@ describe('Agent Provenance Record route', () => {
     // Wallet-id (device) chain running totals — invisible before the merge.
     fake.seed(ACTOR_STATS_COLLECTION, 'wallet_aw_stranger', {
       ...emptyActorStats('wallet_aw_stranger'),
-      pe_count: 3,
+      pe_count: 3, continuity_records: 3,
       by_type: { device_register: 1, genesis_device_link: 1, test_run: 1 },
       first_pe_at_ms: day2,
       last_pe_at_ms: day2 + 2,
@@ -417,7 +417,14 @@ describe('Agent Provenance Record route', () => {
     // Most recently active chain's attestation depth wins.
     expect(res.body.provenance.latest_attestation_depth).toBe('software_verified');
     // Running totals of both chains: device-path action types are visible.
+    expect(res.body.provenance).toMatchObject({
+      witnessed_actions: 5, continuity_records: 7, total_envelopes: 12,
+    });
+    expect(res.body.activity_summary.active_days).toBe(1);
     expect(res.body.provenance.scanned_window.pe_count).toBe(5);
+    expect(res.body.provenance.breakdown_counts).toEqual({
+      basis: 'running_totals', actor_pe_count: 5, by_type: 5, by_attestation_tier: 0,
+    });
     expect(res.body.action_type_breakdown).toEqual({
       agent_wallet_created: 1,
       genesis_signup: 1,

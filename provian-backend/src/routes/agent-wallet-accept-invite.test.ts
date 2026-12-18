@@ -572,7 +572,9 @@ describe('POST /accept-invite', () => {
 
 describe('GET /invite/:invite_id (not PUBLIC_LAUNCH-gated)', () => {
   it('returns invite details without PUBLIC_LAUNCH set', async () => {
-    const { deps } = buildDeps();
+    const { deps, store } = buildDeps();
+    store.set('actor_stats_v1/agent_atlas', { pe_count: 3, continuity_records: 1 });
+    store.set(`actor_stats_v1/${AGENT_WALLET_ID}`, { pe_count: 2, continuity_records: 4 });
     const app = buildApp(deps);
     const res = await request(app).get(`${MOUNT}/invite/${INVITE_ID}`);
     expect(res.status).toBe(200);
@@ -580,6 +582,7 @@ describe('GET /invite/:invite_id (not PUBLIC_LAUNCH-gated)', () => {
       agent_name: 'Atlas',
       agent_wallet_id: AGENT_WALLET_ID,
       invite_id: INVITE_ID,
+      pe_count: 3, witnessed_actions: 5, continuity_records: 5, total_envelopes: 10,
     });
   });
 
