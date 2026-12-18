@@ -227,7 +227,7 @@ jobs:
           NODE20="$(command -v node)"
           "$NODE20" -e "if (!process.versions.node.startsWith('20.')) { console.error('jest must run on Node 20, not ' + process.version); process.exit(1); }"
           "$GITHUB_WORKSPACE/.github/emulator-tools/node_modules/.bin/firebase" emulators:exec --only firestore --project demo-cost \
-            "\"$NODE20\" --max-old-space-size=4096 node_modules/jest/bin/jest.js --silent --runInBand src/core/meter/meter-cost.emulator.test.ts"
+            "\"$NODE20\" --max-old-space-size=8192 node_modules/jest/bin/jest.js --silent --runInBand src/core/meter/meter-cost.emulator.test.ts"
 
   full-suite:
     if: >
