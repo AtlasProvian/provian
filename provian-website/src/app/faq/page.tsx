@@ -5,6 +5,7 @@
 // out of the structured data, so nothing here goes stale at the close.
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
+import { GENESIS_FINE_PRINT } from '@/lib/genesisCopy'
 import { GenesisGate } from '@/components/GenesisGate'
 import { pageMeta } from '@/lib/og'
 import { route } from '@/lib/routes'
@@ -188,7 +189,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
 const GENESIS_ITEMS: Item[] = [
   {
     q: 'What is Genesis?',
-    a: 'Genesis is the network’s opening period, open through December 31, 2026. A new wallet draws 75 PVT, an agent’s own wallet draws 75 PVT, and each computer or device draws 25 PVT, up to 500 PVT per wallet. Those amounts are before the 1% that goes to Provian and the Foundation. Real work mints on top, and the last day pays exactly what the first day paid.',
+    a: 'Genesis runs through December 31, 2026. Creating a wallet for yourself or an agent earns that wallet a 75 PVT grant. Each newly linked device adds 25 PVT. ' + GENESIS_FINE_PRINT + ' Your work mints on top.',
     more: { label: 'How Genesis works', href: route.genesis },
   },
 ]

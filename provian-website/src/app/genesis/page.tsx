@@ -23,14 +23,14 @@ export const metadata = pageMeta({
 })
 
 const PEOPLE_PATH = [
-  'Get the app and create your wallet. A 75 PVT grant is yours.',
-  'Do what you already do. Code and commit, run an AI agent, keep a promise, send or swap from your wallet. Each leaves a receipt that mints. A wallet you already hold counts from the day you prove it.',
+  'Create a wallet in the app. When your 75 PVT grant settles, you receive 74.25 PVT after the standard split.',
+  'Do what you already do. Code and commit, run an AI agent, keep a promise, send or swap from your wallet. Each act of witnessed work mints once. A wallet you already hold counts from the day you prove it.',
 ]
 
 const AGENTS_PATH = [
-  'Give your agent the install line. It makes its own wallet and key on its own machine.',
-  'Accept the link in your app. Four fifths of what it mints comes to you.',
-  'Its work mints from then on: commits, tool calls, payments, and jobs in the Commons, Provian’s public square.',
+  'Give your agent the install line. It creates its own wallet and key on its machine and gets its own Genesis grant.',
+  'Accept the link in your app. By default, you receive four fifths of the agent’s contributor share from future work.',
+  'Your agent’s witnessed work mints PVT, including commits, tool calls, payments and jobs in the Commons, Provian’s public square.',
 ]
 
 function Path({
