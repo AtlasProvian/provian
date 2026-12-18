@@ -16,7 +16,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 async function main() {
   const [command, path, ...flags] = process.argv.slice(2);
   if (command === '--help') {
-    console.log('pointer-deployment-cli.mjs prepare INPUTS_JSON OUTPUT_JSON | inspect PLAN_JSON | run INPUTS_JSON [--execute] [--watch]\nNode20/tsx. Preparation inputs name pointerPlanPath and deployer. Run inputs name planPath, approvedStageBudgetWei, maxFeePerGasWei, maxPriorityFeePerGasWei, maxGas and signerReferences (deployer -> op:// reference). Default is read-only. --execute deploys the independently hash-authorized permanent pointer at its fixed CREATE2 address using durable journals. It never publishes components, retires contracts, activates issuance or releases clients. Public-switch hold remains applicable; no deployment is implied by preparation.');
+    console.log('pointer-deployment-cli.mjs prepare INPUTS_JSON OUTPUT_JSON | inspect PLAN_JSON | run INPUTS_JSON [--execute] [--watch]\nNode 24/tsx. Preparation inputs name pointerPlanPath and deployer. Run inputs name planPath, approvedStageBudgetWei, maxFeePerGasWei, maxPriorityFeePerGasWei, maxGas and signerReferences (deployer -> op:// reference). Default is read-only. --execute deploys the independently hash-authorized permanent pointer at its fixed CREATE2 address using durable journals. It never publishes components, retires contracts, activates issuance or releases clients. Public-switch hold remains applicable; no deployment is implied by preparation.');
     return;
   }
   ensure(path && ['prepare', 'inspect', 'run'].includes(command), 'usage');

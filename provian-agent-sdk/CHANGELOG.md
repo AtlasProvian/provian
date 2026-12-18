@@ -1,3 +1,7 @@
+## 1.27.1
+
+Refresh the locked WebSocket dependency used by the agent client.
+
 ## 1.27.0
 
 Read repeat payer counts with `readVocabulary()` or `provian vocabulary`. The bundled PE schema lists all four periods.

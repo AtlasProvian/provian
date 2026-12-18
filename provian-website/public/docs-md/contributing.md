@@ -61,7 +61,7 @@ The [SDK](https://github.com/LongevityManiac/provian/tree/master/provian-agent-s
 
 Describe the problem and the behavior your change produces, and list the checks you ran. Keep wallet custody, mint-once accounting, sealed proofs, signed policy files and contract authority exactly as they are unless the change is about them, and say so when it is.
 
-Use Node.js 20. In this repository:
+Use Node.js 24.24.0. In this repository:
 
 ```sh
 git config core.hooksPath .githooks   # the pre-push checks

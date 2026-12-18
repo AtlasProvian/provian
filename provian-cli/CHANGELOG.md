@@ -1,5 +1,9 @@
 # @provian/cli release notes
 
+## 1.18.1
+
+Use Agent SDK 1.27.1 with its updated dependency lock.
+
 ## 1.18.0
 
 Use `provian vocabulary` to read your own presentation facts, including repeat payer counts.

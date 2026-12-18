@@ -35,7 +35,7 @@ export async function advancePredecessorRetirement({ plan, deployment, artifacts
 async function main() {
   const [command, path, ...flags] = process.argv.slice(2);
   if (command === '--help') {
-    console.log('predecessor-retirement-cli.mjs prepare OUTPUT_JSON | inspect PLAN_JSON | run INPUTS_JSON [--execute] [--watch]\nNode20/tsx. prepare writes an exclusive private plan; inspect and run default are read-only. Inputs name planPath, approvedStageBudgetWei, maxFeePerGasWei, maxPriorityFeePerGasWei, maxGas and signerReferences (admin address -> op:// reference). --execute holds the old kernel/verifier and revokes their minter/approver; it changes public behavior and is subject to the public-switch hold. It does not deploy or publish a pointer, activate a successor, transfer balances or release clients. A confirmed result supplies the finalized retirement cutoff for the next snapshot.');
+    console.log('predecessor-retirement-cli.mjs prepare OUTPUT_JSON | inspect PLAN_JSON | run INPUTS_JSON [--execute] [--watch]\nNode 24/tsx. prepare writes an exclusive private plan; inspect and run default are read-only. Inputs name planPath, approvedStageBudgetWei, maxFeePerGasWei, maxPriorityFeePerGasWei, maxGas and signerReferences (admin address -> op:// reference). --execute holds the old kernel/verifier and revokes their minter/approver; it changes public behavior and is subject to the public-switch hold. It does not deploy or publish a pointer, activate a successor, transfer balances or release clients. A confirmed result supplies the finalized retirement cutoff for the next snapshot.');
     return;
   }
   ensure(['prepare', 'inspect', 'run'].includes(command) && path, 'usage');
