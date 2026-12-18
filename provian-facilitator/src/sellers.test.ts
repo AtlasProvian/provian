@@ -35,6 +35,19 @@ async function expectCode(p: Promise<unknown>, code: string) {
 }
 
 describe('seller registration — identity by wallet signature', () => {
+  it('checks the URL count before reading any oversized list elements', () => {
+    let reads = 0;
+    const urls = Array.from({ length: 20 }, () => 'https://api.example.com/weather');
+    Object.defineProperty(urls, 0, { get() { reads++; return 'https://api.example.com/weather'; } });
+    expect(profileSchema.safeParse({ ...profile, resource_urls: urls }).success).toBe(true);
+    expect(reads).toBeGreaterThan(0);
+    reads = 0;
+    urls.push('https://api.example.com/weather');
+    const result = profileSchema.safeParse({ ...profile, resource_urls: urls });
+    expect(result.success).toBe(false);
+    expect(reads).toBe(0);
+  });
+
   it('EVM: a seller signing the canonical message registers; PVT prices stay PVT amounts', async () => {
     const body = await evmBody();
     const s = await registerSeller(body, { store, verifyEvm, now: () => Date.now() });

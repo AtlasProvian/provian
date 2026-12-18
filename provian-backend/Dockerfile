@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM node:24.24.0-alpine AS builder
 
 WORKDIR /app
 
@@ -27,7 +27,7 @@ RUN npm run build
 RUN node -e "require('./dist/core/jurisdiction/blocked-pins-audit').assertBundledDatabasePinned()"
 
 # Production stage
-FROM node:20-alpine AS production
+FROM node:24.24.0-alpine AS production
 
 WORKDIR /app
 
