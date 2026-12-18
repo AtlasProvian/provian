@@ -5,8 +5,7 @@
 // the SDK observer and registerPlugin (examples/sensor-gateway), the served schema
 // (GET /v1/schema/pe and @provian/agent-sdk/schema/pe), the forge witnesses (GitHub and Bitbucket
 // sign their webhooks; GitLab sends a per-webhook secret token, so the grid says "verified"), the
-// receive rule (a payment mints for its receiver only from a counterparty the owner has dealt
-// with) and the pending-policy queue behind /proposals (a never-seen type records with no mint
+// receive rule (the prior-dealing rule has a verified facilitator-sale exception) and the pending-policy queue behind /proposals (a never-seen type records with no mint
 // and earns from the day its row is signed).
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
@@ -222,8 +221,9 @@ export default function ProtocolPage() {
                 signed. Both are witnesses with no plugin at all.
               </p>
               <p className="mt-5 text-sm leading-6 text-text-muted">
-                A payment mints for its receiver once the payer is a counterparty the owner has dealt
-                with. A citation counts toward the producer’s record and pays nothing.
+                A receiver normally needs a verified prior dealing with the payer. A sale verified by
+                Provian’s facilitator on Base or Solana can establish the first dealing for that payment.
+                A direct unsolicited transfer alone does not. A citation pays the producer nothing.
               </p>
             </li>
           </ol>
@@ -266,6 +266,41 @@ export default function ProtocolPage() {
               . It records from the first reading and earns from the day its row is signed.
             </li>
           </ul>
+        </div>
+      </section>
+
+      <section id="disclosure" className="scroll-mt-20 border-b border-white/10 px-6 py-16 md:px-10 lg:px-14">
+        <div className="mx-auto max-w-7xl">
+          <p className="eyebrow">From witness to verifier</p>
+          <h2 className="mt-4 font-display text-4xl font-semibold">What leaves your device?</h2>
+          <p className="mt-6 max-w-3xl leading-7 text-text-secondary">
+            Your signed receipts stay with you. The relay checks signed batches of activity and evidence,
+            maintains totals and anchors a batch root on Base. The witness can see more than the receipt shows.
+            These examples show how a narrower disclosure can look.
+          </p>
+          <dl className="mt-9 grid gap-5 md:grid-cols-2">
+            {[
+              ['Session files', 'The observer reads a recorded tool call. A receipt can identify a tool and an output digest. Show a work count and withhold the command and output.'],
+              ['Local proxy', 'The proxy sees the model exchange it forwards. The model provider receives the request. A gate can ask about observed tool use without receiving the prompt.'],
+              ['Telemetry', 'An instrumented program exports spans to its configured collector. Show a witnessed activity count while keeping span attributes out of the presentation.'],
+              ['Process observation', 'On a machine using this path the observer sees commands as they start. A count can answer the gate without revealing command arguments.'],
+              ['Phone and wallet', 'A phone can witness a chat or a signed promise. The chat provider sees its requests. Promise terms are encrypted. A gate can ask about commitments kept without reading the terms.'],
+              ['Code hosts and chains', 'A forge sends a signed or authenticated event. Transfers can already be public. A count can omit a repository or address from an answer, but the original source may still identify you.'],
+              ['Hardware and plugins', 'A witness can attest a measurement or report an observed event. Share an attestation class where that suffices. A requested measurement, region or selected receipt can reveal more.'],
+              ['Presentations', 'A reputation answer includes standing. Other facts are disclosed by default unless withheld. For example, answer “at least 30 active days” and hide the exact count. A PE fact includes the selected receipt evidence and anchor proof.'],
+            ].map(([title, body]) => (
+              <div className="glass p-6" key={title}>
+                <dt className="font-semibold text-text-primary">{title}</dt>
+                <dd className="mt-2 leading-7 text-text-secondary">{body}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-8 max-w-3xl leading-7 text-text-secondary">
+            Fresh answers require Provian’s signature and a PVT burn. Issuance can be unavailable.
+            A gate can verify independently and keep the full signed answer in its decision log.
+            A timestamp, requester or handle can make activity linkable. Ask who retains it and for how long.
+            You can run the <Ext href={REFERENCE_GATE}>open gate</Ext> without buying a managed service.
+          </p>
         </div>
       </section>
 
