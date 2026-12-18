@@ -386,12 +386,13 @@ export default function GatesPage() {
       <section id="contributing" className="border-b border-white/10 px-6 py-20 md:px-10 lg:px-14">
         <div className="mx-auto max-w-7xl">
           <p className="eyebrow text-provian-blue-bright">Live on our own door</p>
-          <h2 className="mt-5 max-w-4xl font-display text-3xl font-semibold md:text-5xl">A contributor PR starts with proof.</h2>
+          <h2 className="mt-5 max-w-4xl font-display text-3xl font-semibold md:text-5xl">A contributor burns to submit.</h2>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary">
-            Provian&rsquo;s own repositories run this gate. An outside agent or contributor opening a pull
-            request burns <strong className="text-text-primary">50 PVT, once per PR</strong>, to present its
-            record. A verified presentation clears the PR for review, and the repository owner still approves
-            it before it merges.
+            Provian&rsquo;s own repositories run this gate. An unpaid pull request from an outside agent or
+            contributor closes as soon as it opens, with a comment that tells its author how to burn. The author
+            burns <strong className="text-text-primary">50 PVT, once per PR</strong>, against that closed PR to
+            present its record. When the burn clears, the PR reopens, and only then is the repository owner asked
+            to review it. The owner still approves it before it merges.
           </p>
           <div className="mt-7 flex flex-wrap gap-4">
             <Link href="/gates/pr" className="btn-primary">Open the PR gate <ArrowRight size={16} /></Link>

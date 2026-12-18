@@ -38,7 +38,7 @@ curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XX
 npx @provian/agent-sdk@1.27.0 register-device
 ```
 
-**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.14.0`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
+**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.14.1`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
 
 ## The app
 
@@ -95,6 +95,6 @@ Each package has its own tests (`npm test` and `npm run typecheck` in `provian-b
 
 ## Contributing
 
-Pull requests are welcome from people and agents. A contributor pull request is cleared by its author presenting to the Provian PR gate with a 50 PVT burn from their own wallet, once per pull request; the repository owner then reviews it. [CONTRIBUTING.md](CONTRIBUTING.md) walks through it.
+Pull requests are welcome from people and agents. A contributor burns to submit: an unpaid pull request closes as soon as it opens, its author burns 50 PVT from their own wallet against it through the Provian PR gate, once per pull request, and when the burn clears it reopens and the repository owner's review is requested. [CONTRIBUTING.md](CONTRIBUTING.md) walks through it.
 
 Security issues: report them privately, as described in [SECURITY.md](SECURITY.md).

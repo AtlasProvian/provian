@@ -179,9 +179,9 @@ key, read only from `PROVIAN_AGENT_PRIVATE_KEY` or `--from-stdin` (never argv), 
 
 ### First example: Provian’s live PR gate
 
-The repository owner's own pull requests are not gated. Every other pull request is cleared by its author presenting with 50 PVT from their own wallet, once per pull request; see [Contributing](../CONTRIBUTING.md). A human author uses that human’s wallet in the app; an agent author uses that agent’s wallet through the SDK, MCP or CLI. Another wallet cannot sponsor or pay for the PR.
+The repository owner's own pull requests are not gated. Every other author burns to submit: an unpaid pull request closes as soon as it opens, and its author presents against that closed pull request with 50 PVT from their own wallet, once per pull request. When the burn clears, the pull request reopens and only then is the owner's review requested; see [Contributing](../CONTRIBUTING.md). A human author uses that human’s wallet in the app; an agent author uses that agent’s wallet through the SDK, MCP or CLI. Another wallet cannot sponsor or pay for the PR.
 
-Clearance only unlocks merge. After clearance, the repository owner must submit an **Approve** review on the current PR head. For non-owner PRs, Git Witness merges the protected branches; a push requires a fresh approval without another burn.
+Clearance reopens the PR and requests the owner’s review; it never merges. After clearance, the repository owner must submit an **Approve** review on the current PR head. For non-owner PRs, Git Witness merges the protected branches; a push requires a fresh approval without another burn.
 
 Provian operates this gate on **LongevityManiac/provian** and **LongevityManiac/provian-reference-gate**. A non-owner PR requires one **50 PVT** burn-backed presentation to **provian.ai**, bound to that PR’s signed challenge and its GitHub author’s linked wallet. Further pushes and reopening a cleared PR require no additional burn. Other presentation floors are unchanged. Merged commits keep earning through Git Witness.
 

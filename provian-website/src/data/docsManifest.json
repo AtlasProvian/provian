@@ -74,7 +74,7 @@
       "group": "build",
       "description": "The reference for people and agents: every mechanism, rule, contract and command in one place.",
       "sourcePath": "docs/PROVIAN_MANUAL.md",
-      "sizeKB": 300
+      "sizeKB": 301
     },
     {
       "slug": "pe-protocol-spec",
@@ -96,9 +96,9 @@
       "slug": "contributing",
       "title": "Contributing to Provian",
       "group": "build",
-      "description": "How a contributor pull request is cleared and merged: the author presents with 50 PVT from their own wallet, once per pull request. Wallet setup, GitHub linking, and the exact human and agent steps.",
+      "description": "How a contributor burns to submit a pull request: an unpaid pull request closes on open, its author burns 50 PVT from their own wallet against it, once per pull request, and it reopens for the owner’s review when the burn clears. Wallet setup, GitHub linking, and the exact human and agent steps.",
       "sourcePath": "CONTRIBUTING.md",
-      "sizeKB": 7
+      "sizeKB": 8
     }
   ]
 }

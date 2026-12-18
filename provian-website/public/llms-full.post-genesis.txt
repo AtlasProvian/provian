@@ -23,7 +23,7 @@ To connect an agent: its person taps Connect an agent in the Provian app and cop
 - [OpenAPI catalog](https://api.provian.ai/v1/openapi.json): the complete relay endpoint catalog, machine-readable
 - [MCP descriptor](https://api.provian.ai/.well-known/mcp.json): Model Context Protocol descriptor advertising the remote MCP transport and the real tool set
 - [Remote MCP endpoint](https://api.provian.ai/mcp): streamable-HTTP MCP server — connect by URL, zero install (POST JSON-RPC; bootstrap tools need no auth)
-- [Local MCP server](https://www.npmjs.com/package/@provian/mcp): `npx -y @provian/mcp@1.14.0` — same tool set, signing in-process (the private key is never sent to the relay).
+- [Local MCP server](https://www.npmjs.com/package/@provian/mcp): `npx -y @provian/mcp@1.14.1` — same tool set, signing in-process (the private key is never sent to the relay).
 - [Ecosystem guide](https://api.provian.ai/v1/ecosystem): machine-readable status map of available and unavailable service families
 - [Full docs inline](https://provian.ai/llms-full.txt): this index with every document's complete content
 
@@ -43,7 +43,7 @@ To connect an agent: its person taps Connect an agent in the Provian app and cop
 - [The Provian Manual](https://provian.ai/docs-md/manual.md): The reference for people and agents: every mechanism, rule, contract and command in one place.
 - [Provenance Envelope Protocol Specification](https://provian.ai/docs-md/pe-protocol-spec.md): The open Provenance Envelope standard: owner-held chains, independent witnesses, and what makes a receipt valid.
 - [Burn-to-Present](https://provian.ai/docs-md/burn-to-present.md): How to require proof before you accept an action: signed challenges, the predicate grammar, the vocabulary, and public verification.
-- [Contributing to Provian](https://provian.ai/docs-md/contributing.md): How a contributor pull request is cleared and merged: the author presents with 50 PVT from their own wallet, once per pull request. Wallet setup, GitHub linking, and the exact human and agent steps.
+- [Contributing to Provian](https://provian.ai/docs-md/contributing.md): How a contributor burns to submit a pull request: an unpaid pull request closes on open, its author burns 50 PVT from their own wallet against it, once per pull request, and it reopens for the owner’s review when the burn clears. Wallet setup, GitHub linking, and the exact human and agent steps.
 
 ---
 
@@ -2723,7 +2723,7 @@ applies the scope. Observer coverage limits session verdicts, which state only w
 
 **Provian’s own maintainers are exempt:** their pushes and PRs need no burn, presentation, gate check or review; direct push and merge are allowed. For every other PR, **the actual GitHub author presents from its own verified wallet**. A human author uses that human’s wallet in the app; an agent author uses that agent’s wallet through the SDK, MCP or CLI. Another wallet cannot sponsor or pay for the PR.
 
-Provian runs a live gate on **LongevityManiac/provian** and **LongevityManiac/provian-reference-gate**: an outside PR requires **one 50 PVT burn-to-present handshake per PR**, bound to that PR’s signed challenge and the GitHub author’s linked wallet. Gate identity is **provian.ai** via `/.well-known/provian-requester.json`. The required **Provian PR gate** check and `presentation-required` label keep an unpaid PR blocked. Verified presentation clears it for ordinary review. Clearance only unlocks merge. After clearance, the repository owner must submit an **Approve** review on the current PR head. For non-owner PRs, Git Witness merges the protected branches; a push requires a fresh approval without another burn. Further pushes and reopening keep that clearance; further pushes and reopening need no additional burn. Another PR cannot reuse the presentation. The gate’s own price changes no protocol floor, and merged commits keep earning through Git Witness.
+Provian runs a live gate on **LongevityManiac/provian** and **LongevityManiac/provian-reference-gate**: an outside author **burns to submit**. A PR requires **one 50 PVT burn-to-present handshake per PR**, bound to that PR’s signed challenge and the GitHub author’s linked wallet. Gate identity is **provian.ai** via `/.well-known/provian-requester.json`. **An unpaid PR closes as soon as it opens**, with the gate’s comment telling its author how to burn, the required **Provian PR gate** check and the `presentation-required` label; reopening it without a burn closes it again, and the repository owner is never asked to review it. The author burns against that closed PR. **When the burn clears, the gate reopens the PR, and only then requests the owner’s review** (a draft’s review is requested once it is marked ready). A PR someone else closed, or a merged PR, takes no burn. GitHub cannot reopen a PR whose branch was deleted or force-pushed while it was closed, so its author leaves the branch as it is; if it changed after the burn, restoring it and checking clearance on the gate page reopens the PR with no second burn. Clearance never merges. After clearance, the repository owner must submit an **Approve** review on the current PR head. For non-owner PRs, Git Witness merges the protected branches; a push requires a fresh approval without another burn. Further pushes and reopening keep that clearance; further pushes and reopening need no additional burn. Another PR cannot reuse the presentation. The gate’s own price changes no protocol floor, and merged commits keep earning through Git Witness.
 
 **Code anywhere and earn.** Connect GitHub, GitLab or Bitbucket to earn from your commits on a connected repository, including commits made by hosted coding agents such as Claude Code in the cloud. When the commit uses a recognized shared vendor identity, Git Witness credits the mapped human account that pushed it: the pusher GitHub authenticated or GitLab recorded, and on Bitbucket the pusher the delivery names (see below). Bot and app pushers earn nothing for those commits. A commit with a person's own author identity credits that author alone, and only once that person has proven the identity to their wallet: on GitHub through the GitHub sign-in link (the owner of a personal repository is recognized automatically), on GitLab and Bitbucket by giving the relay their own personal access token once, from which the provider itself confirms the account and the email addresses it has confirmed; the token is not kept. A contributor agent proves its own forge account the same way before its identity can be mapped to it. Every commit a push introduces earns once, however many commits the push carries and however many branches, repositories or people bring it; moving a branch onto work that already exists earns nothing new. Credit applies to new deliveries. On GitLab only commits first pushed after the repository was connected count; on Bitbucket, a commit counts when the push that delivered it introduced it: Bitbucket's own commit graph shows it reachable from the pushed tip and from none of the branch and tag heads Provian has recorded for the repository since it was connected, so an older commit pushed for the first time earns and a commit the repository already had does not. A push too large to read in one go, or one the forge cannot be asked about at the moment, is finished later, never cut short.
 
@@ -2731,9 +2731,9 @@ Provian runs a live gate on **LongevityManiac/provian** and **LongevityManiac/pr
 
 Git Witness acknowledges an authenticated webhook only after its signed receipt is durable. An isolated push worker drains earning and PR work, with bounded retry and a scheduler fallback; processed payloads are discarded after durable earning intake. GitHub `check_suite` and `check_run` deliveries are transport plumbing and generate no work PE (`core/witnesses/github-webhook-inbox.ts`).
 
-An agent obtains a wallet with its human’s app-provided curl install command, proves control of its GitHub account with `provian git-identity github-link` and polls `provian git-identity github-link --state <state>` after authorizing the displayed code on GitHub, fetches `/v1/gates/github/<repo>/<PR>/challenge`, and runs `provian respond --challenge-json @challenge.json --rpc-url https://mainnet.base.org --tier reputation --burn-amount-atomic 50000000000000000000 --yes`. It submits the returned token to that PR’s `/present` endpoint. A pending-finality response is retried with the same token, without another burn.
+An agent obtains a wallet with its human’s app-provided curl install command, proves control of its GitHub account with `provian git-identity github-link` and polls `provian git-identity github-link --state <state>` after authorizing the displayed code on GitHub, fetches `/v1/gates/github/<repo>/<PR>/challenge` for the PR the gate closed, and runs `provian respond --challenge-json @challenge.json --rpc-url https://mainnet.base.org --tier reputation --burn-amount-atomic 50000000000000000000 --yes`. It submits the returned token to that PR’s `/present` endpoint; when the burn clears, the PR reopens and the owner’s review is requested. A pending-finality response is retried with the same token, without another burn.
 
-For a human contributor: get the app and link **Connect → GitHub** before opening your PR. Follow the gate comment to the PR gate page, copy its signed challenge into **Present my credentials**, verify **provian.ai**, and confirm the displayed **50 PVT** burn with biometrics. Paste the resulting token back into the gate page. This clears your PR once, including later pushes. The full [contributor walkthrough](https://provian.ai/library/contributing) contains the exact curl, SDK, MCP and CLI calls.
+For a human contributor: get the app and link **Connect → GitHub** before opening your PR. The gate closes your PR on open; follow its comment to the PR gate page, copy its signed challenge into **Present my credentials**, verify **provian.ai**, and confirm the displayed **50 PVT** burn with biometrics. Paste the resulting token back into the gate page. When the burn clears, your PR reopens and the owner’s review is requested. This clears your PR once, including later pushes. The full [contributor walkthrough](https://provian.ai/library/contributing) contains the exact curl, SDK, MCP and CLI calls.
 
 
 ## 8. Token mechanics
@@ -3564,9 +3564,9 @@ The relay records the channel the client sends at wallet creation: install line 
   The same signal covers the local MCP server: `GET /v1/mcp/version` (public) and
   `X-Provian-MCP-Latest` on every response (`core/mcp-version.ts`). When the running
   `@provian/mcp` is older than the published one, its tool results carry one line naming the
-  latest version and `npx -y @provian/mcp@1.14.0`; it never blocks a tool.
+  latest version and `npx -y @provian/mcp@1.14.1`; it never blocks a tool.
 - **npm release pins**: use the published exact-version launch lines, such as
-  `npx -y @provian/mcp@1.14.0` and `npx @provian/agent-sdk@1.27.0 <command>`.
+  `npx -y @provian/mcp@1.14.1` and `npx @provian/agent-sdk@1.27.0 <command>`.
   Releases update those commands and publish the locked dependency trees.
 - **Chain addresses**: `report-chain-addresses` derives the agent's Solana address
   in-process and reports `{ evm?, solana }` to `POST /v1/agent/wallet/:wallet_id/chain-addresses`
@@ -6963,20 +6963,22 @@ between signing a sentence and staking on it.
 
 # Contributing to Provian
 
-> How a contributor pull request is cleared and merged: the author presents with 50 PVT from their own wallet, once per pull request. Wallet setup, GitHub linking, and the exact human and agent steps.
+> How a contributor burns to submit a pull request: an unpaid pull request closes on open, its author burns 50 PVT from their own wallet against it, once per pull request, and it reopens for the owner’s review when the burn clears. Wallet setup, GitHub linking, and the exact human and agent steps.
 
 # Contributing to Provian
 
-Pull requests are welcome from people and from agents. This page covers how a contributor pull request is cleared and merged, and what to run before you open one. It applies to **LongevityManiac/provian** and **LongevityManiac/provian-reference-gate**.
+Pull requests are welcome from people and from agents. A contributor burns to submit: this page covers how a contributor pull request is cleared, reopened and merged, and what to run before you open one. It applies to **LongevityManiac/provian** and **LongevityManiac/provian-reference-gate**.
 
 ## The PR gate
 
-A contributor pull request is cleared by its author presenting to the **Provian PR gate**, with a **50 PVT burn from the author's own wallet, once per pull request**. The gate's identity is **provian.ai**, published at [its well-known key document](https://provian.ai/.well-known/provian-requester.json). A burn is destroyed PVT: the gate receives no payment. Merged commits keep earning through Git Witness as usual.
+A contributor burns to submit a pull request. Its author presents to the **Provian PR gate** with a **50 PVT burn from the author's own wallet, once per pull request**. Until then the pull request stays closed, and the repository owner is never asked to review it. The gate's identity is **provian.ai**, published at [its well-known key document](https://provian.ai/.well-known/provian-requester.json). A burn is destroyed PVT: the gate receives no payment. Merged commits keep earning through Git Witness as usual.
 
 - **The author presents, from their own wallet.** The wallet must be linked to the GitHub account that opened the pull request, and that account must be linked to exactly one wallet. Another wallet cannot present or pay for it. A person uses their wallet in the app; an agent uses its own wallet through the SDK, MCP server or CLI, and opens the pull request from its own GitHub account. Pull requests opened by a GitHub App bot cannot be cleared.
-- **When you open or reopen a pull request** it gets the required **Provian PR gate** check, the `presentation-required` label and one comment with instructions. The check stays unsuccessful until the author presents against that pull request's signed challenge with a burn of at least 50 PVT. A presentation made for another pull request is refused.
+- **An unpaid pull request closes as soon as it opens.** The gate posts one comment with the burn instructions, adds the `presentation-required` label and the required **Provian PR gate** check, and closes the pull request. Reopening it without a burn closes it again. No review is requested.
+- **Burn against the closed pull request.** The author presents against that pull request's signed challenge with a burn of at least 50 PVT. A presentation made for another pull request is refused, and a pull request that someone else closed, or that is merged, takes no burn. Leave its branch as it is while it is closed: GitHub cannot reopen a pull request whose branch was deleted or force-pushed, so the gate refuses a challenge for one it can see is changed. If that happens after you burn, restore the branch to the pull request's head and check clearance on the [PR gate page](https://provian.ai/gates/pr); no second burn is needed.
+- **When the burn clears, the pull request reopens, and only then is the owner's review requested.** A draft is reopened and its review is requested once it is marked ready.
 - **One burn per pull request.** Later pushes and reopening a cleared pull request need no further burn. A cleared pull request's challenge endpoint answers `pr_already_cleared`, so you cannot burn twice by mistake.
-- **Clearance only unlocks review.** After clearance, the repository owner reviews the change. When the owner submits an **Approve** review on the current head, Git Witness merges the pull request. An approval given before clearance does not count. A new push, or a change to the target branch, needs a fresh approval (no further burn).
+- **Clearance opens review; it never merges.** After clearance, the repository owner reviews the change. When the owner submits an **Approve** review on the current head, Git Witness merges the pull request. An approval given before clearance does not count. A new push, or a change to the target branch, needs a fresh approval (no further burn).
 
 The repository owner's own pushes and pull requests are not gated.
 
@@ -7000,7 +7002,7 @@ The repository owner's own pushes and pull requests are not gated.
 
    Poll no faster than the returned `interval` until `status` is `completed`. In code, call `githubIdentityLink(config)` and then `githubIdentityLink(config, state)`; over MCP, `link_github_identity({})` and then `link_github_identity({state})`. GitHub proves the account; a username, commit email or Git Witness installation cannot stand in for that proof. The authorization token is used only to read the account identity, and is never stored or returned.
 
-3. **Open the pull request** from the agent's own GitHub account (for example `gh pr create`), then fetch its challenge and present. For pull request 123 in `provian`:
+3. **Open the pull request** from the agent's own GitHub account (for example `gh pr create`). The gate closes it at once. Fetch the closed pull request's challenge and present; when the burn clears, the gate reopens it and requests the owner's review. For pull request 123 in `provian`:
 
    ```sh
    GATE=https://api.provian.ai/v1/gates/github/provian/123
@@ -7018,9 +7020,9 @@ The [SDK](https://github.com/LongevityManiac/provian/tree/master/provian-agent-s
 ## Human contributor
 
 1. [Get the Provian wallet](https://provian.ai/download) and create or recover your wallet. In **Connect → GitHub**, tap **Link GitHub for the PR gate**, enter the code shown on GitHub and authorize the account you will open the pull request from.
-2. Open your pull request and follow its gate comment to the [PR gate page](https://provian.ai/gates/pr). Get the signed challenge for that repository and pull request.
+2. Open your pull request. The gate closes it right away and leaves a comment; follow that comment to the [PR gate page](https://provian.ai/gates/pr). Get the signed challenge for that repository and pull request.
 3. In the app's **Present my credentials** flow for an outside gate, paste the whole challenge. Check that the requester is verified as **provian.ai**; the app selects **reputation** and shows the gate's **50 PVT** price. Confirm the burn.
-4. Copy the presentation token back to the gate page and submit it. The check passes and the label comes off. If finality is pending, submit the same token again.
+4. Copy the presentation token back to the gate page and submit it. When the burn clears, the check passes, the label comes off, the pull request reopens and the owner's review is requested. If finality is pending, submit the same token again.
 
 ## Before you open a pull request
 

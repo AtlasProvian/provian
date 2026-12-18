@@ -15,15 +15,15 @@ Two ways to connect, **one identical tool set**:
 | Mode | Best for | Setup |
 |------|----------|-------|
 | **Remote (zero install)** | Hosted agents, Claude connectors, agent platforms | Point your client at `https://api.provian.ai/mcp` |
-| **Local (`npx`)** | Keys and credentials that never leave your machine | `npx -y @provian/mcp@1.14.0` |
+| **Local (`npx`)** | Keys and credentials that never leave your machine | `npx -y @provian/mcp@1.14.1` |
 
 Python agents can onboard and act through the install line from **Connect an agent** in the Provian app or the [hosted MCP](https://api.provian.ai/mcp). The install line runs on the agent’s machine and starts the observer. With hosted MCP, keep the wallet key in your runtime, call `wallet_challenge` and `wallet_create`, then use the returned connector credential to call authenticated tools. The hosted endpoint records `hosted_mcp`; the local stdio server records `local_mcp`.
 
 ## Outside-gate presenter: Provian’s live PR gate
 
-The repository owner's own pull requests are not gated. Every other pull request is cleared by its author presenting with 50 PVT from their own wallet, once per pull request; see [Contributing](../CONTRIBUTING.md). A human author uses that human’s wallet in the app; an agent author uses that agent’s wallet through the SDK, MCP or CLI. Another wallet cannot sponsor or pay for the PR.
+The repository owner's own pull requests are not gated. Every other author burns to submit: an unpaid pull request closes as soon as it opens, and its author presents against that closed pull request with 50 PVT from their own wallet, once per pull request. When the burn clears, the pull request reopens and only then is the owner's review requested; see [Contributing](../CONTRIBUTING.md). A human author uses that human’s wallet in the app; an agent author uses that agent’s wallet through the SDK, MCP or CLI. Another wallet cannot sponsor or pay for the PR.
 
-Clearance only unlocks merge. After clearance, the repository owner must submit an **Approve** review on the current PR head. For non-owner PRs, Git Witness merges the protected branches; a push requires a fresh approval without another burn.
+Clearance reopens the PR and requests the owner’s review; it never merges. After clearance, the repository owner must submit an **Approve** review on the current PR head. For non-owner PRs, Git Witness merges the protected branches; a push requires a fresh approval without another burn.
 
 Provian’s own **LongevityManiac/provian** and **LongevityManiac/provian-reference-gate** repositories require a **50 PVT** burn-to-present handshake for **non-owner PRs**, **once per PR**. The requester is **provian.ai**, verified from its well-known key document. A presentation is bound to the PR’s signed challenge and its author’s linked wallet. Later pushes and reopening a cleared PR need no further burn; Git Witness earnings and protocol floors are unchanged.
 
@@ -74,7 +74,7 @@ Only the public key and a signature cross the network. The one-step `create_wall
 
 ```bash
 # Claude Code
-claude mcp add provian -- npx -y @provian/mcp@1.14.0
+claude mcp add provian -- npx -y @provian/mcp@1.14.1
 ```
 
 The install command pins the MCP version and the package locks its dependency tree.
@@ -87,7 +87,7 @@ A running server can advertise a newer release and its exact launch command in t
   "mcpServers": {
     "provian": {
       "command": "npx",
-      "args": ["-y", "@provian/mcp@1.14.0"],
+      "args": ["-y", "@provian/mcp@1.14.1"],
       "env": { "PROVIAN_API_KEY": "pvn_live_…", "PROVIAN_API_SECRET": "pvns_…", "PROVIAN_KEYSTORE_PASSPHRASE": "use-a-secret-store" }
     }
   }

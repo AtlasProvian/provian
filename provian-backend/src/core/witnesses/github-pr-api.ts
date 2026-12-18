@@ -7,8 +7,8 @@ import { raceDeadline, startDeadline } from '../net/bounded-fetch';
 
 /** Only these repositories operate this gate. Installation tokens are narrowed to one. */
 export const PR_GATE_REPOSITORIES = {
-  provian: { id: 1447355401, ownerId: '229043875', name: 'LongevityManiac/provian', branches: ['master', 'prod'] },
-  'provian-reference-gate': { id: 1412438684, ownerId: '229043875', name: 'LongevityManiac/provian-reference-gate', branches: ['main'] },
+  provian: { id: 1447355401, ownerId: '229043875', ownerLogin: 'LongevityManiac', name: 'LongevityManiac/provian', branches: ['master', 'prod'] },
+  'provian-reference-gate': { id: 1412438684, ownerId: '229043875', ownerLogin: 'LongevityManiac', name: 'LongevityManiac/provian-reference-gate', branches: ['main'] },
 } as const;
 export type PrGateRepository = keyof typeof PR_GATE_REPOSITORIES;
 export function isPrGateRepository(v: unknown): v is PrGateRepository {
@@ -90,10 +90,10 @@ export class GitHubPrApi implements PrGateApi {
   }
   async call(repo: PrGateRepository, method: string, suffix: string, body?: unknown): Promise<unknown> {
     const allowed: Record<string, RegExp> = {
-      GET: /^\/(?:pulls(?:\/[1-9][0-9]*(?:\/reviews(?:\/[1-9][0-9]*)?)?)?|commits\/[a-f0-9]{40}\/check-runs|branches\/[A-Za-z0-9_%.-]+|issues\/(?:[1-9][0-9]*\/comments|comments\/[1-9][0-9]*)|collaborators\/[A-Za-z0-9-]+\/permission)(?:\?[A-Za-z0-9_=%&-]+)?$/,
-      POST: /^\/(?:check-runs|issues\/[1-9][0-9]*\/(?:comments|labels))$/,
-      PATCH: /^\/(?:check-runs\/[1-9][0-9]*|issues\/comments\/[1-9][0-9]*)$/,
-      DELETE: /^\/issues\/[1-9][0-9]*\/labels\/presentation-required$/,
+      GET: /^\/(?:pulls(?:\/[1-9][0-9]*(?:\/reviews(?:\/[1-9][0-9]*)?)?)?|commits\/[a-f0-9]{40}\/check-runs|branches\/[A-Za-z0-9_%.-]+|issues\/(?:[1-9][0-9]*\/(?:comments|events)|comments\/[1-9][0-9]*)|collaborators\/[A-Za-z0-9-]+\/permission)(?:\?[A-Za-z0-9_=%&-]+)?$/,
+      POST: /^\/(?:check-runs|issues\/[1-9][0-9]*\/(?:comments|labels)|pulls\/[1-9][0-9]*\/requested_reviewers)$/,
+      PATCH: /^\/(?:check-runs\/[1-9][0-9]*|issues\/comments\/[1-9][0-9]*|pulls\/[1-9][0-9]*)$/,
+      DELETE: /^\/(?:issues\/[1-9][0-9]*\/labels\/presentation-required|pulls\/[1-9][0-9]*\/requested_reviewers)$/,
       PUT: /^\/pulls\/[1-9][0-9]*\/merge$/,
     };
     if (!isPrGateRepository(repo) || !allowed[method]?.test(suffix)) throw new Error('github_gate_path_refused');

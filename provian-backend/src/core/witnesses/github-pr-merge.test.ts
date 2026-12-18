@@ -18,7 +18,7 @@ function setup() {
   const review: Record<string, unknown> = { id: 100, user: { id: OWNER }, state: 'APPROVED', commit_id: SHA, submitted_at: new Date(NOW - 5000).toISOString() };
   const reviews: Record<string, unknown>[] = [review];
   const merges: unknown[] = []; const runs: Record<string, unknown>[] = []; const comments: Record<string, unknown>[] = [];
-  let rejectMerge = false;
+  let rejectMerge = false; const reviewRequests: unknown[] = [];
   const api: PrGateApi = { call: jest.fn(async (_repo, method, suffix, body) => {
     if (method === 'GET' && suffix === '/pulls/1') return pr;
     if (method === 'GET' && suffix.startsWith('/pulls?')) return _repo === 'provian' ? [pr] : [];
@@ -34,6 +34,7 @@ function setup() {
     if (method === 'POST' && suffix === '/issues/1/comments') { const c = { id: 20, user: { type: 'Bot', login: 'provian-git-witness[bot]' }, ...(body as object) }; comments.push(c); return c; }
     if (method === 'PATCH' && suffix === '/issues/comments/20') { Object.assign(comments[0], body); return comments[0]; }
     if (suffix.includes('/labels')) return null;
+    if (method === 'POST' && suffix === '/pulls/1/requested_reviewers') { reviewRequests.push(body); return pr; }
     if (method === 'PUT' && suffix === '/pulls/1/merge') { if (!runs.some((r) => r.head_sha === SHA && r.conclusion === 'success')) throw new GitHubPrApiError(405); if (rejectMerge) throw new GitHubPrApiError(405); merges.push(body); return { merged: true }; }
     throw new Error(`unexpected API ${method} ${suffix}`);
   }) };
@@ -42,15 +43,17 @@ function setup() {
   const key = `${PR_GATES_COLLECTION}/${prGateId('provian', 1)}`;
   fake.store.set(key, row);
   const deps: PrGateDeps = { db: fake as unknown as Firestore, api, now: () => NOW };
-  return { fake, deps, pr, review, reviews, merges, row, key, runs, setRejected: (value: boolean) => { rejectMerge = value; } };
+  return { fake, deps, pr, review, reviews, merges, row, key, runs, reviewRequests, setRejected: (value: boolean) => { rejectMerge = value; } };
 }
 
 describe('App-only merger requires explicit current-head owner approval after clearance', () => {
   it('clearance alone never merges, including during the reconciliation sweep', async () => {
-    const { deps, merges } = setup();
+    const { deps, merges, reviewRequests } = setup();
     expect(await mergeApprovedPr(deps, 'provian', 1)).toBe(false);
-    await sweepPrGates(deps);
+    await sweepPrGates(deps); await sweepPrGates(deps);
     expect(merges).toHaveLength(0);
+    // A cleared open PR is put in the owner's review queue once; clearance still never merges.
+    expect(reviewRequests).toEqual([{ reviewers: ['LongevityManiac'] }]);
   });
   it('owner approval arms a single-head intent and merges with an optimistic SHA guard', async () => {
     const { deps, merges, runs } = setup();

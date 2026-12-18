@@ -886,11 +886,11 @@ output; it never makes a citation count by itself. Citations pay nothing.
 
 ### First example: Provian’s live PR gate
 
-The repository owner's own pull requests are not gated. Every other pull request is cleared by its author presenting with 50 PVT from their own wallet, once per pull request; see [Contributing](../CONTRIBUTING.md). A human author uses that human’s wallet in the app; an agent author uses that agent’s wallet through the SDK, MCP or CLI. Another wallet cannot sponsor or pay for the PR.
+The repository owner's own pull requests are not gated. Every other author burns to submit: an unpaid pull request closes as soon as it opens, and its author presents against that closed pull request with 50 PVT from their own wallet, once per pull request. When the burn clears, the pull request reopens and only then is the owner's review requested; see [Contributing](../CONTRIBUTING.md). A human author uses that human’s wallet in the app; an agent author uses that agent’s wallet through the SDK, MCP or CLI. Another wallet cannot sponsor or pay for the PR.
 
 The first worked gate is Provian’s own door: **LongevityManiac/provian** and **LongevityManiac/provian-reference-gate** require one **50 PVT** burn-backed presentation per non-owner PR. The GitHub author identity links to the presenting wallet through verified GitHub device authorization (`githubIdentityLink(config)`, then poll with the returned state). Gate identity is **provian.ai** via its well-known requester keys. Later pushes and reopening a cleared PR require no further burn. Git Witness earnings and all protocol floors remain unchanged.
 
-Clearance only unlocks merge. After clearance, the repository owner must submit an **Approve** review on the current PR head. For non-owner PRs, Git Witness merges the protected branches; a push requires a fresh approval without another burn.
+The challenge is fetched for the closed PR. Clearance reopens it and requests the owner’s review; it never merges. After clearance, the repository owner must submit an **Approve** review on the current PR head. For non-owner PRs, Git Witness merges the protected branches; a push requires a fresh approval without another burn.
 
 ```ts
 // institutions is a CommonsInstitutions client authenticated as the PR author’s agent wallet.

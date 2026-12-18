@@ -9,7 +9,7 @@ import { loadCommerceAttestationKeys } from '../presentation/jws-key-material';
 import { decodePresentationToken } from '../presentation/types';
 import { verifyPresentation } from '../presentation/verify';
 import { GITHUB_WALLET_LINKS } from './github-identity-link';
-import { GitHubPrApiError, objectOf, PR_GATE_REPOSITORIES, type PrGateApi, type PrGateRepository } from './github-pr-api';
+import { GitHubPrApiError, isPrGateRepository, objectOf, PR_GATE_REPOSITORIES, type PrGateApi, type PrGateRepository } from './github-pr-api';
 import { enqueueGitHubTask, type GitHubTask } from './github-task-queue';
 
 export const PR_GATE_CHECK = 'Provian PR gate';
@@ -43,6 +43,21 @@ export interface PrGateRow {
   base_sha?: string;
   merge_approval?: { review_id: number; head_sha: string; base_ref: string; base_sha: string; approved_at: number };
   state: string;
+  merged?: boolean;
+  draft?: boolean;
+  /** GitHub currently lists the repository owner as a requested reviewer. */
+  owner_review_requested?: boolean;
+  /** The gate closed this PR because it has not cleared; only such a PR reopens on clearance. */
+  gate_closed?: boolean;
+  /** The owner's review is requested once, after clearance, on an open non-draft PR. */
+  review_requested_at?: number;
+  /** GitHub refused to reopen a cleared PR (for example, its branch changed while closed). */
+  reopen_refused_at?: number | null;
+  /** A burn was presented while the gate held this PR closed; the sweep retries until it reopens. */
+  reopen_due?: boolean;
+  head_ref?: string;
+  /** null when the PR's head repository (for example, a fork) was deleted. */
+  head_repo_id?: number | null;
   author_wallet?: { wallet_id: string; address: string; github_id: string };
   challenge?: ChallengeEnvelope;
   cleared?: PrGateReceipt;
@@ -57,12 +72,20 @@ export function prGateId(repo: PrGateRepository, number: number): string {
 export function prGateUrl(repo: PrGateRepository, number: number): string {
   return `https://provian.ai/gates/pr?repo=${repo}&pr=${number}`;
 }
-export function prGateComment(repo: PrGateRepository, number: number, cleared: boolean): string {
+/** What the gate comment says: unpaid (closed), burn pending finality, accepted, accepted but GitHub refused the reopen, or paid but the author's wallet link no longer resolves. */
+export type PrGateCommentState = 'unpaid' | 'pending' | 'accepted' | 'reopen_blocked' | 'relink';
+export function prGateComment(repo: PrGateRepository, number: number, state: PrGateCommentState, reopenBlockedAt?: string): string {
   const endpoint = `https://api.provian.ai/v1/gates/github/${repo}/${number}`;
 
-  return `${COMMENT_MARKER}\n## Provian PR gate · 50 PVT\n\n${cleared
-    ? '**Presentation accepted.** This PR is cleared. Further pushes and reopening require no additional burn.'
-    : '**Presentation required.** This PR remains blocked until its author presents to provian.ai with a burn of at least **50 PVT**, bound to this PR’s signed challenge.'}
+  return `${COMMENT_MARKER}\n## Provian PR gate · 50 PVT\n\n${state === 'pending'
+    ? '**Burn received; waiting for Base finality.** Do not burn again. When the burn is final, the gate reopens this PR if it is closed and requests the repository owner’s review. If a retry is needed, resubmit the same token.'
+    : state === 'relink'
+    ? '**Burn on file, but the author’s wallet link no longer resolves.** The PR author’s GitHub account must be linked to exactly the one wallet that burned for this PR. Relink it; no additional burn is needed. Until then the App will not merge this PR.'
+    : state === 'reopen_blocked'
+    ? `**Presentation accepted, but GitHub has not reopened this PR.** GitHub will not reopen a pull request whose branch was deleted or force-pushed while it was closed. Restore its branch to commit \`${reopenBlockedAt}\` (use Restore branch on this PR, or push that commit back), then [open this PR’s gate](${prGateUrl(repo, number)}) and check its clearance: the gate reopens it and requests the owner’s review. No additional burn is needed.`
+    : state === 'accepted'
+    ? '**Presentation accepted.** This PR is cleared and open, and the repository owner’s review is requested (for a draft, once it is marked ready). Further pushes and reopening require no additional burn.'
+    : '**Closed until its author burns.** An unpaid pull request closes as soon as it opens, and the repository owner is not asked to review it. Its author presents to provian.ai with a burn of at least **50 PVT** bound to this PR’s signed challenge. Burn against this closed PR, and leave its branch as it is until then: GitHub cannot reopen a pull request whose branch was deleted or force-pushed while it was closed. When the burn clears, the gate reopens it and requests the owner’s review.'}
 \n**The repository owner, LongevityManiac, is exempt. Other PR authors present from their own wallet; another wallet cannot pay. One burn per contributor PR.** Git Witness earning is unchanged; merged commits keep earning.\n\n` +
     `**Agent:** author the PR using the agent’s own GitHub account and link that account to its own wallet, fetch \`${endpoint}/challenge\`, then run:\n\n` +
     '```sh\n' + `curl -fsS '${endpoint}/challenge' -o challenge.json\n` +
@@ -74,7 +97,7 @@ export function prGateComment(repo: PrGateRepository, number: number, cleared: b
     'The agent then connects with `provian git-identity github-link` and authorizes the displayed code on GitHub. ' +
     'For a human wallet, [get the app](https://provian.ai/download), then open Connect → GitHub. ' +
     '[Contributing walkthrough](https://provian.ai/library/contributing) covers wallet setup and GitHub identity linking. ' +
-    '**Merge approval:** clearance only unlocks merge. After clearance, the repository owner submits an **Approve** review on the current PR head. For contributor PRs, Git Witness merges to the protected branches, and it verifies that explicit review, this PR’s own clearance and all branch protections. Clearance never triggers a merge. A push requires a fresh approval, with no additional burn. ' +
+    '**Merge approval:** clearance reopens the PR and requests review; it never merges. After clearance, the repository owner submits an **Approve** review on the current PR head. For contributor PRs, Git Witness merges to the protected branches, and it verifies that explicit review, this PR’s own clearance and all branch protections. Clearance never triggers a merge. A push requires a fresh approval, with no additional burn. ' +
     'A presentation for another PR is refused. After a verified submission, finality and clearance finish automatically. If a retry is needed, reuse the same token; do not burn again.';
 
 }
@@ -94,10 +117,68 @@ export async function readGitHubPr(deps: PrGateDeps, repo: PrGateRepository, num
     throw new PrGateError(502, 'github_pr_binding_invalid');
   }
   return { repository: repo, number, author_id: String(author.id), author_login: author.login, head_sha: sha, state: pr.state,
+    merged: pr.merged === true, draft: pr.draft === true,
+    head_ref: typeof objectOf(pr.head).ref === 'string' ? objectOf(pr.head).ref as string : undefined,
+    head_repo_id: objectOf(pr.head).repo === null ? null : Number.isSafeInteger(objectOf(objectOf(pr.head).repo).id) ? objectOf(objectOf(pr.head).repo).id as number : undefined,
+    owner_review_requested: Array.isArray(pr.requested_reviewers) &&
+      pr.requested_reviewers.some((r) => objectOf(r).id === Number(PR_GATE_REPOSITORIES[repo].ownerId)),
     // GitHub regenerates test-merge commits while evaluating checks. Publish
     // on the stable head; per-PR clearance remains the App merger's authority.
     check_sha: sha,
     base_ref: baseRef, base_sha: baseSha };
+}
+
+/**
+ * A burn can be presented against an open PR, or against an unmerged PR the gate
+ * itself closed for want of a burn. A PR anyone else closed, or a merged PR, takes none.
+ */
+async function acceptsBurn(deps: PrGateDeps, row: PrGateRow): Promise<boolean> {
+  if (row.merged) return false;
+  return row.state === 'open' || await closedByGate(deps, row);
+}
+
+const GATE_BOT_LOGIN = 'provian-git-witness[bot]';
+/**
+ * Whether GitHub's own event log shows the gate's App made this PR's latest close. The
+ * gate's own flag is never trusted for this: a close by the owner or the author after
+ * the gate's (or a close the gate attempted and GitHub did not apply) is someone else's.
+ * The issue events list is readable with the App's pull request permission.
+ */
+async function closedByGate(deps: PrGateDeps, row: PrGateRow): Promise<boolean> {
+  if (row.state !== 'closed' || row.merged) return false;
+  let latest: Record<string, unknown> | undefined;
+  for (let page = 1; ; page++) {
+    if (page > 20) throw new PrGateError(503, 'events_scan_limit');
+    const events = await deps.api.call(row.repository, 'GET', `/issues/${row.number}/events?per_page=100&page=${page}`);
+    if (!Array.isArray(events)) throw new PrGateError(502, 'github_events_invalid');
+    for (const event of events.map(objectOf)) {
+      if (event.event === 'closed' && Number.isSafeInteger(event.id) && (!latest || Number(event.id) > Number(latest.id))) latest = event;
+    }
+    if (events.length < 100) break;
+  }
+  const actor = objectOf(latest?.actor);
+  return actor.type === 'Bot' && actor.login === GATE_BOT_LOGIN;
+}
+
+/**
+ * Before a burn on a gate-closed PR, refuse one GitHub would not reopen: its head
+ * repository was deleted, or (for a branch in this repository) the branch was deleted
+ * or moved off the PR's head. A fork's branch cannot be read here; the gate comment
+ * tells its author to leave the branch as it is.
+ */
+async function reopenBlocker(deps: PrGateDeps, row: PrGateRow): Promise<string | null> {
+  if (row.state === 'open') return null;
+  if (row.head_repo_id === null) return 'pr_head_repository_deleted';
+  if (row.head_repo_id !== PR_GATE_REPOSITORIES[row.repository].id || typeof row.head_ref !== 'string') return null;
+  try {
+    // Percent-encode every character outside [A-Za-z0-9_.-], so any legal branch name stays inside the API allowlist.
+    const encoded = encodeURIComponent(row.head_ref).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    const branch = objectOf(await deps.api.call(row.repository, 'GET', `/branches/${encoded}`));
+    return objectOf(branch.commit).sha === row.head_sha ? null : 'pr_branch_changed_restore_it';
+  } catch (e) {
+    if (e instanceof GitHubPrApiError && e.status === 404) return 'pr_branch_deleted_restore_it';
+    throw e;
+  }
 }
 
 /** Only the repository owner's immutable GitHub account is exempt. */
@@ -136,7 +217,9 @@ export async function issuePrGateChallenge(deps: PrGateDeps, repo: PrGateReposit
   const row = await readGitHubPr(deps, repo, number);
   if (isPrGateOwner(row)) throw new PrGateError(409, 'repository_owner_exempt');
   await finalizePrGatePending(deps, repo, number);
-  if (row.state !== 'open') throw new PrGateError(409, 'pr_not_open');
+  if (!await acceptsBurn(deps, row)) throw new PrGateError(409, 'pr_not_open');
+  const blocker = await reopenBlocker(deps, row);
+  if (blocker) throw new PrGateError(409, blocker);
   const presenter = await resolvePrAuthor(deps, row, walletId);
   if (!presenter) throw new PrGateError(428, 'link_github_identity_to_wallet');
   const signing = loadPresentationSigningKey(deps.env);
@@ -169,9 +252,9 @@ export async function acceptPrGatePresentation(deps: PrGateDeps, repo: PrGateRep
   if (typeof token !== 'string' || token.length > 256 * 1024) throw new PrGateError(400, 'invalid_token');
   const row = await readGitHubPr(deps, repo, number);
   if (isPrGateOwner(row)) throw new PrGateError(409, 'repository_owner_exempt');
-  if (row.state !== 'open') throw new PrGateError(409, 'pr_not_open');
   const ref = deps.db.collection(PR_GATES_COLLECTION).doc(prGateId(repo, number));
   const saved = (await ref.get()).data() as PrGateRow | undefined;
+  if (!await acceptsBurn(deps, row)) throw new PrGateError(409, 'pr_not_open');
   const digest = crypto.createHash('sha256').update(token).digest('hex');
   if (saved?.cleared) {
     const author = await resolvePrAuthor(deps, row, saved.cleared.presenter_id);
@@ -230,7 +313,8 @@ export async function acceptPrGatePresentation(deps: PrGateDeps, repo: PrGateRep
       amount_atomic: String(burnRow.amount_atomic), at: deps.now?.() ?? Date.now(), token_sha256: digest };
     const final = burnFinalityOf(burnRow) === 'final';
     tx.create(seenRef, { pr: ref.id, author_id: row.author_id, token_sha256: digest, verified_at: receipt.at, final });
-    tx.set(ref, { ...row, ...(final ? { cleared: receipt } : { pending: receipt }) }, { merge: true });
+    // Every accepted burn enters the sweep set; a sync that finds the PR open and paid takes it out.
+    tx.set(ref, { ...row, ...(final ? { cleared: receipt } : { pending: receipt }), reopen_due: true }, { merge: true });
     return final;
   });
   if (!final) throw new PrGateError(425, 'burn_finality_pending_retry_same_token');
@@ -278,8 +362,14 @@ export async function syncPrGate(deps: PrGateDeps, repo: PrGateRepository, numbe
   } } };
   try {
     const row = await readGitHubPr(guarded, repo, number);
-    if (row.state !== 'open' || isPrGateOwner(row)) return;
+    if (isPrGateOwner(row)) return;
     const ref = deps.db.collection(PR_GATES_COLLECTION).doc(prGateId(repo, number));
+    // A merged PR, or one someone else closed, stays as it is: the gate acts only on open
+    // PRs and on the ones GitHub shows it closed. Such a PR leaves the sweep set.
+    if (row.merged || (row.state !== 'open' && !await closedByGate(guarded, row))) {
+      if (((await ref.get()).data() as PrGateRow | undefined)?.reopen_due) await ref.set({ reopen_due: false }, { merge: true });
+      return;
+    }
     await deps.db.runTransaction(async (tx) => {
       const saved = (await tx.get(ref)).data() as PrGateRow | undefined;
       if (saved?.author_id && saved.author_id !== row.author_id) throw new PrGateError(403, 'github_pr_author_changed');
@@ -287,7 +377,31 @@ export async function syncPrGate(deps: PrGateDeps, repo: PrGateRepository, numbe
     });
     await finalizePrGatePending(deps, repo, number);
     const saved = (await ref.get()).data() as PrGateRow;
-    const cleared = !!saved.cleared && !!await resolvePrAuthor(deps, row, saved.cleared.presenter_id);
+    // A burn on file decides open or closed; the author's current wallet link only decides
+    // whether the check passes and the App may merge. A paid PR is never closed by the gate.
+    const paid = !!saved.cleared;
+    const pending = !paid && !!saved.pending;
+    const cleared = paid && !!await resolvePrAuthor(deps, row, saved.cleared!.presenter_id);
+    const at = deps.now?.() ?? Date.now();
+    let open = row.state === 'open'; let draft = row.draft === true;
+    if (paid && !open) {
+      // Reopen before describing the PR, so the comment never claims an open PR GitHub refused to reopen.
+      try {
+        const reopened = objectOf(await guarded.api.call(repo, 'PATCH', `/pulls/${number}`, { state: 'open' }));
+        open = reopened.state === 'open'; draft = reopened.draft === true;
+      } catch (e) {
+        // GitHub refuses to reopen a PR whose branch was deleted or force-pushed while closed.
+        if (!(e instanceof GitHubPrApiError) || e.status !== 422) throw e;
+        // A deleted head repository can never come back; stop retrying that one.
+        await ref.set({ reopen_refused_at: at, ...(row.head_repo_id === null ? { reopen_due: false } : {}) }, { merge: true });
+      }
+    }
+    // Record the reopen before any further fallible call, so a later close by anyone else stands.
+    if (paid && open && (saved.gate_closed !== false || saved.reopen_refused_at || saved.reopen_due)) {
+      await ref.set({ gate_closed: false, reopen_refused_at: null, reopen_due: false }, { merge: true });
+    }
+    const reopenBlocked = paid && !open;
+    const commentState: PrGateCommentState = pending ? 'pending' : !paid ? 'unpaid' : reopenBlocked ? 'reopen_blocked' : cleared ? 'accepted' : 'relink';
     const checkSha = row.check_sha ?? row.head_sha;
     const externalId = `provian-pr:${prGateId(repo, number)}:${checkSha}`;
     const runs = objectOf(await guarded.api.call(repo, 'GET', `/commits/${checkSha}/check-runs?check_name=${encodeURIComponent(PR_GATE_CHECK)}&per_page=100`));
@@ -298,7 +412,7 @@ export async function syncPrGate(deps: PrGateDeps, repo: PrGateRepository, numbe
       name: PR_GATE_CHECK, external_id: externalId, head_sha: checkSha, status: 'queued', details_url: prGateUrl(repo, number),
     }));
     if (!Number.isSafeInteger(check.id)) throw new Error('github_check_id_invalid');
-    const commentBody = prGateComment(repo, number, cleared);
+    const commentBody = prGateComment(repo, number, commentState, reopenBlocked ? row.head_sha : undefined);
     // Recover an interrupted create by locating the App's marked comment before retrying.
     let comment: Record<string, unknown> | undefined;
     for (let page = 1; ; page++) {
@@ -322,12 +436,39 @@ export async function syncPrGate(deps: PrGateDeps, repo: PrGateRepository, numbe
     }
     // Checks describe a commit; the App independently enforces this PR’s stored
     // clearance and the owner's current-head review before every merge.
-    const output = { title: cleared ? 'Presentation accepted; owner review required' : '50 PVT presentation required',
-      summary: cleared ? 'This PR is cleared. Clearance never merges it. The repository owner must approve its current head after clearance.'
-        : `This PR has not presented. ${prGateUrl(repo, number)} · one 50 PVT burn per PR. The App refuses merge without this PR’s clearance.` };
+    const output = {
+      unpaid: { title: 'Closed until its author burns 50 PVT',
+        summary: `This PR is closed until its author burns. ${prGateUrl(repo, number)} · one 50 PVT burn per PR. When the burn clears, the gate reopens the PR and requests the owner’s review.` },
+      pending: { title: 'Burn received; waiting for finality',
+        summary: 'The burn is waiting for Base finality. When it is final, the gate reopens the PR if it is closed and requests the owner’s review. No additional burn is needed.' },
+      reopen_blocked: { title: 'Presentation accepted; restore the branch to reopen',
+        summary: `GitHub will not reopen this PR because its branch was deleted or force-pushed while it was closed. Restore the branch to ${row.head_sha}, then check clearance at ${prGateUrl(repo, number)}. No additional burn is needed.` },
+      relink: { title: 'Burn on file; relink the author’s wallet',
+        summary: 'The PR author’s GitHub account must be linked to exactly the one wallet that burned for this PR. No additional burn is needed. The App will not merge until it resolves.' },
+      accepted: { title: 'Presentation accepted; owner review required',
+        summary: 'This PR is cleared and open, and the owner’s review is requested. Clearance never merges it. The repository owner must approve its current head after clearance.' },
+    }[commentState];
     const payload = { name: PR_GATE_CHECK, external_id: externalId, details_url: prGateUrl(repo, number),
-      status: 'completed', conclusion: cleared ? 'success' : 'action_required', output };
+      status: 'completed', conclusion: commentState === 'accepted' ? 'success' : 'action_required', output };
     await guarded.api.call(repo, 'PATCH', `/check-runs/${check.id}`, payload);
+    if (!paid && !pending) {
+      if (row.state === 'open') {
+        // Record the gate's close first, so an interrupted close still lets the burn reopen it.
+        await ref.set({ gate_closed: true }, { merge: true });
+        await guarded.api.call(repo, 'PATCH', `/pulls/${number}`, { state: 'closed' });
+      }
+      // The owner is never asked to review an unpaid PR, whoever made the request.
+      if (row.owner_review_requested) {
+        await guarded.api.call(repo, 'DELETE', `/pulls/${number}/requested_reviewers`, { reviewers: [PR_GATE_REPOSITORIES[repo].ownerLogin] });
+      }
+      return;
+    }
+    // The owner's review is requested only once the burn has cleared, and once: a draft waits until it is marked ready.
+    if (!paid) return;
+    if (open && !draft && !saved.review_requested_at) {
+      await guarded.api.call(repo, 'POST', `/pulls/${number}/requested_reviewers`, { reviewers: [PR_GATE_REPOSITORIES[repo].ownerLogin] });
+      await ref.set({ review_requested_at: deps.now?.() ?? Date.now() }, { merge: true });
+    }
   } finally {
     await deps.db.runTransaction(async (tx) => {
       const snap = await tx.get(lockRef);
@@ -349,6 +490,26 @@ export async function sweepPrGates(deps: PrGateDeps,
         await mergeApprovedPr(deps, repo, number); checked++; }
       if (rows.length < 100) break;
     }
+  }
+  // Closed PRs are not in GitHub's open list. Only a PR that took a burn while the gate
+  // held it closed is due here (unpaid closed PRs never are), so a missed task still
+  // finalizes and reopens it. A row leaves this set when its PR reopens or its burn fails.
+  const due = await deps.db.collection(PR_GATES_COLLECTION).where('reopen_due', '==', true).limit(500).get();
+  for (const doc of due.docs) {
+    const saved = doc.data() as PrGateRow;
+    if (!isPrGateRepository(saved.repository) || !Number.isSafeInteger(saved.number) || doc.id !== prGateId(saved.repository, saved.number)) continue;
+    await syncPrGate(deps, saved.repository, saved.number);
+    const ref = deps.db.collection(PR_GATES_COLLECTION).doc(doc.id);
+    const fresh = (await ref.get()).data() as PrGateRow | undefined;
+    if (fresh?.pending) await enqueue({ kind: 'pr_gate', repo: saved.repository, number: saved.number, burnId: fresh.pending.burn_id });
+    else if (!fresh?.cleared) {
+      // Transactional, so a presentation accepted meanwhile keeps its place in the sweep.
+      await deps.db.runTransaction(async (tx) => {
+        const now = (await tx.get(ref)).data() as PrGateRow | undefined;
+        if (now && !now.cleared && !now.pending) tx.update(ref, { reopen_due: false });
+      });
+    }
+    checked++;
   }
   return { checked };
 }
@@ -399,8 +560,9 @@ export async function mergeApprovedPr(deps: PrGateDeps, repo: PrGateRepository, 
   if (latest?.id !== approval.review_id || latest.state !== 'APPROVED' || latest.commit_id !== row.head_sha ||
       typeof latest.submitted_at !== 'string' || Date.parse(latest.submitted_at) !== approval.approved_at ||
       approval.approved_at <= saved.cleared.at) return false;
-  // Refresh this PR's commit-scoped display before merge. The separate branch
-  // protections enforce current code-owner approval and checks atomically at GitHub.
+  // Refresh this PR's commit-scoped display before merge. The separate branch rulesets
+  // enforce an approving review on the current head (only the owner has write access)
+  // and the required checks atomically at GitHub.
   await syncPrGate(deps, repo, number);
   const fresh = (await ref.get()).data() as PrGateRow | undefined;
   if (!fresh?.cleared || fresh.author_id !== row.author_id || fresh.merge_approval?.review_id !== approval.review_id ||

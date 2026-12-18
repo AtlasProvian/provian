@@ -9,11 +9,12 @@ import { loadPresentationSigningKey, signReputationPresentation } from '../prese
 import { verifyChallengeEnvelope } from '../presentation/challenge';
 import { loadCommerceAttestationKeys } from '../presentation/jws-key-material';
 import { acceptPrGatePresentation, issuePrGateChallenge, prGateId, prGateComment, PR_GATE_CHECK, PR_GATES_COLLECTION,
-  PR_GATE_PRICE_ATOMIC, PR_GATE_SEEN_COLLECTION, syncPrGate, finalizePrGatePending, resolvePrAuthor, type PrGateDeps } from './github-pr-gate';
-import { PR_GATE_REPOSITORIES, type PrGateApi, type PrGateRepository } from './github-pr-api';
+  PR_GATE_PRICE_ATOMIC, PR_GATE_SEEN_COLLECTION, syncPrGate, sweepPrGates, finalizePrGatePending, resolvePrAuthor, type PrGateDeps } from './github-pr-gate';
+import { GitHubPrApi, GitHubPrApiError, PR_GATE_REPOSITORIES, type PrGateApi, type PrGateRepository } from './github-pr-api';
 import { PRESENTATION_FLOOR_BY_TIER } from '../commons/burn-consumption';
 
 const NOW = 1793655000000;
+const OWNER_USER = { type: 'User', id: Number(PR_GATE_REPOSITORIES.provian.ownerId), login: 'LongevityManiac' };
 const ID = 'wallet_human_test';
 const AUTHOR = 123;
 const BURN = 'b'.repeat(64);
@@ -29,10 +30,37 @@ function setup() {
   const runs: Array<Record<string, unknown>> = [];
   const writes: Array<{ method: string; suffix: string; body: unknown }> = [];
   const pr = (n: number, sha = String(n).repeat(40).slice(0, 40)) => ({ number: n, user: { id: AUTHOR, login: 'contributor' },
-    head: { sha }, base: { ref: 'master', sha: 'f'.repeat(40), repo: { id: PR_GATE_REPOSITORIES.provian.id } }, state: 'open' });
+    head: { sha }, base: { ref: 'master', sha: 'f'.repeat(40), repo: { id: PR_GATE_REPOSITORIES.provian.id } }, state: 'open', merged: false, draft: false });
+  const reviewRequests: Array<{ number: number; reviewers: unknown }> = [];
+  const branches = new Map<string, string>();
+  const eventLogs = new Map<number, Array<Record<string, unknown>>>();
+  let refuseReopen = false;
+  let failNext: string | null = null;
   prs.set(1, pr(1)); prs.set(2, pr(2));
-  const api: PrGateApi = { call: jest.fn(async (_repo: PrGateRepository, method: string, suffix: string, body?: unknown) => {
+  const api: PrGateApi = { call: jest.fn(async (repo: PrGateRepository, method: string, suffix: string, body?: unknown) => {
+    if (repo !== 'provian' && method === 'GET' && suffix.startsWith('/pulls?')) return [];
+    if (failNext && suffix.startsWith(failNext)) { failNext = null; throw new Error('transient'); }
+    if (method === 'GET' && suffix.startsWith('/branches/')) {
+      if (!/^\/branches\/[A-Za-z0-9_%.-]+$/.test(suffix)) throw new Error('github_gate_path_refused');
+      const sha = branches.get(decodeURIComponent(suffix.slice('/branches/'.length)));
+      if (!sha) throw new GitHubPrApiError(404);
+      return { commit: { sha } };
+    }
     if (method === 'GET' && /^\/pulls\/\d+$/.test(suffix)) return prs.get(Number(suffix.split('/')[2]));
+    if (method === 'GET' && /^\/issues\/\d+$/.test(suffix)) throw new GitHubPrApiError(403); // no issues permission
+    if (method === 'GET' && /^\/issues\/\d+\/events\?/.test(suffix) && eventLogs.has(Number(suffix.split('/')[2]))) {
+      // GitHub pages the log oldest first: per_page events a page (30 when not given), page 1 when not given.
+      const q = new URLSearchParams(suffix.split('?')[1]);
+      const per = Number(q.get('per_page') ?? 30); const page = Number(q.get('page') ?? 1);
+      return eventLogs.get(Number(suffix.split('/')[2]))!.slice((page - 1) * per, page * per);
+    }
+    if (method === 'GET' && /^\/issues\/\d+\/events\?/.test(suffix)) {
+      // GitHub's event log: an unrelated older close, then the PR's latest close by whoever closed it last.
+      const target = prs.get(Number(suffix.split('/')[2]))!;
+      const older = { id: 1, event: 'closed', actor: { type: 'Bot', login: 'provian-git-witness[bot]' } };
+      return target.closed_by ? [{ id: 5, event: 'reopened', actor: OWNER_USER }, older, { id: 9, event: 'closed', actor: target.closed_by }]
+        : [{ id: 2, event: 'labeled', actor: OWNER_USER }];
+    }
     if (method === 'GET' && suffix.startsWith('/pulls?')) return [...prs.values()].filter((p) => p.state === 'open');
     if (method === 'GET' && suffix.includes('/comments?')) return comments;
     if (method === 'GET' && suffix.includes('/check-runs?')) return { check_runs: runs };
@@ -48,6 +76,21 @@ function setup() {
       const run = runs.find((r) => r.id === Number(suffix.split('/')[2])); Object.assign(run!, body); return run;
     }
     if (suffix.includes('/labels')) return null;
+    if (method === 'PATCH' && /^\/pulls\/\d+$/.test(suffix)) {
+      const target = prs.get(Number(suffix.split('/')[2]))!; const state = (body as { state: string }).state;
+      if (state === 'open' && refuseReopen) throw new GitHubPrApiError(422);
+      // GitHub records who closed it on the issue; this API call is the gate App's.
+      if (state === 'closed') target.closed_by = { type: 'Bot', login: 'provian-git-witness[bot]' };
+      target.state = state; return target;
+    }
+    if (method === 'POST' && /^\/pulls\/\d+\/requested_reviewers$/.test(suffix)) {
+      const target = prs.get(Number(suffix.split('/')[2]))!;
+      reviewRequests.push({ number: target.number as number, reviewers: (body as { reviewers: unknown }).reviewers });
+      target.requested_reviewers = [{ id: Number(PR_GATE_REPOSITORIES.provian.ownerId), login: 'LongevityManiac' }]; return target;
+    }
+    if (method === 'DELETE' && /^\/pulls\/\d+\/requested_reviewers$/.test(suffix)) {
+      const target = prs.get(Number(suffix.split('/')[2]))!; target.requested_reviewers = []; return target;
+    }
     throw new Error(`unexpected API call ${method} ${suffix}`);
   }) };
   fake.store.set(`wallets/${ID}`, { address: ADDRESS, user_id: 'human' });
@@ -57,7 +100,8 @@ function setup() {
     finality: 'final', amount_atomic: PR_GATE_PRICE_ATOMIC.toString() });
   fake.store.set(`burn_consumptions/${BURN}`, { wallet_id: ID, product: 'presentation' });
   const deps: PrGateDeps = { db: fake as unknown as Firestore, api, env, now: () => NOW };
-  return { fake, deps, prs, writes, comments, runs };
+  return { fake, deps, prs, writes, comments, runs, reviewRequests, branches, eventLogs, refuseReopen: (v: boolean) => { refuseReopen = v; },
+    failNextCall: (prefix: string) => { failNext = prefix; } };
 }
 
 async function tokenFor(deps: PrGateDeps, number: number, changes: Partial<PresentationPayload> = {}): Promise<string> {
@@ -230,7 +274,7 @@ describe('repository PR presentation gate with executable negative controls', ()
   it('gate price does not alter either presentation floor; contributor comment has both onboarding paths', () => {
     expect(PR_GATE_PRICE_ATOMIC).toBe(50n * 10n ** 18n);
     expect(PRESENTATION_FLOOR_BY_TIER).toEqual({ reputation: 15n * 10n ** 18n, pe_fact: 5n * 10n ** 18n });
-    const comment = prGateComment('provian', 1, false);
+    const comment = prGateComment('provian', 1, 'unpaid');
     expect(comment).toContain('Connect → GitHub'); expect(comment).toContain('--burn-amount-atomic 50000000000000000000');
   });
 });
@@ -270,5 +314,284 @@ describe('owner exemption and actual-author payment', () => {
     fake.store.set(`github_wallet_links_v1/${AUTHOR}_other`, { github_id: String(AUTHOR), wallet_id: 'other', verified_by: 'github_user_oauth', verified_at: NOW, revoked_at: null });
     fake.store.set('wallets/other', { address: ADDRESS });
     await expect(issuePrGateChallenge(deps, 'provian', 1, 'other')).rejects.toMatchObject({ status: 428 });
+  });
+});
+
+describe('burn to submit: an unpaid PR closes on open and reopens only when its burn clears', () => {
+  const gate = (fake: ReturnType<typeof setup>['fake'], n = 1) => fake.store.get(`${PR_GATES_COLLECTION}/${prGateId('provian', n)}`);
+  it('closes an unpaid PR as soon as it syncs, with the gate comment and no review request', async () => {
+    const { deps, fake, prs, comments, reviewRequests, writes } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('closed');
+    expect(gate(fake)?.gate_closed).toBe(true);
+    expect(comments).toHaveLength(1);
+    expect(String(comments[0].body)).toContain('Closed until its author burns');
+    expect(String(comments[0].body)).toContain('--burn-amount-atomic 50000000000000000000');
+    // The comment lands before the close, so the author always has the instructions.
+    const commentAt = writes.findIndex((w) => w.method === 'POST' && w.suffix === '/issues/1/comments');
+    const closeAt = writes.findIndex((w) => w.method === 'PATCH' && w.suffix === '/pulls/1');
+    expect(commentAt).toBeGreaterThanOrEqual(0); expect(closeAt).toBeGreaterThan(commentAt);
+    expect(reviewRequests).toHaveLength(0);
+  });
+  it('accepts the burn against the gate-closed PR, reopens it and requests the owner review exactly once', async () => {
+    const { deps, fake, prs, comments, reviewRequests } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('closed');
+    await acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1));
+    expect(gate(fake)?.cleared).toBeDefined();
+    expect(reviewRequests).toHaveLength(0);
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('open');
+    expect(gate(fake)?.gate_closed).toBe(false);
+    expect(reviewRequests).toEqual([{ number: 1, reviewers: ['LongevityManiac'] }]);
+    expect(String(comments[0].body)).toContain('Presentation accepted');
+    await syncPrGate(deps, 'provian', 1);
+    expect(reviewRequests).toHaveLength(1);
+  });
+  it('RED: after the owner reopens and then closes a PR whose burn was pending, the cleared burn does not reopen it', async () => {
+    const { deps, fake, prs, reviewRequests } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    const burn = fake.store.get(`pvt_burn_records/${BURN}`)!; burn.finality = 'provisional';
+    await expect(acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1))).rejects.toThrow('finality_pending');
+    prs.get(1)!.state = 'open'; await syncPrGate(deps, 'provian', 1); // the owner reopens it
+    expect(prs.get(1)!.state).toBe('open');
+    Object.assign(prs.get(1)!, { state: 'closed', closed_by: OWNER_USER }); // then closes it
+    burn.finality = 'final';
+    await syncPrGate(deps, 'provian', 1);
+    await sweepPrGates(deps, jest.fn(async () => undefined));
+    expect(prs.get(1)!.state).toBe('closed');
+    expect(reviewRequests).toHaveLength(0);
+    expect(gate(fake)?.reopen_due).toBe(false);
+  });
+  it('RED: when the gate recorded a close GitHub never applied and the owner then closed the PR, it takes no burn', async () => {
+    const { deps, fake, prs } = setup();
+    const api = deps.api;
+    const flaky: PrGateDeps = { ...deps, api: { call: async (r, m, sfx, b) => {
+      if (m === 'PATCH' && sfx === '/pulls/1') throw new Error('transient'); // GitHub never applies the gate's close
+      return api.call(r, m, sfx, b);
+    } } };
+    await expect(syncPrGate(flaky, 'provian', 1)).rejects.toThrow('transient');
+    expect(gate(fake)?.gate_closed).toBe(true); expect(prs.get(1)!.state).toBe('open');
+    Object.assign(prs.get(1)!, { state: 'closed', closed_by: OWNER_USER });
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).rejects.toMatchObject({ status: 409, message: 'pr_not_open' });
+  });
+  it('RED: a burn accepted while the PR reads open still enters the sweep set, so a concurrent gate close cannot strand it', async () => {
+    const { deps, fake, prs, reviewRequests } = setup();
+    const token = await tokenFor(deps, 1);
+    await acceptPrGatePresentation(deps, 'provian', 1, token);
+    expect(gate(fake)?.reopen_due).toBe(true);
+    // A concurrent sync had closed it as unpaid just before the clearance committed.
+    Object.assign(prs.get(1)!, { state: 'closed', closed_by: { type: 'Bot', login: 'provian-git-witness[bot]' } });
+    await sweepPrGates(deps, jest.fn(async () => undefined));
+    expect(prs.get(1)!.state).toBe('open');
+    expect(reviewRequests).toHaveLength(1);
+    expect(gate(fake)?.reopen_due).toBe(false);
+  });
+  it('RED: reads every page of the event log, so an owner close after 100 earlier events still stands', async () => {
+    const { deps, prs, eventLogs, reviewRequests } = setup();
+    const gateBot = { type: 'Bot', login: 'provian-git-witness[bot]' };
+    const log: Array<Record<string, unknown>> = [{ id: 10, event: 'closed', actor: gateBot }];
+    for (let i = 0; i < 140; i++) log.push({ id: 11 + i, event: i % 2 ? 'labeled' : 'commented', actor: OWNER_USER });
+    log.push({ id: 200, event: 'reopened', actor: OWNER_USER }, { id: 201, event: 'closed', actor: OWNER_USER });
+    eventLogs.set(1, log); prs.get(1)!.state = 'closed';
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).rejects.toMatchObject({ status: 409, message: 'pr_not_open' });
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('closed'); expect(reviewRequests).toHaveLength(0);
+    // The same log with the gate's close last on page 2 is the gate's close.
+    eventLogs.set(1, [...log.slice(0, -1), { id: 201, event: 'closed', actor: gateBot }]);
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).resolves.toMatchObject({ audience: 'provian.ai' });
+  });
+  it('RED: a close by another App bot is not the gate close, so the PR takes no burn and is not reopened', async () => {
+    const { deps, prs, eventLogs, writes } = setup();
+    eventLogs.set(1, [{ id: 3, event: 'closed', actor: { type: 'Bot', login: 'stale[bot]' } }]);
+    prs.get(1)!.state = 'closed';
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).rejects.toMatchObject({ status: 409, message: 'pr_not_open' });
+    await syncPrGate(deps, 'provian', 1);
+    expect(writes).toHaveLength(0);
+  });
+  it('RED: a paid PR is never closed when its author wallet link stops resolving; it asks for a relink and keeps the review request', async () => {
+    const { deps, fake, prs, comments, runs, reviewRequests, writes } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    await acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1));
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('open'); expect(reviewRequests).toHaveLength(1);
+    // The author links the same GitHub account to a second wallet: identity no longer resolves.
+    fake.store.set(`github_wallet_links_v1/${AUTHOR}_second`, { github_id: String(AUTHOR), wallet_id: 'second', verified_by: 'github_user_oauth', verified_at: NOW, revoked_at: null });
+    writes.length = 0;
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('open');
+    expect(writes.some((w) => w.suffix === '/pulls/1' || w.suffix === '/pulls/1/requested_reviewers')).toBe(false);
+    expect(String(comments[0].body)).toContain('wallet link no longer resolves');
+    expect(runs.at(-1)).toMatchObject({ conclusion: 'action_required' });
+    expect(gate(fake)?.gate_closed).toBe(false);
+  });
+  it('RED: an open PR whose burn is waiting for finality is not closed, and its review waits for the burn to clear', async () => {
+    const { deps, fake, prs, comments, reviewRequests } = setup();
+    const burn = fake.store.get(`pvt_burn_records/${BURN}`)!; burn.finality = 'provisional';
+    await expect(acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1))).rejects.toThrow('finality_pending');
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('open');
+    expect(String(comments[0].body)).toContain('waiting for Base finality');
+    expect(reviewRequests).toHaveLength(0);
+    burn.finality = 'final';
+    await syncPrGate(deps, 'provian', 1);
+    expect(reviewRequests).toHaveLength(1);
+  });
+  it('RED: a same-repository branch named with characters Git allows but the API allowlist does not is still checked, not stranded', async () => {
+    const { deps, prs, branches } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    Object.assign(prs.get(1)!, { head: { sha: '1'.repeat(40), ref: "fix(api)!'~", repo: { id: PR_GATE_REPOSITORIES.provian.id } } });
+    branches.set("fix(api)!'~", '1'.repeat(40));
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).resolves.toMatchObject({ audience: 'provian.ai' });
+    // The real API client accepts the encoded path (it then fails only for want of an App key here).
+    await expect(new GitHubPrApi({}).call('provian', 'GET', '/branches/fix%28api%29%21%27%7E')).rejects.toThrow('github_app_signing_unconfigured');
+    await expect(new GitHubPrApi({}).call('provian', 'GET', '/branches/fix(api)')).rejects.toThrow('github_gate_path_refused');
+    // Who closed a PR is read from its event log, which the App's pull request permission covers;
+    // "Get an issue" needs an issues permission the App's token does not request, so it is not on the allowlist.
+    await expect(new GitHubPrApi({}).call('provian', 'GET', '/issues/1/events?per_page=100&page=1')).rejects.toThrow('github_app_signing_unconfigured');
+    await expect(new GitHubPrApi({}).call('provian', 'GET', '/issues/1')).rejects.toThrow('github_gate_path_refused');
+  });
+  it('RED: withdraws an owner review request that an unpaid PR already carries (opened under the old owner file)', async () => {
+    const { deps, prs, writes } = setup();
+    prs.get(1)!.requested_reviewers = [{ id: Number(PR_GATE_REPOSITORIES.provian.ownerId), login: 'LongevityManiac' }];
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('closed');
+    expect(prs.get(1)!.requested_reviewers).toEqual([]);
+    expect(writes.filter((w) => w.method === 'DELETE' && w.suffix === '/pulls/1/requested_reviewers')).toHaveLength(1);
+    // Another account's review request is not the owner's and is left alone.
+    prs.get(2)!.requested_reviewers = [{ id: 777, login: 'someone' }];
+    await syncPrGate(deps, 'provian', 2);
+    expect(prs.get(2)!.requested_reviewers).toEqual([{ id: 777, login: 'someone' }]);
+  });
+  it('RED: an author reopening an unpaid PR is closed again and still gets no review request', async () => {
+    const { deps, prs, reviewRequests } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    prs.get(1)!.state = 'open';
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('closed');
+    expect(reviewRequests).toHaveLength(0);
+  });
+  it('RED: a PR closed by someone other than the gate takes no burn and the gate leaves it alone', async () => {
+    const { deps, prs, writes } = setup();
+    prs.get(1)!.state = 'closed';
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).rejects.toMatchObject({ status: 409, message: 'pr_not_open' });
+    await syncPrGate(deps, 'provian', 1);
+    expect(writes).toHaveLength(0);
+    expect(prs.get(1)!.state).toBe('closed');
+  });
+  it('RED: a merged PR takes no burn and is never reopened', async () => {
+    const { deps, fake, prs, writes } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    Object.assign(prs.get(1)!, { merged: true }); writes.length = 0;
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).rejects.toMatchObject({ status: 409, message: 'pr_not_open' });
+    gate(fake)!.cleared = { burn_id: BURN, presenter_id: ID, amount_atomic: '1', at: NOW, token_sha256: 'x' };
+    await syncPrGate(deps, 'provian', 1);
+    expect(writes).toHaveLength(0);
+  });
+  it('a cleared draft reopens but asks for review only once it is marked ready', async () => {
+    const { deps, prs, reviewRequests } = setup();
+    prs.get(1)!.draft = true;
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('closed');
+    await acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1));
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('open');
+    expect(reviewRequests).toHaveLength(0);
+    prs.get(1)!.draft = false;
+    await syncPrGate(deps, 'provian', 1);
+    expect(reviewRequests).toHaveLength(1);
+  });
+  it('RED: when GitHub refuses the reopen, the comment says so and how to restore, the check stays unsuccessful, and a later sync reopens', async () => {
+    const { deps, fake, prs, comments, runs, reviewRequests, refuseReopen } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    await acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1));
+    refuseReopen(true);
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('closed');
+    expect(gate(fake)?.reopen_refused_at).toBe(NOW);
+    expect(gate(fake)?.reopen_due).toBe(true);
+    expect(String(comments[0].body)).toContain('GitHub has not reopened this PR');
+    expect(String(comments[0].body)).toContain('1'.repeat(40));
+    expect(String(comments[0].body)).not.toContain('cleared and open');
+    expect(runs.at(-1)).toMatchObject({ conclusion: 'action_required' });
+    expect(reviewRequests).toHaveLength(0);
+    refuseReopen(false); // the author restored the branch
+    await syncPrGate(deps, 'provian', 1);
+    expect(prs.get(1)!.state).toBe('open');
+    expect(gate(fake)).toMatchObject({ reopen_refused_at: null, reopen_due: false, gate_closed: false });
+    expect(String(comments[0].body)).toContain('cleared and open');
+    expect(runs.at(-1)).toMatchObject({ conclusion: 'success' });
+    expect(reviewRequests).toHaveLength(1);
+  });
+  it('RED: refuses a burn on a gate-closed PR GitHub could not reopen (deleted head repository, deleted or moved branch)', async () => {
+    const { deps, prs, branches } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    Object.assign(prs.get(1)!, { head: { sha: '1'.repeat(40), ref: 'feature', repo: null } });
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).rejects.toMatchObject({ status: 409, message: 'pr_head_repository_deleted' });
+    Object.assign(prs.get(1)!, { head: { sha: '1'.repeat(40), ref: 'feature', repo: { id: PR_GATE_REPOSITORIES.provian.id } } });
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).rejects.toMatchObject({ status: 409, message: 'pr_branch_deleted_restore_it' });
+    branches.set('feature', 'e'.repeat(40));
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).rejects.toMatchObject({ status: 409, message: 'pr_branch_changed_restore_it' });
+    branches.set('feature', '1'.repeat(40));
+    await expect(issuePrGateChallenge(deps, 'provian', 1)).resolves.toMatchObject({ audience: 'provian.ai' });
+  });
+  it('RED: a reopen is recorded before any later call, so a failed sync cannot undo the owner closing the paid PR', async () => {
+    const { deps, fake, prs, failNextCall, reviewRequests } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    await acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1));
+    failNextCall('/commits/');
+    await expect(syncPrGate(deps, 'provian', 1)).rejects.toThrow('transient');
+    expect(prs.get(1)!.state).toBe('open');
+    expect(gate(fake)?.gate_closed).toBe(false);
+    Object.assign(prs.get(1)!, { state: 'closed', closed_by: OWNER_USER }); // the owner rejects the paid PR
+    await syncPrGate(deps, 'provian', 1);
+    await sweepPrGates(deps, jest.fn(async () => undefined));
+    expect(prs.get(1)!.state).toBe('closed');
+    expect(reviewRequests).toHaveLength(0);
+  });
+  it('the sweep reopens a cleared gate-closed PR that GitHub no longer lists as open, and skips unpaid ones', async () => {
+    const { deps, fake, prs, reviewRequests } = setup();
+    await syncPrGate(deps, 'provian', 1); await syncPrGate(deps, 'provian', 2);
+    expect(prs.get(2)!.state).toBe('closed');
+    // Clearance recorded while no task reached the sync (for example, a dropped retry).
+    await acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1));
+    const enqueue = jest.fn(async () => undefined);
+    const swept = await sweepPrGates(deps, enqueue);
+    expect(swept.checked).toBe(1);
+    expect(prs.get(1)!.state).toBe('open');
+    expect(gate(fake)?.reopen_due).toBe(false);
+    expect(prs.get(2)!.state).toBe('closed');
+    expect(gate(fake, 2)?.reopen_due).toBeUndefined();
+    expect(reviewRequests).toEqual([{ number: 1, reviewers: ['LongevityManiac'] }]);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect([...fake.store.entries()].filter(([k, v]) => k.startsWith(`${PR_GATES_COLLECTION}/`) && v.reopen_due === true)).toHaveLength(0);
+  });
+  it('RED: the sweep re-enqueues a pending burn on a gate-closed PR and reopens it once final, even behind many unpaid closed PRs', async () => {
+    const { deps, fake, prs, reviewRequests } = setup();
+    for (let n = 3; n < 40; n++) { prs.set(n, { ...prs.get(2)!, number: n }); await syncPrGate(deps, 'provian', n); }
+    await syncPrGate(deps, 'provian', 1);
+    const burn = fake.store.get(`pvt_burn_records/${BURN}`)!; burn.finality = 'provisional';
+    await expect(acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1))).rejects.toThrow('finality_pending');
+    const enqueue = jest.fn(async () => undefined);
+    await sweepPrGates(deps, enqueue);
+    expect(enqueue).toHaveBeenCalledWith({ kind: 'pr_gate', repo: 'provian', number: 1, burnId: BURN });
+    expect(prs.get(1)!.state).toBe('closed');
+    expect(reviewRequests).toHaveLength(0);
+    burn.finality = 'final';
+    await sweepPrGates(deps, enqueue);
+    expect(prs.get(1)!.state).toBe('open');
+    expect(reviewRequests).toEqual([{ number: 1, reviewers: ['LongevityManiac'] }]);
+  });
+  it('RED: a revoked pending burn on a gate-closed PR leaves the sweep set and the PR stays closed', async () => {
+    const { deps, fake, prs } = setup();
+    await syncPrGate(deps, 'provian', 1);
+    const burn = fake.store.get(`pvt_burn_records/${BURN}`)!; burn.finality = 'provisional';
+    await expect(acceptPrGatePresentation(deps, 'provian', 1, await tokenFor(deps, 1))).rejects.toThrow('finality_pending');
+    burn.finality = 'failed';
+    const enqueue = jest.fn(async () => undefined);
+    await sweepPrGates(deps, enqueue);
+    expect(prs.get(1)!.state).toBe('closed');
+    expect(gate(fake)?.reopen_due).toBe(false);
+    expect(enqueue).not.toHaveBeenCalled();
   });
 });

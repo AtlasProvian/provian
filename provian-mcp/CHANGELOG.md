@@ -1,3 +1,7 @@
+## 1.14.1
+
+The `present` tool and the README describe the PR gate as burn to submit: an unpaid contributor pull request closes as soon as it opens, its author burns 50 PVT against the closed pull request, and when the burn clears it reopens and the repository owner's review is requested.
+
 ## 1.14.0
 
 The `read_vocabulary` tool describes independent and repeat payer counts for each period.

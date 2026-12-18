@@ -64,3 +64,34 @@ it('RED: a different burn reference cannot finalize or synchronize the PR', asyn
   expect((await request(s.app(finalize)).post('/task').send({ kind: 'pr_gate', repo: 'provian', number: 6, burnId: 'd'.repeat(64) })).status).toBe(200);
   expect(finalize).not.toHaveBeenCalled(); expect(s.comments).toHaveLength(0);
 });
+it('a pending burn on a gate-closed PR reopens it and requests the owner review once the worker reaches finality', async () => {
+  const s = setup(); const row = s.fake.store.get(s.key)!;
+  Object.assign(row, { state: 'closed', gate_closed: true, reopen_due: true });
+  let state = 'closed'; const requested: unknown[] = [];
+  const base = jest.mocked(s.gate.api.call).getMockImplementation()!;
+  jest.mocked(s.gate.api.call).mockImplementation(async (repo, method, path, body) => {
+    if (path === '/pulls/6' && method === 'GET') return { ...(await base(repo, method, path, body) as object), state, merged: false, draft: false };
+    if (path.startsWith('/issues/6/events?') && method === 'GET') return [{ id: 3, event: 'closed', actor: { type: 'Bot', login: 'provian-git-witness[bot]' } }];
+    if (path === '/pulls/6' && method === 'PATCH') { state = (body as { state: string }).state; return { number: 6, state, draft: false }; }
+    if (path === '/pulls/6/requested_reviewers') { requested.push(body); return {}; }
+    return base(repo, method, path, body);
+  });
+  const finalize = jest.fn(async () => { s.fake.store.get(`pvt_burn_records/${BURN}`)!.finality = 'final'; });
+  expect((await request(s.app(finalize)).post('/task').send({ kind: 'pr_gate', repo: 'provian', number: 6, burnId: BURN })).status).toBe(200);
+  expect(state).toBe('open');
+  expect(requested).toEqual([{ reviewers: ['LongevityManiac'] }]);
+  expect(s.fake.store.get(s.key)).toMatchObject({ gate_closed: false, reopen_due: false, cleared: { burn_id: BURN } });
+});
+it('RED: while the burn on a gate-closed PR is provisional, the PR stays closed and no review is requested', async () => {
+  const s = setup(); Object.assign(s.fake.store.get(s.key)!, { state: 'closed', gate_closed: true, reopen_due: true });
+  const base = jest.mocked(s.gate.api.call).getMockImplementation()!;
+  const writes: string[] = [];
+  jest.mocked(s.gate.api.call).mockImplementation(async (repo, method, path, body) => {
+    if (path === '/pulls/6' && method === 'GET') return { ...(await base(repo, method, path, body) as object), state: 'closed', merged: false, draft: false };
+    if (path.startsWith('/issues/6/events?') && method === 'GET') return [{ id: 3, event: 'closed', actor: { type: 'Bot', login: 'provian-git-witness[bot]' } }];
+    if (method !== 'GET') writes.push(`${method} ${path}`);
+    return base(repo, method, path, body);
+  });
+  expect((await request(s.app()).post('/task').send({ kind: 'pr_gate', repo: 'provian', number: 6, burnId: BURN })).status).toBe(503);
+  expect(writes.filter((w) => w.startsWith('PATCH /pulls/') || w.includes('requested_reviewers'))).toEqual([]);
+});

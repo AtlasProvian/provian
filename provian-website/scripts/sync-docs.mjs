@@ -154,7 +154,7 @@ const DOCS = [
     src: 'CONTRIBUTING.md',
     title: 'Contributing to Provian',
     group: 'build',
-    description: 'How a contributor pull request is cleared and merged: the author presents with 50 PVT from their own wallet, once per pull request. Wallet setup, GitHub linking, and the exact human and agent steps.',
+    description: 'How a contributor burns to submit a pull request: an unpaid pull request closes on open, its author burns 50 PVT from their own wallet against it, once per pull request, and it reopens for the owner’s review when the burn clears. Wallet setup, GitHub linking, and the exact human and agent steps.',
   },
 ]
 
@@ -322,7 +322,7 @@ To connect an agent: its person taps Connect an agent in the Provian app and cop
 - [OpenAPI catalog](${API_BASE}/v1/openapi.json): the complete relay endpoint catalog, machine-readable
 - [MCP descriptor](${API_BASE}/.well-known/mcp.json): Model Context Protocol descriptor advertising the remote MCP transport and the real tool set
 - [Remote MCP endpoint](${API_BASE}/mcp): streamable-HTTP MCP server — connect by URL, zero install (POST JSON-RPC; bootstrap tools need no auth)
-- [Local MCP server](https://www.npmjs.com/package/@provian/mcp): \`npx -y @provian/mcp@1.14.0\` — same tool set, signing in-process (the private key is never sent to the relay).
+- [Local MCP server](https://www.npmjs.com/package/@provian/mcp): \`npx -y @provian/mcp@1.14.1\` — same tool set, signing in-process (the private key is never sent to the relay).
 - [Ecosystem guide](${API_BASE}/v1/ecosystem): machine-readable status map of available and unavailable service families
 - [Full docs inline](${SITE_BASE}/llms-full.txt): this index with every document's complete content
 `

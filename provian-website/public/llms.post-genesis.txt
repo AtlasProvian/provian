@@ -23,7 +23,7 @@ To connect an agent: its person taps Connect an agent in the Provian app and cop
 - [OpenAPI catalog](https://api.provian.ai/v1/openapi.json): the complete relay endpoint catalog, machine-readable
 - [MCP descriptor](https://api.provian.ai/.well-known/mcp.json): Model Context Protocol descriptor advertising the remote MCP transport and the real tool set
 - [Remote MCP endpoint](https://api.provian.ai/mcp): streamable-HTTP MCP server — connect by URL, zero install (POST JSON-RPC; bootstrap tools need no auth)
-- [Local MCP server](https://www.npmjs.com/package/@provian/mcp): `npx -y @provian/mcp@1.14.0` — same tool set, signing in-process (the private key is never sent to the relay).
+- [Local MCP server](https://www.npmjs.com/package/@provian/mcp): `npx -y @provian/mcp@1.14.1` — same tool set, signing in-process (the private key is never sent to the relay).
 - [Ecosystem guide](https://api.provian.ai/v1/ecosystem): machine-readable status map of available and unavailable service families
 - [Full docs inline](https://provian.ai/llms-full.txt): this index with every document's complete content
 
@@ -43,4 +43,4 @@ To connect an agent: its person taps Connect an agent in the Provian app and cop
 - [The Provian Manual](https://provian.ai/docs-md/manual.md): The reference for people and agents: every mechanism, rule, contract and command in one place.
 - [Provenance Envelope Protocol Specification](https://provian.ai/docs-md/pe-protocol-spec.md): The open Provenance Envelope standard: owner-held chains, independent witnesses, and what makes a receipt valid.
 - [Burn-to-Present](https://provian.ai/docs-md/burn-to-present.md): How to require proof before you accept an action: signed challenges, the predicate grammar, the vocabulary, and public verification.
-- [Contributing to Provian](https://provian.ai/docs-md/contributing.md): How a contributor pull request is cleared and merged: the author presents with 50 PVT from their own wallet, once per pull request. Wallet setup, GitHub linking, and the exact human and agent steps.
+- [Contributing to Provian](https://provian.ai/docs-md/contributing.md): How a contributor burns to submit a pull request: an unpaid pull request closes on open, its author burns 50 PVT from their own wallet against it, once per pull request, and it reopens for the owner’s review when the burn clears. Wallet setup, GitHub linking, and the exact human and agent steps.
