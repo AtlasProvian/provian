@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, Download } from 'lucide-react'
 import { route } from '@/lib/routes'
 import { ReadingPaths, references } from '@/components/ReadingPaths'
 
@@ -47,12 +47,24 @@ export default function LibraryPage() {
           <h1 className="mt-6 max-w-4xl font-display text-5xl font-semibold leading-[0.95] tracking-[-0.04em] md:text-7xl">
             The Provian <span className="gradient-text">Library.</span>
           </h1>
-          <p className="mt-8 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Start with the question that brought you here. For a short overview, read the{' '}
-            <Link href={`${route.library}/executive-summary/`} className="text-provian-blue-bright hover:underline">
-              Executive Summary
-            </Link>.
-          </p>
+          <div className="mt-8 flex flex-col items-start gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <p className="max-w-2xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+              Start with the question that brought you here. For a short overview, read the{' '}
+              <Link href={`${route.library}/executive-summary/`} className="text-provian-blue-bright hover:underline">
+                Executive Summary
+              </Link>.
+            </p>
+            <a
+              href="/brief/provian-one-pager.pdf"
+              download="Provian-One-Pager.pdf"
+              type="application/pdf"
+              className="btn-ghost max-w-full shrink-0 whitespace-normal border-provian-blue/50 bg-provian-blue/10 px-4 text-center hover:bg-provian-blue/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-provian-blue-bright"
+            >
+              <Download size={17} aria-hidden className="shrink-0 text-provian-blue-bright" />
+              Download the one-page brief
+              <span className="font-mono text-xs text-provian-blue-bright">PDF</span>
+            </a>
+          </div>
           <ReadingPaths />
         </div>
       </section>

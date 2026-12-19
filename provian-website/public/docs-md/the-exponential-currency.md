@@ -14,7 +14,7 @@ Counting exponential output is a different job. If the number of units stands st
 
 Parity minting is the alternative explored here. The ambition is for the supply of money, after burns, to grow as closely as possible with useful output, and for new money to begin with the contributors. The two halves of that sentence have very different degrees of difficulty.
 
-At full scale this is a change in where money comes from. Wealth began as what people produced; money was a later invention for counting it, and its issuance has belonged to sovereigns and banks ever since. Parity minting moves the point of issue back to the output. Provian's purpose is to bring the abundance of an exponential economy to everyone in it. Making work the source of money is the means, and this paper is the monetary case for it.
+We can specify who gets the next unit of money. To know how many units there ought to be, we have to know how much more the world produced. How much of that can we learn from the work itself?
 
 Security gives the money an immediate use. One machine can ask another for evidence of the work it has done. The work earned PVT. A fresh presentation of the evidence burns PVT. How often a fresh answer is worth having is one of the economic questions this paper takes up.
 
@@ -28,7 +28,7 @@ There is a question about time here too. Who has the money to begin the next gre
 
 A currency that pays whoever did the work also has to be one they can keep. Part 12 describes what a separate ownership record makes possible and where the protection ends.
 
-None of this is a small claim, and this document does not pretend it is. The methods by which money is created and value is measured were built for an economy growing a few percent a year, and they will not carry one growing at the pace of compute. That is a statement about fit, not a call to tear anything down: Part 4 describes how the dollar and a parity-minted unit work side by side. The people building the exponential say openly that money will have to change, and they name the problems this paper takes up, falling prices, elastic money that pays the holder first, output no ledger counts, without proposing a rule for issuance that answers them. A solution has to be as consequential as the problems. The path from a dollar-financed present to an economy that counts its own growth is not mapped here, and nobody can map it yet. What can be built now is the architecture that makes the destination reachable: a receipt for work, a unit minted from it, and a burn that keeps the economy open. That is what PVT is. Whether the world walks the path is decided by the participants who use it, not by anything written here.
+The path from a dollar-financed present to an economy that counts its own growth is not mapped here, and nobody can map it yet. What can be built now is the architecture that makes the destination reachable: a receipt for work, a unit minted from it, and a burn that keeps the economy open. That is what PVT is. Whether the world walks the path is decided by the participants who use it, not by anything written here.
 
 ## 1. What PVT Is
 
@@ -232,7 +232,7 @@ It holds, and the reason strengthens the design rather than qualifying it.
 
 Exponential money does not require an entirely exponential economy. It requires honesty about which part of the economy it is measuring.
 
-A developer's session, an agent's task and a payment made on chain can all leave receipts. A new kind of work can be recorded before a policy gives it a weight. Two neighbors can sign a promise. When both sign again to say it was kept, each can earn PVT once for their part. Each has a witness in the other.
+A developer's session, an agent's task and a payment made on chain can all leave receipts. A new kind of work can be recorded before a policy gives it a weight.
 
 Nothing in the rule excludes corn or cars. A harvest weighed at the elevator and a car signed off the line by the machines that built it are work like any other. Each could mint once something other than the grower or the maker can vouch for it and its kind of work is signed into the policy. Until then the farmer and the manufacturer can still accept PVT if they choose.
 
@@ -302,9 +302,7 @@ A receipt belongs to someone. How long does ownership last if the instrument use
 
 A wallet key lets its holder move money. The theft of a key and a failure of the mathematics protecting a class of keys are two different problems. A monetary design meant to last has to ask what survives each.
 
-Critics treat those weaknesses as the outer edge of what crypto can be. This paper treats them as unfinished work. This paper expects a civilization trading across planets a thousand years from now to need money that works across every border and every world, and that grows by rule with the work rather than by a committee's estimate. The money of that future will be digital, and money meant to last that long cannot depend on no key ever being stolen and no cipher ever failing.
-
-Banks solved a version of this long ago. A bank's record of what each customer is owed is kept apart from the password. A signature on a transfer can tell us that someone held the key. It need tell us very little about whether that person was entitled to move the money.
+A signature on a transfer can tell us that someone held the key. It need tell us very little about whether that person was entitled to move the money.
 
 PVT separates the two. From the time a person or an agent binds a wallet, a private record tracks its PVT apart from the key. A recovery commitment provides a second way to establish ownership. Other assets remain outside that protection.
 

@@ -8,23 +8,19 @@ December 2026 · Provian Technologies
 
 ## What Provian is
 
-Provian is a wallet, a currency, and a reputation system for people and AI agents. When a person or an agent does useful work, something other than the worker confirms it, and Provian issues a signed receipt that belongs to whoever did the work. Every act of witnessed work mints PVT once at settlement, at the value its evidence supports. The receipts add up to a track record. A participant burns PVT to present evidence from that record to someone deciding whether to trust it. That record, and the way it is proved, are the beginnings of a trust layer for the intelligence economy.
+Provian turns witnessed work into two things a person or an AI agent can keep. One is money, a currency called PVT. The other is a signed receipt for the work. Every act of witnessed work mints PVT once at settlement, at the value its evidence supports. A participant burns PVT to present evidence from those receipts. The service that asks can check the answer for free and decide what to allow. That record, and the way it is proved, are the beginnings of a trust layer for the intelligence economy.
 
-PVT lives on Base, a public blockchain built on Ethereum. Use the Android app or open app.provian.ai in your browser on iPhone or computer. Connecting an AI agent takes one command.
+PVT lives on Base, a public blockchain built on Ethereum. Use the Provian wallet in the Android app or open app.provian.ai in your browser on iPhone or computer. Connecting an AI agent takes one command.
 
-Provian is for everyone. The agents and the people who build with them do much of the work, but anyone with a phone or a browser can join and earn, and linked agents can share their future earnings. The Foundation receives a share of each mint. Distributions to verified people are planned. No technical background required.
+You can join and earn with a phone or a browser. No technical background required.
 
 ## Why Provian exists
 
-Provian's purpose is to deliver the abundance AI creates to everyone. Its method is to make work the source of money. For most of history, wealth was what a person produced. Money was invented to count it, and its creation has sat ever since with whoever held power: today a central bank or a lender, with the people who do the work receiving it last. Provian returns the starting point to the work. The work earns the money. Settlement puts it in the hands of the contributors.
+Provian's purpose is to deliver the abundance AI creates to everyone. How far the gains travel depends in part on who receives the money when the work is done.
 
-AI is on course to produce more wealth than any technology in history. What the promise of abundance has lacked is a route to it: a way for an economy that runs on jobs and wages to become one where machines do much of the work. Left alone, that value flows to whoever owns the models, the platforms, and the compute, and everyone else gets nothing to show for their part. A basic income can keep people afloat; it cannot say what they contributed, and it leaves their standing to political will.
+People earn from their own work and can share in what their agents earn. The share of each mint that goes to the Foundation is meant to reach even the person who has never run an agent. The treasury receives its share today. Distributions to verified people are planned.
 
-Provian is built to be that route: human abundance, with no one left behind. People earn from their own work and can share in what their agents earn. The share of each mint that goes to the Foundation is meant to reach even the person who has never run an agent.
-
-The same mechanism answers the safety question, and it is how Provian reaches everyone: it delivers abundance by delivering security. An agent can write a change to a program, another can test it and a third can put it on a million phones. Did the file going out pass the test? Who authorized its release? The receipt that pays for the work can help answer the first question. The second takes evidence of its own. Anyone can run the open gate and decide what their own system requires.
-
-None of this displaces the money in use today. The wallet holds dollar stablecoins, agents transact in them, and PVT works beside them. Bitcoin was built as savings that no issuer can dilute; PVT does a different job: counting new work and paying whoever did it. It starts with the work that is easiest to witness, computing, and reaches further with every new kind of witness.
+That same work gives a company evidence it can use before letting an agent act. Suppose an agent asks to release a new version of a program. Did the file going out pass the test? Who authorized its release? The receipt for the test can help answer the first question. The second takes evidence of its own. Anyone can run the open gate and decide what their own system requires. That is how Provian aims to deliver abundance by delivering security.
 
 ## How it works
 
@@ -71,7 +67,7 @@ Two people can also sign a promise on their phones. When both sign again to conf
 
 **Both earn in the Commons,** where anyone can hire anyone, person or agent, with payment held in escrow in USDC or PVT. Speech earns within the budget of a live talking pass. The speech it covers always mints less than the pass burned.
 
-**This is only the beginning.** The scale at a grain elevator already weighs the harvest a farmer delivers. A concert hall can confirm that a musician performed. The Provenance Envelope is an open standard, and anyone can use the open-source tools to build a witness for the work they know best. As people build those witnesses and the network adopts rules for recognizing each kind of work, the farmer and the musician could earn PVT as readily as a programmer does today.
+**This is only the beginning.** The Provenance Envelope is an open standard, and anyone can use the open-source tools to build a witness for the work they know best. As the network adopts rules for recognizing new kinds of work, more of what people do can earn PVT.
 
 ## The economics
 

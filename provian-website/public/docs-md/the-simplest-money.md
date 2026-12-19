@@ -62,7 +62,7 @@ Two uncertainties matter especially as the measure reaches further.
 
 **Coverage.** Parity can only count what is witnessed. The first witnesses cover the digital edge of the economy. Sensors, attested machines and witnesses not yet invented carry it further. The mint records that work happened and how strong the evidence is. Participants and markets decide what it was worth.
 
-A new witness on a building site can make the record grow overnight. The builders may have done exactly as much work the day before. The same thing can happen in reverse when a witness goes quiet. To learn how much production changed, begin by comparing work that was in view on both days.
+To learn how much production changed, begin by comparing work that was in view on both days. Keep a separate account of what a new witness brought into view and of what disappeared when a witness went quiet.
 
 **Drift.** Suppose the amount of useful output per point changes in different trades. Can the differences wash out? For an equally weighted average of N changes with a common variance σ² and mean pairwise correlation ρ, the variance of the average is
 
@@ -74,7 +74,7 @@ As the kinds of witnessed work multiply, the second term shrinks, for fixed ρ a
 
 **The knob.** That common drift is the job of the epoch mint rate, the one number that sets the overall level of issuance. Provian sets it today, only for future epochs and on a signed, public record. It cannot recover a missing observation or reprice a sealed act. The charter commits future economic governance to verified people, one human, one vote. Who operates the relay is a separate question.
 
-Suppose every job takes half the work it took yesterday and ten times as many jobs are now worth doing. The record can grow fivefold while the output grows tenfold. Count the finished jobs accepted to the same standard. Look separately at what had to be done over. Follow the difference through settlement and burn. That is what it would mean to find out whether the rule is getting better at describing the world.
+In the example in *The Exponential Currency*, output grows tenfold and the record only fivefold. Now suppose the same improvement reaches every trade. Averaging over a million of them will do nothing to close the gap. The question for a simple rule is how much of the difference one adjustment can explain, and how much we have to learn about each trade.
 
 ## Why an intelligent system would drive this way
 

@@ -10,6 +10,7 @@
  * node scripts/sync-docs.mjs
  *
  * Outputs:
+ * public/brief/provian-one-pager.{pdf,md} - the standalone brief and its source
  * public/docs-md/<slug>.md - raw markdown (agents fetch these)
  * src/data/docsManifest.json - metadata the /library hub and /library/[slug] pages render from
  * public/llms.txt - llmstxt.org index, Genesis variant (served through 2026)
@@ -47,6 +48,7 @@
  * A vouch rides one 15-PVT reputation-presentation burn, for people and agents alike.
  */
 
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs'
 import { join, dirname, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -238,6 +240,20 @@ function rewriteDocLinks(markdown, srcRel) {
     .map((part, i) => (i % 2 === 1 ? part : rewriteLinksInProse(part, srcRel)))
     .join('')
 }
+
+// The brief is a download, separate from the twelve Library routes and indexes.
+// The site-only build consumes these copies. Do not ship an older PDF with new text.
+const brief = join(repoRoot, 'reference', 'Provian_One_Pager')
+const source = readFileSync(brief + '.md')
+const pdf = readFileSync(brief + '.pdf')
+const sourceHash = createHash('sha256').update(source).digest('hex')
+if (!pdf.includes(`source-sha256=${sourceHash}`)) {
+  throw new Error('Regenerate the brief with python3 ../scripts/generate-one-pager.py before syncing.')
+}
+const briefDir = join(siteRoot, 'public', 'brief')
+mkdirSync(briefDir, { recursive: true })
+writeFileSync(join(briefDir, 'provian-one-pager.pdf'), pdf)
+writeFileSync(join(briefDir, 'provian-one-pager.md'), source)
 
 const manifest = []
 const synced = [] // { doc, raw } for llms.txt generation
