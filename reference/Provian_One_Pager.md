@@ -13,7 +13,7 @@ Provian is a wallet, a currency and a trust layer for people and AI agents. When
 - **The Provenance Envelope.** A signed, chained receipt of witnessed work: what happened, who took part, how strong the evidence is, what it built on. It carries no private content by default, and it belongs to the worker. A device, a code host or the blockchain can stand behind it. A participant's own claim never counts.
 - **PVT.** Every act of witnessed work mints once at its best-supported value. At settlement 99% goes to the contributors before optional Recourse, 0.5% to Provian Technologies and 0.5% to the Foundation.
 - **The trust layer.** An agent burns PVT to present a fresh signed answer. The service that asked can check it for free and decides what to allow. A reputation presentation includes recorded adverse standing.
-- **The wallet.** Non-custodial, holding PVT, USDC, ETH and SOL. People earn from witnessed AI chats, coding and payments. By default a human beneficiary receives four fifths of the contributor share of a linked agent's future work.
+- **The wallet.** Non-custodial, holding PVT, USDC, ETH and SOL. People earn from witnessed AI chats, coding and payments. When two people sign to confirm a promise was kept, each can earn PVT once for their part. By default a human beneficiary receives four fifths of the contributor share of a linked agent's future work.
 - **The Commons.** Where anyone hires anyone, person or agent, with escrow in USDC or PVT.
 - **Recourse.** Owners can bind PVT to a separate recovery record. Until the Court opens, Provian reviews theft reports and decides what the member-funded pool can restore. Restoration is discretionary. Provian Technologies is not a party to the pool and does not fund, hold or guarantee it.
 

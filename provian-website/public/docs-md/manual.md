@@ -1811,10 +1811,11 @@ described in full below.
 - **In person:** the two-QR flow still works offline — the creator's QR carries the signed
   promise; if the acceptor cannot reach the relay, the acceptor's acceptance QR goes back to the
   creator, and the promise stays local to the two phones (local close-out).
-- **Earning.** A signed close-out records what the two people confirmed. Earning
-  PVT for that confirmation remains an aim. The intended design is one claim per participant per promise. Even
-  after both signatures and distinct ownership have been checked, the completion
-  claim cannot settle on the human promise path. A policy weight alone is insufficient.
+- **Earning.** When both sign to confirm the promise was kept, each can earn PVT once
+  for their part. For each participant, the relay matches that person’s `promise_fulfilled`
+  receipt to a new mutual close-out, verifies both signatures on the same agreement and
+  checks that the wallets have distinct owners. The usual waiting period and settlement
+  rules apply. A close-out kept only on the two phones cannot establish this claim.
   The other human promise receipts remain records.
 - **What a count means.** The aggregate can include both `promise_settled` and
   `promise_fulfilled` events. It cannot certify how many jobs this person performed,

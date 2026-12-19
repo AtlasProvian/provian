@@ -150,6 +150,22 @@ export default async function LibraryDocPage({ params }: { params: Promise<{ slu
             {doc.title}
           </h1>
           <p className="mt-4 text-lg leading-8 text-text-secondary">{doc.description}</p>
+          {doc.slug === 'the-exponential-currency' && (
+            <p className="mt-3 text-text-secondary">
+              Technical companion ·{' '}
+              <Link href={`${route.library}/the-simplest-money/`} className="text-provian-blue-bright hover:underline">
+                The Simplest Money
+              </Link>
+            </p>
+          )}
+          {doc.slug === 'the-simplest-money' && (
+            <p className="mt-3 text-text-secondary">
+              A technical companion to{' '}
+              <Link href={`${route.library}/the-exponential-currency/`} className="text-provian-blue-bright hover:underline">
+                The Exponential Currency
+              </Link>
+            </p>
+          )}
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-text-muted">
             <span className="font-mono [overflow-wrap:anywhere]">{doc.sourcePath}</span>
             <span>{doc.sizeKB} KB</span>

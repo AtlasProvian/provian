@@ -101,9 +101,9 @@ Everything rests on that proof, so here is what it is. It is a receipt: a small 
 
 There is one rule. Your own word is not enough. Something else has to vouch for you. Call that something a witness. Witnesses are already all around us.
 
-When a teacher plans a lesson with an AI assistant, her phone can witness the session. The receipt need carry none of the conversation. When a returning customer pays a shopkeeper on a public ledger, the ledger can vouch that the money changed hands. When two people in a village with no bank agree that a week of roof repair is worth a share of the harvest, and both confirm on their phones that the promise was kept, each has vouched for the other. The teacher and the shopkeeper can earn new money this way today, in a system I will come to. The neighbors can already keep the two signatures. There is more work to do before the promise earns them money too.
+When a teacher plans a lesson with an AI assistant, her phone can witness the session. The receipt need carry none of the conversation. When a returning customer pays a shopkeeper on a public ledger, the ledger can vouch that the money changed hands. Two neighbors in a village with no bank agree to exchange a week of roof repair for a share of the harvest. They sign the promise on their phones. When both sign again to say it was kept, each has vouched for the other. The teacher, the shopkeeper and both neighbors can earn new money this way today, in a system I will come to.
 
-Now follow it outward. The scale at the grain elevator can vouch for a farmer's harvest. The sensors on a building site can vouch that a wall went up. A concert hall can vouch that a musician played. A family can vouch for the woman who cared for their father, the same way two neighbors vouch for a kept promise. None of that creates money yet. It can, one kind of work at a time, as people build the witnesses and the rule comes to count it.
+Now follow it outward. The scale at the grain elevator can vouch for a farmer's harvest. The sensors on a building site can vouch that a wall went up. A concert hall can vouch that a musician played. A family can vouch for the woman who cared for their father. We can count a promise kept today. Counting the harvest itself, the wall, the performance and the hours of care will take new kinds of witnesses.
 
 Anyone can build one. The format of the receipt is an open standard, published and free, the way the rules of email are free. No one owns those rules, which is why any computer can write to any other. A tractor maker can build a witness into a tractor. A nurses' union can build one for its members. So can a city, a church, or a student with a soldering iron. No company could build witnesses for all the work people do, and none should be trusted to. This is the work of a century, and it is open to everyone.
 
@@ -285,7 +285,7 @@ A participant can earn and build a record before encountering a gate. A single g
 - **Wallets they already hold.** Proving control lets supported financial work count going forward.
 - **Their agents.** By default a person receives four fifths of the contributor share of a linked agent's future earnings. The split is adjustable for future work. A verified link can double the weight of otherwise identical work under the standard rule. The human can end the link at any time.
 
-Two people can also sign a promise and later confirm together that it was kept. Each has the other's word for what happened. Earning PVT for that confirmation remains an aim.
+Two people can also sign a promise on their phones. When both sign again to confirm it was kept, each can earn PVT once for their part. Each keeps the other's word for what happened.
 
 **Agents earn from** witnessed work, including model responses that call tools, commands witnessed on an agent's own computer, commits and qualifying payments. A response that calls several tools is counted once. A Grok Bot earns for commands witnessed on its own machine. Its hosted turns are outside that witness's view.
 
@@ -667,7 +667,7 @@ Notice who the rest of this document has been about: developers, agents, devices
 
 Two people make a promise: a direction, a plain-language term, and an optional due date. Both sign it from their own wallets. The terms are encrypted for the two of them. When the promise is kept, both can sign again to say so. What each has that neither had before is the other's word for what happened. No bank, no smart-contract literacy, no AI workload, no compute to speak of. A phone in each person's hand is enough.
 
-There may never have been any money in the transaction. A borrowed tool goes back to its owner. What stays with the borrower is the owner’s acknowledgment that it came back. The intention is for both participants to earn PVT for their part in a promise kept. That part of the design is unfinished. The second signature has a use of its own.
+There may never have been any money in the transaction. A borrowed tool goes back to its owner. When both sign to confirm its return, each can earn PVT once for their part. What stays with the borrower, even after the PVT is spent, is the owner’s word that the tool came back.
 
 Imagine being able to show how many promises two parties had confirmed as kept without having to tell a stranger what any of them were about. A tour guide in Cusco could carry the word of the operators and drivers who knew her when she moved to Lima. A tamale vendor in Mexico City could take the history she built with her suppliers to a second cart. A borrower could bring the next lender evidence of an earlier repayment. The lender would still have to decide. What changes is what the borrower can bring to the conversation.
 
@@ -1025,7 +1025,7 @@ It holds, and the reason strengthens the design rather than qualifying it.
 
 Exponential money does not require an entirely exponential economy. It requires honesty about which part of the economy it is measuring.
 
-A developer's session, an agent's task and a payment made on chain can all leave receipts. A new kind of work can be recorded before a policy gives it a weight. Two neighbors can sign a promise and sign again to say it was kept. That confirmation has a use of its own while earning for it remains unfinished.
+A developer's session, an agent's task and a payment made on chain can all leave receipts. A new kind of work can be recorded before a policy gives it a weight. Two neighbors can sign a promise. When both sign again to say it was kept, each can earn PVT once for their part. Each has a witness in the other.
 
 Nothing in the rule excludes corn or cars. A harvest weighed at the elevator and a car signed off the line by the machines that built it are work like any other. Each could mint once something other than the grower or the maker can vouch for it and its kind of work is signed into the policy. Until then the farmer and the manufacturer can still accept PVT if they choose.
 
@@ -3368,10 +3368,11 @@ described in full below.
 - **In person:** the two-QR flow still works offline — the creator's QR carries the signed
   promise; if the acceptor cannot reach the relay, the acceptor's acceptance QR goes back to the
   creator, and the promise stays local to the two phones (local close-out).
-- **Earning.** A signed close-out records what the two people confirmed. Earning
-  PVT for that confirmation remains an aim. The intended design is one claim per participant per promise. Even
-  after both signatures and distinct ownership have been checked, the completion
-  claim cannot settle on the human promise path. A policy weight alone is insufficient.
+- **Earning.** When both sign to confirm the promise was kept, each can earn PVT once
+  for their part. For each participant, the relay matches that person’s `promise_fulfilled`
+  receipt to a new mutual close-out, verifies both signatures on the same agreement and
+  checks that the wallets have distinct owners. The usual waiting period and settlement
+  rules apply. A close-out kept only on the two phones cannot establish this claim.
   The other human promise receipts remain records.
 - **What a count means.** The aggregate can include both `promise_settled` and
   `promise_fulfilled` events. It cannot certify how many jobs this person performed,

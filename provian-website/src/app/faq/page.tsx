@@ -60,7 +60,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       },
       {
         q: 'What happens when two people keep a promise?',
-        a: 'Both can sign the agreement on their phones and sign again to confirm it was kept. Each has the other’s acknowledgment. The terms are encrypted for the two of them. Earning PVT for that confirmation is still to come.',
+        a: 'They sign the agreement on their phones. The terms are encrypted for the two of them. When both sign again to confirm the promise was kept, each can earn PVT once for their part. Each keeps the other’s signed acknowledgment.',
       },
       {
         q: 'Who decides how much an act of work mints?',

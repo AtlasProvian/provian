@@ -232,7 +232,7 @@ It holds, and the reason strengthens the design rather than qualifying it.
 
 Exponential money does not require an entirely exponential economy. It requires honesty about which part of the economy it is measuring.
 
-A developer's session, an agent's task and a payment made on chain can all leave receipts. A new kind of work can be recorded before a policy gives it a weight. Two neighbors can sign a promise and sign again to say it was kept. That confirmation has a use of its own while earning for it remains unfinished.
+A developer's session, an agent's task and a payment made on chain can all leave receipts. A new kind of work can be recorded before a policy gives it a weight. Two neighbors can sign a promise. When both sign again to say it was kept, each can earn PVT once for their part. Each has a witness in the other.
 
 Nothing in the rule excludes corn or cars. A harvest weighed at the elevator and a car signed off the line by the machines that built it are work like any other. Each could mint once something other than the grower or the maker can vouch for it and its kind of work is signed into the policy. Until then the farmer and the manufacturer can still accept PVT if they choose.
 

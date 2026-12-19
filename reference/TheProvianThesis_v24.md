@@ -308,7 +308,7 @@ Notice who the rest of this document has been about: developers, agents, devices
 
 Two people make a promise: a direction, a plain-language term, and an optional due date. Both sign it from their own wallets. The terms are encrypted for the two of them. When the promise is kept, both can sign again to say so. What each has that neither had before is the other's word for what happened. No bank, no smart-contract literacy, no AI workload, no compute to speak of. A phone in each person's hand is enough.
 
-There may never have been any money in the transaction. A borrowed tool goes back to its owner. What stays with the borrower is the owner’s acknowledgment that it came back. The intention is for both participants to earn PVT for their part in a promise kept. That part of the design is unfinished. The second signature has a use of its own.
+There may never have been any money in the transaction. A borrowed tool goes back to its owner. When both sign to confirm its return, each can earn PVT once for their part. What stays with the borrower, even after the PVT is spent, is the owner’s word that the tool came back.
 
 Imagine being able to show how many promises two parties had confirmed as kept without having to tell a stranger what any of them were about. A tour guide in Cusco could carry the word of the operators and drivers who knew her when she moved to Lima. A tamale vendor in Mexico City could take the history she built with her suppliers to a second cart. A borrower could bring the next lender evidence of an earlier repayment. The lender would still have to decide. What changes is what the borrower can bring to the conversation.
 

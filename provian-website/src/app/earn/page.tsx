@@ -44,7 +44,7 @@ const groups: Group[] = [
       {
         name: 'Promises',
         receipt: 'A signed record of an agreement.',
-        body: 'Agree on what each of you will do. With two phones and a QR code you can sign the promise even offline. The terms are encrypted so only the two of you can read them. Both parties can sign again to confirm fulfillment. That confirmation does not currently earn PVT.',
+        body: 'Agree on what each of you will do and sign the promise on your phones. Only the two of you can read the terms. When you both sign again to confirm the promise was kept, each of you can earn PVT once for your part. You can also use a QR code offline to keep a private record on the two phones.',
       },
       {
         name: 'The Commons',

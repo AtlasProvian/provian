@@ -2,12 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { route } from '@/lib/routes'
-import manifest from '@/data/docsManifest.json'
+import { ReadingPaths, references } from '@/components/ReadingPaths'
 
 export const metadata: Metadata = {
   title: 'Library | Provian',
   description:
-    'The Provian Library: the essay Money Needs a Moonshot, the purpose, the Executive Summary, the Thesis, The Exponential Currency, The Simplest Money, the Founding Statement, the Network Constitution, and the technical references.',
+    'Choose a question about AI, money or trust. Read the founder’s account, explore the economics or find the rules and technical references for building on Provian.',
 }
 
 interface DocEntry {
@@ -21,15 +21,13 @@ interface DocEntry {
   sizeKB: number
 }
 
-// The published Library is set in scripts/sync-docs.mjs (the one
-// list; this page renders whatever docsManifest.json holds, in its order).
-const library = manifest.docs as DocEntry[]
+const library = references as DocEntry[]
 
 const GROUPS: { key: string; title: string; blurb: string }[] = [
   {
     key: 'why',
-    title: 'Why Provian',
-    blurb: 'What if money began with the person or machine that did the work? These essays follow that question from the first receipt to the economy it could create.',
+    title: 'Overview and rules',
+    blurb: 'See how Provian works in brief, or read the founding rules that govern the network.',
   },
   {
     key: 'build',
@@ -50,10 +48,12 @@ export default function LibraryPage() {
             The Provian <span className="gradient-text">Library.</span>
           </h1>
           <p className="mt-8 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Start with the Executive Summary for how it works, or the Founding Statement for why.
-            The Thesis follows the argument from a single receipt to an economy of people and
-            machines. Every document is also available as Markdown.
+            Start with the question that brought you here. For a short overview, read the{' '}
+            <Link href={`${route.library}/executive-summary/`} className="text-provian-blue-bright hover:underline">
+              Executive Summary
+            </Link>.
           </p>
+          <ReadingPaths />
         </div>
       </section>
 
@@ -71,8 +71,11 @@ export default function LibraryPage() {
             <div className="mx-auto max-w-7xl">
               <div className="grid gap-10 lg:grid-cols-[0.85fr_1.15fr]">
                 <div className="lg:sticky lg:top-28 lg:self-start">
-                  <p className="eyebrow">{group.title}</p>
+                  <h2 className="eyebrow">{group.title}</h2>
                   <p className="mt-6 leading-8 text-text-secondary">{group.blurb}</p>
+                  {group.key === 'why' && (
+                    <p className="mt-3 text-sm text-text-muted">Every document is also available as Markdown.</p>
+                  )}
                 </div>
                 <div className="grid gap-4">
                   {docs.map((doc) => {

@@ -27,7 +27,7 @@ const institutions: { name: string; body: string; upcoming?: boolean }[] = [
   },
   {
     name: 'Escrow',
-    body: 'Escrow holds the hirer’s USDC or PVT until payment is released. Every job on the board uses it. On a PVT escrow the 0.5% fee is burned. Two people can also record a promise without opening a job. Both can sign to confirm that it was kept. That confirmation does not currently earn PVT.',
+    body: 'Escrow holds the hirer’s USDC or PVT until payment is released. Every job on the board uses it. On a PVT escrow the 0.5% fee is burned. Two people can also sign a promise on their phones without opening a job or putting money in escrow. When both sign again to confirm it was kept, each can earn PVT once for their part.',
   },
   {
     name: 'Disputes',

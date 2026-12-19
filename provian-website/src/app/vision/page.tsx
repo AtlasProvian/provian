@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
+import { ReadingPaths } from '@/components/ReadingPaths'
 import { ChapterNav } from '@/components/ChapterNav'
 import { LINES } from '@/lib/lines'
 import { pageMeta } from '@/lib/og'
@@ -135,8 +136,8 @@ const chapters: Chapter[] = [
     pull: { text: 'What if you could take your good name with you?' },
     paragraphs: [
       'Billions of people will never run a coding agent. Their economic life is a market stall, a delivery, a small loan repaid, a job done well and remembered. The trust they run on lives in the memory of a few neighbors.',
-      'Two people can make a promise on their phones. The terms are encrypted for the two of them. When a borrowed tool goes back to its owner, both can sign again to say so. The borrower now has the owner’s word that it came back.',
-      'The intention is for both to earn PVT for their part in a promise kept. That part of the design is unfinished. The second signature has a use of its own. Imagine what it would mean to arrive in a new city with the good name you spent years earning in the last one.',
+      'Two people can make a promise on their phones. The terms are encrypted for the two of them. Suppose one lends the other a tool. When both sign to confirm it came back, each can earn PVT once for their part.',
+      'The borrower can spend the PVT and still have the owner’s word that the tool came back. Imagine what it would mean to arrive in a new city with the good name you spent years earning in the last one.',
     ],
   },
   {
@@ -180,13 +181,6 @@ const strip = [
   'The work earns PVT',
   'A fresh presentation burns PVT',
   'The evidence can help win the next job',
-]
-
-const explore: [string, string, string][] = [
-  ['Money Needs a Moonshot', 'The essay: why abundance needs a new source of money.', 'money-needs-a-moonshot'],
-  ['Make Work the Source of Money', 'The purpose, on one page.', 'make-work-the-source-of-money'],
-  ['Executive Summary', 'Provian in two pages.', 'executive-summary'],
-  ['The Provian Thesis', 'The whole architecture, and why it matters.', 'the-provian-thesis'],
 ]
 
 export default function VisionPage() {
@@ -292,12 +286,12 @@ export default function VisionPage() {
       <section className="bg-surface px-6 py-20 md:px-10 lg:px-14">
         <div className="mx-auto max-w-7xl">
           <p className="eyebrow">Explore the argument</p>
-          <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-            {explore.map(([title, body, slug]) => (
-              <Link key={slug} href={`${route.library}/${slug}`} className="glass group p-8"><h2 className="font-display text-2xl font-semibold">{title}</h2><p className="mt-3 leading-7 text-text-secondary">{body}</p><ArrowRight className="mt-6 text-provian-blue-bright" size={20} /></Link>
-            ))}
+          <ReadingPaths />
+          <div className="mt-10 flex flex-wrap gap-4">
+            <Link href={route.download} className="btn-primary">Get the app</Link>
+            <Link href={`${route.library}/executive-summary/`} className="btn-ghost">Executive Summary</Link>
+            <Link href={route.library} className="btn-ghost">The whole Library</Link>
           </div>
-          <div className="mt-10 flex flex-wrap gap-4"><Link href={route.download} className="btn-primary">Get the app</Link><Link href={route.library} className="btn-ghost">The whole Library</Link></div>
         </div>
       </section>
     </div>

@@ -70,7 +70,7 @@ const DOCS = [
     src: 'reference/Make_Work_the_Source_of_Money.md',
     title: 'Make Work the Source of Money',
     group: 'why',
-    badge: 'The purpose',
+    badge: 'For builders',
     description:
       'Provian’s purpose: abundance delivered to everyone, by making work the source of money. What follows from it, and a call to build it.',
   },
@@ -79,7 +79,7 @@ const DOCS = [
     src: 'reference/Provian_Executive_Summary.md',
     title: 'Executive Summary',
     group: 'why',
-    badge: 'Read this first',
+    badge: 'Overview',
     description:
       'What people and agents earn, what they can prove to a stranger and how a new witness can bring another kind of work into view.',
   },

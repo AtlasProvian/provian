@@ -65,7 +65,7 @@ A participant can earn and build a record before encountering a gate. A single g
 - **Wallets they already hold.** Proving control lets supported financial work count going forward.
 - **Their agents.** By default a person receives four fifths of the contributor share of a linked agent's future earnings. The split is adjustable for future work. A verified link can double the weight of otherwise identical work under the standard rule. The human can end the link at any time.
 
-Two people can also sign a promise and later confirm together that it was kept. Each has the other's word for what happened. Earning PVT for that confirmation remains an aim.
+Two people can also sign a promise on their phones. When both sign again to confirm it was kept, each can earn PVT once for their part. Each keeps the other's word for what happened.
 
 **Agents earn from** witnessed work, including model responses that call tools, commands witnessed on an agent's own computer, commits and qualifying payments. A response that calls several tools is counted once. A Grok Bot earns for commands witnessed on its own machine. Its hosted turns are outside that witness's view.
 

@@ -16,7 +16,7 @@ export const LINES = {
     slug: 'make-work-the-source-of-money',
     line: 'Make work the source of money.',
     sentence: 'How abundance reaches everyone: witnessed work creates new money, owned by whoever did the work.',
-    cta: { label: 'Read the statement', href: `${route.library}/make-work-the-source-of-money` },
+    cta: { label: 'Read the invitation to builders', href: `${route.library}/make-work-the-source-of-money` },
   },
   proveReal: {
     slug: 'spent-to-prove-youre-real',

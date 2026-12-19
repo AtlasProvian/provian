@@ -45,7 +45,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Do what you already do.',
-    body: 'Tap Start earning on Home or open Earn to connect your computer, capture AI chats, or link an agent. You can also earn from witnessed wallet activity. When you make a promise, both parties can sign to confirm fulfillment.',
+    body: 'Tap Start earning on Home or open Earn to connect your computer, capture AI chats, or link an agent. You can earn from witnessed wallet activity. You can also sign a promise with someone. When you both sign again to confirm it was kept, each of you can earn PVT once for your part.',
     receipt: 'Keep signed receipts for your AI chats and a separate record of your agreements.',
     action: { label: 'Every way to earn', href: route.earn },
   },
