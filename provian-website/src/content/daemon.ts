@@ -22,15 +22,15 @@ export interface DaemonSection {
 export const DAEMON_META = {
   title: 'Desktop App | Provian',
   description:
-    'The Provian desktop app is a small background program that witnesses the work your computer already does and turns it into receipts you own. Only signed metadata ever leaves your machine.',
+    'The Provian desktop app is a small background program that witnesses the work your computer already does and turns it into receipts you own. Learn what the observer can read and what a signed receipt contains.',
 } as const
 
 export const DAEMON_HERO = {
   eyebrow: 'The desktop app',
   heading: 'Your computer already does the work.',
-  lede: 'The Provian desktop app is a small program that runs in the background and witnesses the work your computer already does. Each session leaves a receipt you own, and each receipt mints PVT once, at the value its evidence supports. Nothing you write or make ever leaves your computer: only signed metadata does.',
+  lede: 'The desktop app runs in the background and witnesses work on your computer. When you commit a change to a project, for example, it can record that fact without putting your code on the receipt. Each act of work earns PVT, Provian’s currency, once at the value its evidence supports.',
   aside:
-    'It witnesses that you worked, never what you wrote. Content stays home; proof travels.',
+    'A witness can see more than it puts on a receipt.',
 } as const
 
 export type DaemonWitnessIcon = 'GitBranch' | 'Sparkles' | 'Cpu'
@@ -51,23 +51,23 @@ export const DAEMON_WITNESSES: readonly DaemonWitness[] = [
   {
     icon: 'GitBranch',
     title: 'Coding sessions',
-    body: 'Every local commit is witnessed as you make it: files changed, lines added, nothing more. Pair it with the GitHub, GitLab, or Bitbucket connector and a commit seen by both mints once, at the better-supported value.',
+    body: 'When you commit code, the observer records facts such as how many files changed. Connect GitHub, GitLab or Bitbucket and the code host can confirm that the commit arrived. The same commit mints once at the better-supported value.',
     aside: 'Money finally grows on worktrees.',
   },
   {
     icon: 'Sparkles',
     title: 'AI sessions',
-    body: 'AI chats and model calls on your computer leave receipts: how much and how long, never what you said or what came back.',
+    body: 'The receipt for a witnessed chat can show how long it lasted. Your AI provider sees the request. The conversation stays out of the receipt.',
   },
   {
     icon: 'Cpu',
     title: 'Compute sessions',
-    body: 'Background compute is witnessed too: how long and how much, never what ran. Each session mints once; a session with no output is recorded without a mint, and replays mint nothing.',
+    body: 'When your computer runs a job in the background, the observer can measure the work. A session with output mints once. A session with no output keeps the record in sequence and mints nothing. Replaying it earns nothing.',
   },
   {
     icon: 'Sparkles',
     title: 'Model turns',
-    body: 'Each model response that calls a tool, even one that errors, in Claude Code, Codex, Grok Build or any other coding tool, leaves one receipt that mints to you at 100%; responses with no tool call do not mint. Your commits keep minting too, and a commit’s receipt lists the AI turns that produced it. Tools that save the AI provider’s own responses need no setup. Each program has one witness: the session files it already writes, or the local proxy if it writes none, or OpenTelemetry if neither applies. The receipt records the model and its token counts, never your prompts, code or results, and each turn mints once. On an agent’s computer the same turns mint to the agent; an agent on its own machine with none of those witnesses, such as one living on its own computer in the cloud, has each command it runs witnessed from the operating system, one receipt per command. Changing model, provider or sign-in keeps the witness.',
+    body: 'Suppose Claude Code, Codex, Grok Build or another coding tool calls three tools in one response. That is one turn and it mints once, even if a tool returns an error. A response without a tool call earns nothing here. A commit earns separately and lists the turns that led to it. The observer uses one source per program, starting with saved sessions, then a local proxy or OpenTelemetry where needed. On an agent’s own computer, if none of those sources is available, the operating system can witness individual commands. The agent earns for its own work. Changing models, providers or sign-in does not add another witness.',
   },
 ]
 
@@ -93,7 +93,7 @@ export const DAEMON_STEPS: readonly DaemonStep[] = [
   },
   {
     n: '02',
-    title: 'Paste it into a terminal on that computer',
+    title: 'Run the setup command on your computer',
     body: 'Copy the setup command from the pairing page and run it in Terminal on macOS or Linux, or PowerShell on Windows. The command starts the observer, and both screens show when the computer is connected. After your first proof arrives, open Earn to see it.',
     cmd: 'curl -fsSL https://provian.ai/install.sh | PROVIAN_SETUP_TOKEN=… sh',
   },
@@ -109,20 +109,20 @@ export interface InlineCodeSentence {
 export const DAEMON_FORGE_NOTE: InlineCodeSentence = {
   before: 'Working with GitHub, GitLab, or Bitbucket too? Run',
   code: 'connect-github',
-  after: 'from the registered machine, or connect straight from the app under Earn. GitLab (cloud or self-hosted) and Bitbucket connect from the app. A forge is a stronger witness than the machine alone, so connecting one raises what each commit earns.',
+  after: 'from the registered machine, or connect straight from the app under Earn. GitLab (cloud or self-hosted) and Bitbucket connect from the app. A code host can confirm that it received a commit. That extra evidence can raise what the commit earns.',
 }
 
 export const DAEMON_CUSTODY_SECTION: DaemonSection = {
   eyebrow: 'Custody',
-  heading: 'What leaves your computer, and what never does.',
+  heading: 'What can the observer see?',
 }
 
 export const DAEMON_CUSTODY_POINTS: readonly string[] = [
-  'The desktop app sends structural metadata and fingerprints, never code, prompts, file contents, or keystrokes.',
-  'It does not scan or index your files. It witnesses git commits, AI sessions, and agent activity only.',
-  'Receipts carry signed metadata only: counts, durations, and hashes.',
+  'To witness a tool call, the observer may read a session file. A local proxy sees the requests and replies it forwards. Your model provider receives the requests you send it.',
+  'The observer can see commands as they start on an agent’s computer when it uses the operating system as a witness.',
+  'The observer sends signed facts about the work, such as tool names, counts, durations and fingerprints. The receipt leaves out your prompts, code and results.',
   'The desktop app holds device credentials, never your wallet keys — those stay in the Provian app, encrypted on your phone.',
-  'It only witnesses. It never sits in the path of your work or your spending; if it stops, you keep working and simply stop earning receipts until it resumes.',
+  'The observer records work. It has no authority to approve your spending. When it stops, it stops witnessing new work until it resumes.',
   'Remove the computer from the Provian app at any time. Removal is immediate and leaves its own receipt.',
 ]
 

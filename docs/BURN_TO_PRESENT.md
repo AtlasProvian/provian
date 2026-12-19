@@ -10,7 +10,7 @@ The ownership record, free restoration after a cryptographic break, and Recourse
 
 Burn-to-present is the foundational trust burn: an agent destroys PVT to produce a signed presentation for a named counterparty. The counterparty decides what that proof establishes and when it needs another. Most of these relationships can begin outside Provian, without an account or registration with Provian. The human app provides the same mechanism on-device.
 
-It is also the plainest answer to what PVT is for. Provian sets no price for PVT and makes no claim about what it will buy outside the network, and the currency needs neither to be useful. When anything can be faked, a presentation is how an agent proves it is real, and PVT, minted only from witnessed work, is the only thing a presentation can be paid for in.
+PVT has a use before anyone agrees to accept it outside the network. Work earns PVT and a fresh presentation burns it. A participant can make that presentation and still keep the history of having earned the money. Provian sets no price and makes no claim about what the unit will buy elsewhere.
 
 The optional Recourse Pool adds the largest standing burn: a monthly participation burn for every member, separate from the member contribution. A presentation proves witnessed history; a recovery commitment proves continuity of ownership. Neither can substitute for the other. This paper explains how those uses of earned money support relationships without promising a price or a favorable restoration determination.
 
@@ -20,7 +20,7 @@ Compute mints money; agents burn it to establish trust with counterparties. A pr
 
 Recourse Pool determinations enter the member's history. They cannot be erased to make a later restoration request look like a first one. A determination is evidence of the pool's decision and any executed transfer, not proof that a member's allegation was necessarily true. The pool is a member-funded risk-sharing arrangement with no contractual payment entitlement; restoration is discretionary under its published rule.
 
-Recourse membership carries the largest standing burn in the system: a monthly participation burn, earning or not, separate from the member's contribution to the pool from earnings. The burn destroys units, while the contribution holds them for restoration. Neither is a presentation ticket, and neither buys favorable standing or guarantees a determination. Both are set in the signed rule and can change prospectively. Provian receives no contribution or surplus.
+Recourse membership carries a monthly participation burn whether the member earned that month or not. A separate contribution from earnings, or a flat contribution in a month without earnings, goes to the member-funded pool. The signed rule sets the amounts. Until the Court opens, Provian reviews theft reports and decides what PVT the pool can restore. Restoration is discretionary. Provian Technologies is not a party to the pool and does not fund, hold or guarantee it.
 
 ## The idea in one paragraph
 
@@ -378,6 +378,12 @@ Examples: `{ "field": "continuity.chain_depth", "op": "gte", "threshold": 100 }`
 `{ "field": "money.witnessed_payment_volume_usd_365d", "op": "gte", "threshold": 1000 }`,
 `{ "field": "standing.adverse_events", "op": "in", "set": [0] }`.
 
+The fourth example establishes a human beneficiary link. A negative answer to that
+equality means no such link for the record being checked. An omitted answer establishes
+neither condition. Check what the predicate actually distinguishes. A condition that
+both values satisfy proves nothing about which one was present. A link alone cannot
+identify an operator, a guarantor or the party who authorized this request.
+
 ## Named disclosure — beyond yes/no
 
 **Why it exists.** Metadata is the floor of an envelope, not its ceiling, and the ceiling is for
@@ -416,7 +422,7 @@ Predicates answer questions about the record as a whole. A signed challenge may 
   is disclosed without election; the floor stays metadata (`pe_id`, `pe_hash`, `action_type`,
   `timestamp`, and the relay-derived witness — `{kind: hardware|chain|device, scheme?, issuer?,
   signer?, measurement?, region?, ref?}`); a declined request verifies as declined and the gate
-  decides; Standing is always present regardless.
+  decides; Standing always accompanies a reputation presentation. The PE-fact tier proves particular receipts and has no such requirement.
 - **Verifiers check the record, not the claim.** Every disclosed record travels with its two-hop
   proof (`disclosure_proofs[]`, act → `acts_root` → the anchored root on Base); the relay's verify
   and the SDK/CLI/MCP verifiers refuse a record whose hash, fields, artifacts, fact tier or chain
@@ -453,6 +459,11 @@ their regexes, windows, and the predicate-only fields — is served public at
 | Composition | `composition.model_families`, `.environment_classes`, `.attested_regions`, `.measurements`, `.attested_issuers`; `composition.model.<family>`, `.env.<class>`, `.region.<coarse>`, `.measurement.<digest>` (digest like `sha384:<hex>`), `.issuer.<fingerprint>` (the sha256 of the pinned root an admitted hardware report chained to — one of the roots listed under `hardware.schemes`) |
 | Presentations | `presentations.produced`, `presentations.produced_recent` (rolling 30 × 24 h) — produced only; there is no verified count |
 | Actor | `actor.is_agent` (1 agent, 0 human) |
+
+A historical approval count says nothing about authorization of this request. Likewise,
+a count of promise events can include settlements and confirmations. It does not certify
+a number of completed jobs by the presenter. Historical measurements describe the
+witnessed past. The receiving service can request evidence specific to the current act.
 
 **What counts toward Standing.** Each adverse event counts once, on the party at fault. A Court
 verdict counts on the losing party and a promise default on the borrower. A bond slash is one
@@ -680,14 +691,56 @@ payload outside the JWS; verifiers read the payload from the JWS, and any disclo
 along). A gate verifies the request signature under the bound key, checks the thumbprint against
 the presentation, and after an allow opens a window keyed by that key, when it has a fresh standing
 feed and the presentation carries a standing handle (otherwise it admits that request and opens no
-window): later requests in the window need only the signature, so a copied session identifier
-alone gets nothing. A gate that already decided the same token (because it also arrived at the
+window): later requests must still be signed and satisfy the applicable policy. A copied session identifier
+alone confers no access. A gate that already decided the same token (because it also arrived at the
 challenge's return address) uses that decision for the signed request instead of deciding again,
 so the presentation is spent once. A request with no presentation and no live window
 gets `401` with a signed challenge in `WWW-Authenticate: Provian challenge=…`, or `402` with the
 x402 payment requirements and `extensions["provian-presentation"].challenge` when the resource is
 also paid. The SDK's `signedFetch` answers both in one retry: it presents once, binding the
 request key, and retries the request signed by that key.
+
+### Acting for a person or an organization
+
+A service integrating the reference gate library can select the following checks
+independently. The standalone HTTP example leaves them off. The service chooses
+the keys it trusts and what each can establish. It can consider a record of work
+when deciding how much capacity to offer an agent. Before letting that agent consume
+a company's allocation, it can ask who operates the agent and who granted the authority
+to use that allocation. A person or an organization can fill either role. The human
+beneficiary fact concerns earnings alone.
+
+Delegation is optional. Where authority is required, check the grantor, the agent
+receiving the grant, the intended recipient of the request, the resource, the allowed
+actions, the expiry and the source of revocation status. A further grant requires
+express permission at the preceding step. Its scope must fit within every grant it
+depends on. The final delegate must be the key signing the request.
+
+A short session can spare repeated presentations. It cannot extend a grant. Check
+every necessary link before admission and again at dispatch, even on a session
+hit. The receiver checks expiry against its clock. It learns of an earlier
+withdrawal from its chosen source of status. A cached signed answer can lag until
+refreshed. Refuse use on expiry, on evidence of withdrawal or when required
+status is unavailable, unknown or stale. If immediate withdrawal matters, read
+authoritative status at use. A fresh standing feed cannot supply that answer.
+
+These checks use separate evidence bound to the request. The additional challenge
+and delegation carry no extra burn. Any required human approval still applies.
+
+### Current software and settings
+
+A receiver can require a fresh observation of the software, tools or settings that
+matter for an action. It decides what must be observed and how recent that evidence
+must be. Check the independent witness, the observation and its binding to the
+challenge, request key and action. Recheck before admission and again at dispatch.
+If a worker executes later, check again there or require the same exact version.
+If the observation is missing, stale or mismatched, do not proceed on that basis.
+A new report cannot change what an earlier witness saw.
+
+Suppose an agent has authority to submit a build for testing until noon. A request
+at 11:59 may pass. A request to distribute the build exceeds the grant even at
+11:59. At noon the grant can support neither request. Evidence of which build was
+tested remains useful long after noon.
 
 ## Gate-written approvals
 
@@ -702,7 +755,9 @@ phone re-verifies the gate's signature, shows the gate's text and its verified d
 wallet. A gate may require two approvers. The gate reads a Provian-signed receipt at
 `GET /v1/approvals/:request_id/receipt?action_sha256=…` (typ `provian-approval-receipt+jwt`),
 recomputes `action_sha256` from the action it is about to run, checks every approver's signature
-and the count, and executes only on a match.
+and the count, and permits the integration to apply the approved action once.
+A substituted file needs its own approval. The approval cannot open a reusable session.
+A separate witness is needed to establish whether the action actually ran.
 
 ## The standing feed
 
@@ -1000,10 +1055,8 @@ aggregate.
 
 ## Why this is the trust layer
 
-C2PA, verifiable credentials, and attestations each sign *a claim*. Burn-to-present
-binds a claim to a **costly, irreversible act by the claimant, addressed to a
-specific verifier, at a specific moment**, verifiable by anyone with no Provian account. The
-burn is what makes a Provian reputation expensive to fake and a rail commitment
-expensive to walk into dishonestly — and the event-based invalidation is what keeps
-a standing you presented from outliving the standing itself. That is the difference
-between signing a sentence and staking on it.
+A presentation makes a claim costly to produce and inexpensive to check. The
+evidence behind it determines what a receiver can learn. The receiver decides
+what that evidence is worth for this action, whether it needs a current grant or
+a current observation, and how long it may rely on the decision. The contributor
+keeps the history. The receiver keeps responsibility for what it lets through.

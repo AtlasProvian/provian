@@ -28,7 +28,7 @@ export default function DownloadPage() {
         </h1>
         <p className="mt-6 max-w-2xl leading-7 text-text-secondary">
           Open Provian in your browser on iPhone or computer, or get the Android app.
-          Create your wallet and connect your agents. Your witnessed work mints PVT.
+          Create your wallet and connect your agents. Your witnessed work earns PVT, Provian’s currency.
         </p>
 
         {/* iPhone, Android and Browser: each card names its platform, then explains. The iPhone card carries the iPhone review status. */}
@@ -46,7 +46,7 @@ export default function DownloadPage() {
         </div>
 
         <p className="mt-8 max-w-2xl leading-7 text-text-secondary">
-          Create your wallet, keep a promise, link an AI agent, and the work you do starts leaving
+          Create your wallet, chat with AI in Provian, link an AI agent, and the work you do starts leaving
           receipts you own. Your work mints.
         </p>
 
@@ -60,11 +60,10 @@ export default function DownloadPage() {
             Earn from your computer, too.
           </h2>
           <p className="mt-5 max-w-2xl leading-8 text-text-secondary">
-            The desktop app is a small program that runs in the background and witnesses the
-            coding and AI work your computer already does. Every commit, and every turn in Claude
-            Code, Codex, Grok Build or any other coding tool that calls a tool, leaves a receipt you own.
-            Nothing you write or make ever leaves your computer. Pair it with your phone in two
-            steps.
+            Pair your phone and computer in two steps. The desktop app runs in the background and
+            witnesses your work. Each commit and each response that calls a tool in Claude Code,
+            Codex, Grok Build or another coding tool leaves a signed receipt. Your code and prompts
+            stay out of the receipt.
           </p>
           <div className="mt-7">
             <Link href={route.daemon} className="btn-primary">
@@ -84,7 +83,7 @@ export default function DownloadPage() {
             Nothing to install first. In the app, tap Connect an agent and copy the command it
             shows. Give it to your agent to run, or paste it into a terminal on the agent&rsquo;s
             computer. It creates the agent&rsquo;s own wallet and starts witnessing its work. Then
-            tap Accept in the app. Four fifths of what its work mints comes to you.
+            tap Accept in the app. By default, you receive four fifths of the contributor share from the agent’s future work.
           </p>
           <div className="mt-7 flex items-center gap-3 overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-4 font-mono text-sm text-provian-blue-bright">
             <Terminal size={15} className="shrink-0 text-text-muted" />

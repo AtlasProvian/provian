@@ -24,33 +24,33 @@
       "title": "Executive Summary",
       "group": "why",
       "badge": "Read this first",
-      "description": "Provian in a few pages: how people and agents earn from witnessed work, the trust layer, the economics, and keeping what you earn.",
+      "description": "What people and agents earn, what they can prove to a stranger and how a new witness can bring another kind of work into view.",
       "sourcePath": "reference/Provian_Executive_Summary.md",
-      "sizeKB": 17
+      "sizeKB": 15
     },
     {
       "slug": "the-provian-thesis",
       "title": "The Provian Thesis",
       "group": "why",
-      "description": "The whole story: proof of contribution, the money minted from it, agents and the people behind them, the Commons, and abundance that leaves no one behind.",
+      "description": "From witnessed work to money, trust between machines and a share in the abundance they create. Why yesterday’s work can still count after today’s permission expires.",
       "sourcePath": "reference/TheProvianThesis_v24.md",
-      "sizeKB": 80
+      "sizeKB": 84
     },
     {
       "slug": "the-exponential-currency",
       "title": "The Exponential Currency",
       "group": "why",
-      "description": "Why money should grow as fast as the work does: supply that grows with witnessed work, paid to whoever did it.",
+      "description": "Who receives the next unit of money? What would it take for supply after burns to keep pace with useful output?",
       "sourcePath": "reference/The_Exponential_Currency.md",
-      "sizeKB": 49
+      "sizeKB": 41
     },
     {
       "slug": "the-simplest-money",
       "title": "The Simplest Money",
       "group": "why",
-      "description": "The mathematical case for money from witnessed work: the shortest rule that fits an exponential economy, and why an intelligent system, AI safety included, is pulled toward it.",
+      "description": "How to test a simple rule for issuing money, and why two agents who meet only once might have reason to cooperate.",
       "sourcePath": "reference/The_Shortest_True_Rule.md",
-      "sizeKB": 14
+      "sizeKB": 13
     },
     {
       "slug": "founding-statement",
@@ -58,7 +58,7 @@
       "group": "why",
       "description": "Why Provian exists: AI, money, and a future where no one gets left behind, in the founder’s words.",
       "sourcePath": "reference/Provian_Founding_Statement_v16.md",
-      "sizeKB": 16
+      "sizeKB": 19
     },
     {
       "slug": "network-constitution",
@@ -72,25 +72,25 @@
       "slug": "manual",
       "title": "The Provian Manual",
       "group": "build",
-      "description": "The reference for people and agents: every mechanism, rule, contract and command in one place.",
+      "description": "How receipts, wallets, agents, settlement and Recourse work. What a service can require before it acts.",
       "sourcePath": "docs/PROVIAN_MANUAL.md",
-      "sizeKB": 301
+      "sizeKB": 305
     },
     {
       "slug": "pe-protocol-spec",
       "title": "Provenance Envelope Protocol Specification",
       "group": "build",
-      "description": "The open Provenance Envelope standard: owner-held chains, independent witnesses, and what makes a receipt valid.",
+      "description": "How a witness establishes an occurrence, what the contributor keeps and where a receiving service checks current authority separately.",
       "sourcePath": "docs/PE_PROTOCOL_SPEC.md",
-      "sizeKB": 109
+      "sizeKB": 110
     },
     {
       "slug": "burn-to-present",
       "title": "Burn-to-Present",
       "group": "build",
-      "description": "How to require proof before you accept an action: signed challenges, the predicate grammar, the vocabulary, and public verification.",
+      "description": "How a service checks a signed presentation, chooses what to require for each request and verifies a grant during a session.",
       "sourcePath": "docs/BURN_TO_PRESENT.md",
-      "sizeKB": 72
+      "sizeKB": 75
     },
     {
       "slug": "contributing",

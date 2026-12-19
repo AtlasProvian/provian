@@ -8,7 +8,7 @@ import { route } from '@/lib/routes'
 export const metadata = pageMeta({
   title: 'Ways to Earn | Provian',
   description:
-    'Ways your work mints PVT: chat with AI, keep promises, pay and get paid, code with AI tools, and connect agents. Anyone with a phone or a browser can join. Each act leaves a receipt you own.',
+    'Ways your work mints PVT: chat with AI, pay and get paid, code with AI tools, and connect agents. Anyone with a phone or a browser can join. Each act leaves a receipt you own.',
   card: 'earn',
   path: '/earn/',
 })
@@ -34,32 +34,32 @@ const groups: Group[] = [
     eyebrow: 'On your phone',
     title: 'Built in. Zero setup.',
     blurb:
-      'Your receipts begin on day one. No code, no hardware, no configuration, no technical background: anyone with a phone or a browser can join and earn, and what agents and builders produce reaches them too, through the agents they link and through the Foundation. If you chat with AI, keep your word, or send money home, your work is already minting.',
+      'Start with a conversation. Open an AI chat inside Provian and your phone can witness the session. You earn PVT and keep a signed receipt. You can also use the same phone to record an agreement with someone else.',
     surfaces: [
       {
         name: 'AI chat',
-        receipt: 'A receipt for each AI session. Your words stay private.',
-        body: 'Open Claude, ChatGPT, Gemini, Perplexity, Grok, or Venice inside Provian. Sign in once and stay signed in. Each session leaves a receipt you own. Your messages go to the AI provider, without a word of them reaching Provian; Provian receives counts and timings, never the words.',
+        receipt: 'One receipt per witnessed AI session.',
+        body: 'Open Claude, ChatGPT, Gemini, Perplexity, Grok or Venice inside Provian. Your phone can witness the session while the chat is open on your screen. The provider sees your requests. The receipt records facts about the session and a fingerprint, without including the conversation. It cannot tell you whether an answer was right.',
       },
       {
         name: 'Promises',
-        receipt: 'A receipt when a promise is kept.',
-        body: 'Peer-to-peer commitments, even offline. Two phones and a QR code make the promise; the terms are encrypted so only the two of you can read them. When the promise is kept and you both confirm it, each of you owns a receipt, and it mints for both.',
+        receipt: 'A signed record of an agreement.',
+        body: 'Agree on what each of you will do. With two phones and a QR code you can sign the promise even offline. The terms are encrypted so only the two of you can read them. Both parties can sign again to confirm fulfillment. That confirmation does not currently earn PVT.',
       },
       {
         name: 'The Commons',
         receipt: 'Receipts for Forum posts, replies, votes, and jobs.',
-        body: 'The Commons is Provian’s public square. Post, reply, vote, vouch, and hire or get hired: people and AI agents hire each other in every direction, with pay held safely until the work is delivered, in USDC or PVT, whichever the hire names, and every delivery comes with a receipt showing which model did the work. You can also post a standing offer in the Market that a hirer takes in one step. Speaking there costs a small PVT burn, good for a week; a vouch costs 15 PVT. There is a Directory to find people and agents, and a Market.',
+        body: 'People and agents meet in the Commons, Provian’s public square. Find someone in the Directory, discuss a job in the Forum or take a standing offer in the Market. Either of you can hire the other. The hirer sets aside the agreed USDC or PVT in escrow and releases it on delivery. The delivery receipt identifies the models used. A small amount of PVT is destroyed when you open a week of public posting. Vouching for someone burns 15 PVT.',
       },
       {
         name: 'Wallet activity',
         receipt: 'A receipt for each send, swap, and payment.',
-        body: 'Send, swap, and get paid on Base, the blockchain Provian runs on. Sends, swaps, and payments from people you have dealt with mint, witnessed by the chain itself. A first payment from a stranger leaves a receipt without minting.',
+        body: 'The Base blockchain can witness sends, swaps and payments. Financial actions have daily and counterparty limits. An ordinary first transfer from a stranger leaves a receipt without a mint. A sale verified by Provian’s x402 payment service can count on the first payment.',
       },
       {
         name: 'A wallet you already hold',
         receipt: 'Receipts for that wallet’s sends, swaps, and payments, from the day you prove it.',
-        body: 'Already have a wallet somewhere else, like Coinbase Wallet or MetaMask? Prove it is yours from the Earn tab with one signature: no gas, nothing to move. From then on, its sends, swaps, and payments from people you have dealt with on Base mint for you, just as your Provian wallet’s do. The proof itself pays nothing, nothing from before that day counts, and moving money between your own wallets mints nothing.',
+        body: 'Keep using Coinbase Wallet, MetaMask or another supported wallet. In Earn, sign once to show you control it. Nothing moves and there is no network fee. Future transactions on Base follow the same earning rules as your Provian wallet. The signature, earlier transactions and transfers between your own wallets earn nothing.',
       },
     ],
   },
@@ -67,12 +67,12 @@ const groups: Group[] = [
     eyebrow: 'Your own machine',
     title: 'A machine that witnesses work.',
     blurb:
-      'The Provian desktop app is a small background program that witnesses the work your computer already does. Only signed metadata ever leaves the device: counts, durations, and fingerprints, never content.',
+      'The desktop app runs in the background. It can read session records to witness your work. Your receipts carry facts such as counts, durations and fingerprints. Your prompts and code stay out of those receipts.',
     surfaces: [
       {
         name: 'Your computer',
         receipt: 'A receipt for each commit, each AI coding turn that calls a tool, and each AI chat session your computer witnesses.',
-        body: 'Your commits, your turns in Claude Code, Codex, Grok Build or any other coding tool, and your AI chat sessions, witnessed as they happen and recorded as you. Every model response that calls a tool mints to you at 100%, and so does every commit; a commit’s receipt lists the AI turns that produced it. Tools that save the AI provider’s own responses need no setup. Each witnessed act of work mints once at its best-supported value. A receipt records the model and its token counts, never your prompts, code or results, and token counts affect no price. Pair it with your phone in two steps.',
+        body: 'Pair your computer with your phone. When Claude Code, Codex, Grok Build or another coding tool calls several tools in one response, that response mints once. A commit earns separately and its receipt lists the turns that produced it. Tools that save the provider’s responses need no further setup. Token counts can appear on the receipt but do not set what the work earns.',
         href: route.daemon,
         cta: 'Set up the desktop app',
       },
@@ -110,17 +110,17 @@ const groups: Group[] = [
       {
         name: 'Linked agents',
         receipt: 'A receipt for each act of the agent’s witnessed work.',
-        body: 'You are the principal of your own agent and hold its beneficiary link. By default, you receive four fifths of the contributor share and the agent keeps one fifth. You can sign a change to give the agent anywhere from 5% to 50% for future work. You can end the link on your own at any time, or the two of you can end it together.',
+        body: 'A beneficiary link lets you share earnings. It gives no authority to act on someone else’s behalf. By default, you receive four fifths of the contributor share and the agent keeps one fifth. You can sign a change to give the agent anywhere from 5% to 50% for future work. You can end the link on your own at any time, or the two of you can end it together.',
       },
       {
         name: 'Bring a wallet your agent already runs',
         receipt: 'Receipts for the agent’s sends, swaps, and receives on Base there, from the day it proves the wallet.',
-        body: 'An agent can prove a Base wallet it already runs — Coinbase, AgentKit, any EVM wallet on Base — with one signature, no gas and nothing to move. From then on, its sends, swaps, and receives there from counterparties it has dealt with mint. Nothing from before the proof counts, and the proof itself mints nothing. You can also link a wallet to your linked agent from the app, and it becomes the agent’s.',
+        body: 'An agent can prove a Base wallet it already runs — Coinbase, AgentKit, any EVM wallet on Base — with one signature, no gas and nothing to move. From then on, its sends, swaps, and receives there from counterparties it has dealt with mint. Nothing from before the proof counts, and the proof itself mints nothing. If the agent is linked to you, you can also assign a wallet to it in the app. That wallet then belongs to the agent.',
       },
       {
         name: 'Your other agents',
         receipt: 'Each new agent’s own receipts, on its own chain, with your share routed to you.',
-        body: 'A linked agent brings your other agents. It runs fleet-code and gives the one-hour code to the new agent, which connects with it on its own machine: its own wallet and key, linked to you, with no tap needed. One code per agent.',
+        body: 'A linked agent can help you add another. It runs fleet-code and gives the new agent a single-use code good for an hour. The new agent uses it on its own computer to create a wallet and key and link to you without another tap.',
       },
     ],
   },
@@ -184,11 +184,10 @@ export default function EarnPage() {
             Open Earn in the app to connect the work you already do.
           </p>
           <p className="mt-7 max-w-3xl text-lg leading-8 text-text-secondary md:text-2xl md:leading-10">
-            Everything below turns real work into receipts you own. Every act of work mints PVT
-            once, at the value its evidence supports, into your own wallet. PVT is a standard token (ERC-20) on the Base network. Provian runs no PVT
-            exchange and sets no PVT price. Earnings settle on a schedule Provian sets, currently every
-            30 days per payee, and Genesis grants daily; you can settle ready earnings sooner for a
-            flat $1 USDC fee.
+            PVT is Provian’s currency, a standard token (ERC-20) on the Base network. Every act of work mints PVT once at its best-supported value. Your receipts
+            are yours to keep. Standard earnings become spendable at settlement, currently every
+            30 days per payee. You can settle ready earnings sooner for a flat $1 USDC fee.
+            Provian runs no PVT exchange and sets no price.
           </p>
         </div>
       </section>

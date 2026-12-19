@@ -4,7 +4,7 @@
 
 *BIP-39 EOA, Cloud-Backed Recovery, Governed Signing, and Evidence-Tiered Provenance on EVM*
 
-Version 3 · June 2026
+Version 3 · June 2026 · Revised December 2026
 
 
 # Abstract
@@ -35,9 +35,9 @@ Wallet creation runs the user through backup-password-protected cloud backup set
 
 ## 2.2 The Agent's Own Wallet (x402) Is Separate From This Wallet
 
-x402 — an agent paying an HTTP 402 gate in USDC — does not run on this (the human's) wallet, and there is no x402 spending key on this device. x402 belongs to the agent's **own** self-sovereign wallet: a separate secp256k1 EOA that the agent creates and holds inside the `@provian/agent-sdk`, funded with its own USDC on Base (Base mainnet 8453 / Base Sepolia 84532). On a 402, the agent signs its own EIP-3009 transferWithAuthorization with its own key and pays autonomously — no key on the human's device is involved, and no relay or phone round-trip occurs.
+The agent pays an x402 request from its own wallet. The human phone holds no x402 spending key. On Base the agent signs the USDC authorization with its own key in the SDK. The human's wallet never signs for the agent.
 
-This is the cleanest key separation by threat model: the keys that hold the user's savings (this wallet) and the funds an agent's automation spends (the agent's own wallet) are not merely different keys — they are different wallets, typically on different machines. A compromised agent wallet can drain only the agent's own working USDC balance; the human's wallet is untouched and unrelated.
+The two wallets can live on different machines. Possession of the agent's signing key can put assets controlled by that key at risk. It confers no signing power over the human wallet.
 
 x402 is governance-free by design because it is the agent spending its **own** money ("agent's money, agent's rules"). When an agent instead spends the **human's** money, it does so through Stripe Link's wallet for agents — a one-time card Link issues to the agent — and never out of the agent's own wallet and never through this phone. Provian holds no card and is nowhere in the money path; it only witnesses the spend afterward as a `link_spend` record (Section 7).
 
@@ -103,15 +103,19 @@ Optional seed phrase export. Users who want a fully self-sovereign backup indepe
 
 # 6. Agent Architecture: Witness, Not Governor
 
-The wallet witnesses an agent's work and earns from it; it does not govern what the agent does, and it does not hold the agent's credentials. The wallet has no the Agent Authorization Gate, the kill switch, agent policies and autonomy levels, the friction router as applied to agents, the goal-envelope/policy-sandbox layer, and the device-held credential vault and stored-card proxy. The crypto-spending governance pipeline has a single caller — the owner's own WalletConnect signing (Section 10) — never an agent.
+The wallet lets a human follow witnessed work and the earnings of an agent linked to them. It holds no agent spending key and makes no general decision about what an agent may do. The signing policy described in Section 10 governs the owner's own WalletConnect requests.
 
 The beneficiary link joins two economic participants. Linked-agent work seals a contributor-layer split, defaulting to 20% agent and 80% human. The agent can configure its prospective share from 5% through 50% with the linked human’s signed consent; sealed records are not repriced. Establishing the relationship requires human consent. The link ends either bilaterally (the linked human's signed consent plus the agent's own credentials) or by the linked human alone from the wallet; an agent cannot end it alone. The beneficiary agreement does not authorize the human or Provian to govern the agent’s independent actions.
 
-How an agent spends. An agent spends its own money directly: it holds its own USDC on its own self-sovereign wallet and signs its own x402 payments with its own key, entirely outside this wallet and outside any Provian gate ("agent's money, agent's rules"). When an agent spends a human's money, it does so through Stripe Link's wallet for agents — a one-time card Link issues to the agent — and Provian is nowhere in the money path: no card is stored on the phone, no credential is held, nothing is approved or released by the device. Provian only witnesses the spend after it settles.
+Three questions can arise about the same job. Who shares in its earnings? Who operates the agent? Who authorized it to use the customer's account? The link answers the first. A receiving service can check the operator and the grantor independently. Either can be a person or an organization.
+
+An agent may have authority to use a particular service on a company's behalf for an hour. The company can withdraw the grant sooner. The agent needs express permission to delegate further and cannot pass on a wider or longer grant. The service can require recent independent evidence of the agent's software or settings before acting. These checks protect the service's resources. They leave the wallet's recording and the agent's independent spending alone.
+
+How an agent spends. The agent signs its own x402 payments. A service may separately require evidence before delivering what was requested. When a human uses Stripe Link to let an agent spend on a card, approval and card handling stay with that provider. Provian witnesses the spend request and its status afterward.
 
 # 7. Agent Spending Is Witnessed, Not Custodied
 
-There is no stored-card vault, credential vault, credential-release token, proxied-payment path, or authorization-token registry on the device — all removed in. A human's card is paid on the rails the world already runs on; Provian's only role is to make what was spent attributable.
+There is no stored-card vault, credential vault, credential-release token, proxied-payment path, or authorization-token registry on the device. A human's card is paid on the rails the world already runs on; Provian's only role is to make what was spent attributable.
 
 The link_spend witness. When an agent pays with a human's card through Stripe Link, the resulting spend-request record is recorded as a `link_spend` Provenance Envelope: the Link request id, amount, currency, merchant, status, and timestamps, tied to the agent and its beneficiary. A `succeeded` spend stamps the PE verified; other terminal statuses record without minting. Mint-once anchors on Link's own request id, so the same spend cannot be double-counted, and `link_spend` earns at observer-family parity with an ordinary agent action.
 
@@ -145,6 +149,6 @@ The Provian wallet is a non-custodial, policy-constrained multi-chain wallet on 
 
 Verified Apple App Attest supplies the hardware-rooted 4.0× class, as does a TPM, AWS Nitro, GCP Confidential Space, Azure or NVIDIA attestation whose launch measurement is one the signed observer release pins (the measured observer, 2026-10-10). Any other TPM, Nitro, GCP Confidential Space, Azure or NVIDIA attestation, StrongBox and desktop Secure Enclave evidence remain verifiable facts at the normal lane price; a bare attested machine submission mints at device tier. Registration tiers follow the same rule. Replication, independent corroboration and the separate 2.0× verified-human linkage factor remain unchanged. Historical sealed prices never reprice. The wallet key controls funds and is backed up only as encrypted ciphertext. A separate non-extractable device key signs provenance; signing capability by itself selects no economic tier.
 
-The wallet is the trust anchor for value. Everything else - the owner's WalletConnect signing safety, the PE chain, the beneficiary link, the `link_spend` witness, Commons institutions, Commons - builds on it. (An agent's own x402 spending is the one thing that does not build on this wallet: it is the agent's own self-sovereign wallet, a peer, not a dependent — Section 2.2.)
+The wallet is the trust anchor for value. Everything else - the owner's WalletConnect signing safety, the PE chain, the beneficiary link, the `link_spend` witness, Commons institutions - builds on it. (An agent's own x402 spending is the one thing that does not build on this wallet: it is the agent's own self-sovereign wallet, a peer, not a dependent — Section 2.2.)
 
 *Provian Technologies · provian.ai · June 2026*

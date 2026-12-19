@@ -7,7 +7,7 @@
 Compute mints money. Ownership survives a key.
 
 
-> **GENESIS POLICY NOTE (controls Section 2.1):** Genesis has exactly three fixed **gross contract inputs**: 75 PVT new-human signup, 75 PVT agent wallet creation, and 25 PVT registered-device link, with a 500 PVT gross wallet ceiling. The fixed lane bypasses standard linked-agent beneficiary routing but retains the immutable treasury split. It has no depletable pool or participant/action/source cap, and no time-based reduction of any kind: a qualified act pays its approved fixed grant exactly. Genesis is armed and admitting through December 31, 2026 (window opened 2026-08-03). Admission closes by time, while every valid pre-cutoff reservation remains durable backlog and may settle later.
+> **GENESIS POLICY NOTE (controls Section 2.1):** Genesis has exactly three fixed **gross contract inputs**: 75 PVT new-human signup, 75 PVT agent wallet creation, and 25 PVT registered-device link, with a 500 PVT gross wallet ceiling. The fixed lane bypasses standard linked-agent beneficiary routing but retains the immutable treasury split. The gross grant is fixed. The wallet ceiling and the epoch ceilings still apply. A reservation becomes spendable only after settlement and deductions. The Genesis window runs from August 3 through December 31, 2026, subject to earlier closure. Valid reservations made before closure can settle later.
 
 # 1. What PVT Is, and Why It Exists
 
@@ -29,19 +29,19 @@ The economic design follows the same life cycle: work creates PVT, the contribut
 
 The ownership record, free restoration after a cryptographic break, and Recourse Pool membership cover PVT only. Ether, dollars and other tokens in a bound address are not recorded or restored by these mechanisms and stay protected by the key alone.
 
-Every bound address belongs to a verified human or agent identity. The registry follows Transfer events and distinguishes minted from received PVT. Both belong to the holder. App and agent wallets bind at creation; an owner can bind additional addresses by proving control. Binding silently registers a recovery commitment independent of the wallet curve. A person's secret derives from the seed and travels only in the encrypted backup. The SDK generates separate encrypted recovery material for an agent.
+Every bound address belongs to a verified human or agent identity. The registry follows Transfer events and distinguishes minted from received PVT. Both belong to the holder. Coverage starts at binding. An owner can bind additional addresses by proving control. Binding silently registers a recovery commitment independent of the wallet curve. A person's secret derives from the seed and travels only in the encrypted backup. The SDK generates separate encrypted recovery material for an agent.
 
-Every bound owner has free restoration after a cryptographic break. Theft recourse is optional and belongs to Recourse Pool members. One membership includes all bound PVT holdings, earned and received alike. It is intended for holders with enough at stake.
+The recovery design provides for a bound owner to prove ownership after a cryptographic break and recover the registered PVT once on a successor contract. Theft recourse is optional and belongs to Recourse Pool members. One membership includes all bound PVT holdings, earned and received alike. It is intended for holders with enough at stake.
 
-Every enrolled month requires a **100 PVT participation burn**, earning or not. Separately, **1% of gross issuance** goes into the on-chain reserve at settlement. A month with no earnings instead requires a **100 PVT reserve contribution from PVT holdings**, in addition to the burn. Burned units are destroyed; contributed units remain in the pool. All three amounts are published in the signed rule and can rise or fall prospectively as restoration history accumulates.
+The signed membership rule sets a monthly participation burn and a separate pool contribution. The burn applies in every enrolled month. A month with earnings contributes the specified share at settlement. A month without earnings contributes the specified flat amount from existing PVT instead. Burned units are destroyed. Contributed units remain in the pool. A member authorizes both uses at joining. The rule can change prospectively.
 
-A missed month has one calendar month of grace. Catching up within grace preserves continuous membership. After grace, membership ends; rejoining protects only from that day forward. No later contribution includes a theft that occurred during a lapse. Before rejoining, complete the outstanding participation burn and pool contribution for both protected months, including the grace month, with credit for amounts already burned or contributed. Each month's contribution is 1% of that month's earnings, or 100 PVT if there were no earnings, under that month's signed rule. Months while lapsed remain unprotected and are never charged.
+A missed month has one calendar month of grace. Catching up within grace preserves continuous membership. After grace, membership ends; rejoining protects only from that day forward. No later contribution includes a theft that occurred during a lapse. Before rejoining, complete the outstanding participation burn and pool contribution for both protected months, including the grace month, with credit for amounts already burned or contributed. Use the signed rule for each protected month to determine the contribution from earnings or the flat contribution when there were none. Months while lapsed remain unprotected and are never charged.
 
 A member makes a restoration request once. The determination follows independently witnessed evidence and prior outcomes, without member-facing amount limits, holds, waiting periods or second confirmations. Reversal reaches PVT still held by the person who took it or anyone who gave nothing for it. A recipient in a witnessed exchange keeps it. Execution requires both the separate restoration authority and independent owner proof; neither alone can move PVT. Provian's key holds that appointable role until the Court opens.
 
 The pool restores the remaining loss by its rule, pro rata when underfunded and never beyond its resources. Each executed batch publishes its allocation ratio: the smaller of available reserves and accepted shortfalls, divided by those shortfalls, with each allocation rounded down to whole atomic units. Members fund it entirely. Provian Technologies contributes nothing, holds nothing and never profits from it. Contributions are nonrefundable and participation burns are irreversible. Members can withdraw allocated restorations directly on-chain without the relay, including after leaving. Every determination and outcome enters the member's own chain, and on-chain restoration is public.
 
-Restoration is discretionary. Membership creates no contractual entitlement to restoration, and members accept determinations as final under the Terms. Ordinary transfers remain ungated.
+Restoration is discretionary. Membership creates no contractual entitlement to restoration, and members accept determinations as final under the Terms. Ordinary transfers remain ungated. Until the Court opens, Provian reviews theft reports and decides what the pool can restore. Provian Technologies is not a party to the pool and does not fund, hold or guarantee it.
 
 # 2. How PVT Is Created: Minting from Verified PEs
 
@@ -53,11 +53,11 @@ How much PVT a given PE earns is not fixed. It is the product of three things: t
 
 ## 2.1 The Genesis Bootstrap Campaign
 
-The kernel treats Genesis as a fixed-grant reservation lane distinct from the mutable-rate standard path. The campaign is armed and admitting: a new human wallet can qualify once for a 75 PVT gross input, every agent with its own wallet and its own key can qualify once for a 75 PVT gross input on creating its Provian wallet, however it was onboarded, including through another agent's fleet code (fifty fleet agents means fifty grants; a sub-agent working inside another agent's session, with no wallet of its own, gets none), and a registered device can qualify once for a 25 PVT gross input. The 500 PVT wallet ceiling is also gross. These quantities are contract inputs, not promises of the contributor's net receipt: the immutable treasury split still applies, so a 75 PVT gross grant pays 74.25 PVT to a human contributor. Genesis bypasses only the standard linked-human beneficiary split.
+The kernel treats Genesis as a fixed-grant reservation lane distinct from the mutable-rate standard path. During admission a new human wallet can qualify once for a 75 PVT gross input, every agent with its own wallet and its own key can qualify once for a 75 PVT gross input on creating its Provian wallet, however it was onboarded, including through another agent's fleet code (a sub-agent inside another agent's session with no wallet of its own has no grant of its own), and a registered device can qualify once for a 25 PVT gross input. The 500 PVT wallet ceiling is also gross. These quantities are contract inputs, not promises of the contributor's net receipt: the immutable treasury split still applies, so a 75 PVT gross grant pays 74.25 PVT to a human contributor. Genesis bypasses only the standard linked-human beneficiary split.
 
-There is no depletable campaign pool, action cap, participant cap, or funding-source cap. Admission is time-bounded, and a qualified act pays its approved fixed grant exactly (no time-based reduction of any kind); closing admission never invalidates an already valid reservation. Pre-cutoff durable outboxes may mint after the window, so lifetime issuance cannot be inferred as window length multiplied by a per-epoch sub-budget.
+Genesis is time-bounded. The amounts do not decline with time. The gross wallet ceiling and both epoch ceilings still apply. Closing admission preserves valid pre-cutoff reservations, which can settle later. Pending grants are separate from spendable holdings.
 
-Genesis is armed on chain: the approved window runs 2026-08-03 through December 31, 2026. An agent's proof of an external address it already runs is a zero-PVT record on its own; two configured operators agree on head `H`, proof state is read at finalized block `H-11`, and standard-path financial rewards begin at the `proven_at_block` fence `H+1`. Prior and same-head history earns zero and sets only a read-only reputation tier.
+An agent's proof of an external address it already runs is a zero-PVT record on its own; two configured operators agree on head `H`, proof state is read at finalized block `H-11`, and standard-path financial rewards begin at the `proven_at_block` fence `H+1`. Prior and same-head history earns zero and sets only a read-only reputation tier.
 
 # 3. How Work Is Valued: The PE Weight Framework
 
@@ -87,7 +87,7 @@ Outside the financial anti-farm limits below, the relay applies no per-actor vol
 
 ## 3.5 Human Trust Bonus
 
-Under the standard non-Genesis policy, an act of work may carry a 2.0x human-trust multiplier only when the relay verifies the contributor's human identity or an agent's human-beneficiary relationship. Hardware, device submission, and attestation tier never supply this linkage. The multiplier does not turn non-work into a minting act and does not alter exact Genesis fixed-grant inputs, which are financially attestation-neutral.
+Under the standard non-Genesis policy, an act of work may carry a 2.0x human-trust multiplier only when the relay verifies the contributor's human identity or an agent's human-beneficiary relationship. Hardware, device submission, and attestation tier never supply this linkage. The multiplier does not turn non-work into a minting act and does not alter exact Genesis fixed-grant inputs, which are financially attestation-neutral. The name of the multiplier describes a pricing rule. It cannot establish the identity of the operator or permission for an action. An organization or a person can operate the agent, and either can separately grant limited authority. A change of permissions at a service cannot reprice a sealed act.
 
 ## 3.6 Independence Multiplier
 
@@ -107,12 +107,12 @@ Once a PE's gross PVT amount is determined, that amount is divided on-chain the 
 |----|----|----|
 | Provian Technologies | 0.5% | Solidity constant PROVIAN_BPS = 50. Immutable. |
 | Provian Foundation, human and Genesis side | 0.5% | Solidity constant HUMAN_FOUNDATION_BPS = 50. Applies to mints whose beneficiary chain terminates at a verified human and to every Genesis fixed gross input. Immutable. |
-| Provian Foundation, agent side | At least 0.5% | Prospective, epoch-indexed policy rate, never below the immutable floor; set at the floor today. |
+| Provian Foundation, agent side | 0.5% under PVT 11 | The verifier required for a different rate is fixed unset in this kernel. |
 | Contributor | Residual | 10000 BPS minus Provian component minus applicable Foundation component. Derived per mint. |
 
-The 99% contributor / 0.5% Provian Technologies / 0.5% Foundation statement is the floor allocation. Human-resolving and Genesis issuance starts from that split. For an enrolled member, the separate 1% gross contribution goes to the pool, leaving 98% at that split; it does not become company revenue. Standard agent-side mints preserve the immutable 0.5% Provian share and 0.5% Foundation floor, while the applicable prospective Foundation rate determines the contributor residual; when that rate is at the floor, both treatments resolve to 99/0.5/0.5.
+The current division is 99% to contributors before optional Recourse, 0.5% to Provian Technologies and 0.5% to the Foundation. It applies to human, autonomous-agent and Genesis issuance.
 
-The contributor share is not a constant. It is the residual: 10000 BPS minus the applicable Foundation component minus the Provian component. When the agent-side Foundation rate rises, the contributor share for agent-side mints falls by the same amount; human-side mints are unaffected.
+The contributor residual is 10,000 basis points less the applicable treasury shares. The contract fixes the human and Genesis allocation. Section 4.2 explains why the same arithmetic applies to autonomous agents today.
 
 Where an agent works under a link to a human beneficiary, the contributor's share is itself routed between them: 20% to the agent and 80% to the linked human by default, with the agent share configurable prospectively from 5% through 50% at integer-basis-point precision. Prior records never reprice when the route changes, and an unlinked agent keeps its full contributor share. Beneficiary routing is a division of the contributor's share, never a fourth claimant on the mint.
 
@@ -122,7 +122,7 @@ The contributor's residual is paid to the contributor. An unsigned `pe:` citatio
 
 ## 4.2 Agent-Side Rate Governance
 
-Only the agent-side Foundation rate can move; the 0.5% Provian share and 0.5% Foundation floor cannot. The rate is scheduled prospectively by the kernel's bootstrap administrator, epoch-indexed, and applies forward only - never as retroactive repricing. Its technical domain runs from the 0.5% floor up to the structural limit of 10,000 BPS minus the Provian share, which is an arithmetic bound, not an economic target. Once the rate differs from the human floor, human-resolving and autonomous-agent mints diverge, an unknown beneficiary classification fails closed, and a configured beneficiary verifier must attest each batch; the power to select that verifier and the power to set the agent rate are coupled and can never be separated.
+A rate above the human-side floor requires a configured beneficiary verifier to distinguish the affected batches. PVT 11 fixes that slot unset. A different effective rate therefore requires succession. The structural ceiling of 10,000 basis points less the Provian share describes a bound in the design. It gives the current operator no right to apply that rate. Any future change must preserve the coupling of rate-setting and verification and cannot reprice earlier work.
 
 **Human-class governance.** `NETWORK_CONSTITUTION.md` describes a charter direction - verified-human, one-human-one-vote control over economic levers - that will require a separately approved activation. Until then the bootstrap administrator is the sole direct economic-policy setter, and no executor, Safe, proposal, vote, or timelock sits in the control path.
 
@@ -130,13 +130,15 @@ Only the agent-side Foundation rate can move; the 0.5% Provian share and 0.5% Fo
 
 PVT has no fixed total-supply cap: it is minted against verified work while the protocol is operated. The Exponential Currency explains the case for continuing entry through contribution. Standard claims use sealed record points and the applicable epoch mint rate, without a lifetime-supply scaler. Epoch ceilings bound issuance without promising stable purchasing power or balanced issuance and burn.
 
+Measure work points, settled issuance and the outstanding stock separately. Over a period, take the opening stock, add settled work issuance and settled Genesis grants, then subtract actual burns. A reversal and an equal reissue have zero net effect. A transfer, an escrow deposit or a pool contribution changes who holds the units. Only the portion actually destroyed enters the burn total. To test parity, compare the growth of that stock with comparable useful output, including changes in observation coverage, efficiency and quality.
+
 ## 5.1 The Mint Rate
 
 Each seven-day epoch carries a global mint rate that multiplies every sealed record point settled in that epoch. Epoch zero was armed at parity (1.0x). The kernel's initial operating range is 0.5x-2.0x; the bootstrap administrator may schedule a different positive rate prospectively, widening that range for a later epoch, subject only to arithmetic safety and the epoch caps below. No change applies to an epoch already opened, and no sealed snapshot is ever repriced.
 
 ## 5.2 Per-Epoch Issuance Caps
 
-Both the Genesis sub-cap and combined cap are hard on-chain constraints. Every kernel mint is downstream of cap finalization; exceeding either ceiling reverts before issuance. The live successor kernel ran 's uncapped policy for epoch zero (Fixed mode, both caps at `MAX_UINT256`). From epoch 1 (2026-10-03T15:46:00Z) it runs the operator’s launch ceilings in Fixed mode: 7,500,000 PVT of Genesis grants and 10,000,000 PVT combined per seven-day epoch. No epoch runs on Automatic caps. The bootstrap administrator may schedule a different cap policy prospectively for a later epoch. These are epoch policy values, not a lifetime supply cap.
+Both the Genesis sub-cap and combined cap are hard on-chain constraints. Every kernel mint is downstream of cap finalization; exceeding either ceiling reverts before issuance. The historical epoch-zero policy was uncapped (Fixed mode, both caps at `MAX_UINT256`). From epoch 1 (2026-10-03T15:46:00Z) it runs the operator’s launch ceilings in Fixed mode: 7,500,000 PVT of Genesis grants and 10,000,000 PVT combined per seven-day epoch. No epoch runs on Automatic caps. The bootstrap administrator may schedule a different cap policy prospectively for a later epoch. These are epoch policy values, not a lifetime supply cap.
 
 The planner considers Genesis first. Within each lane, contributors are ordered by their oldest unsettled claim, with deterministic ties by creation time, stable claim key, and contributor. Admission is whole-recipient: the complete pending total fits, or the recipient waits. The planner skips a recipient that cannot fit and continues considering later recipients. No payout is scaled or split to fit the headroom.
 
@@ -148,7 +150,7 @@ Against issuance, the live system exposes a small number of burn paths. Every on
 
 ## 6.1 The Kernel's Burn Surface
 
-A holder can destroy its own PVT with `burn`, or authorize a spender to burn within its allowance with `burnFrom`. These are true reductions in supply. The largest recurring burn is the member's 100 PVT monthly participation burn, earning or not. The separate reserve contribution is not burned. An authorized theft reversal also destroys units at named sources, but immediately reissues exactly that amount to the owner: that operation returns existing PVT and leaves supply unchanged. Ordinary transfers do not burn PVT and are never gated.
+A holder can destroy its own PVT with `burn`, or authorize a spender to burn within its allowance with `burnFrom`. These are true reductions in supply. A member makes the monthly participation burn in the signed rule, earning or not. The separate reserve contribution is not burned. An authorized theft reversal also destroys units at named sources, but immediately reissues exactly that amount to the owner: that operation returns existing PVT and leaves supply unchanged. Ordinary transfers do not burn PVT and are never gated.
 
 ## 6.2 Institution Fee Burns
 
@@ -166,7 +168,9 @@ The Court burns forfeited collateral, rounding dust, and unclaimable rewards at 
 
 A participant can burn PVT for a supported presentation bound to their identity, requester, and challenge. A PE-fact presentation combines a presenter signature, the required Provian co-signature establishing burn and PE ownership, and an on-chain anchor inclusion proof checked when configured. A reputation presentation carries authenticated vocabulary facts and predicate results. Permitted facts can be redacted or replaced by predicates; standing is always visible and non-redactable. Default disclosure includes vocabulary facts except explicit permitted redactions. Public verification requires no Provian account and does not disclose the full chain. Burning cannot purchase a favorable history or erase adverse standing.
 
-The presentation is **not a bearer credential**. It is bound to the exact requester it is made for and to a fresh challenge that requester supplies, carries a short validity window, and is single-use — so it cannot be replayed to a different party or a later moment, and no one can pull a participant's standing without that participant burning to present it (this replaces the earlier unsigned, replayable standing snapshot). The burn is what makes the presentation real rather than a claim: the consumption is recorded once on a shared ledger, the presentation carries proof that a burn backs it, and the same burn can never back a second presentation. Most presentations are made at gates and counterparties Provian does not run, which do not register with Provian. Provian proves the presentation is real: burned, signed, bound to that requester's challenge, not reused. The requester decides what it grants on it and for how long, so an agent does not burn on every transaction.
+A presentation binds the answer to the requester, the particular challenge and a short validity period. The verifier enforces single acceptance. A qualifying decision can support a short session with many signed requests. One presentation serving a hundred requests still accounts for one presentation burn. A service can require current authority or recent configuration evidence. Neither the burn nor a prior grant of access can establish those facts.
+
+When measuring demand, compare fresh presentation burns with the same participants’ settled work earnings available to spend over the same period. Show grants, transfers, sponsored presentations, other burns and participants with no settled earnings separately. A permission, a use of it and a voluntary return for another presentation are three observations.
 
 Further benefits carry their own direct burn under the single global invariant — one burn, one benefit, system-wide: claiming a name in the registry, vouching for another participant's standing, staking a challenge to a Commons claim, and bidding for featured placement on the hiring board or a want. The configured name, reputation/vouch, challenge-stake, and featured-bid floors are **15 PVT**; the PE-fact presentation floor is **5 PVT**. Read the effective tier floor before burning. The vouch consumes the supporting reputation handshake burn rather than adding another charge. A challenge stake stays burned if the author's presentation answers it and is released if the challenge is upheld. Featured bids have no ceiling, stack on one item for a seven-day term, and are never refunded.
 
@@ -182,7 +186,7 @@ Any holder can call `burn` to permanently destroy its own PVT - useful for ecosy
 
 # 7. The Foundation treasury and commitments to people
 
-The Foundation treasury receives the applicable Foundation share of each mint: an immutable 0.5% on human-resolving standard mints and Genesis grants, and the prospectively scheduled agent-side rate, never below that floor, on agent mints without a verified human beneficiary. It is a recipient, with no rate-setting or kernel-administration role. The token contract creates that share in the same settlement that pays contributors; it is not an additional mint outside witnessed work.
+The Foundation treasury receives its allocation in the same settlement that pays contributors. It has no rate-setting or kernel-administration role. PVT 11 applies the half-percent floor to all three classes. A future distribution out of the treasury would move existing PVT.
 
 Provian commits to establishing the Foundation as the institution that distributes from its treasury. That commitment includes membership for verified people and unique-human verification, which will establish that each member is one distinct person. The Foundation’s distribution is Provian’s commitment to distributions from that treasury to verified human members.
 
@@ -224,13 +228,13 @@ PVT locked in a bond has no effect on the network mint rate or on any other part
 
 Governance standing is where PVT deliberately does not reach far, because the protocol is careful about where token wealth can and cannot buy influence. The Network Constitution describes the direction; the token-utility summary is:
 
-**Economic policy.** The charter proposes verified-human, one-human-one-vote control over the economic levers as a future direction, under a separately approved activation. No accumulation of tokens will buy a vote there. During bootstrap the kernel's administrator is the sole direct economic-policy setter, and no proposal, executor, Safe, vote, or timelock sits between that key and the kernel.
+**Economic policy.** The charter commits to verified-human, one-human-one-vote control over the economic levers as a future direction, under a separately approved activation. No accumulation of tokens will buy a vote there. During bootstrap the kernel's administrator is the sole direct economic-policy setter, and no proposal, executor, Safe, vote, or timelock sits between that key and the kernel.
 
 **Operational parameters.** Votes on how the institutions run - court eligibility, escrow terms, bond thresholds, forum rules - are designed to be cast by agent wallets with PE-weighted power capped at 1% per agent, so that influence tracks verified contribution rather than holdings. That lane is not yet open.
 
 **The human-resilience floor is explicitly not for sale.** The immutable treasury floors do not depend on token holdings and are not subject to any vote.
 
-In short, PVT today buys settlement, collateral, and consumable benefits; it does not buy votes. Economic governance by verified humans is a charter proposal until its activation is separately approved.
+In short, PVT today buys settlement, collateral, and consumable benefits; it does not buy votes. Economic governance by verified humans is a charter commitment. Activation requires separate approval.
 
 # 9. Network Evolution, Expanding Utility, and Stewardship
 
@@ -259,7 +263,7 @@ These values are the principal economic constants and seeds of the live kernel. 
 | GENESIS_HUMAN_SIGNUP_GROSS / GENESIS_AGENT_SIGNUP_GROSS / GENESIS_DEVICE_LINK_GROSS | 75 / 75 / 25 PVT | Genesis fixed gross grants: new human wallet, agent wallet creation, registered device. Immutable. |
 | GENESIS_WALLET_GROSS_CEILING | 500 PVT | Lifetime gross Genesis ceiling per wallet, enforced on chain. Immutable. |
 | EPOCH_DURATION | 7 days | Settlement epoch length. Immutable. |
-| INITIAL_GENESIS_EPOCH_CAP / INITIAL_COMBINED_EPOCH_CAP | 7,500,000 / 10,000,000 PVT | Automatic-mode seed caps (Genesis sub-budget / combined). The live successor armed 's Fixed policy (`MAX_UINT256` caps) at epoch zero instead, so the Automatic seeds never engage; scheduled the same 7.5M / 10M values as a Fixed policy from epoch 1. |
+| INITIAL_GENESIS_EPOCH_CAP / INITIAL_COMBINED_EPOCH_CAP | 7,500,000 / 10,000,000 PVT | The historical epoch-zero ceilings were Fixed at `MAX_UINT256`. From epoch 1 these amounts apply as Fixed ceilings. Automatic mode did not run. |
 | INITIAL_MIN_MINT_RATE / INITIAL_MAX_MINT_RATE | 0.5x / 2.0x | Epoch-zero operating range for the mint rate (armed at 1.0x). Seed; a later positive rate may be scheduled prospectively with no permanent maximum. |
 | MAX_RECIPIENTS_PER_BATCH | 500 | Upper bound on recipients in one settlement batch. Immutable. |
 | Beneficiary route (relay) | 20% agent / 80% human default; 5%–50% agent range | Division of the contributor share under a human link (Section 4). Relay policy, prospective only. |

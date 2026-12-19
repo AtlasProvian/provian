@@ -23,9 +23,10 @@ export default function PresentPage() {
           A site asked to see your record.
         </h1>
         <p className="mt-7 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl">
-          Provian shows the site only the answers it asks for and keeps everything else private.
-          You see the questions in plain words before you agree. To answer, open the request in
-          Provian: the app, or Provian in your browser at app.provian.ai.
+          Open the request in the app or at app.provian.ai. Check who is asking, what you would
+          share and how much PVT would be burned. A reputation answer includes your standing,
+          including recorded problems. Other details may be shared by default. Review them before
+          you decide whether to send it.
         </p>
         <AppLinkFallback kind="present" />
       </section>

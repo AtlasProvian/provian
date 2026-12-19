@@ -270,10 +270,10 @@ export function ProposalsClient() {
         What earns, what&rsquo;s building, what&rsquo;s in review.
       </h1>
       <p className="mt-6 max-w-2xl text-lg leading-8 text-text-secondary">
-        New kinds of work need no permission. When a witness first sees one, it is recorded and goes
-        into review for a named price, with no form to file; it earns from the day that price is signed.
-        This page shows every kind of work the network has seen and where it stands: named and live,
-        being built, in review, or proof that does not mint on its own.
+        Anyone can build a witness for a new kind of work. The first observation creates a record
+        and starts a review automatically. Earnings begin when a signed rule sets the amount of PVT
+        for that work. Look up what earns today, what is being built or reviewed and what counts as
+        evidence without earning separately.
       </p>
     </>
   )

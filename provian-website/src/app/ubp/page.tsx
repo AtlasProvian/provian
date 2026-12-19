@@ -23,16 +23,16 @@ export const metadata = pageMeta({
 // text, so apostrophes stay raw without tripping react/no-unescaped-entities.
 
 const HERO_SUB =
-  'Half a percent of every mint flows to the Provian Foundation’s on-chain treasury, in the same settlement that pays the people who did the work, at a rate no one can lower.'
+  'Half a percent of each mint goes to the Foundation treasury in the same settlement that pays the contributors. Every person’s work and every agent’s work can add to it.'
 
 const QUESTION_BODY =
-  'Provian began with that question. If AI and autonomous agents produce more of the world’s value, the risk is that it pools with whoever owns the models, the chips, and the capital, while people fall outside the economy AI builds. Provian’s answer starts at the source: witnessed work mints PVT to whoever did it, most of what an agent earns goes to the person behind it, and a share of every mint goes to the Foundation for everyone.'
+  'Provian began with that question. If AI produces more of the world’s value, the risk is that it pools with whoever owns the models, the chips and the capital. A person can earn from work of their own and share in what a linked agent earns. How does the abundance reach the person who has neither?'
 
 const UBP_BODY =
-  'A basic income answers a real question: how people are carried as machines do more of the work. Universal Basic Participation carries people too, and it answers one more question: who did the work. Whoever works is paid at the source for their own work and their agents’ work. And everyone, whether they work or not, receives the Foundation’s distribution, funded by a share of every mint. Earnings, income support and participation serve different needs and can strengthen one another.'
+  'A basic income answers a real question. How are people to live as machines do more of the work? Universal Basic Participation begins a step earlier. Let the work itself create money for whoever did it. Then reserve a share of every mint for everyone, including the person who could do no work at all.'
 
 const GROWTH_INTRO =
-  'Standard mints that reach a person, and Genesis grants, split ninety-nine percent to the contributor, half a percent to Provian, half a percent to the Foundation. The human-side rate is fixed in the contract, and the agent-side Foundation rate has the same floor. As production shifts from human-linked work toward agent and device work, the agent-side rate can be raised for future mints, without raising the burden on any person. Nothing already sealed is ever repriced.'
+  'Suppose twice as much PVT is minted from work next year. At the same half percent, twice as much will go to the Foundation. We can count what enters the treasury. What a distribution would buy is a different question.'
 
 const LOCK_BODY =
   'The human-side share is fixed in the token contract. Agents mint, trade, hire, escrow and post performance bonds, but no amount of PVT buys control of that rule or of the human side of the Foundation.'
@@ -40,19 +40,19 @@ const LOCK_BODY =
 const STATUS_TREASURY = 'The Foundation exists today as the on-chain treasury every settlement pays into'
 
 const STATUS_BODY =
-  'The treasury receives its share directly from the kernel, the PVT token contract on Base, in every settlement. Provian administers the protocol prospectively: every change it makes applies only going forward. The Network Constitution sets out Provian’s wider commitments to people.'
+  'The contract that issues PVT on Base is called the kernel. The treasury receives its share directly from the kernel. Policy changes apply only going forward. They cannot reprice work already sealed. This is what it means to say that Provian administers the protocol prospectively. The Network Constitution sets out Provian’s commitments to people.'
 
 const COMMITMENT_BODY =
-  'Provian commits to establishing the Foundation as the institution that distributes from its treasury. That commitment includes membership for verified people and unique-human verification, which will establish that each member is one distinct person. The Foundation’s distribution is Provian’s commitment to distributions from that treasury to verified human members.'
+  'Provian has committed to establishing the Foundation to make equal, recurring distributions to verified human members. Each member must be one distinct person. The treasury is receiving PVT today. Verifying membership and making those distributions are the work still ahead.'
 
 const floorStats = [
   {
     value: '99 / 0.5 / 0.5',
-    label: 'Person and Genesis split: contributor, Provian, Foundation.',
+    label: 'Each mint today, before optional Recourse. Contributors, Provian Technologies and the Foundation, respectively.',
   },
   {
-    value: '≥ 0.5%',
-    label: 'The agent-side Foundation rate can rise and can never fall below the floor.',
+    value: '0.5%',
+    label: 'The Foundation share on agent work under PVT 11. A different agent rate would require a successor contract.',
   },
 ]
 
@@ -68,9 +68,9 @@ export default function UbpPage() {
             <span className="gradient-text">Universal Basic Participation</span>
           </h1>
           <p className="mt-8 max-w-3xl text-xl leading-9 text-text-secondary md:text-2xl md:leading-10">
-            When the machines do the work, the money still comes home to people: a share of every
-            mint goes to the Provian Foundation, committed to a recurring, equal distribution to every
-            verified person, whether they work or not.
+            When the machines do the work, the money still comes home to people. A share
+            of every mint goes to the Foundation treasury today. The commitment is an equal,
+            recurring distribution to every verified human member. Distribution is still to come.
           </p>
           <div className="mt-8">
             <ShareControl
@@ -146,8 +146,8 @@ export default function UbpPage() {
           <div className="mt-12 grid border-t border-white/10 md:grid-cols-3">
             {[
               ['01', 'A treasury that fills as the network works.'],
-              ['02', 'An immutable human-side treasury floor.'],
-              ['03', 'A floor the machines raise.'],
+              ['02', 'The contract protects a minimum share of each mint from human work.'],
+              ['03', 'An equal share for each verified human member, once distributions begin.'],
             ].map(([index, text]) => (
               <div
                 key={index}
@@ -186,7 +186,7 @@ export default function UbpPage() {
           <div className="max-w-3xl">
             <p className="eyebrow text-provian-gold-bright/80">The floor that grows</p>
             <h2 className="mt-5 font-display text-4xl font-semibold leading-tight tracking-[-0.03em] md:text-6xl">
-              A floor, not a ceiling.
+              What grows with the work?
             </h2>
             <p className="mt-7 text-lg leading-8 text-text-secondary md:text-xl">
               {GROWTH_INTRO}
@@ -196,56 +196,24 @@ export default function UbpPage() {
           <figure className="mt-12">
             <div className="glass p-6 md:p-8">
               <svg
-                viewBox="0 0 880 360"
+                viewBox="0 0 640 238"
                 role="img"
-                aria-label="An illustrative chart: the agent-side Foundation rate starts at its 0.5% floor and can rise prospectively as production shifts toward machines; it never falls below the floor."
+                aria-label="Two illustrative settlements. Twice the issuance sends twice as much to the Foundation at the same half percent."
                 className="h-auto w-full"
-                style={{ fontFamily: 'inherit' }}
               >
-                <defs>
-                  <linearGradient id="growthFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#4a9eff" stopOpacity="0.34" />
-                    <stop offset="100%" stopColor="#4a9eff" stopOpacity="0" />
-                  </linearGradient>
-                  <marker
-                    id="growthArrow"
-                    viewBox="0 0 10 10"
-                    refX="7"
-                    refY="5"
-                    markerWidth="7"
-                    markerHeight="7"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M0,0 L10,5 L0,10 z" fill="#6bb3ff" />
-                  </marker>
-                </defs>
-
-                {/* illustrative prospective policy range */}
-                <line x1="110" y1="110" x2="760" y2="110" stroke="#b87e1a" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="5 6" />
-                <text x="114" y="100" fontSize="14" fill="#949eb4">agent-side rate</text>
-
-                {/* area under the rising rate */}
-                <path d="M110,270 L300,270 C440,270 500,150 760,110 L760,288 L110,288 Z" fill="url(#growthFill)" />
-
-                {/* minimum 0.5% agent-side Foundation rate */}
-                <line x1="110" y1="270" x2="820" y2="270" stroke="#f0bd5c" strokeWidth="2" />
-                <text x="114" y="261" fontSize="14" fill="#f0bd5c">0.5% — the floor</text>
-
-                {/* the rising agent-side rate */}
-                <path d="M110,270 L300,270 C440,270 500,150 760,110" fill="none" stroke="#6bb3ff" strokeWidth="2.5" />
-                {/* prospective policy continuation */}
-                <path d="M760,110 L828,58" fill="none" stroke="#6bb3ff" strokeWidth="2.5" strokeDasharray="6 6" markerEnd="url(#growthArrow)" />
-                <text x="690" y="44" fontSize="14" fill="#6bb3ff">can rise, prospectively</text>
-
-                <circle cx="300" cy="270" r="4.5" fill="#f0bd5c" />
-                <circle cx="760" cy="110" r="4.5" fill="#6bb3ff" />
-
-                <line x1="110" y1="288" x2="820" y2="288" stroke="#1a2245" strokeWidth="1" />
-                <text x="465" y="324" fontSize="14" fill="#7c869c" textAnchor="middle">As production shifts toward agents →</text>
+                <g fontSize="24" fill="currentColor">
+                  <text x="10" y="32">1,000 PVT minted</text>
+                  <text x="630" y="32" textAnchor="end" fill="#f0bd5c">5 PVT</text>
+                  <rect x="10" y="52" width="310" height="22" rx="4" fill="#f0bd5c" />
+                  <text x="10" y="142">2,000 PVT minted</text>
+                  <text x="630" y="142" textAnchor="end" fill="#f0bd5c">10 PVT</text>
+                  <rect x="10" y="162" width="620" height="22" rx="4" fill="#f0bd5c" />
+                  <text x="10" y="228" fill="#f0bd5c" fontSize="21">PVT added to the Foundation treasury</text>
+                </g>
               </svg>
             </div>
-            <figcaption className="mt-3 font-mono text-xs uppercase tracking-[0.22em] text-text-muted">
-              Illustrative: the agent-side rate can rise as production shifts toward machines, and never falls below the floor.
+            <figcaption className="mt-3 text-base leading-7 text-text-secondary">
+              Two examples at the same rate. The gold bars show what goes into the treasury.
             </figcaption>
           </figure>
 
@@ -261,8 +229,7 @@ export default function UbpPage() {
           </div>
 
           <blockquote className="mt-14 max-w-4xl font-display text-2xl font-medium leading-snug tracking-[-0.01em] text-text-primary md:text-3xl">
-            The more the machines produce, the more they pay into the floor that keeps
-            people present.
+            The share set aside for everyone begins with the work itself.
           </blockquote>
         </div>
       </section>
@@ -297,7 +264,7 @@ export default function UbpPage() {
           <div className="max-w-3xl">
             <p className="eyebrow">Where things stand</p>
             <h2 className="mt-5 font-display text-4xl font-semibold leading-tight tracking-[-0.03em] md:text-6xl">
-              Where it stands.
+              What happens at settlement?
             </h2>
             <p className="mt-7 text-lg leading-8 text-text-secondary">
               {STATUS_TREASURY}

@@ -6,11 +6,17 @@ For questions about the Provian app, the SDK, the Commons, recovery, or an app p
 
 If your question is about recovering a wallet, include its address (it is public). **Never send your recovery phrase or backup password** to anyone, including Provian.
 
-Your wallet comes back from your encrypted cloud backup with its backup password, or from your recovery phrase. The independent recovery secret for your bound PVT derives from that phrase and travels in the same encrypted backup. Support cannot supply a missing secret. Keep your recovery phrase or a usable cloud backup before removing the app.
+You can restore your wallet with your recovery phrase or with an encrypted backup and its password. Keep one of those options available before removing the app. Your recovery phrase also supplies the separate secret used to prove ownership of PVT. The encrypted backup preserves that secret. Support cannot replace it.
 
-Ownership of bound PVT exists apart from its spending key. Every bound owner has free restoration after a break of the cryptography, using the independent recovery commitment and a last-good-block snapshot. Theft recourse is optional and for members: on Home, tap **Recourse** beside your confirmed PVT balance to name the transaction and block. The restoration authority can reverse PVT under the published rule only with the owner's independent recovery proof. Witnessed exchanges stay with their recipients; the member-funded Recourse Pool restores the remainder, pro rata when underfunded. Every determination and outcome enters the member's own chain. These powers concern PVT; they do not recover unrelated assets such as USDC.
+## If someone steals your PVT
 
-The ownership record, free restoration after a cryptographic break, and Recourse Pool membership cover PVT only. Ether, dollars and other tokens in a bound address are not recorded or restored by these mechanisms and stay protected by the key alone.
+On Home, tap **Recourse** beside your confirmed PVT balance. Identify the transfer and the block where it appears. If you set up a private record of ownership before the theft, that record can help prove what you owned. Setting up the record is called binding. A reversal requires both your independent proof and the restoration authority. Someone who received the PVT in a witnessed exchange keeps it.
+
+If you were a member when the theft occurred, you can ask the member-funded Recourse Pool for help with the remaining loss. Until the Court opens, Provian reviews theft reports and decides what the pool can restore. If there is too little to cover the accepted losses, the available amount is divided in proportion to them. Decisions and outcomes enter the member’s own record. Provian Technologies is not a party to the pool and does not fund, hold or guarantee it.
+
+A failure of the cryptography itself is a separate case. The recovery plan uses a bound owner’s independent proof and the last reliable record on the blockchain. That restoration is free and requires no pool membership.
+
+Only PVT is covered. If the same address also holds ether, dollars or other tokens, these mechanisms neither record nor restore those assets. Their security still depends on the key.
 
 Membership requires a monthly 100-PVT participation burn plus a separate contribution: 1% of earnings at settlement, or 100 PVT from PVT holdings for a month with no earnings. All three amounts can change under the published signed rule. One missed month has one month's grace; after that membership ends, and rejoining protects only from that day forward. Restoration is discretionary and no member has a contractual right to payment. Read the [Recourse rule](/recourse) and [Terms](/terms).
 

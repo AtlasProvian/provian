@@ -22,8 +22,9 @@ export default function PairScanPage() {
           Finish pairing in Provian.
         </h1>
         <p className="mt-7 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl">
-          This code connects a computer to your Provian wallet. Open it in Provian on your phone,
-          or in Provian in your browser at app.provian.ai, and confirm that the codes match.
+          You’re connecting a computer so it can witness your work. Open this code in Provian on
+          your phone or at app.provian.ai. Check it against the code on the computer you want to
+          connect before you confirm.
         </p>
         <AppLinkFallback kind="pair" />
       </section>

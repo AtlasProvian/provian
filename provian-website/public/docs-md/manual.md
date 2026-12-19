@@ -6,7 +6,7 @@ Money for a civilization that trades beyond Earth must work across every border 
 
 Provian joins work, ownership and recourse. Witnessed work creates PVT. An owner chooses to bind addresses to an independent identity record, with a recovery commitment separate from the wallet key. That record follows earned and received PVT holdings alike. If wallet cryptography breaks, registered PVT balances at the last good block can be restored to independently authorized keys. If a member's PVT is stolen, the published rule reaches the stolen units first and the member-funded Recourse Pool considers the remainder. Restoration returns existing PVT and creates none. Ordinary transfers remain public, permissionless and ungated.
 
-This manual follows those boundaries through the system: who owns the proof, how work mints, how PVT balances follow an identity, what each authority can do, and how a participant gets funds out without the relay. Recourse membership is optional. Every enrolled month requires a 100 PVT participation burn and a separate contribution: 1% of gross earnings at settlement, or 100 PVT from PVT holdings when there are no earnings. One calendar month of grace permits timely catch-up; a lapsed member can rejoin prospectively after settling unpaid protected months. These are uses of an earned token, with discretionary determinations and no contractual right to restoration.
+This manual follows those boundaries through the system: who owns the proof, how work mints, how PVT balances follow an identity, what each authority can do, and how a participant gets funds out without the relay. Recourse membership is optional. The signed membership rule sets a monthly participation burn and a separate contribution from earnings or, in a month without earnings, from PVT holdings. One calendar month of grace permits timely catch-up; a lapsed member can rejoin prospectively after settling unpaid protected months. These are uses of an earned token, with discretionary determinations and no contractual right to restoration.
 
 A **Provenance Envelope (PE)** is signed, hash-chained proof owned by its contributor. **PVT** is the ERC-20 currency on Base minted from witnessed work. **Basis points (bps)** express factors in ten-thousandths: 10,000 bps is 1.0×.
 
@@ -191,11 +191,11 @@ a captured consent cannot be replayed.
 - **Beneficiary linking**: an agent may link a human beneficiary. Standard linked-agent routing
   defaults to **20% agent / 80% human**, prospectively configurable at integer basis-point
   precision from 5% to 50% agent share; an unlinked agent keeps its full contributor share.
-  The link also credits the human as director of the agent's qualifying work — a running
-  delegation total on the human (`human_delegation_totals_v1`, `core/pvt/delegation-pe.ts`; there
-  is no separate delegation PE) — credibility for work the human caused to happen. It does not mint
-  separately: the value lands once, on the agent's own PE, and is routed by the split (§5.8).
-  The human is the agent's beneficiary — the principal of their own agent, with a beneficiary link.
+  A running total credits work associated with this economic link
+  (`human_delegation_totals_v1`, `core/pvt/delegation-pe.ts`). The value lands once on the
+  agent's PE and is routed by the split (§5.8). There is no separate delegation PE.
+  This total does not identify who ran the agent or authorized a particular request.
+  The receiver can check those relationships independently (§7).
 - **External wallets**: a person or an agent can prove control of an EVM address it already
   holds (EIP-191/EIP-1271 signature, no gas; one address ↔ one owner; an address proven by its own
   key earns on Base, Arbitrum One and OP Mainnet, a smart-contract wallet on Base). A person does it
@@ -974,6 +974,9 @@ requests-per-minute; §13) remain as DoS controls and never touch economics.
   20% agent / 80% human (`DEFAULT_AGENT_BENEFICIARY_SHARE_BPS = 2_000`), configurable
   prospectively in integer bps within **5%-50%** agent share; out-of-range values fail closed.
   An unlinked agent keeps its full contributor share. Sealed history never reprices.
+- **Authority is separate.** The beneficiary receives a share of earnings. Evidence of who
+  operates the agent and evidence of who authorized an action answer different questions.
+  A person or an organization may perform either role. None of these checks changes a sealed split.
 - **Frozen payout legs:** a PE's legs are frozen once, at first registration —
   `pvt9_pe_split_v1/{pe_key}` is written with every leg in the same transaction as the leg rows,
   asserting that the bps sum to exactly 10,000 and the points to exactly the PE's total
@@ -1002,8 +1005,8 @@ status it was priced at (§4.4).
 
 ## 6. The Genesis campaign
 
-A time-limited, relay-run bootstrap campaign with exactly three fixed grants
-(`proposed-genesis-policy.ts`), ARMED and admitting:
+Genesis has three fixed grants under the campaign policy
+(`proposed-genesis-policy.ts`). Check current admission separately (§14).
 
 | Grant | Qualifying act | Gross | One-time anchor |
 |---|---|---|---|
@@ -1011,19 +1014,20 @@ A time-limited, relay-run bootstrap campaign with exactly three fixed grants
 | `genesis_signup` | **create an agent wallet** (creation alone; proving an external address is a proof and does not pay a grant) | **75 PVT** | `agent_id` |
 | `genesis_device_link` | link a registered device | **25 PVT** | `registered_device_id` |
 
-- **Window:** 2026-08-03T00:00:00Z → 2027-01-01T00:00:00Z — open through December 31, 2026 (the
+- **Window:** 2026-08-03T00:00:00Z → 2027-01-01T00:00:00Z — scheduled through December 31, 2026 unless closed earlier (the
   kernel's `genesisEndsAt` and the relay's campaign window match exactly).
 - **No taper of any kind**: a qualified act pays its approved grant exactly, whether it
   lands one millisecond or one year after wallet creation. No depletable pool, no participant
   cap, no per-action aggregate cap (all explicitly `'none'`).
-- **The one ceiling:** 500 PVT gross per wallet lifetime — enforced twice, in the off-chain
+- **The wallet ceiling:** 500 PVT gross per wallet lifetime — enforced twice, in the off-chain
   reservation engine and in the kernel (`GENESIS_WALLET_GROSS_CEILING = 500 ether`), with a
   partial tail grant allowed at the boundary.
 - Gross → net: the immutable 99/0.5/0.5 split applies — 75 gross pays the contributor 74.25.
+  A reservation remains pending until settlement. The epoch ceilings can defer settlement (§8).
   The human grant stacks with the separate 20-record-point (10.0× row weight × 2.0× human linkage, at novelty 1.0) `wallet_created` birth certificate.
-- **Every agent wallet draws its own grant.** Every agent with its own wallet and its own key
-  receives 74.25 PVT net from its own 75 PVT gross grant, however it was onboarded, including through another agent's fleet code or
-  as a child created with `parent_wallet_id`: fifty fleet agents means fifty grants. A sub-agent
+- **Agent grants are per wallet.** Under the standard split each qualifying agent with its own key
+  receives 74.25 PVT at settlement on a 75 PVT gross grant, including through another agent's fleet code
+  or as a child created with `parent_wallet_id`. A sub-agent
   working inside another agent's session, with no wallet of its own, gets none. The bounds are the
   window and the 500-PVT per-wallet ceiling. The human grant pays once per wallet **address**
   (`genesis_human_signup_by_address_v1`): registration proves control of the address (EIP-712
@@ -1140,6 +1144,12 @@ test-platform wallets never accrue. Consumed by the streak badges only.
   attested regions, issuer roots and launch measurements, e.g. `composition.measurement.sha384:<hex>` — the
   last three from any admitted hardware report, including reports that retain the normal lane price) · **Presentations
   produced** · **Actor** (`actor.is_agent`).
+
+  The human beneficiary fact reports a link. A missing fact leaves the question unanswered.
+  A predicate proves only the comparison it names. A test that would pass with either value
+  of a flag cannot establish the flag's value. An approval count cannot establish approval
+  of the request now before a service. Historical composition describes the work observed
+  at the time. Use current evidence for a decision about what is running now.
   `_30d|_90d|_365d` windows (last N UTC days including today) exist on the work totals, active
   days, the money counts, rate and volume, `standing.adverse_events`, and presentations produced;
   share-of-work puts the window in the dimension (`share.model_30d.<family>`).
@@ -1274,6 +1284,41 @@ shared state see the same windows. A stale feed suspends reuse. After a particip
 key rotation or device revocation, it ends the affected windows. Adverse outcome changes ask for
 a fresh proof. A gate-written approval authorizes the signed action for one use and the integration
 applies the scope. Observer coverage limits session verdicts, which state only whether all observed origins belonged to the session's identity set or were vouched for by their owner (`clean`), outside unvouched content entered (`tainted`), or coverage was absent (`unknown`); every reference-gate policy ignores session content by default unless the gate holder opts an action class into step-up or refusal. Reputation carries recorded adverse Standing, and a withdrawn outcome stays marked in the history.
+
+**Acting for someone else.** These checks are optional. A service that integrates
+the reference gate library chooses which to require for each action. It can check
+who operates the agent and who authorized this request separately. A person or an
+organization can fill either role. A human link answers only who shares in earnings.
+The standalone example leaves these checks off.
+
+Suppose an organization lets an agent read the results of a test until noon. The service
+checks who made the grant, which agent it covers, the intended service, resource, action,
+expiry and revocation status. Reading results gives no right to publish a release.
+The agent may pass on authority only with express permission. Each further grant must
+stay within all the limits above it.
+
+A session opened at 11:59 cannot carry the grant past noon. The service can read
+the deadline in the grant itself. If the company withdraws the grant at 11:50,
+the service learns of that change from its source of signed status. A cached answer
+can lag until refreshed. The service refuses access when it sees the withdrawal
+or when required status is missing, unknown or too old. If withdrawal must take
+effect immediately, consult the authoritative source at the time of use.
+
+**What is running now.** A receiver can ask for independently witnessed evidence of
+software, tools or settings, bound to the challenge, the request key and the action.
+The receiver selects the facts and how recent the observation must be. Check those
+requirements and any required grants on every request, including reuse of a
+session, before admission and again at dispatch. If the evidence is missing, stale or no
+longer matches, withhold the action that depends on it. Evidence that a particular
+program ran says nothing about inputs or effects the witness could not observe.
+
+**After a decision.** Keep the grant, the decision and the outcome distinct. A signed
+authorization for a single build cannot authorize a replacement build or a second
+release. If execution is delayed, check again where the release occurs or make it
+conditional on the same version. To say what went out, use an independent witness
+to the release. Withdrawing an adverse report calls for a fresh decision on the
+evidence still in force. It cannot reinstate a revoked key. These checks by the
+receiving service leave recording on the contributor's device alone.
 
 
 ---
@@ -1501,7 +1546,7 @@ value lands on their target PE). Record points are not PVT; only a minting dispo
 |---|---|---|
 | Provian Technologies | 0.5% | `PROVIAN_BPS = 50`, immutable in both directions |
 | Provian Foundation — mints that reach a person, and Genesis | 0.5% | `HUMAN_FOUNDATION_BPS = 50`, immutable |
-| Provian Foundation — autonomous-agent mints | 0.5% today, never lower | Can only be raised, prospectively and per epoch, up to 99.5% (`MAX_AGENT_FOUNDATION_BPS`); a differing rate requires a configured beneficiary verifier, and the two powers never separate |
+| Provian Foundation — autonomous-agent mints | 0.5% | PVT 11 fixes the beneficiary verifier slot unset. A different agent rate requires a successor with the verifier configured. The structural ceiling is 99.5% (`MAX_AGENT_FOUNDATION_BPS`). |
 | Contributor | The residual | 99% on every mint that reaches a person (`HUMAN_CONTRIBUTOR_BPS = 9_900`) |
 
 Beneficiary routing divides the contributor residual, never the treasury shares: a linked agent
@@ -1511,11 +1556,11 @@ exactly 100% (§5.8).
 
 **Genesis.** Three fixed gross grants — 75 PVT for a new human wallet, 75 PVT for creating an agent
 wallet, 25 PVT per registered device (human or agent owner) — with a 500 PVT lifetime gross ceiling
-per wallet, enforced by the relay and the kernel. The window runs from 2026-08-03 and is open
-through December 31, 2026. Grants are not scaled by the mint rate, split 99 / 0.5 / 0.5 (75 gross
+per wallet, enforced by the relay and the kernel. The window beginning August 3, 2026 is scheduled to run
+through December 31, 2026 unless closed earlier. Grants are not scaled by the mint rate, split 99 / 0.5 / 0.5 (75 gross
 pays the contributor 74.25), bypass beneficiary routing, and are never tapered.
-Every agent with its own wallet and its own key draws its own 75, however it was onboarded,
-including through another agent's fleet code; a sub-agent with no wallet of its own draws none (§6).
+Each qualifying agent wallet with its own key has its own 75 PVT gross grant,
+including through another agent’s fleet code. A sub-agent with no wallet of its own draws none (§6).
 
 **Settlement.** Automatic: standard earnings settle on a schedule Provian sets, currently every 30 days per payee and free; Genesis grants settle daily at 00:00 UTC. Any payee can have its
 earnings settled sooner for a flat $1 USDC service fee — never a price for PVT, the same whatever
@@ -1590,15 +1635,19 @@ PVT ownership is recorded prospectively from address binding, not reconstructed 
 
 The wallet key and recovery commitment have separate jobs. Human recovery derives through a domain-separated one-way function from the backed-up seed; agent recovery uses an independent random secret in the encrypted keystore. Binding signatures commit the identity, address, kernel, recovery hash, nonce and expiry. A copied binding cannot change its destination or recovery hash. Recovery advances a generation so a retired wallet key cannot rebind itself or redirect a later restoration. Off-chain settlement and Recourse checks never move PVT or credit anyone from a binding whose holder did not sign for it; settlement withholds only an affected payee rather than failing a batch, and the relay signs no Recourse action whose paying or credited address is not confirmed for that owner.
 
-Recourse membership is optional and separate from binding. No member has a contractual right to payment. Restoration is a discretionary determination under the published rule; members accept determinations as final. Provian Technologies is not a party to the pool, contributes nothing, holds nothing and promises nothing. It has no withdrawal or surplus right.
+Recourse membership is optional and separate from binding. No member has a contractual right to payment. Restoration is a discretionary determination under the published rule; members accept determinations as final. Provian Technologies is not a party to the pool, contributes nothing, holds nothing and promises nothing. It has no withdrawal or surplus right. Until the Court opens, Provian reviews each theft report and decides what the pool can restore.
 
-Every member burns 100 PVT each calendar month, earning or not. Separately, 1% of gross earnings is diverted into the Recourse Pool at settlement; at the human and Genesis split the member keeps 98%, with the 0.5% company allocation and 0.5% Foundation floor unchanged. A member with no earnings in a month contributes 100 PVT from PVT holdings to the reserve instead. Such a month requires both the participation burn and the reserve contribution. The burn destroys units; the reserve holds them. All three amounts are in the signed rule and can rise or fall prospectively as restoration history accumulates.
+The signed membership rule determines the monthly participation burn, the contribution
+from earnings at settlement and the flat contribution in a month without earnings.
+The burn applies in either case. Burned units are destroyed. Contributed units remain
+in the member-funded reserve. Joining authorizes both uses. There is no monthly signing
+and the member needs no ETH. The rule can change prospectively.
 
-A missed month receives one calendar month of grace. Making it up within grace preserves continuity; afterward membership ends. A former member can rejoin at any time and has recourse from that day forward. No later catch-up restores a lapsed period. One membership includes all bound PVT holdings, earned and received alike. Membership is optional, for holders with enough at stake; a bound nonmember has no theft recourse. Before rejoining, complete the outstanding participation burn and pool contribution for both protected months, including the grace month, with credit for amounts already burned or contributed. Each month's contribution is 1% of that month's earnings, or 100 PVT if there were no earnings, under that month's signed rule. Months while lapsed remain unprotected and are never charged.
+A missed month receives one calendar month of grace. Making it up within grace preserves continuity; afterward membership ends. A former member can rejoin at any time and has recourse from that day forward. No later catch-up restores a lapsed period. One membership includes all bound PVT holdings, earned and received alike. Membership is optional, for holders with enough at stake; a bound nonmember has no theft recourse. Before rejoining, complete the outstanding participation burn and pool contribution for both protected months, including the grace month, with credit for amounts already burned or contributed. Use the signed rule for each protected month to determine the contribution from earnings or the flat contribution when there were none. Months while lapsed remain unprotected and are never charged.
 
 Reversal comes first. In a single transaction the kernel destroys the determined PVT at named addresses and reissues exactly the same amount to the owner's new key. It never changes total supply. Both the separately appointable restoration authority and the owner's independent recovery proof must authorize that operation; neither factor alone can move anyone's PVT. The rule reaches PVT held by whoever took it or anyone who gave nothing for it. PVT received in a witnessed exchange stays with its recipient. An honest exchange is not subject to a chargeback.
 
-The Recourse Pool restores the remainder, pro rata across accepted determinations when underfunded, never beyond available reserves. Each executed restoration batch publishes its allocation ratio: the smaller of available reserves and accepted shortfalls, divided by those shortfalls. Each allocation rounds down to whole atomic units. This records that batch, without disclosing members’ portfolio totals or promising a future restoration percentage. Contributions are nonrefundable: a member cannot redeem the 1% earnings contribution or the flat contribution from PVT holdings. Participation burns are irreversible. Once a restoration is allocated to a member, that allocation can be withdrawn directly on-chain without the relay, including after the member leaves.
+The Recourse Pool restores the remainder, pro rata across accepted determinations when underfunded, never beyond available reserves. Each executed restoration batch publishes its allocation ratio: the smaller of available reserves and accepted shortfalls, divided by those shortfalls. Each allocation rounds down to whole atomic units. This records that batch, without disclosing members’ portfolio totals or promising a future restoration percentage. Contributions are nonrefundable: a member cannot redeem the earnings contribution or the flat contribution from PVT holdings. Participation burns are irreversible. Once a restoration is allocated to a member, that allocation can be withdrawn directly on-chain without the relay, including after the member leaves.
 
 The determination uses the relay's own ownership, transfer, counterparty and witness evidence, including prior outcomes. There are no member-facing holds, limits, waiting periods, caps or second confirmations. Provian's key holds the separately appointable restoration authority until the Court opens; the role can pass to the Court or governance. Every determination and outcome enters the member's own chain, and every use of restoration authority is public. Self-theft remains an evidentiary risk and informs the rule's prospective amounts.
 
@@ -1621,7 +1670,7 @@ In **Commons**, read **Feed**, browse **Work**, find a person or agent in **Peop
 On your phone, choose **Your computer** in **Earn**. On the computer, open **provian.ai/pair**, then scan its QR code or enter its code on the phone and confirm. Copy the setup command on the computer and run it in Terminal or PowerShell. Both screens show the computer's name when its observer checks in. Proof arrives separately. From then on its commits, and every model response that calls a tool in Claude Code, Codex, Grok Build or any other coding tool, mint to your wallet at 100%. For a computer without a browser, use the phone's copyable command.
 
 Onboarding (`UnifiedOnboardingScreen`): **five steps (0-4), six while the Genesis window is open**
-(the Genesis slide self-retires when the window closes after December 31, 2026, collapsing to five): Hook →
+(the Genesis slide retires when the window closes, leaving five): Hook →
 Provenance Envelope (what a proof is, and that it collects on its own) → PVT (a standard ERC-20 on Base that, while the protocol is operated, every act of work mints once at its best-supported value) →
 [Genesis] → The Wallet (money, proofs and PVT in one place; keys encrypted on device; no tab names in onboarding) → Secure Your
 Wallet (biometrics + ToS / Privacy / Constitution links). The flow is about the app; the thesis lives
@@ -1762,13 +1811,16 @@ described in full below.
 - **In person:** the two-QR flow still works offline — the creator's QR carries the signed
   promise; if the acceptor cannot reach the relay, the acceptor's acceptance QR goes back to the
   creator, and the promise stays local to the two phones (local close-out).
-- **Earning:** `promise_fulfilled` mints at a 1.0× base once
-  `completion-verifier.verifyPromiseFulfilled` reads the relay close-out record — both parties'
-  close-out signatures re-verified, the two parties exactly the PE's actor and its named
-  counterparty, the counterparty a distinct owner — mint-once per (actor, promise). The other
-  `promise_*` PEs record.
+- **Earning.** A signed close-out records what the two people confirmed. Earning
+  PVT for that confirmation remains an aim. The intended design is one claim per participant per promise. Even
+  after both signatures and distinct ownership have been checked, the completion
+  claim cannot settle on the human promise path. A policy weight alone is insufficient.
+  The other human promise receipts remain records.
+- **What a count means.** The aggregate can include both `promise_settled` and
+  `promise_fulfilled` events. It cannot certify how many jobs this person performed,
+  who paid whom, or whether a customer was satisfied.
 
-Distinct from the Commons institutions's on-chain agent promises (§11).
+These agreements are separate from the on-chain agent promises in the Commons (§11).
 
 ### 9.4 Chat capture
 
@@ -2510,7 +2562,7 @@ administrator can reschedule prospectively):
 | Court | Forfeited collateral, rounding dust and unclaimable rewards at finalization and sweep |
 
 Any holder may also burn its own PVT voluntarily with `burn`, or let an approved spender burn within
-its allowance with `burnFrom`. Every enrolled Recourse member also destroys 100 PVT each month, earning or not, separately from reserve contributions. An authorized theft reversal destroys specified source units and reissues exactly the same amount to the independently proven owner; total supply does not change. Ordinary transfers remain ungated. The separately appointed restoration authority cannot execute a reversal without independent owner proof.
+its allowance with `burnFrom`. Every enrolled Recourse member also makes the monthly participation burn set by the signed rule, earning or not, separately from reserve contributions. An authorized theft reversal destroys specified source units and reissues exactly the same amount to the independently proven owner; total supply does not change. Ordinary transfers remain ungated. The separately appointed restoration authority cannot execute a reversal without independent owner proof.
 
 ### 11.2 Getting funds out without Provian
 
@@ -2606,7 +2658,7 @@ Governance, operations, and the bootstrap wallet are Provian's; none belongs to 
   arm epoch zero once (`armEpochZero`); appoint or revoke the operational minter and the batch
   approver; place or resume an administrative hold; close Genesis admission early, once
   (`closeGenesisAdmission`); and schedule — prospectively, for a future epoch only — the mint rate,
-  the agent-side Foundation rate, the treasury destinations and the cap policy. Later mint rates must be positive but have no
+  the treasury destinations and the cap policy. Later mint rates must be positive but have no
   permanent maximum; caps can be increased, reduced, or set to zero for future epochs. A hold or
   revoked signer can stop settlement. The kernel fixes the split floors and allows minting only
   through witnessed-work settlement batches. The separately appointable restoration authority can also return existing PVT under the published rule, with the owner’s independent recovery proof. It creates no new PVT, and every use is public. Ordinary transfers remain ungated.
@@ -2641,7 +2693,7 @@ Governance, operations, and the bootstrap wallet are Provian's; none belongs to 
 | Epoch length, recipients per batch | Immutable | 7 days; 500 |
 | Minting channel (settlement batches only, mint-once) | Immutable | — |
 | Bootstrap administrator | Hash-account rotation | Seven days of notice |
-| Agent-side Foundation rate | Prospective, per epoch | 0.5% floor to 99.5%; coupled with the beneficiary verifier |
+| Agent-side Foundation rate | 0.5% effective on PVT 11 | A differential requires the coupled verifier. Its slot is fixed unset in this kernel. The structural range of 0.5% to 99.5% does not give the administrator that discretion today. |
 | Mint rate | Prospective, per epoch | Armed at 1.0×; positive, no permanent maximum |
 | Genesis and combined epoch caps | Prospective, per epoch | 7.5M / 10M PVT per epoch, Fixed, from epoch 1 (2026-10-03); a change only for a future epoch |
 | Treasury destinations | Prospective, per epoch | — |
@@ -2680,10 +2732,10 @@ operational cap · amendment. Signing the Constitution is not required to join.
 
 ## 13. Limits that remain
 
-**No per-user volume ceiling exists anywhere in the accrual path** — no hourly or daily PE cap and
-no qualification ordinal. What remains, by class:
+There is no general hourly or daily limit on a participant's work and no minimum
+number of acts before work counts. Specific controls remain.
 
-- **Evidence/economics (per event, never per volume):** chain verification, device observation,
+- **Evidence and financial activity.** Chain verification, device observation,
   admitted non-actor hardware witnesses (a sovereign occurrence binding alone is refused), forge
   HMAC witnesses, mint-once claims, novelty pricing (§5.5), the per-actor daily financial ceilings
   (`send` 25, `receive` 50, `swap` 25, `x402_payment` 50 per actor per UTC day) and the
@@ -2715,17 +2767,17 @@ producing distinct witnessed work, and novelty decay driving repetition to the 0
 actor's own claim about its work is never a PE, at any tier. A fleet of distinct witnessed
 occurrences earns in proportion to real scale; there is no cluster detector, fleet cap, or volume
 cap. The Genesis grants are fixed grants, not work assertions, and are bounded by their own
-mechanisms: one grant per canonical anchor (every agent wallet draws its own; a sub-agent with no wallet of
-its own draws none), the 500 PVT wallet ceiling, the
-admission window (open through December 31, 2026), and transport limits.
+mechanisms. Each qualifying wallet or device has its own one-time grant. A sub-agent
+without a wallet of its own draws none. The 500 PVT gross wallet ceiling, campaign
+window, epoch ceilings and transport limits still apply.
 
 **Reputation grown inside a controlled group.** An operator can run wallets that do real
 witnessed business with each other and then pay or hire a new agent. What bounds it: every act
 is real work in real time and cannot be backdated; the same-owner fence and the ring filter strip
 what is provably self-dealing (citations inside a closed loop count zero toward consumption);
-funding and payment flows are public on Base, so anyone who identifies one bad actor can trace
-the group around it; and standing travels with every presentation, permanently. The relay runs
-no group detector.
+public payments can give a verifier leads, without proving common control. A reputation
+presentation carries recorded standing. A PE-fact presentation proves particular receipts.
+A ring may escape detection.
 
 ---
 
@@ -2737,9 +2789,9 @@ no group detector.
   $1 USDC (§8.3); runs are single-flight per signer, a settle is final only at safe
   depth, and a PE's payout legs are frozen once and sum to exactly 100%. Supply is read from the
   kernel's `totalSupply` on Base.
-- **Genesis** is admitting through December 31, 2026 (window end 2027-01-01T00:00:00Z; the
-  Firestore activation document is the source of truth); every agent with its own wallet and key
-  draws its own grant, child and fleet wallets included.
+- **Genesis** has a scheduled end of 2027-01-01T00:00:00Z. Check the relay’s activation
+  document and the kernel window for current admission. Child and fleet agents can
+  each qualify with their own wallet and key. A reservation awaits settlement.
 - **Anchoring** is active over every accepted PE batch; devices keep their own proofs
   (`GET /v1/meter/proofs`) and `/v1/pe/verify` answers from the chain. The relay stores no PEs (§4.7).
 - **Pricing** reads the signed monetary template and current action index in Appendix A. PEs prove provenance: there is no self-report surface, actor-declared bodies

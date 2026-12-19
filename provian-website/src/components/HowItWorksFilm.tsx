@@ -183,7 +183,7 @@ const Sealed: Scene = ({ t }) => (
         className="hiw-in mt-[0.8em] border-t border-white/10 pt-[0.6em] text-[0.82em] text-text-secondary"
         data-on={on(t, 7900)}
       >
-        The content never leaves your device.
+        Your conversation stays off the receipt.
       </p>
       <span
         className="hiw-stamp absolute -bottom-[0.9em] right-[0.6em] rounded-[0.3em] border-2 border-provian-gold-bright px-[0.6em] py-[0.15em] font-mono text-[1em] font-semibold tracking-[0.22em] text-provian-gold-bright shadow-glow-amber backdrop-blur-sm sm:right-[1em]"
@@ -480,7 +480,7 @@ const CHAPTERS: Chapter[] = [
     kicker: '02 · SEALED',
     headline: 'Every act leaves a receipt',
     caption:
-      'Each act leaves a receipt: a signed record, chained to the one before it. It carries the facts of the work. The content never leaves your device.',
+      'A signed receipt records what a witness saw. Each receipt links to the one before it. The provider sees your request. The conversation stays off the receipt.',
     Scene: Sealed,
   },
   {
@@ -507,7 +507,7 @@ const CHAPTERS: Chapter[] = [
     kicker: '05 · PROVE IT',
     headline: 'A gate asks. Your agent proves.',
     caption:
-      'Mostly it is your agent, at a gate outside Provian: a merchant, an API, another agent. It burns a little PVT to present its record, and the gate checks the proof itself. You can too.',
+      'Suppose a job board asks about your agent’s past work. Your agent burns a little PVT to send a signed answer. The board’s gate checks the proof for free.',
     Scene: ProveIt,
   },
   {

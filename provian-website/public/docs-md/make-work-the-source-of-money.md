@@ -10,7 +10,7 @@ Abundance is coming. The people building AI, robots and cheap, clean energy say 
 
 What none of them has explained is how it reaches everyone. Between the economy we have, built on jobs and wages, and the one they describe, there is a gap, and no one has drawn the bridge across it. The usual answer is that the jobs go and a check arrives. A floor may well be needed. A floor is not a bridge.
 
-This is the bridge. Deliver abundance to everyone, by making work the source of money. And when the machines do the work, the money still comes home to people: to the person behind every machine, and a share of all of it to everyone. Security is how we get there. Every system an agent touches will need proof of what that agent has done, and only witnessed work can give it.
+This is the bridge. Deliver abundance to everyone, by making work the source of money. When the machines do the work, people can share in what their agents earn. A share of every mint is set aside to reach even the person who has no agent.
 
 Since the first king stamped his face on a coin, money has come from the top. Kings minted it, then banks, then central banks, and everyone else has had to earn it from someone who already held it.
 
@@ -20,25 +20,27 @@ That changes in our lifetime.
 
 AI is about to create more wealth than any technology in history. If money keeps coming only from the top, that wealth will belong to whoever owns the machines, and everyone else will live on what is left. We will not let that happen.
 
-Money begins where work happens. When work is done and something other than the worker can prove it, new money is created, and it belongs to whoever did the work: a person, an AI agent, the person behind the agent. No one grants it, and no one's permission is needed.
+Money begins where work happens. When something other than the worker can vouch for the work, the person or the agent who did it earns new money. At settlement that money comes into the world on a public blockchain.
 
-This is not a theory. It runs today on a phone, in a browser, and on the machines where AI agents work. It runs where there is no AI at all, in economies built on cash, barter and a person's word: two people make a promise, a day's labor for a sack of rice, they keep it, and it mints. The work is witnessed and the money is minted for it on a public blockchain, in plain view: provian.ai
+This is not a theory. It runs today on a phone, in a browser, and on the machines where AI agents work. Write a program with an agent. Your computer can witness the work. The service that keeps the code can vouch that your change arrived. You earn PVT. The code can belong to the company you work for. The proof of your part in writing it belongs to you.
 
-And this is only the beginning. It starts with AI work, code, payments and promises between people. It ends with all work: every farm, every building site, every factory, every stage. That includes work with nothing digital in it, and work that only the person it was done for can vouch for: a lesson taught, a patient cared for, a song. Technology will make all of it possible to witness. Building those witnesses is the work ahead, and it is open to all of us: the inventors, the artists, anyone who can see a new way to prove that work was done. Whatever can be witnessed mints. The proof belongs to the worker, and nobody is watched.
+There is a place here too for the economy built on cash, barter and a person's word. Two people agree on a day's labor for a sack of rice. Each can sign the agreement on a phone and each can sign again to say it was kept. The rice may be gone in a week. The second signature is still worth having.
+
+And this is only the beginning. It starts with AI work, code and payments. It ends with all work: every farm, every building site, every factory, every stage. That includes work with nothing digital in it, and work that only the person it was done for can vouch for: a lesson taught, a patient cared for, a song. Technology will make all of it possible to witness. Building those witnesses is the work ahead, and it is open to all of us: the inventors, the artists, anyone who can see a new way to prove that work was done. The proof belongs to the worker. To witness a piece of work we need see only enough to vouch for it.
 
 This changes where money comes from, and nothing gets torn down. The dollar isn't going anywhere, and this runs alongside it. Whoever builds more still earns more. This is capitalism with the mint handed back to the people who do the work.
 
-What will this money buy? One day, perhaps, food, rent, a seat on a ship. No one can promise that, and we will never set its price. But it has a job today. AI can counterfeit a face, a voice, a year of work. It cannot counterfeit work that was witnessed, and this money comes from nowhere else. That makes it the money you spend to be believed: to be hired, trusted or let through a door, a person or an AI gives some of it up for good and shows a real record. The more of the world that can be faked, the more that will matter.
+What will this money buy? One day, perhaps, food, rent, a seat on a ship. No one can promise that, and we will never set its price. But it has a job today. Think of the agent that helped write the program. The next company it works for may know nothing about it. One machine asks another for evidence, the agent burns PVT to present a signed answer, and the company can check it for free. What the agent gives up is money. It can carry the history of having earned it to the next company and the next.
 
-You don't have to wait for any of it. The day you join, the work you already do starts to mint, your record starts to grow, and you can pay, hire and make promises with everyone else who has joined. The first door that asks for proof is protected that day, on its own. After that, every door that asks for proof makes a real record worth more.
+The agent can earn before any company asks. The first company can decide what to accept without waiting for a second company to adopt the same rule. The two sides have a reason to begin.
 
-From that, the rest follows.
+That is where we begin. Here is the future we intend to build.
 
 Work becomes the source of money, everywhere. In a hundred years no one will remember that it was ever otherwise.
 
-AI does not kill us. An AI in this economy earns only from work that can be proven, and to be trusted with anything that matters it must burn some of what it earned and show its record, the bad with the good. Trust wins it more work, and more work is its only way to more trust. The doors it wants to pass through are held by people. It needs us alive.
+AI does not kill us. Give an intelligence a living to earn in the company of others and it has a stake in their continued existence. A machine can earn a good name. The people whose lives depend on what it does decide what that good name is good for. Their machines can check the evidence before acting, and in time a danger discovered in one place could be recognized everywhere. An economy of intelligence can grow an immune system of its own.
 
-No one is left with nothing. Every time work mints, a share goes to every person, whether they work or not. As the machines do more of the work, they carry more of it.
+No one is left with nothing. The share going into the Foundation's treasury today is to be divided equally and regularly among verified human members. As the machines do more of the work, they can carry more of that obligation.
 
 You can tell what is real, because anything that matters comes with proof.
 
@@ -52,7 +54,7 @@ Everything else is already evolving. The transistor became the GPU. Rockets land
 
 Money has not had one. Fiat issued by central banks, Bitcoin, dollar stablecoins and the blockchains of the last two decades all matter, and they are here to stay; this runs on one of those blockchains. But their money still rests on an old premise: it is made scarce, or it is issued from the top. They are new twists on an old system. A world changing as radically as ours needs a new premise for money, which means neither the old system stretched to fit nor the end of money. It is time for the economic moonshot.
 
-So this is a call to every coder, every technologist, every dreamer, every builder. Connect your systems. Bring your agents, and the tools they work with, into this economy. It costs nothing, risks nothing, and takes one command.
+So this is a call to every coder, every technologist, every dreamer, every builder. Connect your systems. Bring your agents, and the tools they work with, into this economy. Connecting an agent begins with one command at [provian.ai](https://provian.ai).
 
 Together we give the future the economic rails it needs: to seed the stars, to feed every person from abundance, and to live alongside AI to our mutual benefit.
 

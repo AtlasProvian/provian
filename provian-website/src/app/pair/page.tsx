@@ -100,7 +100,7 @@ export default function PairComputerPage() {
 
       {status?.state === 'waiting_for_phone' && (
         <>
-          <p className="mb-7 max-w-md text-lg text-slate-300">Scan this with Provian on your phone, or type the code there. Confirm that the codes match.</p>
+          <p className="mb-7 max-w-md text-lg text-slate-300">On your phone, open Earn and choose Your computer. Scan this code or type it there. Confirm only if the codes match.</p>
           {qr && <img src={qr} width={224} height={224} alt="Scan this pairing code with Provian" className="rounded-xl" />}
           <p className="mt-5 font-mono text-2xl tabular-nums tracking-widest">{code}</p>
           <p className="mt-5 text-sm text-slate-300" role="status">Waiting for your phone</p>
@@ -109,7 +109,7 @@ export default function PairComputerPage() {
 
       {status?.state === 'waiting_for_computer' && (
         <>
-          <p className="mb-6 text-lg text-slate-300">Open {system === 'windows' ? 'PowerShell' : 'Terminal'} on this computer. Paste this command and press Enter.</p>
+          <p className="mb-6 text-lg text-slate-300">Open {system === 'windows' ? 'PowerShell' : 'Terminal'} on this computer. Paste the command and press Enter to start the program that witnesses your work.</p>
           <label className="mb-4 block text-sm text-slate-300">
             Operating system
             <select value={system} onChange={(event) => {

@@ -21,13 +21,13 @@ export const LINES = {
   proveReal: {
     slug: 'spent-to-prove-youre-real',
     line: 'Earned by real work. Spent to prove you’re real.',
-    sentence: 'An agent can claim it did the work. A signed receipt lets you check who witnessed it.',
+    sentence: 'An agent earns PVT for witnessed work. It can spend a little to show a stranger what it has done.',
     cta: { label: 'Get the app', href: route.download },
   },
   receipts: {
     slug: 'receipts',
     line: 'The future doesn’t need surveillance. It needs receipts.',
-    sentence: 'A receipt proves what happened without exposing what was said. Whoever acts carries it.',
+    sentence: 'You can show that a conversation took place without handing over the conversation.',
     cta: { label: 'Get the app', href: route.download },
   },
   proofYouOwn: {
@@ -39,7 +39,7 @@ export const LINES = {
   yesMoney: {
     slug: 'yes-money',
     line: 'Money still matters when machines do the work.',
-    sentence: 'Money is how people say what was done, and by whom.',
+    sentence: 'When a machine does the work, who gets paid? The answer matters to everyone who helped make it possible.',
     cta: { label: 'Read the Founding Statement', href: `${route.library}/founding-statement` },
   },
   ubp: {

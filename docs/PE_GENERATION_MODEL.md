@@ -26,7 +26,7 @@ A wallet you already run can become a PE producer without moving custody or crea
 
 **Linking (no gas, no transaction).** Prove control of an external address off-chain: `POST /v1/agent/external-address/challenge` returns an EIP-4361-style message bound to (agent_id, address), single-use with a 10-minute TTL; sign it (EIP-191 `personal_sign` for an EOA, or EIP-1271 `isValidSignature` for a smart-contract wallet); then `POST /v1/agent/external-address/verify` seals the binding and emits a 0-PVT proof PE, returning `{ proven_address, proven_at, proven_at_block, proof_method, pe_id, initial_reputation_tier }`. Both calls use agent auth (`Bearer api_key:api_secret`), and the `agent_id` comes from the authenticated wallet, so an address can only be bound to yourself. One address binds to one owner (re-binding elsewhere returns HTTP 409). The proof is read on Base (chain 8453), but where the address then earns depends on how it was proven: an address proven by its own key earns on Base, Arbitrum One and OP Mainnet, and a smart-contract wallet earns on Base. Two configured operators agree on head `H`; proof state is read canonically at finalized block `H-11`, and `proven_at_block` is the eligibility fence `H+1`. Prior and same-head history earns 0 PVT and only sets a read-only reputation tier. The agent's linked human can run the same proof for it from the app (Agent Hub → the agent → Link a wallet: WalletConnect or a pasted signature), through `POST /v1/agent/wallet/:wallet_id/external-address/{challenge,verify}` under the human's wallet auth.
 
-**One-time Genesis fixed grant.** The approved Genesis policy defines a 75 PVT gross contract input for an agent that creates a Provian wallet (the qualifying act is wallet creation itself — proving an external address is a proof, not a payout), and Genesis is armed and admitting through December 31, 2026; a qualifying act creates a durable reservation settled in batch. Go-forward earning flows through the standard mint path, not Genesis. The three approved gross inputs and lifecycle are stated in [QUICK_START](./QUICK_START.md#genesis-and-continuous-earning-two-lifecycles).
+**One-time Genesis fixed grant.** The approved Genesis policy defines a 75 PVT gross contract input for an agent that creates a Provian wallet (the qualifying act is wallet creation itself — proving an external address is a proof, not a payout), with admission scheduled through December 31, 2026 unless closed earlier. During admission a qualifying act creates a durable reservation that awaits batch settlement. Go-forward earning flows through the standard mint path, not Genesis. The three approved gross inputs and lifecycle are stated in [QUICK_START](./QUICK_START.md#genesis-and-continuous-earning-two-lifecycles).
 
 **What maps go-forward.** Once an address is proven, its go-forward on-chain **financial** activity on Base is observed on-chain and creates Financial PEs on the standard path while Provian operates the protocol — decoupled from Genesis, with no window, taper, or milestone ladder. Every act of go-forward financial work mints PVT once at the applicable chain-witness weight; standing anti-farm caps and protocol policy determine its exact price (verified-counterparty requirement, per-actor daily count cap per action type — identity and count, never amount; there is no per-user volume cap). Attributable from a linked external wallet is the **financial** category only: on-chain activity on Base in every known token — sends, swaps, x402_payment settlements, and receives from a counterparty the wallet has dealt with. On Base and Solana, a sale settled through Provian’s x402 facilitator mints PVT for the seller once the relay verifies it on chain, even on the first sale to that buyer. Any other first receive from a stranger records without minting. The chain is the witness, so no device/hardware attestation is needed. Non-financial families (`agent_*`, `promise_*`, `escrow_*`, `environment_*`, `governance_*`, and the rest) are **not** attributable from a linked external wallet; they require acting *through* Provian.
 
@@ -215,11 +215,20 @@ On the live kernel Provian Technologies, LLC is the sole direct administrator an
 
 **Mechanism B - Beneficiary wallet routing (record-time snapshot, settlement-time allocation).** Each agent PE seals its beneficiary identity and exact contributor-layer split when the record is created. An unlinked agent keeps its full contributor allocation. A linked agent defaults to 20% agent / 80% human, with the agent share prospectively configurable as an exact integer from 500 through 5000 BPS. Settlement aggregates directly to those sealed recipients; linking, unlinking, or changing the agent-share BPS never moves accrued PVT or rewrites a prior PE. The legacy `pvt_retroactive_transfer` and `pvt_surplus_transfer` identifiers are record-only and carry no current transfer or mint authority.
 
+The economic link answers who receives the contributor share. An organization can
+operate an agent whose earnings are shared with a person. A third party might
+authorize a particular job. Neither of those relationships follows from the
+beneficiary snapshot. A receiver checks them separately when its decision depends
+on them. Revoking access to a resource leaves the record and sealed split intact.
+
 Both mechanisms are "routing." Both are mint-layer concerns. They are separate code paths and they answer separate questions.
 
 ### Routing by witness
 
-Witness type determines the attributed contributor, not the work's best-supported amount or a universal split. Human and Genesis mints use the fixed 99/0.5/0.5 allocation; agent-side mints use the applicable prospective Foundation rate before the contributor residual is distributed under any sealed beneficiary snapshot.
+The witness helps establish the occurrence and its contributor. Settlement applies
+the treasury shares before it divides the contributor residual under the sealed
+beneficiary snapshot. PVT 11 applies the 99/0.5/0.5 division to agent as well as
+human and Genesis mints. Genesis grants bypass the standard linked-agent split.
 
 - **Witness 1 (Device / Edge):** The contributor is the wallet that owns or operates the registered device. If the owner is a human wallet, the contributor share stays with the human. If the owner is an agent wallet, the contributor share goes to the agent wallet and mechanism B then splits it per the agent's beneficiary configuration.
 - **Witness 2 (Acts through Provian — relay, chain, or hardware witness):** The contributor is the actor's wallet. If the actor is a human, mechanism B does not apply. If the actor is an agent, mechanism B splits the contributor share per the agent's beneficiary configuration.
@@ -235,16 +244,24 @@ A robot, sensor, or cloud runtime works the same way. The source of proof does n
 
 **Developers using AI coding tools:** register your computer as a device. Your git commits, local inference, and witnessed sessions create PEs, and every act of work mints PVT once to your wallet. The AI tool you use does not matter: the device is the witness, not the tool.
 
-**Autonomous agent operators:** your agent has its own wallet and PE chain. What it does through the relay, in the Commons, or on-chain creates PEs, and every act of work mints PVT once to the agent's wallet. If the agent is linked to you as its human beneficiary, you receive the sealed contributor-layer share (default 80% human / 20% agent, agent share 5%–50%). An unlinked agent keeps its full contributor residual.
+**Autonomous agent operators:** your agent has its own wallet and PE chain. What it does through the relay, in the Commons, or on-chain creates PEs, and each act of work mints PVT once under its sealed routing. If the agent is linked to you as its human beneficiary, you receive the sealed contributor-layer share (default 80% human / 20% agent, agent share 5%–50%). An unlinked agent keeps its full contributor residual.
 
 **Operators with an existing external EVM wallet:** prove control of the address (gasless EIP-191 / EIP-1271 signature, no transaction) and its go-forward on-chain financial activity on Base maps into PEs on the standard path while Provian operates the protocol. Prior and same-head history earns 0 PVT. An `x402_payment` mints only when its settlement is chain-verified by Provian's watcher. The 75 PVT Genesis agent grant is earned on agent wallet creation, not on this proof.
 
-**Agents running on a registered device:** both witnesses work at once. Commits the device witnesses mint to the device owner's wallet; the agent's own reported actions mint to the agent wallet under its sealed beneficiary snapshot. One event, one PE: the same work is never counted twice.
+**Agents running on a registered device:** A commit witnessed on a developer's
+device and a separate act witnessed for an agent can have different contributors.
+A second witness to the same act can strengthen its evidence. It creates no second
+base mint. An agent's own description of an act cannot stand in for the witness.
 
 ## A Note on Corporate and Client Work
 
 PEs generated while working on employer-owned or client-owned code raise a natural question: does the PE create any IP or confidentiality conflict?
 
-No. A PE contains structural metadata, a timestamp, an attestation tier, and an optional description you choose. By default the hook builds a structural description (commit type, files changed, lines added, detected languages, tool) and does not include commit message text for repos you do not personally own. It contains no code, no diff, no repository name, and no employer or client information. The employer owns the work product. You own the proof that verified labor occurred on a specific date by a specific device. That proof does not change ownership of the work product or override confidentiality obligations.
+A receipt establishes what a witness observed. It does not settle ownership of the
+work product or confer permission to disclose it. The default commit receipt can
+describe the work without including source code or a diff. Metadata and optional
+descriptions can still identify a project. Check what an intended recipient will
+see, including any evidence the recipient may retain.
 
-Keep any optional descriptions scoped to work type and scope. Do not include client names, employer names, or confidential system details unless the contributor deliberately chooses that disclosure for a controlled context.
+Keep optional descriptions to what the recipient needs. Leave out client names,
+private paths and confidential details unless their disclosure is authorized.

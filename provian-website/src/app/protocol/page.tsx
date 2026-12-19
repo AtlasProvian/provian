@@ -101,9 +101,9 @@ export default function ProtocolPage() {
             The Provenance Envelope is <span className="gradient-text">an open protocol.</span>
           </h1>
           <p className="mt-7 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Anything that can be witnessed can leave one. A laptop, an agent, a GPU, a robot arm, a
-            soil probe, a well pump. If something other than the doer can vouch for the work, you can
-            build the envelope.
+            A Provenance Envelope (PE) is a signed receipt for something a witness observed. A code
+            host can confirm a commit. A meter can record how much water a well pump delivered. The
+            same open format can serve a laptop, an agent, a GPU, a robot arm or a soil probe.
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <Link href={SPEC} className="btn-primary">
@@ -128,15 +128,15 @@ export default function ProtocolPage() {
           <p className="eyebrow">One rule</p>
           <p className="mt-6 max-w-4xl font-display text-2xl leading-[1.35] text-text-primary md:text-4xl md:leading-[1.25]">
             A PE exists when something other than the doer vouches for the work.{' '}
-            <span className="gradient-text">Nobody signs their own receipt.</span>
+            <span className="gradient-text">Your word alone is never enough.</span>
           </p>
           <div className="mt-8 max-w-4xl space-y-6 text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
             <p>
               The witness can be a machine watching, a chip with its own key, a payment on chain, a code
-              host, or the counterparty who received the work. That is the whole entry requirement.
+              host, or the counterparty who received the work. The receipt can establish only what the witness saw.
             </p>
             <p className="text-text-primary">
-              The substrate doesn’t matter. The process doesn’t matter. Witnessed work is witnessed work.
+              The question is the same on a farm and in a data center. Who or what can vouch for the work?
             </p>
           </div>
         </div>
@@ -145,7 +145,7 @@ export default function ProtocolPage() {
       {/* ── Any substrate ── */}
       <section className="border-b border-white/10 px-6 py-20 md:px-10 md:py-24 lg:px-14">
         <div className="mx-auto max-w-7xl">
-          <p className="eyebrow text-provian-blue-bright/80">Any substrate</p>
+          <p className="eyebrow text-provian-blue-bright/80">What can serve as a witness?</p>
           <div className="mt-8 grid grid-cols-[1fr_auto_1fr] gap-x-4 font-mono text-[10px] uppercase tracking-[0.2em] text-text-muted md:gap-x-8 md:text-xs">
             <span>The work</span>
             <span aria-hidden className="w-5" />
@@ -214,11 +214,11 @@ export default function ProtocolPage() {
             <li className="glass flex flex-col p-7 md:p-8">
               <p className="font-mono text-xs uppercase tracking-[0.22em] text-text-muted">03</p>
               <h3 className="mt-3 font-display text-xl font-semibold tracking-[-0.02em] md:text-2xl">
-                The world around it.
+                Evidence from the other party.
               </h3>
               <p className="mt-3 flex-1 text-base leading-7 text-text-secondary">
-                A payment for the work settles on chain. A counterparty cites an output the device
-                signed. Both are witnesses with no plugin at all.
+                For example, a customer can pay for a reading on chain or cite a result the device
+                signed. Either can supply evidence without installing a plugin.
               </p>
               <p className="mt-5 text-sm leading-6 text-text-muted">
                 A receiver normally needs a verified prior dealing with the payer. A sale verified by
@@ -274,9 +274,10 @@ export default function ProtocolPage() {
           <p className="eyebrow">From witness to verifier</p>
           <h2 className="mt-4 font-display text-4xl font-semibold">What leaves your device?</h2>
           <p className="mt-6 max-w-3xl leading-7 text-text-secondary">
-            Your signed receipts stay with you. The relay checks signed batches of activity and evidence,
-            maintains totals and anchors a batch root on Base. The witness can see more than the receipt shows.
-            These examples show how a narrower disclosure can look.
+            What a witness sees, what a receipt records and what you show a stranger can be three
+            different things. You keep the receipts. Provian’s relay checks signed batches of
+            evidence, keeps totals and records a fingerprint on Base. Here is what a service might
+            learn from each kind of witness.
           </p>
           <dl className="mt-9 grid gap-5 md:grid-cols-2">
             {[
@@ -284,10 +285,10 @@ export default function ProtocolPage() {
               ['Local proxy', 'The proxy sees the model exchange it forwards. The model provider receives the request. A gate can ask about observed tool use without receiving the prompt.'],
               ['Telemetry', 'An instrumented program exports spans to its configured collector. Show a witnessed activity count while keeping span attributes out of the presentation.'],
               ['Process observation', 'On a machine using this path the observer sees commands as they start. A count can answer the gate without revealing command arguments.'],
-              ['Phone and wallet', 'A phone can witness a chat or a signed promise. The chat provider sees its requests. Promise terms are encrypted. A gate can ask about commitments kept without reading the terms.'],
+              ['Phone and wallet', 'A phone can witness a chat or a signed promise. The chat provider sees its requests. Promise terms are encrypted. A count of fulfillment records can include different kinds of promises. It cannot establish who did the work or whether the customer was satisfied.'],
               ['Code hosts and chains', 'A forge sends a signed or authenticated event. Transfers can already be public. A count can omit a repository or address from an answer, but the original source may still identify you.'],
               ['Hardware and plugins', 'A witness can attest a measurement or report an observed event. Share an attestation class where that suffices. A requested measurement, region or selected receipt can reveal more.'],
-              ['Presentations', 'A reputation answer includes standing. Other facts are disclosed by default unless withheld. For example, answer “at least 30 active days” and hide the exact count. A PE fact includes the selected receipt evidence and anchor proof.'],
+              ['Presentations', 'A presentation is a signed answer to a request for evidence. For example, you can show “at least 30 active days” and withhold the exact count. A reputation answer includes standing, even adverse outcomes. Other facts are included by default unless withheld. An answer about one receipt includes the selected evidence and proof of its anchor.'],
             ].map(([title, body]) => (
               <div className="glass p-6" key={title}>
                 <dt className="font-semibold text-text-primary">{title}</dt>
@@ -300,6 +301,12 @@ export default function ProtocolPage() {
             A gate can verify independently and keep the full signed answer in its decision log.
             A timestamp, requester or handle can make activity linkable. Ask who retains it and for how long.
             You can run the <Ext href={REFERENCE_GATE}>open gate</Ext> without buying a managed service.
+          </p>
+          <p className="mt-5 max-w-3xl leading-7 text-text-secondary">
+            A receipt describes what a witness saw at the time. A service can separately ask for
+            evidence of who operates the agent, who authorized this request and what is running
+            now. The service chooses which checks to integrate, which witnesses to accept and
+            how recent a measurement must be. A share of the earnings establishes none of those facts.
           </p>
         </div>
       </section>
@@ -332,9 +339,9 @@ export default function ProtocolPage() {
         <div className="relative mx-auto max-w-4xl text-center">
           <p className="eyebrow text-provian-gold-bright">Why it matters</p>
           <p className="mt-8 text-lg leading-8 text-text-secondary md:text-2xl md:leading-10">
-            Every envelope belongs to whoever did the work, and witnessed work mints PVT for them. The
-            woman at the well pump does work the world depends on, and right now none of it counts.{' '}
-            <span className="text-text-primary">Build the witness and it does.</span>
+            The scale at a grain elevator already weighs the harvest. A witness can give a farmer
+            a signed receipt for what was delivered. Anyone can build that witness. What the
+            network counts toward a mint is a separate decision under the published rules.
           </p>
           <p className="mt-12 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] md:text-5xl">
             Compute mints money. <span className="gradient-text">No one gets left behind.</span>

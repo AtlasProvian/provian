@@ -22,29 +22,29 @@ export const metadata = pageMeta({
 
 const BEATS: { title: string; body: string }[] = [
   {
-    title: 'Do something real.',
-    body: 'Chat with an AI. Keep a promise. Pay someone. Write code. Run an agent. Nothing about how you work changes.',
+    title: 'You work with AI.',
+    body: 'You and an AI assistant write a program. Before you turn in, you ask an agent on its own computer to keep working on it overnight.',
   },
   {
-    title: 'Something other than you proves it.',
-    body: 'Your phone’s secure chip, your computer, a code host or the blockchain signs a small receipt of what happened and who did it. Never your words. Never your files.',
+    title: 'Who did what?',
+    body: 'Install Provian’s observer on your computer and it can witness your work with AI. On the agent’s computer it can witness the work the agent does on its own. Each of you keeps a signed receipt called a Provenance Envelope.',
   },
   {
-    title: 'The proof mints money. Yours.',
-    body: 'Each receipt mints new PVT into your own wallet, valued by how strong the proof is. Ninety-nine percent goes to whoever did the work.',
+    title: 'The work earns PVT.',
+    body: 'PVT is Provian’s currency. Each act of witnessed work mints it once. You can link your agent to share in its earnings. The money reaches your wallets at settlement. Each of you keeps your own history.',
   },
 ]
 
 // Three monies, three jobs. Nothing here asks anyone to give one up.
 const THREE_JOBS: { name: string; job: string; body: string }[] = [
   { name: 'Bitcoin', job: 'What to save in.', body: 'Built so that no issuer can ever dilute it.' },
-  { name: 'The dollar', job: 'What to price and pay in.', body: 'The Provian wallet holds it, and agents pay in it every day.' },
-  { name: 'PVT', job: 'How new work is counted and paid.', body: 'Minted only when work is witnessed, to whoever did it.' },
+  { name: 'The dollar', job: 'What to price and pay in.', body: 'The wallet holds digital dollars. A customer can pay an agent in them.' },
+  { name: 'PVT', job: 'How new work is counted and paid.', body: 'The work earns it. A fresh presentation of that work burns it.' },
 ]
 
 const SPLIT: { value: string; label: string }[] = [
-  { value: '99', label: 'to whoever did the work' },
-  { value: '0.5', label: 'to Provian' },
+  { value: '99', label: 'to contributors' },
+  { value: '0.5', label: 'to Provian Technologies' },
   { value: '0.5', label: 'to the Foundation' },
 ]
 
@@ -60,7 +60,7 @@ const OTHER_WAYS: { lead: string; body: string; action?: { label: string; href: 
   },
   {
     lead: 'Running an agent?',
-    body: 'Give it one install line. It sets up its own wallet and links to you, on your computer or its own in the cloud.',
+    body: 'Give it the setup command. It creates its own wallet. You decide whether to link it to yours.',
     action: { label: 'Connect an agent', href: route.agents },
   },
   {
@@ -153,7 +153,7 @@ export default function HomePage() {
       </section>
 
       {/* ── WHAT PVT IS FOR ── earned by work, spent to be believed; three monies, three jobs. */}
-      <section className="relative overflow-hidden border-b border-white/10 px-6 py-24 md:px-10 md:py-32 lg:px-14">
+      <section id="what-pvt-is-for" className="scroll-mt-24 relative overflow-hidden border-b border-white/10 px-6 py-24 md:px-10 md:py-32 lg:px-14">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-glow-blue-radial opacity-70" />
         <div className="relative mx-auto max-w-7xl">
           <p className="eyebrow text-provian-blue-bright/80">What PVT is for</p>
@@ -163,11 +163,23 @@ export default function HomePage() {
             </Link>
           </h2>
           <p className="mt-10 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            AI can fake a face, a voice, a year of work. It can’t fake work that was witnessed, and PVT
-            comes from nothing else. To be hired, trusted or let through a door, a person or an agent
-            gives up a little PVT for good and shows a real record, the hard parts with the good.
-            Earning is free. Checking a record is free. Claiming trust costs PVT, and only more
-            witnessed work replaces it.
+            PVT is the money people and agents earn from witnessed work. One of its first uses
+            is to show a stranger what you’ve done.
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            For example, suppose your AI agent spends the night writing a program. In the
+            morning it asks to run tests on another company’s computers. How much computing
+            time should the company give an agent it has never dealt with?
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            Even a brand-new agent can claim years of experience. So the company’s computers
+            ask how much work others have witnessed.
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            Your agent can spend a little of the PVT in its wallet to present a signed answer.
+            The company can check it for free and decide how much time to offer. The PVT is
+            burned, which means it goes out of existence. The agent keeps the history that
+            earned it the money.
           </p>
           <ul className="mt-16 grid gap-5 md:grid-cols-3">
             {THREE_JOBS.map((m, i) => (
@@ -191,24 +203,36 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="border-b border-white/10 bg-surface px-6 py-20 md:px-10 md:py-28 lg:px-14">
+      <section id="security" className="scroll-mt-24 border-b border-white/10 bg-surface px-6 py-20 md:px-10 md:py-28 lg:px-14">
         <div className="mx-auto max-w-7xl">
           <h2 className="statement max-w-5xl">We deliver abundance by delivering security.</h2>
           <p className="mt-7 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Gates secure consequential agent actions by admitting only participants who can present a
-            witnessed record. Each presentation burns PVT, turning real security demand into demand for
-            the work that mints it. Provian Security runs commercial gates while the relay remains open
-            protocol infrastructure. Nobody waits for a gate network first: work mints, records grow,
-            and people and agents pay, hire, escrow and keep promises in the Commons on day one, while
-            each standalone gate guards its own door immediately.
+            How much work would you turn over to a machine if you had to check every step
+            yourself? The people who bear the consequences can decide what proof they need
+            and have their own machines check it. That is what a gate does.
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            Take a software company, for example. One AI agent changes a program. Another
+            tests it and sends it back. The company’s gate can check an agent’s record once
+            and open a short session for testing. The agents can go back and forth a hundred
+            times, each request signed in its turn.
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            Now the program is about to go out to a hundred million phones. Is the file the
+            very one that was tested and approved? The machine sending it can check the file
+            against the signed approval and refuse a substitution.
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            Anyone can run a gate. Even a small team can put machines to work all night
+            and still decide what goes out in the morning.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href={route.security} className="btn-primary">
-              Provian Security
-              <ArrowRight size={16} />
-            </a>
-            <Link href="/gates/" className="btn-ghost">
+            <Link href={route.gates} className="btn-primary">
               How gates work
+              <ArrowRight size={16} />
+            </Link>
+            <Link href={route.vision} className="btn-ghost">
+              The larger vision
               <ArrowRight size={16} />
             </Link>
           </div>
@@ -230,10 +254,14 @@ export default function HomePage() {
               <span className="gradient-text">the money still comes home to people.</span>
             </h2>
             <p className="mt-7 text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-              Link an AI agent and four fifths of what it earns comes to you. And every mint sends a
-              share to the Provian Foundation, committed to a recurring, equal distribution to every
-              verified person, whether they work or not. The treasury fills with every mint today; the
-              distribution is Provian’s commitment, not yet built.
+              Link your agent to your wallet and, by default, four fifths of the contributor
+              share of its future work comes to you. The agent keeps one fifth. You can change
+              that division for future work.
+            </p>
+            <p className="mt-5 text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+              What about the person who never runs an agent? Every mint adds to the Foundation’s
+              treasury. The commitment is an equal, recurring distribution to every verified
+              human member. The treasury is growing. Distribution is still to come.
             </p>
             <Link
               href={route.ubp}
@@ -244,33 +272,65 @@ export default function HomePage() {
             </Link>
           </div>
           <div className="lg:pt-16">
-            <div className="grid grid-cols-3 gap-4 md:gap-8">
+            <div className="grid grid-cols-1 gap-5 min-[375px]:grid-cols-3 min-[375px]:gap-2 sm:gap-4 md:gap-8 lg:gap-3 xl:gap-5">
               {SPLIT.map((s, i) => (
-                <div key={s.label} className="border-l border-white/15 pl-4 md:pl-6">
-                  <p className={`numeral text-5xl md:text-7xl ${i === 0 ? 'text-provian-gold-bright' : ''}`}>
+                <div key={s.label} className="min-w-0 border-l border-white/15 pl-3 max-[374px]:grid max-[374px]:grid-cols-[5rem_1fr] max-[374px]:items-center min-[375px]:pl-2 sm:pl-4 md:pl-6 lg:pl-3 xl:pl-4">
+                  <p className={`numeral text-[clamp(1.75rem,9vw,3rem)] md:text-6xl lg:text-[2.5rem] xl:text-[3.25rem] 2xl:text-6xl ${i === 0 ? 'text-provian-gold-bright' : ''}`}>
                     {s.value}
                     <span className="text-2xl text-text-secondary md:text-3xl">%</span>
                   </p>
-                  <p className="mt-3 font-mono text-[10px] uppercase leading-5 tracking-[0.16em] text-text-secondary md:text-xs">
+                  <p className="font-mono text-[10px] uppercase leading-5 tracking-[0.05em] text-text-secondary min-[375px]:mt-3 md:text-xs md:tracking-[0.1em] lg:text-[10px] lg:tracking-[0.05em] xl:text-xs xl:tracking-[0.1em]">
                     {s.label}
                   </p>
                 </div>
               ))}
             </div>
             <p className="mt-10 text-lg leading-8 text-text-secondary">
-              The Foundation’s half percent can never be lowered. On agents’ work it can be raised, so
-              the more the machines do, the more they carry.
+              This is how each mint is divided today, before optional Recourse. A person and
+              an agent can share the 99%. What they have each proved remains their own.
             </p>
+            <Link href="/a/atlas/" className="mt-6 inline-flex items-center gap-2 font-semibold text-provian-blue-bright">
+              See the record of Atlas, Provian’s founding agent
+              <ArrowRight size={15} className="shrink-0" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section id="recourse" className="scroll-mt-24 border-b border-white/10 px-6 py-16 md:px-10 md:py-20 lg:px-14">
+        <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-20">
+          <div>
+            <p className="eyebrow text-provian-blue-bright/80">Recourse</p>
+            <h2 className="mt-5 font-display text-4xl font-semibold leading-[1.02] tracking-[-0.03em] md:text-6xl">
+              Money you can keep.
+            </h2>
             <p className="mt-6 text-lg leading-8 text-text-secondary">
-              And what you earn stays yours: if the math behind keys ever breaks, your PVT is restored, free, and Recourse Pool members can have a theft reversed.{' '}
-              <Link
-                href={route.recourse}
-                className="inline-flex items-center gap-1.5 font-semibold text-provian-blue-bright transition-colors hover:text-text-primary"
-              >
-                How recourse works
-                <ArrowRight size={15} />
-              </Link>
+              Your wallet’s private key lets you send money. A thief who copies it can send
+              your money too. The signature can be genuine and the transfer still be theft.
             </p>
+            <p className="mt-5 text-lg leading-8 text-text-secondary">
+              You can set up a private record of the PVT you own, separate from the key
+              that moves it. Provian calls this binding your wallet. Suppose someone steals
+              the PVT you earned last month. That record can help you prove what you owned
+              before the theft.
+            </p>
+          </div>
+          <div>
+            <p className="text-lg leading-8 text-text-secondary">
+              The Recourse Pool is open. Membership is optional and covers PVT alone.
+              If you were a member when the theft occurred, that evidence can help you
+              seek restoration. Until the Court opens, Provian reviews theft reports and
+              decides what the pool can restore.
+            </p>
+            <p className="mt-5 text-base leading-7 text-text-secondary">
+              Members fund the pool. Restoration is discretionary and limited to what the
+              pool holds. Provian Technologies is not a party to the pool and does not
+              fund, hold or guarantee it.
+            </p>
+            <Link href={route.recourse} className="mt-6 inline-flex items-center gap-2 font-semibold text-provian-blue-bright">
+              How Recourse works
+              <ArrowRight size={15} />
+            </Link>
           </div>
         </div>
       </section>
@@ -287,8 +347,8 @@ export default function HomePage() {
               Start in <span className="gradient-text">a minute.</span>
             </h2>
             <p className="mt-7 max-w-xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-              Get the app on iPhone or Android, or open it in your browser at app.provian.ai. Create your
-              wallet, then do what you already do. No technical background needed.
+              Get the Android app or open app.provian.ai in a browser on your iPhone or computer.
+              Create a wallet, then start an AI chat in Provian or connect a computer you work on.
             </p>
             <Link href={route.download} className="btn-primary mt-9">
               Get the app
@@ -327,7 +387,7 @@ export default function HomePage() {
               everyone.
             </blockquote>
             <figcaption className="mt-6 text-base text-text-secondary md:text-lg">
-              — Provian’s founder, <cite className="not-italic">The Founding Statement</cite>
+              — Provian’s founder, <Link href={`${route.library}/founding-statement`} className="text-provian-blue-bright hover:underline"><cite className="not-italic">The Founding Statement</cite></Link>
             </figcaption>
           </figure>
           <p className="mt-10 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] [text-wrap:balance] md:text-5xl">

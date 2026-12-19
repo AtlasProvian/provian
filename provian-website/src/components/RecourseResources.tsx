@@ -47,6 +47,6 @@ export function RecourseResources() {
       {data.ratio && <p className="mt-3 text-sm text-text-secondary">Batch at Base block {data.ratio.block} · <a className="underline" href={`https://basescan.org/tx/${data.ratio.transactionHash}`}>View execution</a></p>}
     </> : <p className="mt-5 text-text-secondary">{failed ? 'Resource figures could not be loaded.' : 'Loading the pool’s recorded resources…'}</p>}
     {failed && <button type="button" className="btn-ghost mt-4" onClick={() => retry(value => value + 1)}>Try again</button>}
-    <p className="mt-6 text-text-secondary">The batch ratio is distributable reserves divided by accepted shortfalls. Each allocation rounds down to whole atomic units. It records that execution; it promises no future restoration percentage. Portfolio totals remain private.</p>
+    <p className="mt-6 text-text-secondary">The pool sets aside PVT for approved losses in groups called batches. For each batch, divide the available reserves by the total accepted shortfall to get the batch ratio. Each allocation rounds down to the smallest unit of PVT. The last ratio tells you what happened then. It guarantees nothing about a future restoration. Portfolio totals remain private.</p>
   </div>
 }

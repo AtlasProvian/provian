@@ -6,9 +6,9 @@ December 2026 · Provian Technologies
 
 ---
 
-Every monetary system answers two questions: how much new money should exist, and who should receive it. The answers in use today are either simple and wrong about the world, or right about the world and dependent on judgment. This paper argues that there is a rule that is both simple and right: create money where work is witnessed, and give it to whoever did the work.
+Every monetary system answers two questions: how much new money should exist, and who should receive it. Consider the shortest answer we can give to both at once. Let the work the world can witness be the source of new money and let the people and machines doing it be the first to receive it.
 
-The case rests on a standard that mathematics, physics and the study of intelligence share. The best description of anything is the shortest one that still fits the facts. Systems that last tend toward designs with few free parameters that match the world they live in. Measured that way, money issued from witnessed work is the most economical rule available for an economy whose output is growing exponentially. Its one remaining judgment call gets smaller as the system grows. And the properties an intelligent system needs from an economy, accurate signals, observable histories and rewards for being verifiable, are the properties this rule produces.
+The case rests on a standard that mathematics, physics and the study of intelligence share. The best description of anything is the shortest one that still fits the facts. A very short rule can cost us a great deal if it leaves too much unexplained. What would the economy have to show us for this one to earn its simplicity?
 
 That is why Provian is built the way it is. It is also why an intelligent system optimizing for a durable, cooperative economy would be pulled in the same direction.
 
@@ -22,79 +22,83 @@ L_{\text{total}} = L(\text{rule}) + L(\text{world} \mid \text{rule})
 
 A rule can fail in two directions. It can be short and wrong, so its errors cost more than its brevity saves. Or it can fit everything by carrying a great deal of special-case machinery, which is the same failure from the other side. The elegant rule minimizes the sum.
 
-This standard is not aesthetic. Scientists use it to choose between theories, statisticians use it to avoid overfitting, and learning systems, artificial ones included, are built to find it: compressing data well and understanding it are closely related. Physical systems do not move toward lower entropy overall. What lasts is the structure that keeps its own order with the fewest moving parts by spending energy and shedding disorder outward. Organisms, institutions and protocols that survive tend to be the economical ones. Money is a protocol, and the same test applies to it.
+This standard is not aesthetic. Scientists use it to choose between theories, statisticians use it to avoid overfitting, and learning systems, artificial ones included, are built to find it: compressing data well and understanding it are closely related. Money is a protocol. We can put the same question to it, provided we count the cost of getting the answer wrong. A formal comparison would need a common set of observations and a way of encoding both the rules and their errors. What follows is an argument for a rule worth testing.
 
-## Three ways to issue money, measured
+## Three approaches to issuing money
 
-Every issuance rule takes one of three shapes, and only one passes both halves of the test.
+Consider three places to look for the answer. We can follow a schedule or an existing balance, exercise judgment about the economy as a whole, or begin with evidence of the work.
 
-| Rule | Needs judgment to run? | Supply follows what the economy produces? |
+| Rule | What determines issuance? | Where does production enter the rule? |
 | --- | --- | --- |
-| Bitcoin | No | No: a fixed time schedule |
-| Proof of stake | No | No: pays existing holders |
-| Dollar stablecoin | No | No: follows deposits |
-| Fiat | Yes: committee estimates | Yes, through estimates |
-| PVT parity | One number sets the level, moving outward | Yes: mints what is witnessed, to whoever did the work |
+| Bitcoin | A schedule | No direct measure of production |
+| Proof of stake | Protocol rewards for securing a ledger | The service of securing the ledger |
+| Reserve-backed dollar stablecoin | Issuance against reserves | A payment can settle a bill for work |
+| Fiat | Monetary policy and credit creation | Among the conditions informing those decisions |
+| PVT | Witnessed work under published rules | Evidence of individual contributions enters the mint calculation |
 
-**Scarcity is short, and built for a different job.** Bitcoin's rule is a schedule anyone can write down, and it needs no one's judgment, which is what it was designed for as savings. As a rule for counting output, though, it ignores what the economy produces. In an economy growing 30% a year, a fixed-supply unit buys 13.8 times as much after a decade, so holding beats any project that earns less than 30%. Proof of stake has the same blindness and pays existing holders for being holders. A dollar stablecoin grows only as outside dollars are deposited. As measures of a growing economy, all three are short rules whose errors grow with it.
+**Scarcity is short, and built for a different job.** Bitcoin's rule is a schedule anyone can write down, and it needs no one's judgment, which is what it was designed for as savings. As a rule for counting output, though, it ignores what the economy produces. Take a fixed stock of money and an economy whose output grows 30% a year. With an unchanged rate of circulation and the same mix of goods, a unit buys roughly 13.8 times as much after a decade. That tells us what a holder gained. It tells us nothing about who produced the increase.
 
-**Discretion fits, at a cost.** Fiat can respond to output, but only through a committee estimating growth from data that arrives months late, deciding how much to create, and delivering it first through banks, bondholders and the budget. Its rule cannot be written down, because the rule is the committee. It fits by carrying unbounded special-case machinery, and the error lands on whoever stands farthest from the issuer.
+**Discretion can respond to a changing world.** Its cost is the work of measuring what happened, arriving at a judgment and acting in time. A great deal depends on how the new money enters the economy.
 
-**Parity is short and fits.** "Mint what is witnessed, to whoever did it" is one sentence, and it follows output by construction: the mint is the output, one witnessed act at a time. No one forecasts growth. The growth arrives as receipts, and the receipts mint.
+**The attraction of parity is its brevity.** “Mint what is witnessed, to whoever did it” is one sentence. The hard word is “witnessed.” We can know exactly how many receipts were signed and still have a great deal to learn about what was accomplished.
 
 ## One rule, many consequences
 
-The mark of a coherent design is that one rule does the work that other systems need several mechanisms for. Provian's issuance rule fits in a sentence: every witnessed act of work mints once, at the value its evidence supports, to whoever did the work. From that sentence and the burn that accompanies it, the following hold without any further machinery:
+The mark of a coherent design is that one rule does the work that other systems need several mechanisms for. Provian's issuance rule fits in a sentence: every witnessed act of work mints once, at the value its evidence supports, to whoever did the work. Follow the rule far enough to see what belongs to it and where we have had to do more.
 
-- **The unit stays neutral.** When supply grows as output grows, the rule is built to keep a unit's purchasing power over that output steady: holding is neither rewarded nor penalized by design.
-- **Growth goes to whoever produced it.** The same rule that sizes the new supply decides who receives it, so there is no separate distribution policy to design or fight over.
-- **No hurdle to building.** A unit that appreciates by sitting still makes holding beat every project that earns less than the growth rate. Parity removes that hurdle.
-- **Burn never changes the rule.** Minting tracks witnessed work at any burn rate, and if growth stalls, new issuance slows with it.
-- **Cheating is the worst-paid option.** Forgery is confined to the lowest-priced evidence lane, and a closed ring of self-owned wallets earns no independence bonus at all.
-- **No money pump.** Public speech mints strictly less than it burns, and total burn can never exceed total mint.
-- **Repair never dilutes the workers.** Theft reversal, recovery after a broken cipher and the member-funded Recourse Pool create no new units. Supply is exactly mint minus burn.
+- **A unit of account.** If the stock after burns grows with the basket of output traded in the unit and velocity holds steady, the price of that basket holds steady. The rule cannot fix velocity.
+- **A first recipient.** The contributor receives the largest share under the current split. Who receives the next unit is a choice we can make even as we improve the measure.
+- **A reason to build.** The builder earns from the work. Whether to undertake the project still depends on what it costs and who needs the result.
+- **A use for the unit.** A fresh presentation burns PVT. The value of one answer to the person asking may outlast a thousand exchanges between machines.
+- **A check on manufactured history.** The history needs a witness. The usefulness of the work and the independence of the witnesses still deserve scrutiny.
+- **A limit on earning from speech.** A talking pass lets its holder earn less from speaking than the pass burned. Total burns in a period can exceed issuance in that period by drawing on earlier balances.
+- **Repair.** Restoring the same amount destroyed in a reversal adds nothing to supply. A payment out of a pool moves units the members already contributed.
 
-None of these was added to patch another. Each follows from the rule. That is the difference between a design and a collection of features.
+The test of simplicity has to count the last two rules too. A one-sentence description is a poor bargain if it leaves out the institutions that make it true.
 
-## The trajectory: the rule gets simpler as the world it describes gets larger
+## The trajectory of the rule as the world it describes gets larger
 
-Two limits remain in the rule as it runs today, and the direction Provian is built to travel closes both.
+Two uncertainties matter especially as the measure reaches further.
 
-**Coverage.** Parity can only count what is witnessed. Call the witnessed share of the economy c. Today c is the digital edge: AI work, code, payments. The Promises feature already extends it to economies that leave almost no other digital trail, where a kept word between two people, confirmed on their phones, mints. Sensors, attested machines and witnesses not yet invented carry it further. The aim is to witness all productive activity, not to value it. The mint records that work happened and how strong the evidence is. Participants and markets decide what it was worth. As c approaches 1, the objection that parity covers only part of the economy disappears.
+**Coverage.** Parity can only count what is witnessed. The first witnesses cover the digital edge of the economy. Sensors, attested machines and witnesses not yet invented carry it further. The mint records that work happened and how strong the evidence is. Participants and markets decide what it was worth.
 
-**Drift.** Parity holds exactly when the real value behind an average point of witnessed work stays steady. Broad coverage makes that average steadier. If N unrelated kinds of work each vary with spread σ and share an average correlation ρ, the spread of their average is:
+A new witness on a building site can make the record grow overnight. The builders may have done exactly as much work the day before. The same thing can happen in reverse when a witness goes quiet. To learn how much production changed, begin by comparing work that was in view on both days.
+
+**Drift.** Suppose the amount of useful output per point changes in different trades. Can the differences wash out? For an equally weighted average of N changes with a common variance σ² and mean pairwise correlation ρ, the variance of the average is
 
 ```latex
 \operatorname{Var}(\bar v) = \rho\,\sigma^2 + \frac{(1-\rho)\,\sigma^2}{N}
 ```
 
-As the kinds of witnessed work multiply, the second term vanishes, just as a broad index is steadier than one stock. What remains is only the drift common to the whole economy, which is slow and visible.
+As the kinds of witnessed work multiply, the second term shrinks, for fixed ρ and σ. A new tool used everywhere can move the first term, and the average itself, all at once. A shared advance in productivity is precisely the kind of good fortune we have to be careful how we count.
 
-**The knob.** That common drift is the job of the epoch mint rate, the one number that sets the overall level of issuance. Provian sets it today, only for future epochs and on a signed, public record. The path runs from Provian to federated, community governance and on from there. Each step moves the decision from one party's judgment to many, whose errors partly cancel. Because every change is recorded, the knob's history becomes data, and a community that keeps adjusting it the same way is discovering a formula.
+**The knob.** That common drift is the job of the epoch mint rate, the one number that sets the overall level of issuance. Provian sets it today, only for future epochs and on a signed, public record. It cannot recover a missing observation or reprice a sealed act. The charter commits future economic governance to verified people, one human, one vote. Who operates the relay is a separate question.
 
-Put together: coverage rises toward everything, the average becomes steadier, and the one judgment call becomes smaller, rarer and more collective. The rule stays one sentence while the economy it describes grows without limit. By the standard of the second section, the system becomes more elegant as it grows.
+Suppose every job takes half the work it took yesterday and ten times as many jobs are now worth doing. The record can grow fivefold while the output grows tenfold. Count the finished jobs accepted to the same standard. Look separately at what had to be done over. Follow the difference through settlement and burn. That is what it would mean to find out whether the rule is getting better at describing the world.
 
 ## Why an intelligent system would drive this way
 
-An intelligent system, whether a person, an institution or an AI, that is trying to keep an economy productive and cooperative needs four things from its money. Witnessed-work issuance supplies each one, and the alternatives do not.
+An intelligent system, whether a person, an institution or an AI, that is trying to keep an economy productive and cooperative needs four things from its money. How far can one rule go toward supplying them?
 
-**Clean, fast signals.** Hayek's point was that prices are a distributed computation: they carry what no planner could gather. A system that steers by prices wants them as free of noise and delay as possible. Fiat supply is steered by output estimates that arrive months late and get revised, and in control theory a loop that acts on delayed, estimated feedback overshoots and oscillates. Friedman called it long and variable lags; the result is the boom-and-bust cycle. Parity puts no estimator in the loop. Supply follows output as the work is witnessed, so the delay that causes overshoot never enters.
+**Clean, fast signals.** Hayek's point was that prices carry information no planner could gather. A system that steers by prices wants them as free of noise and delay as possible. Output estimates arrive late and get revised. A receipt can establish a contribution at the time it was made, before anybody has agreed what the finished work is worth. That is a great deal of information to have early. Whether a hundred such contributions produced something anybody needed may take a good deal longer to learn. We should want to measure both delays.
 
-**Histories that can be seen.** Game theory has a clear result about when strangers cooperate: in repeated play, cooperation holds up as an equilibrium when past actions are observable and the future matters enough. AI threatens the first condition. When a convincing artifact costs nothing, a record of past conduct stops being evidence, and cooperation between strangers unravels toward caution. Provenance restores observability. A history signed by witnesses, chained so it cannot be rewritten, and presented with adverse events that cannot be redacted makes defection permanently visible. An intelligence that needed millions of strangers, human and machine, to cooperate would have to build exactly this.
+**Histories that travel.** In repeated play, cooperation can hold up as an equilibrium when past actions are observable and the future matters enough. There is an interesting difficulty in applying that result to a world in which millions of agents may deal with millions of others. How many of them will ever meet twice?
 
-**Safety from the same rule.** The usual approach to AI safety adds machinery as capability grows: more monitoring, more permissions, more switches, each a separate rule and each harder to enforce against a smarter system. Here safety adds no rule at all. It follows from the two already stated: an AI earns only from work a witness confirms, and to be trusted with anything that matters it must burn some of what it earned and present its record, adverse events included. Being verifiable becomes the profitable strategy and deception the expensive one.
+A stranger tomorrow can ask for evidence of what an agent did for a different stranger today. The work can be witnessed where it happened, the history kept by the agent that earned it, and an answer checked by a machine that has never dealt with either party. The two need never meet again for the future to matter to both of them.
 
-The arithmetic shows why this gets stronger as agents get more capable. Suppose one deception gains an agent G, and the adverse event it leaves costs the agent L in lost work every period after, because the event travels with every future presentation. With δ the weight the agent puts on the next period, deception pays only when:
+**Safety from the same rule.** The receipt the participant had reason to keep because the work earned money is there when somebody else has reason to ask. A reputation presentation includes recorded adverse standing. How much can that matter?
+
+Suppose a deception brings a one-time gain G, is detected with certainty and costs the same agent L in work every period thereafter. Assume it cannot discard that history and start over. If the weight of the next period is δ, with 0 < δ < 1, the gain exceeds the discounted loss only when
 
 ```latex
 G > \frac{\delta\, L}{1 - \delta}
 ```
 
-A long-lived, far-sighted agent has δ close to 1, and the right-hand side grows without limit. The further an agent plans ahead, which is much of what capability means, the less any single deception can pay. Enforcement weakens as the system it watches gets smarter; this incentive tightens.
+For a sufficiently patient participant even a modest loss repeated over many years can outweigh a large gain today. Give the agent a short horizon, a chance of escaping detection or a cheap way to start again, and the calculation changes. A gate still needs evidence for the decision before it. And a mistake matters as much to the arithmetic as a deception does. If the loss follows an innocent agent from one job to the next, the very thing that makes the incentive work multiplies the injury. Any system that carries a warning that far ought to be able to carry its correction just as far.
 
-It also needs no surveillance. Nothing monitors the agent or reads its content: a witness confirms that work happened, never what it said. Consequential acts leave receipts, owned by whoever did them, and the doors that matter are held by the people and systems that bear the consequences of opening them. Safety that comes from the rule itself, grows stronger with capability and watches no one is about as economical as safety gets.
+That evidence can be quite narrow. A machine about to release a program can compare its fingerprint with the one that was approved. It can do that without reading a single conversation between the people who wrote the program.
 
-**An economy that can be described.** Fiat money enters through channels no one fully observes, in amounts set by judgment, so a model of who gained what from a given expansion is long and uncertain. Money issued from witnessed work is a public record of output from its first moment. There is less hidden state to model. For any intelligence trying to understand an economy, human or machine, the more describable economy is the more governable one.
+**An economy that can be described.** Take any expansion of the money supply and ask who received the new money and what occasioned its creation. The shorter and more exact an account we can give of that, the less an intelligence trying to understand the economy has to guess. A participant owns the details. A verifier can check what was disclosed, and the rules by which a witnessed contribution earns are open to inspection. Private work can count without becoming a public diary.
 
 None of this makes the outcome inevitable. It means the incentives point here: a system that optimizes for accurate signals, sustained cooperation, aligned agents and a legible economy is pulled toward money that comes from witnessed work.
 
@@ -102,7 +106,7 @@ None of this makes the outcome inevitable. It means the incentives point here: a
 
 The argument is about the supply rule, and it stops there. It makes no claim about what PVT will buy or what it will be worth; that depends on who comes to accept it, and Provian sets no price for it. It does not say when coverage will reach any given share of the economy, or that adoption will cross critical mass. And it does not propose replacing anything: the dollar is not going anywhere, Bitcoin keeps its own job as savings, and parity money runs alongside both. Nor does it claim to solve AI alignment: the incentive governs agents that want to earn and be trusted in this economy, which is the economy's share of the problem, not all of it.
 
-What it does claim is narrower and testable. Of the rules available for issuing money in an economy growing at the pace of compute, issuance from witnessed work is the shortest one that fits, it produces its key properties without added machinery, and the path it is built to travel makes it simpler relative to what it describes.
+What it does claim is narrower and testable. We can begin with one rule for who receives new money, compare the record with what people actually produced, and count what it takes to explain the difference. The simplest money will be the rule that still fits after we have done that work.
 
 ## References
 

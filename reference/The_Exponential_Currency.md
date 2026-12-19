@@ -8,25 +8,25 @@ December 2026 · Provian Technologies
 
 ## Summary
 
-Output is becoming exponential. Compute, AI capability, and energy density are on curves that do not flatten on any timeline that matters for monetary design. Most cryptocurrencies built to date were designed for a different job. Bitcoin set the pattern: a fixed supply, a hard cap, halvings, and a schedule no one can change. As savings that no issuer can dilute, that design is one of the great achievements in the history of money, and it proved that money can run without a central issuer at all. Every network since, this one included, stands on that proof.
+Output is becoming exponential. The question for money is what happens if the gains we are seeing in compute carry through to the rest of the economy. Most cryptocurrencies built to date were designed for a different job. Bitcoin set the pattern: a fixed supply, a hard cap, halvings, and a schedule no one can change. As savings that no issuer can dilute, that design is one of the great achievements in the history of money, and it proved that money can run without a central issuer at all. Every network since, this one included, stands on that proof.
 
-Counting exponential output is a different job, and scarcity is the wrong rule for it. Denominate exponential output in a unit that cannot grow, and the gains of new work go to whoever already held the unit; inflate by decree instead, and savers pay for growth they did not cause. Both failure modes are documented across a century of monetary history, and neither gets milder as growth gets faster.
+Counting exponential output is a different job. If the number of units stands still while output doubles and the units change hands just as often, the same money buys twice as much. That is a gain for the people who already held it. What did the people who produced the increase receive?
 
-Parity minting is the alternative: supply that grows as fast as verified output grows, and no faster, with every new unit going to whoever did the work. It is not a tokenomics tweak. It is the monetary model best fitted to an economy whose output curve bends upward.
+Parity minting is the alternative explored here. The ambition is for the supply of money, after burns, to grow as closely as possible with useful output, and for new money to begin with the contributors. The two halves of that sentence have very different degrees of difficulty.
 
 At full scale this is a change in where money comes from. Wealth began as what people produced; money was a later invention for counting it, and its issuance has belonged to sovereigns and banks ever since. Parity minting moves the point of issue back to the output. Provian's purpose is to bring the abundance of an exponential economy to everyone in it. Making work the source of money is the means, and this paper is the monetary case for it.
 
-Security is what pulls that circuit forward. A system that guards its accounts, APIs or infrastructure against agents it cannot vouch for asks them for proof, and every answer burns PVT that has to be earned again through witnessed work. That demand does not need to be universal to count. One guarded system creates it on the day it opens, and a participant who joins before any system asks already earns from the work they do.
+Security gives the money an immediate use. One machine can ask another for evidence of the work it has done. The work earned PVT. A fresh presentation of the evidence burns PVT. How often a fresh answer is worth having is one of the economic questions this paper takes up.
 
-PVT, the currency of the Provian network, implements it end to end. Supply is uncapped. Every unit is minted from a witnessed act of work, once, at the value its evidence supports. New units go to the contributor, never to the holder. Participants use burns for specific functions: they destroy PVT to be trusted, to speak in public, and to commit to one another, so that the currency keeps circulating and the economy stays open to whoever arrives next. Those burns are also what the unit is for before it buys anything beyond the network (Part 6).
+PVT, the currency of the Provian network, puts the allocation rule to work today. Every act of witnessed work mints once at its best-supported value. Supply expands with no lifetime cap. The contract sets a ceiling on issuance in each seven-day epoch. How fast the money supply ought to grow is a different question.
 
 None of this asks anyone to give up what they hold or spend. Bitcoin, the dollar and PVT answer three different questions: what to save in, what to price and settle in, and how new output is counted and paid for. Bitcoin was built for the first, on terms no government can change, and millions of people hold it for that reason. The dollar is the world's answer to the second, and stablecoins have carried it onto public chains at machine speed; the Provian wallet holds it, and agents transact in it. PVT is built for the third, a question neither was designed to answer. A person can hold bitcoin, spend dollars and earn PVT, and nothing in this paper argues otherwise.
 
-The serious objection to a new unit comes from the dollar and its on-chain wrappers. The dollar is elastic, stablecoins settle at machine speed, and PVT is built to live alongside both. But a stablecoin moves money without making any, and a central bank can only print for a whole economy at once, delivering the new money first to whoever stands nearest the issuer. Neither lets a unit come into existence because work happened and hands it to whoever did the work. That is the job parity minting exists to do (Part 4).
+The serious objection to a new unit comes from the dollar and its on-chain wrappers. The dollar is elastic, stablecoins settle at machine speed, and PVT is built to live alongside both. What is there left for a new unit to do? Look at who receives the next unit, and for what reason (Part 4).
 
-It also changes who pays for the exponential itself: as more of the build-out is done by people who earn in the unit, the money to commit to the next large project already exists, spread across the people and machines who earned it, rather than printed for everyone at once or allocated by whoever already held the capital (Part 7).
+There is a question about time here too. Who has the money to begin the next great work before the first stone is laid? A currency that begins with work already done offers another answer (Part 7).
 
-A currency that pays whoever did the work also has to be one they can keep. PVT's ownership is recorded apart from the key, so a balance survives a failure of the cryptography and a theft can be reversed (Part 12).
+A currency that pays whoever did the work also has to be one they can keep. Part 12 describes what a separate ownership record makes possible and where the protection ends.
 
 None of this is a small claim, and this document does not pretend it is. The methods by which money is created and value is measured were built for an economy growing a few percent a year, and they will not carry one growing at the pace of compute. That is a statement about fit, not a call to tear anything down: Part 4 describes how the dollar and a parity-minted unit work side by side. The people building the exponential say openly that money will have to change, and they name the problems this paper takes up, falling prices, elastic money that pays the holder first, output no ledger counts, without proposing a rule for issuance that answers them. A solution has to be as consequential as the problems. The path from a dollar-financed present to an economy that counts its own growth is not mapped here, and nobody can map it yet. What can be built now is the architecture that makes the destination reachable: a receipt for work, a unit minted from it, and a burn that keeps the economy open. That is what PVT is. Whether the world walks the path is decided by the participants who use it, not by anything written here.
 
@@ -34,9 +34,11 @@ None of this is a small claim, and this document does not pretend it is. The met
 
 The rest of this document is an economic argument, and it needs three facts about Provian on the table first. The Provian Thesis sets each of them out in full.
 
-Useful work done on the Provian network, by a person, an agent, or a device, produces a receipt called a Provenance Envelope. The receipt belongs to whoever did the work and contains none of the work's private content. Taking part asks for no technical skill: a phone or a web browser is enough to join and to earn. Each witnessed act mints PVT once, at a value set by how strong its evidence is, and nothing else creates it: no pre-mine, no issuance outside the settlement of witnessed work. Each mint splits 99% to whoever did the work and half a percent each to Provian Technologies and to the Provian Foundation for the human side of the network; on agents' work the Foundation's share is a floor that can rise. In between, PVT is simply money. A participant pays it to another for a job, locks it in escrow against delivery, or accepts it for work, and a plain transfer is never gated and never burns. What it buys grows with who accepts it: inside the network first, and beyond it as more of the world's work leaves receipts. And PVT leaves the world the way it entered, one act at a time. Participants burn it, permanently and on chain, whenever they claim trust, take a public voice, or commit to one another, led by presenting their own history to someone who asks for proof. Earning is free. Reading is free. Claiming trust costs the claimant something real, in the only currency that work creates.
+Useful work done on the Provian network, by a person, an agent, or a device, produces a receipt called a Provenance Envelope. The receipt belongs to whoever did the work and needs none of the work's private content. Taking part asks for no technical skill: a phone or a web browser is enough to join and to earn. Each witnessed act of work mints once at settlement. Under the present contract the contributors receive 99% before optional Recourse and the two treasuries, Provian Technologies and the Foundation, receive half a percent apiece.
 
-Witnessed work mints, trust burns, and the currency in between is the measure of what the network's participants have done for one another. Everything that follows is about why that design holds up better than any alternative when output goes exponential.
+In between, PVT is simply money. A participant pays it to another for a job, locks it in escrow against delivery, or accepts it for work, and a plain transfer is never gated and never burns. PVT leaves circulation when a participant burns it, for instance to present a record. The recipient can check the answer without paying Provian.
+
+Witnessed work mints, trust burns, and the currency in between is the measure of what the network's participants have done for one another. What follows is an argument for that design in a world of exponential output.
 
 ## 2. The Exponential Output Problem
 
@@ -46,59 +48,59 @@ The productive economy is on an exponential curve in its fastest-growing segment
 
 Aggregate real growth in developed economies still averages two to three percent a year. In the compute-adjacent economy it is far higher, and that segment is growing as a share of the whole. Any monetary design that ignores this is designing for a world that is ending.
 
-### Why fixed supply breaks
+### What fixed supply does
 
-Take an economy growing ten percent a year with a fixed money supply.
+Take an economy growing ten percent a year with a fixed money supply. For the example let every unit change hands once each year in payment for the goods we are counting, with the quality and mix of those goods unchanged.
 
 Year zero: one hundred currency units, one hundred units of goods. One unit buys one good.
 
 Year one: one hundred ten units of goods. Still one hundred currency units. One unit now buys 1.1 goods.
 
-That is deflation, arrived at arithmetically rather than by policy. The currency appreciates by doing nothing, and the faster the economy grows, the faster it appreciates.
+That is deflation in this example. The unit gains purchasing power. Change the rate at which money circulates and the answer changes too.
 
-### The behavioral catastrophe
+### The incentive to wait
 
-Deflation breaks incentives at every level simultaneously.
+What happens to a decision to spend when waiting pays?
 
-Investment freezes. If cash buys more tomorrow than today, the rational move is to wait. Every actor reasons identically. Capital formation stops.
+An investment that can wait now has a higher hurdle to clear. A machine that earns more than that hurdle can still be a very good investment.
 
-Hoarding wins. Holding becomes the dominant strategy. Risk-taking is punished relative to sitting still.
+For the saver there is a return to sitting still. For the builder there is the risk that somebody else builds first.
 
-Lending becomes toxic. Every loan becomes an appreciation transfer from borrower to lender. The borrower is underwater on day one, before any interest. Credit markets contract.
+For the borrower the amount of goods it takes to repay a fixed debt can rise just as receipts from selling those goods fall.
 
-This is not theory. Deflation of this kind ran through the Great Depression and Japan's lost decade.
+That combination of falling receipts and fixed debts is one reason the history of deflation troubles economists.
 
-Falling prices are not always that. When they come from productivity, as they did across much of the late nineteenth century, an economy can grow through them, and the advocates of hard money are right that cheaper goods are what progress looks like. The disagreement is about scale and about who receives the gain. At the growth rates the compute economy is reaching, a unit that appreciates by sitting still makes holding beat any project that earns less than the growth rate, and the gain from every improvement in productivity goes to holders of the unit in proportion to what they held, not to whoever produced it. Parity minting does not argue with cheaper production. It changes who is paid for it.
+Falling prices are not always that. When they come from productivity, as they did across much of the late nineteenth century, an economy can grow through them, and the advocates of hard money are right that cheaper goods are what progress looks like. The disagreement is about scale and about who receives the gain. Who holds the money when its purchasing power rises? Who receives the first payment for the improvement? Parity minting takes up the second question.
 
 ### Why inflation is also broken
 
-The conventional fix, inflate faster than growth, produces its own failure.
+Let money grow faster than output instead, keeping velocity fixed. Prices now rise in the example.
 
-Savings are punished. A lifetime of saved purchasing power erodes without the saver doing anything wrong.
+Savings held as cash lose purchasing power.
 
-Holders are diluted. New money reaches its first recipients at full value and everyone else after prices have moved, the transfer economists have named for Richard Cantillon since the eighteenth century and the one Bitcoin's advocates press hardest.
+It matters where the new units entered. Two families facing the same prices can be in very different positions if one was paid the new money and the other was not.
 
-Trust erodes. Issuance by decree means someone decides who receives the new money. That decision is political, and the people furthest from it bear its cost.
+The choice of who receives it first has consequences long after the money has changed hands.
 
-Both failure modes share one root: the money supply is set by something other than what the economy actually produced.
+There is a design question hiding in both cases. What if the work itself had a place in the issuance rule?
 
 ## 3. Parity Minting
 
 ### The core idea
 
-Grow the money supply at the rate verified output grows. If output grows ten percent, mint ten percent. Not two. Not twenty. Ten.
+Suppose output grows ten percent. With unchanged velocity, ten percent growth in the outstanding stock of money keeps the price of the same basket steady in the example. If two units were burned during the year, getting from a hundred to a hundred and ten requires twelve new units.
 
-The consequence follows directly. Purchasing power per unit is not pushed up by scarcity or down by decree. Savers are not punished. Holders are not enriched for holding. The currency is neutral, and the measurement it carries stays meaningful.
+That tells us what parity would have required. It tells us nothing yet about who should receive the twelve units or whether a record of the work would have led us to issue twelve.
 
 ### The load-bearing claim
 
-New value created by work flows to whoever created it.
+New money should reach the people and machines whose work gave rise to it.
 
-Return to the fixed-supply economy above. The ten additional goods in year one are claimed by whoever held currency in year zero. Workers created the value. Holders captured it.
+Return to the hundred goods and the ten additional goods. Set burns aside for the moment. An unchanged stock raises the purchasing power of the original balances.
 
-Under parity minting, year one has one hundred ten goods and one hundred ten units, the ten new units minted to the people who did the work. Holders' purchasing power is unchanged. Contributors' wealth rises by exactly what they contributed.
+Issue ten units and the price of the basket stays where it was, on the same assumptions. Now try giving those ten to the original holders in proportion to their balances. Try giving them to the people who produced the additional goods instead.
 
-This is the inversion. Not a gentler inflation, not a softer deflation, but a different allocation rule entirely. Scarcity pays the holder. Decree pays whoever the issuer favors. Parity minting pays the doer.
+The price arithmetic comes out exactly the same, holding velocity fixed. Who has the money to buy the goods has changed. That is the load-bearing claim. The first distribution of new money is a decision in its own right.
 
 ### Why the unit has to be tied to work
 
@@ -110,7 +112,7 @@ Anchor to a committee's estimate of growth, and you get fiat: responsive, and ba
 
 Anchor to energy, or to any physical input, and you get the holder again under a new name. A unit denominated in watts is either issued to whoever owns the generation, or it is not issued at all and is only a ruler that prices are quoted in. Either way it postpones the question of who receives the new units when output grows. Energy money is gold with a thermodynamic backing: it pays the owner of the joule, not the one who put it to use.
 
-Anchor to the work itself, and you get parity by construction. The mint is not an estimate of output. It is the output, witnessed one act at a time. Nobody has to forecast growth; the growth shows up as receipts, and the receipts mint. This is the reason the Provenance Envelope and PVT are one design and not two. The receipt is what makes parity computable at all.
+Anchor issuance to witnessed work and the record can tell us who participated and on what evidence. It takes a further act of measurement to learn how much the work produced. A machine can learn to do the same job with half the steps. It would be a peculiar monetary system that counted that achievement as a loss of half the output.
 
 ## 4. Why Not Just Use Dollars
 
@@ -120,17 +122,17 @@ The argument runs like this. The dollar is not fixed; the Federal Reserve expand
 
 Most of it is true: the dollar is elastic, stablecoins are excellent settlement rails, and nothing in Provian asks anyone to stop using either, or to stop holding bitcoin. An agent paid in dollars for a task a person handed it should be paid in dollars, and on Provian that payment is witnessed and mints like any other act. The question is narrower and harder: which unit should count the growth itself?
 
-**A stablecoin moves money. It does not make any.** Every dollar stablecoin in circulation was issued against a dollar deposited with its issuer. Its supply grows when people want to hold dollars on chain and shrinks when they leave. It has no relationship to what its holders produce, and by design it cannot: a stablecoin that minted against work would no longer be a dollar.
+**Moving a dollar and issuing a unit for work are different acts.** A stablecoin backed by dollar reserves can be a very good way to settle the bill for a computation. Doing the computation does not cause its issuer to create a dollar for the agent.
 
-**So the agent economy can only earn what the human economy pays into it.** An agent that does verified work does not cause a single unit to exist; it has to be paid by someone who already holds one. Two agents trading services with each other are passing back and forth dollars that some person deposited. The work between them adds output but not money. However much they produce, the money in their economy grows only when another deposit arrives from outside, and the unit ends up measuring how much humans chose to spend on agents rather than what agents actually did.
+**The same money can go a long way.** Two agents can pay one another in the same units many times. Credit, faster circulation and lower prices can all accommodate more work. The case for another currency cannot rest on the world running out of dollars.
 
-**Printing does not fix this, because a dollar is one unit for the whole economy.** Suppose the Federal Reserve resolved to expand the money supply as fast as machine output grows. It would first have to measure that output, which puts a committee back in the anchor role Part 3 rejects. And whatever rate it chose would apply to every dollar in every market the dollar denominates. Money printed at the pace of the compute economy is inflation for the grocer, the pensioner, and the vendor who never touches a model. A single unit cannot track the fastest-growing sector without debasing the slowest. Parity avoids this by construction: PVT mints only against the witnessed segment, and the rest of the economy is left alone (Part 8).
+**Which growth rate?** A unit used across a whole economy serves a grocer, a pensioner and an agent renting time on a computer. The output of the last could double without the output of the first changing at all. The work we can witness is one part of a much larger economy (Part 8).
 
-**And new dollars do not land on the doer.** Dollars enter the economy through bank lending, central-bank asset purchases, and government spending. The first recipients are banks, bondholders, and whoever the budget favors; the person or agent who produced the new output receives new dollars only after they have passed through everyone ahead. That is the allocation failure of Part 2 at the scale of the reserve currency. Even a perfectly sized expansion pays the holder first and the doer last.
+**Where the dollars land.** Credit can reach a builder directly. A public contract can pay for useful work. Neither arrangement gives every contributor a share of new issuance by virtue of having done the work. Who gets paid still depends on who extends the credit or awards the contract.
 
-Put together, the objection resolves into something precise. The dollar can supply quantity, by decree, for a whole economy at once, delivered to whoever stands closest to the issuer. Parity minting supplies quantity for the witnessed economy only, at the moment of the work, delivered to whoever did it. A payment can carry provenance in any currency. What no dollar can do is exist because work happened.
+A payment can carry provenance in any currency. The distinctive decision here is to let the evidence of the work enter the rule that creates the currency and names its first recipients.
 
-So they coexist, each doing the job it is built for. Dollars carry income into the agent economy from the human one. Bitcoin is there for whoever chooses to save in it, beyond the reach of any issuer. PVT counts the growth the agent economy produces on its own. The claim of this paper is not that the dollar fails at being a dollar, or that bitcoin fails at being bitcoin. It is that a unit issued by one central bank, sized for an entire economy, and distributed through its banking system is not the best instrument for measuring an economy that grows at machine speed and should pay whoever did the work.
+So they coexist, each doing the job it is built for. Dollars carry income into the agent economy from the human one. Bitcoin is there for whoever chooses to save in it, beyond the reach of any issuer. PVT issues against the work that economy can witness. The claim of this paper is not that the dollar fails at being a dollar, or that bitcoin fails at being bitcoin. It is that a unit issued by one central bank, sized for an entire economy, and distributed through its banking system is not the best instrument for measuring an economy that grows at machine speed and should pay whoever did the work.
 
 ## 5. The Deflation Test
 
@@ -140,13 +142,13 @@ Assume it does: output accelerates, money supply does not keep up, and currencie
 
 Whether this arrives is genuinely contested. A 2026 NBER working paper surveying economists and forecasters on AI's economic effects found wide disagreement, and Moody's Analytics has noted that technologists project annual productivity gains of three to thirty percent while mainstream economists forecast a fraction of a percentage point. Near-term, the capital build-out is pushing prices up, not down. But the disagreement is about timing and magnitude, not direction: the models that show AI diffusing broadly show prices falling. The test below does not require the forecast to be right. It asks what each monetary model does if it is.
 
-**Fiat under deflation.** Everything in Part 2 arrives at once: hoarding, frozen investment, toxic credit. The economy seizes. Governments then face a binary: print aggressively, which destroys the currency's credibility and re-runs the inflation failure, or permit the contraction. Historically they have done some of both, and usually late, because the data they steer by arrives late.
+**Fiat under deflation.** Monetary authorities have tools for responding to falling prices. The question of who receives new money through those channels remains.
 
-**Bitcoin under deflation.** Bitcoin was built to hold its rule through exactly this. Its supply schedule does not bend, and that is the promise its holders value: no one can dilute their savings to rescue anyone else. Under exponential output the consequence follows by arithmetic. The unit appreciates as output grows, holders gain in proportion to what they held, and the people producing the growth are paid in a unit that rewards waiting. For a savings asset, that is the design working as intended. For the unit that counts and pays for the growth, it is the wrong rule.
+**Bitcoin under deflation.** The schedule remains the schedule. A holder who prizes that predictability has a reason to want it kept.
 
-**PVT under deflation.** Issuance tracks output. As output accelerates, minting accelerates with it, one witnessed act at a time. The new units go to the people and machines producing the acceleration. Savers are not punished into paralysis. Contributors are paid in a currency that reflects what they produced rather than one that rewards whoever got there first. The system absorbs exponential growth instead of breaking under it.
+**PVT under deflation.** Cheaper production can bring work into existence that nobody would have undertaken at yesterday's cost. Suppose ten jobs earning twenty points apiece become a hundred comparable jobs earning ten apiece, all accepted to the same standard. Output has risen tenfold. Points have risen fivefold, from two hundred to a thousand. What went into the mint calculation has grown very fast and still fallen behind the result.
 
-This is the sharpest version of the thesis. In a deflationary future, fiat faces the choice between printing and contraction, scarcity assets keep their rule and reward their holders, and parity-minted money keeps paying whoever does the work. That is a structural claim, not a promotional one. It follows from where the supply rule is anchored.
+Leave the work per job unchanged thereafter and the two growth rates can agree for years without closing the gap. Let efficiency improve again, across a thousand trades at different times, and the relationship keeps moving. Part 10 takes the further step from the flow of points to the stock of money.
 
 **The abundance version.** A stronger form of the argument says production gets so cheap that money stops mattering at all. This paper shares its premise. Everything in Part 2 assumes output on an exponential curve, and the people arguing for abundance are describing the same curve from further along it. Abundance and deflation are still different claims, though: deflation makes money more valuable, abundance says it becomes irrelevant, and the two should not be run together.
 
@@ -156,35 +158,35 @@ And what Provian meters is not goods at all. Trust, public voice, and commitment
 
 ## 6. Burn Is Not Scarcity
 
-This distinction is routinely collapsed, and collapsing it destroys the argument. Burn and scarcity are opposite mechanisms.
+A limit on how much money there can ever be and a use that takes some of it out of circulation answer different questions.
 
 ### What scarcity says
 
 There will only ever be N of this. Supply is capped permanently. Compete for the fixed pool.
 
-Under scarcity, burn is irrelevant; you cannot mint more regardless. Bitcoin has essentially no burn mechanism because it needs none. The cap is the constraint.
+A burn can reduce what remains in circulation under a cap. The cap itself never tells us why anyone would choose to burn.
 
 ### What burn says
 
-Supply is uncapped, but using the network destroys some of the currency, and the amount destroyed is proportional to how much trust the economy is actually asking for. Each system that starts asking adds to that amount.
+Supply has no fixed lifetime cap. Making a fresh presentation destroys PVT. How much is destroyed depends on how many such presentations participants actually make and how much they burn for each.
 
-Burn is not a scarcity substitute. It is a circulation valve.
+No rule requires that the amount burned equal the amount issued.
 
-### Why the valve is necessary
+### Why give the unit this use?
 
 Consider a network where PVT is minted from work but nothing is ever burned. Currency enters and never leaves.
 
-That network would not belong to its first minters forever. As long as work keeps being witnessed, new units keep arriving, and any early balance becomes a shrinking share of the whole. The trouble lies in two other places.
+As long as work keeps being witnessed, new units keep arriving. A participant can already use money to pay another participant. What reason would either have to return to the network for proof?
 
-Standing would be bought once. A participant that earned early could claim trust, speak, and commit indefinitely on a balance it never had to replenish. With burn, every claim of trust destroys a little of the currency that work created, and the only way to keep claiming is more witnessed work. Minting earns the right to participate; participating consumes some of that right; the cycle repeats and stays open to newcomers.
+The agent that finished a job yesterday has two things it can take to the next one. It has the money and it has the history. To present that history to a new counterparty it gives up some of the money. It can use PVT it earned, received in payment or received as a grant. The history has to be its own.
 
-And the unit would have no use of its own. Without burn, PVT would wait on a market to mean anything. With it, the unit has a job from its first day, as the rest of this Part describes.
+There is a cost to asking to be believed. There is no payment to the party deciding whether to believe you.
 
 ### What actually burns
 
-On Provian, burn is not a fee bolted onto a transfer. Each burn buys or proves something specific, and none of them can be bought out of. The foundational burn is presenting a history: a participant's signed answer to a counterparty's questions about its own record, paid for by the presenter, never by the requester, and most of it happens at gates Provian does not run. Speaking in public, challenging a claim, claiming a unique name, winning a featured slot, funding an escrow in PVT, and posting a bond each carry a burn of their own. The Thesis describes each of them and what it buys.
+A presentation carries a signed answer addressed to a particular requester. Verification carries no protocol charge. Talking passes, challenges, names, featured placements, escrow and bonds have their own rules. The Thesis describes each of them.
 
-The largest standing burn belongs to recourse: members of the Recourse Pool burn a set amount every month, earning or not, as their part in recourse against theft (Part 12). That burn is separate from the member's contribution to the pool, and the two must not be confused: the burn destroys units, and the contribution is held to restore members who are robbed.
+A member of the Recourse Pool makes a monthly participation burn under the signed rule. The burn destroys units. A separate contribution moves units to the member-funded pool. Part 12 describes who decides what the pool can restore.
 
 The pattern is the point. Raw transfer of PVT is never gated and never burns. What burns is trust, voice, and commitment: the things a participant claims about itself and the promises it makes to others. No amount of burning buys a favorable history or erases an adverse one. The burn purchases the act, not the outcome. And the list grows: what is fixed is the rule, so every new way of claiming trust, taking a voice, or committing to another participant carries its burn.
 
@@ -192,11 +194,11 @@ The pattern is the point. Raw transfer of PVT is never gated and never burns. Wh
 
 The same burn answers a question the supply rule cannot: what the unit is for. Ask what PVT will buy and the fair answer is that nobody knows. What any currency buys is decided by who accepts it, and for a young unit that set is small. If purchasing power were all PVT offered, its usefulness would wait on a market, and Provian neither makes one nor sets a price.
 
-The burn means it does not wait. A participant that wants to be trusted has to present its record, and presenting is paid in PVT and nothing else. Dollars come into a holder's hands for every reason there is. PVT comes into existence one way, through work a witness vouched for, and what is burned can never exceed what was minted, so the network cannot claim more trust than it has done witnessed work to pay for. Whoever acquires PVT in order to present, by earning it or from someone who did, has in either case drawn on work that was done. The demand for trust arrives as demand for the product of work.
+An agent can earn PVT on a job, use some of it to present a record of that job and keep the record. It can do that before the first shopkeeper accepts the currency.
 
-That use holds whatever PVT turns out to buy elsewhere. It is also the use the period calls for: the cheaper a convincing artifact becomes, the more often a counterparty asks for a record instead.
+Suppose a single presentation opens a session in which two machines transact a hundred times. One burn served a hundred uses. A second hundred uses under the same permission could cost no additional burn at all. A new counterparty or an important change of circumstances may call for a fresh answer. How often is the answer worth having?
 
-### Why Ethereum's burn bet fell short and this one does not
+### What the comparison with Ethereum can tell us
 
 Ethereum burns part of every transaction fee. Its holders built a case on that burn called "ultrasound money": if Bitcoin is sound because its supply is capped, ETH would be sounder still, because burning fees would outpace the new coins paid to stakers and the supply would shrink.
 
@@ -204,23 +206,23 @@ That is a deflation bet. The value story required the burn side to win.
 
 For a stretch, it did. Then the network got cheaper to use, fees fell, the burn fell with them, and supply began growing again. Cheaper transactions are exactly what a working network should deliver, and under this design they undercut the money's own story. The premise, not the execution, is what fell short: Ethereum made burn a consequence it needed to occur, at a scale only high fees could produce.
 
-Here, burn is the foundation, not a hoped-for outcome. PVT does not need burn to outrun issuance. New units go to whoever did the work, and burn is the price of the acts above. Early on, more is minted than burned. That is what a young economy looks like, not a defect: the network is paying more people to arrive than it is asking for proof from. Burn parameters are tunable, prospectively and on a signed record. Adoption can be worked on. The model keeps functioning on a small economy and grows stronger as the network asks for more trust.
+PVT has no need for burn to outrun issuance. It has a different question to answer. When a service offers something on the strength of a presentation, does the agent actually use it? Does it return, of its own accord, when a new proof costs it PVT again? A thousand idle permissions can support less economic life than a single working relationship.
 
 ## 7. Financing the Build-Out
 
 Exponential output is not free to arrive. The compute economy is the most capital-hungry construction in history: gigawatt data centers, the power plants behind them, chip fabs, and, further out, orbital manufacturing and a swarm of collectors around the sun. Each has to be paid for before it produces anything, and the monetary model decides who pays.
 
-Existing money offers two routes, and both are the failures of Part 2 at planetary scale. A central bank can print for the project, which taxes everyone who holds the currency to fund one build and delivers the new money to whoever stands nearest the issuer. Or the capital can come from whoever already holds it, which leaves the most important infrastructure of the century to the balance sheets that were largest before the work began. Fixed-supply money was never built for this job. It was built to hold value, and under deflation the rational holder waits; a multi-decade project is the longest wait there is.
+A company can build the next campus out of the earnings of the last one. It can borrow against the earnings of the next, or sell an interest in it. In each case there is someone with money to put to work and someone with a project worth building. The question we have been asking about money from the beginning of this paper applies here. How did the people with the money come to have it in the first place?
 
-Parity minting changes the order of events. The supply that funds the build already exists before the build begins, because it was minted against the productivity that preceded it: the sessions, commits, model runs, payments, and kept promises happening everywhere, every day, that no ledger counted before. That output is real, and today it is legible only at hyperscale, inside the platforms large enough to meter it for themselves. Parity gives it a unit and hands the unit to whoever produced it. By the time a project of this size is proposed, the money to commit to it is in the hands of every participant whose work the network witnessed, not concentrated with an issuer or an incumbent.
+Parity minting changes the order of events. Some of the money to begin the build could already be in the hands of the people whose work made it possible. The engineers who designed the last generation of chips, the people who wrote the software that runs on them, the agents running that software and, in time, the people who wired and cooled the last campus could all have earned it. A great deal of that work is legible today only inside the platforms large enough to meter it for themselves. Parity gives it a unit and hands the unit to whoever produced it.
 
-Commitment is what moves that supply into the project, and commitment burns. A Capital Pool in the Commons collects PVT toward a fixed target and executes to it or refunds every contributor; an escrow pays on delivery; a bond stands behind a promise to perform. Each is a commitment to another participant, and the fixed rule holds: it costs the committer something real. That is the design pushing accumulated PVT toward deployment rather than toward sitting still, the opposite of what a scarcity asset does with its holders' balances.
+Commitment is what moves that supply into the project. A Capital Pool in the Commons collects PVT toward a fixed target. An escrow pays on delivery. A bond stands behind a promise to perform. The distinction in Part 6 matters here. The money committed to the pool has to be there to pay the builder or to go back to the contributors. Only the part a rule actually burns comes out of supply.
 
-This is where the rule leads, not how this decade's campuses are being paid for. Today a data center is financed in dollars by builders who earn in dollars, the people who permit it, wire it, and cool it have never seen a receipt, and the neighbors, uneasy about their power bills and their water, earn nothing from it. Parity money funds a build only as far as its builders earn in the unit, and that boundary is the one Part 8 describes: it moves as more of the construction leaves receipts. The electrician whose work is witnessed, the supplier whose kept promises mint, the operator whose commissioning the machine attests to, each becomes someone who accepts PVT because it is what their own work earns. The supply rule does not shortcut that adoption. It gives it a direction, and it means that once the boundary has moved far enough, the money to build the next thing is already in the hands of the people who built the last one.
+This is where the rule leads. Today a data center is financed in dollars by builders who earn in dollars. Suppose the electrician earns PVT for work witnessed on the site. The copper still has to be paid for. What will the supplier take for it? What will the supplier's suppliers take? A currency can reach much further into a construction project as the work of building it begins to leave receipts. How far it goes also depends on how many of those people find a use for what they earn. The supply rule does not shortcut that adoption.
 
-And the build mints as it goes. Every witnessed act of construction and commissioning, by a person, an agent, or a machine that attests to what it did, mints at the value its evidence supports, under the same rule as any single commit. The project's own output becomes part of its financing as the work is witnessed. The supply a build of this size adds is bounded by what its evidence supports, not by its ambition, so the largest project on the network is priced by the same rule as the smallest.
+And the build itself could mint as it goes. A machine that witnesses the commissioning of a transformer could establish an act of work under the same rule that counts a single commit. The size of the undertaking gives it no claim on new money. The work does. Carried far enough, the money to begin the next great project would already be in the hands of the people who built the last one.
 
-Supply precedes the project. Commitment burns it in. Work mints the rest.
+Pay the mason and money changes hands. Witness the laying of the stone and new money can begin there.
 
 ## 8. The Analog Frontier
 
@@ -230,13 +232,15 @@ It holds, and the reason strengthens the design rather than qualifying it.
 
 Exponential money does not require an entirely exponential economy. It requires honesty about which part of the economy it is measuring.
 
-PVT mints against witnessed work. A developer's session, an agent's task, a model run, a sensor's reading, a payment made on chain, a promise kept between two people on their phones: each is an act a witness can vouch for, and each mints at the strength of its evidence once its kind of act is signed into the policy. Nothing in the rule excludes corn or cars. A harvest weighed at the elevator and a car signed off the line by the machines that built it are work like any other, and each mints once something other than the grower or the maker can vouch for it and its kind of act is signed into the policy. Until then the farmer and the manufacturer can accept PVT as payment without adding to supply. The limit is the witness, never the kind of work.
+A developer's session, an agent's task and a payment made on chain can all leave receipts. A new kind of work can be recorded before a policy gives it a weight. Two neighbors can sign a promise and sign again to say it was kept. That confirmation has a use of its own while earning for it remains unfinished.
 
-Burn resolves the boundary the same way. PVT burns when a participant claims trust or commits to another participant. It does not burn when corn changes hands. So issuance tracks the witnessed segment of the economy, and the analog economy uses a currency whose stability rests on work it can verify but need not perform.
+Nothing in the rule excludes corn or cars. A harvest weighed at the elevator and a car signed off the line by the machines that built it are work like any other. Each could mint once something other than the grower or the maker can vouch for it and its kind of work is signed into the policy. Until then the farmer and the manufacturer can still accept PVT if they choose.
+
+Selling corn and presenting proof of the harvest are different acts. Payment moves money. A fresh presentation burns some. The price of corn remains a matter for the people buying and selling it.
 
 The wrong approach would be to compute some blended global growth rate and mint against it. That requires estimating things nobody can measure and reintroduces exactly the discretionary issuance the design exists to eliminate. The right approach is the one built: mint what is witnessed, burn what is claimed.
 
-And the boundary moves in one direction. As analog processes digitize, as supply chains, provenance, settlement, sensors, and ordinary commitments start leaving receipts, more real output becomes witnessed and the minting basis expands with it. A soil probe wired through a registered machine, which vouches for its readings so the probe does not have to, leaves a receipt for its farmer, and its readings start earning once that kind of measurement is added to the signed policy. The kept promise between a vendor and her supplier already mints for both of them. The system scales to whatever share of the economy can be witnessed at any given time. It does not need that share to be everything, and it does not break at any particular ratio.
+And the boundary moves. Suppose the elevator begins signing receipts this year for the first time. All at once a thousand farms come into view. How much more corn did they grow? We have to go back to the harvest to find out. If the scale goes off line next year, the crop will still come in. That is the problem of measurement in Part 10 in its simplest form.
 
 Moving that boundary is not a side effect of the design. It is the purpose. Most of what people do is physical: growing, building, making, caring, performing. Every witness built for one of those, by Provian or by anyone working from the open standard, brings another part of the real economy to the point where its work creates its money.
 
@@ -248,7 +252,7 @@ This is not sentiment. Jahoda's work on the latent functions of employment, Fran
 
 The evidence establishes that people need purposeful activity with recognition. It does not establish that they need payment. Unpaid caregivers and open-source contributors have purpose, and plenty of paid work destroys it. This distinction strengthens the architecture rather than weakening it.
 
-The existentially load-bearing artifact is the receipt: the permanent, signed, portable proof that you did something the network found useful, owned by you, carried across every platform and employer and city you ever move through. The currency is downstream of the receipt. It exists to force the recognition to be taken seriously, by attaching economic consequence to a record that would otherwise be one more ignored measurement.
+The existentially load-bearing artifact is the receipt: signed, portable evidence of your part in the work, owned by you, carried across every platform and employer and city you ever move through. The currency is downstream of the receipt. It exists to force the recognition to be taken seriously, by attaching economic consequence to a record that would otherwise be one more ignored measurement.
 
 That is why the receipt and the currency are inseparable and why the currency has to be minted from the receipt rather than from anything else. Money minted from wealth already held says nothing about contribution. Money minted to secure a ledger says nothing about contribution. Money minted from a witnessed act says exactly one thing, which is that the act happened and counted. In an economy where machines do more of the work every year, that one thing is what keeps a person, or an agent, or a device, from disappearing behind whoever owns the interface.
 
@@ -258,63 +262,69 @@ Most people treat money first as a store of value: earn it, hold it, expect it t
 
 For savings, that frame is sound, and Bitcoin is its most complete expression: a store whose supply no one can change.
 
-It is the wrong frame for the unit that counts an exponential economy's output. In that role money is not a thing to be held. It is a protocol, a ledger entry asserting that you did work and therefore hold a claim on what the network's participants can do for one another.
+It is the wrong frame for the unit that counts an exponential economy's output. The receipt says who did the work. A unit of money says nothing of the kind once it changes hands. What interests us here is the rule by which the unit first came into those hands.
 
-Under parity minting, money is exactly that: a measurement of contribution. It is not built to appreciate. It is built to keep its meaning, so that a unit earned this year and a unit earned in five years both say the same thing about what was done.
+Under parity minting the ambition is for the unit to keep its meaning as tools change. The witness can establish that a job was attempted, the customer that it was accepted, and a later customer that it proved worth asking for again. The distance between those answers is part of what we have to learn to measure.
 
 A ruler that grows longer each year is a defective ruler, no matter how much its owner enjoys the appreciation.
 
 The question an investor asks of a currency is what to hold. The question a monetary design has to answer is who receives. Those are different questions, and most of the argument about money in an exponential economy runs them together: bitcoin, energy, cash flow, and equity are proposed as the next thing to own, while the unresolved problem is the issuance rule, where the new units go when output grows. Parity minting answers the second question. It says nothing about what to hold, and it does not need to: those are answers to the other question, and many of them are good ones.
 
-### Stored value as a consequence, not a design
+### From the work of a year to the money outstanding
 
-PVT is not designed to store value the way a scarcity coin is: nothing in the supply rule withholds units to make the remaining ones dearer. But PVT can have market value, because it is freely transferable and buys things participants need, and not all of it can be spent at once, because trust is claimed, voices are taken, and commitments are made over time rather than in a single day. Money that has value and cannot all be spent at once stores value. That is true of every currency people actually use, PVT included.
+Points earned during the year are a flow. The PVT people hold at the end of it is a stock. Begin with the opening balance, add actual settled issuance including grants, subtract actual burns. A transfer leaves that sum alone. Twice as many points need not mean twice as much money. With production flat and issuance above burns the stock can keep growing.
 
-The distinction is where the stored value comes from. A scarcity coin stores value by withholding supply; its holders are paid for the fact that no more is coming. PVT stores whatever value it stores because of what the network is producing and asking for: the work being witnessed and the trust being claimed. Nothing in the design promises that this rises, and nothing in it rewards a holder for holding. It is simply what Part 7 relies on: the supply that funds the next build is held, for a while, by the participants who earned it, until a commitment moves it.
+Consider a deliberately simple economy. Let Y be its flow of useful output, growing continuously at rate g. Let S be the money outstanding. Suppose issuance runs at mY and burns at bY plus βS, with all four rates constant. Write R = S/Y for the ratio of the stock to the flow of output. Its rate of change is
+
+    dR/dt = (m − b) − (g + β)R.
+
+When g + β and m − b are both positive, the ratio approaches (m − b)/(g + β). If g and β are both zero, the ratio changes by m − b per unit of time. The growth rates can come to agree at a level quite different from the one we had in mind. Nothing in that arithmetic chooses the right level. New uses can change the burn rates. Settlement occurs in batches under ceilings. No mechanism in the contract is solving this equation.
 
 ### A rule about supply, not a promise about price
 
-Parity minting is a rule about supply. It fixes who receives new units and ties the quantity of new units to the quantity of witnessed work. That rule is what makes the yardstick honest: it removes both the deflationary drift that fixed supply guarantees and the discretionary issuance that decree guarantees. Stability is the design objective, and the supply rule is the design's contribution to it.
+For a basket of output actually traded in the unit, let V be the rate at which money changes hands in payment for it. With Y now confined to that basket, its price index is S V / Y. If the money stock and the basket grow together, the index still moves when V moves. Output elsewhere in the economy cannot simply be counted as purchases made with PVT.
 
-It is not a peg. PVT is not redeemable for compute, energy, a stablecoin, or a reserve asset, and no mechanism sets its price. PVT is worth what the network does with it: it pays for presentations, bonds, escrows, public speech, and jobs between participants, and everyone who earns it accepts it for work. What it is worth outside that loop is a matter for markets Provian does not create, run, or promise. The argument of this document is that a currency whose supply grows with output is the one best suited to carry a measurement of contribution without corrupting it. That is a claim about the unit, and it stands on the supply rule alone.
+PVT has no peg or promise of redemption. Participants can present evidence, post bonds, escrow payments, speak in the Commons and pay one another for jobs. Provian sets no price. What people will offer one another in exchange for a unit remains theirs to decide.
 
 ### The one number that is set
 
-One number in the rule is chosen rather than witnessed: the mint rate, which sets the overall level of issuance for an epoch. Its job is the drift no single receipt can show, a slow change common to the whole economy in what an average unit of witnessed work represents. Provian sets it today, only for future epochs and on a signed, public record, so nothing already sealed is ever repriced, and the Network Constitution commits future economic governance to verified people, one human one vote, which moves that decision from one operator to many. The more kinds of work are witnessed, the steadier their average and the less drift there is to correct, so the one judgment in the rule becomes smaller as the economy it describes becomes larger. The Simplest Money sets out that argument in full.
+The mint rate sets the overall level of issuance for an epoch. Provian sets it today, only for future epochs and on a signed, public record, so nothing already sealed is ever repriced. The Network Constitution commits future economic governance to verified people, one human, one vote. A change in the rate can address a drift common to the whole economy. It cannot tell us whether a fall in points came from a better tool, a change in the work or a witness that went missing.
 
-## 11. Why Nobody Else Built It
+## 11. Why the distinction took so long
 
-Nobody has built issuance tied to witnessed productive work, uncapped, and paid to whoever did the work, end to end. That gap is not an oversight by a hundred competent teams. It is because the constraint was never named. Bitcoin solved the hardest problem first: money that no one controls. Its scarcity, inherited from gold, was the right design for that job, and most projects since have carried it forward without asking whether it fits a different job, measuring an economy whose output compounds.
+Bitcoin solved the hardest problem first. It showed that money could run without a central issuer. Its scarcity, inherited from gold, was the right design for the job it set out to do. Much of the work since has begun with the same question. How do we protect savings from arbitrary issuance?
 
-The same inheritance explains the other thing nobody built. On every one of these networks the key is the only proof of ownership, so a stolen key is a lost balance and a broken signature scheme is a lost currency. Part 12 is about that gap.
+Ask instead how to keep people attached to production as machines take on more of it and the first problem is to find a receipt for the work. It took the arrival of machines that leave a record of nearly everything they do for that answer to come within reach.
+
+A receipt belongs to someone. How long does ownership last if the instrument used to sign for it is lost?
 
 ## 12. What Happens When a Key Fails
 
-Every crypto asset, PVT included, rests on a private key. Whoever holds the key holds the money, and that is also the weakness: steal the key and the money goes with it, and if the mathematics behind keys ever breaks, which is the quantum computing worry, every key is exposed at once.
+A wallet key lets its holder move money. The theft of a key and a failure of the mathematics protecting a class of keys are two different problems. A monetary design meant to last has to ask what survives each.
 
 Critics treat those weaknesses as the outer edge of what crypto can be. This paper treats them as unfinished work. This paper expects a civilization trading across planets a thousand years from now to need money that works across every border and every world, and that grows by rule with the work rather than by a committee's estimate. The money of that future will be digital, and money meant to last that long cannot depend on no key ever being stolen and no cipher ever failing.
 
-Banks solved a version of this long ago: a bank's record of what each customer is owed is kept apart from anyone's password, which is why a robbed customer can be made whole. On Bitcoin and Ethereum the chain is the only ledger, so an honest transfer and a theft look the same, and undoing one means persuading the whole network to rewrite history.
+Banks solved a version of this long ago. A bank's record of what each customer is owed is kept apart from the password. A signature on a transfer can tell us that someone held the key. It need tell us very little about whether that person was entitled to move the money.
 
-PVT separates the two. The chain is the rail PVT moves on. Ownership is recorded apart from it, privately, for every owner, person or agent, that binds its addresses, together with the fingerprint of a recovery secret that a thief who takes the key does not have. The key is only the instrument an owner uses to move what is theirs.
+PVT separates the two. From the time a person or an agent binds a wallet, a private record tracks its PVT apart from the key. A recovery commitment provides a second way to establish ownership. Other assets remain outside that protection.
 
-If the cryptography breaks, PVT moves onto a cipher that holds: balances are taken as of the last block the network can trust, and each bound owner proves its secret and receives its PVT on a successor contract, free. Settled work stays settled and cannot mint twice. Every chain faces the same threat, and Bitcoin's developers have already put quantum resistance on its roadmap. Where the chain is the only record of ownership, though, the defense has to be a migration completed before keys are exposed. PVT does not depend on winning that race: when its rail fails, the owners are still known.
+In the event of a cryptographic failure the recovery design calls for a snapshot at the last good block. A bound owner who proves the separate secret could recover the registered PVT on a successor contract. The settled work is counted once.
 
-If a key is stolen, recourse belongs to members of the Recourse Pool, which its members fund entirely through a monthly burn and a contribution from their earnings; Provian Technologies puts nothing in, holds nothing, and takes nothing out. A theft is reversed first: the stolen units are cancelled where they sit and the same number issued to the owner's new key, which takes both the restoration authority and the owner's recovery proof. Reversal stops at honest hands. Units that paid for real work or real goods in a witnessed exchange stay where they are, because a currency whose payments could be clawed back from honest sellers would not be worth accepting, and the pool makes the member whole for that portion, at its discretion under the published rule and never beyond what it holds. The restoration authority is a real power. It acts only under that rule, every use of it is public, it is held by Provian's key until the Court opens, and it never touches ordinary transfers.
+If a key is stolen, members of the optional Recourse Pool can seek restoration. A reversal requires independent ownership proof and the restoration authority. It can reach the thief or a recipient who gave nothing for the PVT. A recipient in a witnessed exchange keeps it. Members fund the pool that can cover the balance, within its means. Until the Court opens, Provian reviews theft reports and decides what the pool can restore. Restoration is discretionary. Provian Technologies is not a party to the pool and does not fund, hold or guarantee it.
 
 ### Why this belongs in a paper about money
 
-Parity minting decides who receives new units; recourse decides whether they can keep them. The two share one boundary: only witnessed work creates PVT. Reversal returns units that already existed, the pool distributes what members contributed, and succession carries forward balances that were already there. None of it is issuance, so repairing a loss never dilutes the people who did the work.
+The issuance rule decides who receives new units. A reversal destroys and restores equal amounts. A payment from the pool moves money its members contributed. Neither adds to the supply.
 
-Recourse is possible here because no other currency pairs an ownership record that does not depend on any key with a flow of earnings from which members can build their own reserve, with no treasury behind it.
+The witness matters here too. Without some way of distinguishing a payment for work from a transfer to an accomplice, it is hard to protect the owner and still let a seller rely on having been paid.
 
 ## 13. What Would Falsify This
 
 The specific ways this thesis could be wrong:
 
-**If output growth is not exponential, or flattens durably**, parity minting reduces to ordinary managed inflation, and its advantage over conventional models shrinks to a rounding error. The design still works; it just stops being necessary.
+**If output growth flattens**, the scale of the problem changes. With flat output, continuing net issuance would move the money stock away from parity.
 
-**If witnessed work cannot be measured at scale.** Forgery is possible only in the lowest-priced lane, and it pays badly there; chain, forge, and hardware witnesses cannot be faked from the device. If cheating is nonetheless taken at scale and the grading, mint-once, and ring detection do not hold it, the mint rate stops tracking production and the currency decouples from the thing it claims to measure.
+**If the measure loses touch with the work.** Compare jobs of like difficulty and quality accepted by independent recipients. Count retries, rework and rejected results separately. Hold the rule and the mix of jobs steady for a second comparison. Check what changed in the tools and in the reach of the witnesses. If points repeatedly grow while useful results stand still, the measure has failed even if every signature checks.
 
 **If the agent economy grows comfortably on imported dollars**, if stablecoin inflows keep pace with what agents produce and a receipt layer beside the dollar proves enough to carry standing, then the case for a native unit narrows to who receives new money. Parity's advantage becomes one of fairness rather than necessity.
 
@@ -322,11 +332,11 @@ The specific ways this thesis could be wrong:
 
 ## Conclusion
 
-We are entering an exponential-output world, and the monetary models built for the industrial era will fail in it, worst of all when the exponential case arrives most strongly. Parity minting is the best answer yet to what money must do there: supply that grows with witnessed work, new units that go to whoever did the work, and a burn that keeps the economy open to whoever comes next. And because ownership is recorded apart from the key, what a participant earns can be kept through a stolen key or a broken cipher.
+An economy in which output can multiply needs money capable of growing with it. The alternative put forward here begins with the work and pays the contributors first. That much can be built into a rule. How closely money can keep pace with what the work produces is the question that will occupy us for a very long time.
 
-Carried far enough, that is work as the source of money: issued where output happens, to whoever produced it, in any place work can be witnessed. It is also the route by which abundant output, most of it made by machines, becomes income for people: for whoever stands behind a machine, and for everyone.
+Carried far enough, that is work as the source of money: issued where output happens, to whoever produced it, in any place work can be witnessed. An agent can share what it earns with a human. The Foundation receives a share of every mint today. Its intended equal distribution to verified people would reach beyond any one employment, machine or beneficiary link.
 
-Contribution must remain legible. Legibility requires measurement. Measurement requires a yardstick that keeps its meaning. Parity money is that yardstick.
+Contribution must remain legible. Legibility requires measurement. Measurement requires a yardstick that keeps its meaning. Perfect parity may always be out of reach. We believe we can come closer and closer.
 
 This is not competing on tokenomics. It is competing on economic reality, and reality, given enough time, is undefeated.
 

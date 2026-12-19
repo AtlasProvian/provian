@@ -51,8 +51,8 @@ export function PromiseFallback() {
           : webAppHref
             ? 'Use Provian in your browser? The button above opens this promise there. '
             : ''}
-        The promise terms are encrypted for its parties; the relay stores the signed promise state
-        and ciphertext.
+        The two of you can read the terms. Provian’s relay stores the encrypted terms and the signed
+        record of the promise’s status.
       </p>
       <Link
         href={route.download}

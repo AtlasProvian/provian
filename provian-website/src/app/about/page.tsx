@@ -163,12 +163,20 @@ export default function AboutPage() {
             </h2>
             <p className="mt-7 text-lg leading-8 text-text-secondary md:text-xl">
               As AI takes on more of the world’s work, how do you make the abundance it creates
-              reach everyone, instead of pooling in a few hands? Answering that requires delivering
-              security alongside attribution: systems letting agents act need proof of what actually
-              contributed, and demanding that proof drives the trust layer, burns PVT, and brings
-              abundance with it. Provian Security at security.provian.ai serves commercial buyers while
-              the protocol relay stays in Provian’s care, useful on day one before any external gate
-              exists and stronger with every gate added. Beneath it sits a
+              reach everyone, instead of pooling in a few hands? Start where the work is done.
+              Give whoever did it proof they can keep, and let the work mint money for them.
+              Tomorrow the same proof can help a stranger decide whether to put an agent to work.
+            </p>
+            <p className="mt-5 text-lg leading-8 text-text-secondary md:text-xl">
+              Anyone can build a witness to record work or run a gate to check evidence before
+              granting access. Provian Technologies operates the relay, the service that checks the
+              evidence behind earnings.
+              Its commercial work through{' '}
+              <a href={route.security} className="text-provian-blue-bright hover:underline">Provian Security</a>{' '}
+              is separate. You can participate without buying a service from the company.
+            </p>
+            <p className="mt-5 text-lg leading-8 text-text-secondary md:text-xl">
+              Beneath it sits a
               second conviction: a civilization trading beyond Earth a thousand years from now will
               need digital money, and crypto’s weaknesses, stolen keys and a future break of the
               cryptography, are problems to solve, not limits. In a world increasingly unsure

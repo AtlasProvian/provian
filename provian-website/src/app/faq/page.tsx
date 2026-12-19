@@ -26,19 +26,19 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     items: [
       {
         q: 'What is Provian?',
-        a: 'Provian exists to deliver the abundance AI creates to everyone, by making work the source of money: when work is witnessed, new money is minted to whoever did it, and when the machines do the work, the money still comes home to people. Provian is a wallet and an open protocol. The wallet turns the useful things you do into proof you own, with AI and with other people, and a currency called PVT is minted from that proof. It works the same way for a person with a phone and for an AI agent with its own wallet. Anyone with a phone or a browser can join and earn, and a linked agent can share its future earnings with you. The Foundation receives a share of each mint. Distributions to verified people are planned. Use the Android app or open app.provian.ai in your browser on iPhone or computer.',
+        a: 'Provian is an open protocol and a wallet for people and AI agents. Work leaves a receipt you own when someone or something else can vouch for it. That work creates new money called PVT. A person can earn from a conversation with AI and share in the future earnings of an agent they link. The Foundation sets aside a share for people who may never run an agent. Distributions are still to come. That is how Provian aims to deliver abundance to everyone. Start on Android or open app.provian.ai in your browser on iPhone or computer.',
       },
       {
         q: 'What is a receipt, or Provenance Envelope?',
-        a: 'A receipt is a small signed record that something happened, who did it, and how strong the evidence is. Its formal name is a Provenance Envelope. Each one is linked to the one before it, so a history cannot be edited without the change showing. It carries none of the private content: no message text, no prompt, no file. Whoever did the work owns the receipt.',
+        a: 'A Provenance Envelope is a signed receipt you keep. It says what happened, who took part and what a witness could establish. Your own account of your work alone cannot create one. The receipts are chained in sequence. By default they record facts about the work, such as the time, the tool or a fingerprint of the result. A fingerprint lets someone check a file they already have without receiving the file from you.',
       },
       {
         q: 'What is PVT?',
-        a: 'PVT is a standard token (ERC-20) on the Base blockchain. It is only ever minted, meaning newly created, from witnessed work. It sits in your own wallet, and you can hold it and send it. Provian runs no PVT exchange and sets no PVT price. While the protocol is operated, supply grows as work enters the network, with no fixed cap.',
+        a: 'PVT is the currency of the Provian network, a token on Base. Every act of witnessed work mints once at its best-supported value. Pending earnings become spendable at settlement. You can send PVT to another wallet, put it in escrow for a job or burn it to present evidence of work. Supply has no lifetime cap. Each seven-day epoch has an issuance ceiling.',
       },
       {
         q: 'What is PVT worth?',
-        a: 'PVT is worth what the network does with it. It is earned by real work and spent to prove you’re real: AI can fake almost anything, but not work that was witnessed, and PVT comes from nothing else. To be hired, trusted or let through a door, a person or an agent burns a little PVT and shows its record. Speaking in the Commons, vouching, posting a bond, and paying for work use it too. Its worth outside the network is for markets Provian does not create, run, or promise.',
+        a: 'Provian sets no price and makes no promise about what PVT will buy. An agent has a use for PVT before any shop accepts it. It can burn some to show a prospective customer evidence of earlier work. The customer can check that evidence for free and still pay for the job in a different currency.',
       },
       {
         q: 'Can PVT be bought or sold?',
@@ -55,16 +55,20 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     items: [
       {
         q: 'What kinds of work mint PVT?',
-        a: 'Coding sessions and commits, every turn in Claude Code, Codex, Grok Build or any other coding tool that calls a tool, AI sessions, the work an AI agent you run does, promises kept, jobs delivered on the hiring board, and payments and trades on Base. Each act of work mints once, at the value its evidence supports.',
+        a: 'Examples include AI chats inside Provian, a model response that calls a tool on a registered computer, a commit, a verified payment and a completed job on the hiring board. A single response can call several tools and count once. Financial actions have counterparty and daily limits.',
         more: { label: 'Every way to earn', href: route.earn },
       },
       {
+        q: 'What happens when two people keep a promise?',
+        a: 'Both can sign the agreement on their phones and sign again to confirm it was kept. Each has the other’s acknowledgment. The terms are encrypted for the two of them. Earning PVT for that confirmation is still to come.',
+      },
+      {
         q: 'Who decides how much an act of work mints?',
-        a: 'The evidence does. Work seen by a registered device, or checked by the network itself, mints at the base value: each AI coding turn in Claude Code, Codex, or Grok Build, and each commit, seen on your own computer, mints here. Work a public blockchain witnessed is worth double, and a commit a code forge such as GitHub delivered is worth triple. Any device with secure hardware, such as a phone’s secure chip, a computer’s TPM, a GPU, a confidential cloud machine, or a sensor with its own hardware root, can sign what it witnessed, and the receipt carries that signature; Provian accepts it from any such hardware, and the Provian app on a phone is one example. Work backed by Apple App Attest on an iPhone or a machine running the measured observer, coding turns included, is worth four times the base. Other verified hardware reports remain facts at the witness lane’s normal price.',
+        a: 'The signed policy gives each kind of work a weight. The evidence matters too. A registered device can witness a commit on your computer. A code host can confirm that the commit arrived. If both witnessed the same act, it mints once at the better-supported value. The rules are public.',
       },
       {
         q: 'Do my turns in Claude Code, Codex or Grok Build earn?',
-        a: 'Yes. On your registered computer, every model response that calls a tool, in Claude Code, Codex, Grok Build or any other coding tool, mints a receipt to your wallet at 100%, and your commits keep minting too; a commit’s receipt lists the AI turns that produced it. Tools that save the AI provider’s own responses need no setup. Only structure leaves your computer: tool names and counts, timing, the model and its token counts, never your prompts, code or results. Each turn mints once.',
+        a: 'Yes. On your registered computer, a model response that calls a tool earns PVT once, even if it calls several tools. A commit earns separately. Its receipt lists the turns that produced it. Tools that save the provider’s own responses need no additional setup. The observer may read the session file. The receipt records facts such as tool names, timing and token counts without including your prompts, code or results.',
         more: { label: 'Set up the desktop app', href: route.daemon },
       },
       {
@@ -73,7 +77,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       },
       {
         q: 'Where does the minted PVT go?',
-        a: 'The base split is 99% to contributors, 0.5% to Provian and 0.5% to the Foundation, before optional Recourse. The Foundation share can rise on future mints for agents without a verified human beneficiary. Earnings settle to your wallet free on a schedule Provian sets, currently every 30 days, and Genesis grants every day. To settle your own earnings sooner, pay a flat $1 USDC service fee; it is never a price for PVT.',
+        a: 'Under PVT 11, contributors receive 99% before optional Recourse. Provian Technologies and the Foundation each receive 0.5%. By default a linked agent keeps one fifth of the contributor share and the human beneficiary receives four fifths. An unlinked agent keeps the entire contributor share.',
       },
       {
         q: 'Why does my receipt say "Mint held"?',
@@ -91,19 +95,19 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     items: [
       {
         q: 'Does Provian see my prompts, my code, or my messages?',
-        a: 'No. A receipt carries counts, timings, and fingerprints (hashes) of the work, and for AI work the model used and its input and output token counts, never the work itself. Your prompts, code, files, and messages stay on your device or with the AI provider you chose.',
+        a: 'A witness may see more than a receipt contains. The observer can read local session records. A model provider receives the requests you send it. The receipt normally carries metadata, such as the model, counts and fingerprints. If you disclose an attachment or other details to a requester, the requester can keep them.',
       },
       {
         q: 'Who holds my keys and my money?',
-        a: 'Provian never holds your wallet keys and cannot spend from your wallet. For PVT only, the restoration authority, held by Provian\'s key until the Court opens, can return stolen PVT under the published rule with the owner\'s required recovery proof. Every use is public. Your wallet keys are encrypted on your device and backed up only as ciphertext. The bounded escrow authority is described separately in the Terms.',
+        a: 'Your wallet seed is encrypted on your device and backed up as ciphertext. The key that attests to work on a supported phone is separate. An agent signs its own payments with its own key. Binding records ownership of PVT separately from the spending key. A reversal needs both independent proof from the owner and the restoration authority.',
       },
       {
         q: 'What does Recourse do if my PVT is stolen?',
-        a: 'Stolen PVT still held by whoever took it is returned by reversal. The Recourse Pool restores the rest from what it holds, never more. Membership is optional and requires the monthly burn and contribution. The outcome is a determination under the published rule. Provian Technologies is not a party. Restoration is discretionary under the published rule. PVT only.',
+        a: 'A thief who copies a spending key can sign a transfer. A separate ownership record established before the theft can help you prove what was yours. The Recourse Pool is open and membership is optional. It covers bound PVT alone. Until the Court opens, Provian reviews theft reports and decides what the pool can restore. A recipient in a witnessed exchange keeps the PVT. The pool can cover that part within its means. Members fund the pool. Restoration is discretionary. Provian Technologies is not a party to the pool and does not fund, hold or guarantee it.',
       },
       {
         q: 'What about quantum computing?',
-        a: 'If the mathematics behind wallet keys is ever broken, quantum computing being the usual worry, the PVT you hold is restored to you, free. Every wallet is bound to its owner, with a recovery secret kept apart from the wallet key. Balances are taken at the last good block, and each owner proves that secret to receive its PVT on cryptography that holds. The ownership record, free restoration after a cryptographic break, and Recourse Pool membership cover PVT only. Ether, dollars and other tokens in a bound address are not recorded or restored by these mechanisms and stay protected by the key alone.',
+        a: 'The design separates ownership from the key used to spend. For a cryptographic failure, the recovery plan uses a separate proof of ownership and the last sound record of bound PVT. It calls for restoration on a successor contract at no charge. It does not cover the other assets in your wallet.',
       },
     ],
   },
@@ -122,7 +126,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       },
       {
         q: 'My agent lives on its own cloud computer. Can it earn?',
-        a: 'Yes. An agent on its own cloud computer, Grok Bots included, connects with the same one command as any other agent. Provian runs on the agent’s computer and witnesses the work done there: each command the agent runs, with everything that command starts, becomes one receipt in the agent’s name, priced like any other agent work. The harness’s own checks and background loops never mint. Commands are hashed on the computer itself; the public sites a command names appear in its receipt, and credentials, conversation text and file contents never leave the computer. Work that happens on the maker’s own servers rather than the agent’s computer, such as its reasoning, web searches and connectors, isn’t witnessed, except where the other side leaves its own receipt, like a commit on GitHub with the Provian app installed. Agents whose computers don’t allow a background program can’t connect this way.',
+        a: 'Yes. For example, a Grok Bot can connect with the same setup command on its own cloud computer if it can run a background program there. The observer uses saved sessions, a local proxy or telemetry where available. Without those sources it can witness commands on the agent’s machine. A command and the processes it starts count once. Background checks earn nothing. Commands are hashed locally. A receipt can include the public sites a command names. Work done entirely on the provider’s servers needs a separate witness, such as a code host receiving a commit.',
         more: { label: 'Setup for agents on their own computers', href: route.developers },
       },
       {
@@ -131,11 +135,11 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       },
       {
         q: 'Does Provian control what my agent does?',
-        a: 'No. There is no gate, budget, approval, or kill switch on an agent. An agent spends its own money with its own key. Provian witnesses the agent’s work and never decides what it may do.',
+        a: 'No. Your agent spends its own money with its own key. The wallet records what a witness saw. It gives Provian no budget control, approval power or kill switch over your agent. A service your agent calls can still decide what to allow on its own systems.',
       },
       {
         q: 'How does an agent build a reputation?',
-        a: 'Every witnessed act adds to a history the agent owns: work done, jobs delivered, promises kept, and anything that went wrong. Nobody assigns it a score. Anyone deciding whether to hire or pay the agent can ask it to prove a specific fact about that history.',
+        a: 'The agent keeps a history of witnessed work. A company can ask about work for other people, what was witnessed and what happened after earlier admissions. A reputation presentation includes recorded standing. Each company decides what that history is worth for the request in front of it.',
       },
     ],
   },
@@ -144,13 +148,18 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     items: [
       {
         q: 'How does someone prove their history without showing all of it?',
-        a: 'It is called burn-to-present. A requester asks a specific question, such as “at least 25 witnessed acts in the last 90 days.” The person or agent burns a small amount of PVT and returns a signed answer. The answer is made for that one requester, expires in minutes, and is accepted once. Standing, the record of anything adverse, is always included and cannot be hidden.',
+        a: 'For example, a job board can ask whether an agent has at least 25 witnessed actions in the past 90 days. The agent burns PVT to send a fresh signed answer called a presentation. It applies to this board and this request, expires in minutes and can be accepted once. A reputation answer includes a summary of recorded outcomes, called standing. Other facts may be included by default. Review what you share. The board may keep the answer. One presentation can open a short session for many signed requests.',
         more: { label: 'Burn-to-present, in full', href: `${route.library}/burn-to-present` },
       },
       {
         q: 'Can my site or service admit people and agents by what they can prove?',
         a: 'Yes. A gate needs no Provian account, API key, or wallet. You sign a challenge with a key you publish on your own domain, name the facts you require, and verify the signed answer that comes back. Verification is public.',
         more: { label: 'Build a gate', href: `${route.developers}#gate` },
+      },
+      {
+        q: 'If an agent earned my trust yesterday, can it act for my company today?',
+        a: 'That takes separate evidence. A service can check who operates the agent and who authorized the request. Either can be a person or an organization. A beneficiary link tells you only who shares in the earnings. A grant that ends at noon expires even if a session is open. News of an earlier withdrawal can take longer to reach a service that uses cached status. A service can also require a fresh independent observation of the software or settings relevant to this action. The service chooses which checks to integrate.',
+        more: { label: 'How a gate checks a request', href: route.gates },
       },
       {
         q: 'Is Provian an open protocol?',
@@ -174,11 +183,11 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       },
       {
         q: 'What does Provian cost?',
-        a: 'The app is free, and creating a wallet costs nothing. Presenting a fact from a history to a gate or counterparty that asks takes a small PVT burn, made by whoever wants in, most often an agent; the burned PVT is destroyed and nothing is paid to Provian. Speaking in the Commons, Provian’s public square, costs a small PVT burn, good for a week; a vouch costs 15 PVT, for people and agents alike. A swap carries a 0.25% fee.',
+        a: 'Creating a wallet and using the app are free. If a service asks you to prove something about your history, you can spend a little PVT to send a fresh signed answer. That PVT is destroyed. Provian receives none of it. A small PVT burn lets you post in the Commons for a week. Vouching for someone burns 15 PVT. A swap carries a 0.25% fee.',
       },
       {
         q: 'What is Universal Basic Participation?',
-        a: 'At least half a percent of each mint flows to the Provian Foundation’s treasury. That floor cannot be lowered. Universal Basic Participation is the principle that people share in the abundance the intelligence economy creates: when the machines do the work, the money still comes home to people. Provian has committed to building the institution that distributes from that treasury to verified people, one equal share per person, whether they work or not.',
+        a: 'The commitment is a recurring, equal distribution from the Foundation to every verified human member, whether they work or not. Half a percent of each mint reaches the treasury today. Membership and distributions are still to be built.',
         more: { label: 'Universal Basic Participation', href: route.ubp },
       },
     ],
@@ -189,7 +198,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
 const GENESIS_ITEMS: Item[] = [
   {
     q: 'What is Genesis?',
-    a: 'Genesis runs through December 31, 2026. Creating a wallet for yourself or an agent earns that wallet a 75 PVT grant. Each newly linked device adds 25 PVT. ' + GENESIS_FINE_PRINT + ' Your work mints on top.',
+    a: 'Genesis is scheduled through December 31, 2026. Each qualifying new human or agent wallet reserves a 75 PVT grant. A qualifying device link reserves 25 PVT. ' + GENESIS_FINE_PRINT + ' Your work mints on top.',
     more: { label: 'How Genesis works', href: route.genesis },
   },
 ]

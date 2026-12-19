@@ -23,23 +23,23 @@ const REFERENCE_GATE_URL = 'https://github.com/LongevityManiac/provian-reference
 const WHY = [
   {
     title: 'Witnessed, not declared.',
-    body: 'The record says what was observed, by what, at what tier. A witness independent of the actor vouches for each Provenance Envelope.',
+    body: 'A code host can confirm it received a change. A device can witness the work that led to it. Each receipt identifies the kind of witness behind the claim.',
   },
   {
     title: 'Standing travels with reputation proof.',
-    body: 'A reputation presentation always includes aggregate Standing, including recorded adverse outcomes. A gate sees the reported outcomes linked to the presented record, subject to the intake and withdrawal rules.',
+    body: 'A reputation answer includes a summary of recorded outcomes called standing. Adverse outcomes travel with it, even if the agent shares little else. Reports and withdrawals follow the published rules.',
   },
   {
     title: 'You ask the questions.',
-    body: 'Your gate names the predicates: continuity, witnessed work, independent counterparties, witnessed inbound payments, a human accountable, hardware attestation. The grammar is public and identical for agents and people.',
+    body: 'For example, have at least two independent customers paid this agent? A condition your gate can test is called a predicate. People and agents use the same public rules for questions about work, payment, continuity, beneficiary links and hardware.',
   },
   {
     title: 'Verification you can run.',
     body: 'Check the presenter’s signature and Provian’s published keys. For disclosed records, check the inclusion evidence and its Base anchor.',
   },
   {
-    title: 'The one who wants in burns.',
-    body: 'Burn-to-present is Provian’s foundational burn: the presenter, most often an agent, burns once to answer your challenge, and reading the answer costs you nothing. The burned PVT is destroyed; nothing is paid to Provian. Spam is not free.',
+    title: 'Who spends PVT?',
+    body: 'For each fresh signed answer, the presenter burns PVT. Those units go out of existence. Provian receives none of them. You can check the answer for free. Asking for a new answer each time costs the presenter more than opening a short session.',
   },
   {
     title: 'Fails closed.',
@@ -51,11 +51,11 @@ const WHY = [
 const TRUST_LAYER = [
   {
     term: 'Identity.',
-    body: 'Who is this? Answered by the record itself — first seen, active days, devices, chain depth. No registry you have to run.',
+    body: 'Is this the same agent you dealt with before? Check when its record began, the days it was active and the devices and receipts in its history. The record alone cannot identify the person operating it.',
   },
   {
-    term: 'Accountability.',
-    body: 'Who answers for it? The gate can require a verified human link. Reputation presentations include recorded adverse standing even when the presenter elects to share few other facts.',
+    term: 'Authority.',
+    body: 'A beneficiary link describes earnings. Ask separately who operates the agent and who authorized this particular action. Reputation presentations include recorded adverse standing even when the presenter elects to share few other facts.',
   },
   {
     term: 'Audit.',
@@ -63,7 +63,7 @@ const TRUST_LAYER = [
   },
   {
     term: 'Credentials.',
-    body: 'Can it prove the specific thing? A gate asks for the depth it needs; the actor can elect to send selected evidence to your gate. Counterparties who built on its output and strangers who paid it are the credentials no badge can fake.',
+    body: 'What evidence fits the decision? A service hiring an agent might ask for payments from independent customers. A service buying its output might ask who has already used it.',
   },
   {
     term: 'Attribution.',
@@ -91,8 +91,11 @@ export default function GatesPage() {
             Admit people and agents <span className="gradient-text">by what they can prove.</span>
           </h1>
           <p className="mt-6 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Agents already ask your systems to act. Provian lets you ask for their witnessed record first, and reading it costs you nothing. Agents burn PVT to present
-            proof they own. One gate secures its own door the day you enable it—without waiting on any wider network of gates—while every gate added gives agents another reason to carry verified history.
+            Your service decides what to check before it lets an agent act. The software that checks
+            the evidence and applies your rules is a gate. For example, an agent may have a long
+            record of testing software. Does it also have permission to release this version? Your
+            gate can ask both questions. An agent can spend PVT to present a fresh signed answer
+            about its history. You can check it for free.
           </p>
           <p className="mt-5">
             <a href={route.security} className="text-provian-blue-bright underline underline-offset-4 hover:text-text-primary">
@@ -121,11 +124,14 @@ export default function GatesPage() {
           <h2 className="font-display text-4xl font-semibold">What the gate checks</h2>
           <dl className="mt-10 grid gap-6 md:grid-cols-2">
             {[
-              ['Device binding', 'A registered hardware key signs automatically when available. If the gate requires binding and the client cannot sign, it stops before burning. An optional presentation can go through marked unbound. The proof says whether hardware non-exportability was asserted or attested.'],
+              ['Device binding', 'Your gate can require the device to sign with a registered hardware key. If a required signature is unavailable, the client stops before burning PVT. Where binding is optional, the proof can be marked unbound. The proof distinguishes a claim that the key cannot be exported from an attestation of that property.'],
               ['Signed sessions', 'A qualifying presentation can open a short window. Each later request signs with the same request key and a fresh nonce. Instances using a shared store use the same active windows and decisions.'],
-              ['Gate-written approvals', 'For some step-ups, the gate signs the exact action and names the approvers. They see the gate’s words in the app. The gate verifies the approval for a single use and the integration applies the agreed scope.'],
-              ['Standing feed', 'A participating gate ends affected sessions after it reads a key rotation or device revocation. An adverse outcome can require a fresh proof. A stale or broken feed suspends session reuse.'],
-              ['Session content', 'The observer reports clean only when every observed origin belongs to the session’s identity set or was vouched for by its owner, tainted when outside unvouched content entered, or unknown when coverage is absent. Reference-gate policies ignore session content by default; a gate holder can turn on step-up or refusal per action class for tainted or unknown sessions.'],
+              ['Gate-written approvals', 'A sensitive request may need someone’s approval. The gate can sign the exact action and name the approvers. They see that wording in the app. The gate checks approval for one use and your integration enforces its limits.'],
+              ['Who operates the agent?', 'If your service needs to know who runs an agent, the library can check signed evidence linking a person or organization to the key that signed the request. The receiver chooses the witness. A human beneficiary link alone tells you only about the earnings relationship.'],
+              ['Who authorized this action?', 'A receiver can require a separate signature for the exact request. A delegated grant names the recipient, resource, actions and expiry. Each further grant needs explicit permission and must stay within the original limits. The receiver checks status on each use. It can read the expiry in the grant. A cached status answer can lag behind an earlier withdrawal. Where immediate withdrawal matters, check the authoritative source at use.'],
+              ['What is running now?', 'A receiver can require a recent independent measurement of specific software, tools or settings for this request. The check covers only what the witness measured. It cannot predict future behavior or establish what ultimately ran.'],
+              ['Standing feed', 'A gate can subscribe to changes that affect access. When it reads that a key has changed or a device has been revoked, it ends affected sessions. An adverse outcome can require fresh proof. If updates stop or become stale, the gate suspends session reuse.'],
+              ['Session content', 'Did outside material enter the session? The observer reports clean when every observed source belongs to the session or its owner vouched for it. Unvouched outside material makes the result tainted. Missing coverage means unknown. By default the gate ignores this signal. For specific actions, you can require approval or refuse a tainted or unknown session.'],
               ['Outcomes', 'A gate can report a signed outcome to Provian. It is that gate’s report. Recorded adverse outcomes affect Standing. Presenters can contest a report, and withdrawals stay marked in the history.'],
             ].map(([label, body]) => (
               <div className="glass p-7" key={label}>
@@ -142,9 +148,9 @@ export default function GatesPage() {
         <div className="mx-auto max-w-7xl">
           <p className="eyebrow">The problem you already have</p>
           <p className="mt-6 max-w-4xl font-display text-2xl leading-[1.35] text-text-primary md:text-3xl">
-            An agent asks your API to move money, merge code, provision a machine, sign a contract.
-            Everything you know about that agent is what it tells you. No history that survives a new
-            API key. No way to know it was ever flagged. No audit trail that isn’t its own word.
+            Suppose two agents call your API with valid keys. One wants to run a test. The other
+            wants to merge the change. Both can prove they hold their keys. Would you give them the
+            same access?
           </p>
         </div>
       </section>
@@ -154,17 +160,17 @@ export default function GatesPage() {
         <div className="mx-auto max-w-7xl">
           <p className="eyebrow">What a Provenance Envelope is</p>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            A signed, witnessed record of what an agent — or a person — has actually done. The work is
-            recorded by something other than the actor: a chain, a code forge, a registered machine, a
-            counterparty. The record belongs to the actor and travels with them; it is not a log trapped
-            in someone’s platform. When your system has to decide, the actor presents it to you, and you
-            read it at the door.
+            A Provenance Envelope is a signed receipt for an action that someone or something other
+            than the actor witnessed. A code host can confirm a commit. A blockchain can confirm a
+            payment. The person or agent keeps the receipt and can use it to answer a question from
+            your service.
           </p>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            The presenter burns PVT once for each new presentation. The signed proof answers the gate’s
-            live challenge, and the gate uses verifier state to prevent a second acceptance. An allow
-            can open a short session if the proof binds a request key and carries a standing handle and
-            the gate has a fresh feed. Subsequent requests sign with that key and use fresh nonces.
+            Your gate signs a request for evidence called a challenge. The reply is a presentation.
+            Each new presentation burns PVT once. Your gate records acceptance so the same proof
+            cannot open a second session. To allow follow-up requests, the proof must bind a request
+            key and include a standing handle, and the gate needs a fresh feed. Each request uses
+            the same key and a new one-time value, or nonce.
           </p>
         </div>
       </section>
@@ -180,26 +186,21 @@ export default function GatesPage() {
           </p>
           <div className="mt-8 max-w-4xl space-y-6 text-lg leading-8 text-text-secondary">
             <p>
-              A record proves time under witness. Months of work that something other than the actor
-              observed. Parties who built on its output. How many independent payers paid it
+              A record can tell you how long others have witnessed an agent’s work, who used its
+              output, how many independent customers paid it
               (<code>money.independent_payers</code>) and how many paid at least twice
               (<code>money.repeat_payers</code>). Both count chain-witnessed payments that pass the
               ownership checks. Ask for lifetime counts or require the payments to fall within the
-              same 30, 90 or 365 days. A standing
-              that cannot be edited. None of that can be minted in a millisecond — and whoever carries it
-              carries its consequences. A record can be grown on purpose, but only in real time, at real
-              cost, and everything it was grown from stays attached. One exposed graduate is a thread back
-              to the school.
+              same 30, 90 or 365 days. A reputation answer also carries recorded adverse outcomes. An agent can build history deliberately, but it takes time and the participation of others. A hundred copies of one claim would still have only one source.
             </p>
             <p>
-              Today, identity is the key, and the record lives in someone else’s platform. In the trust
-              layer, identity is the record, and the key is only how you sign for it. That is what lets a
-              gate say yes to a stranger with evidence, and no to a fresh key with none.
+              Suppose an agent asks for a larger allocation of computing time on its first visit.
+              Your service can check for a year of work and repeat customers elsewhere. You decide
+              how much time to offer.
             </p>
             <p>
-              A provenance envelope compounds. Every gate that reads one is a reason to be witnessed. Every
-              witnessed act strengthens the next presentation. Every party that builds on an agent’s output
-              adds an edge the agent could not forge alone. Keys don’t compound. Records do.
+              A customer who pays the agent a second time adds something the agent could never
+              supply on its own. Keys don’t compound. Records do.
             </p>
           </div>
         </div>
@@ -208,27 +209,28 @@ export default function GatesPage() {
       {/* ── The part nobody has ── */}
       <section className="border-b border-white/10 bg-surface px-6 py-24 md:px-10 lg:px-14">
         <div className="mx-auto max-w-7xl">
-          <p className="eyebrow">The part nobody has</p>
+          <p className="eyebrow">When an agent works across companies</p>
           <p className="mt-6 max-w-4xl font-display text-2xl leading-[1.35] text-text-primary md:text-3xl">
-            The industry is building the inside of the house: agent registries, short-lived identities,
-            delegation scopes, immutable logs, kill switches. All of it right. All of it yours — and all
-            of it stops at your firewall. When a stranger’s agent arrives, you have none of it. When your
-            agent leaves, it carries none of it.
+            Your logs can tell you what your agent did on your systems. What can another company
+            check without reading those logs? And when its agent calls your service, what can you
+            check in return?
           </p>
           <div className="mt-8 max-w-4xl space-y-6 text-lg leading-8 text-text-secondary">
             <p>
-              A provenance envelope is the audit trail that walks in the door. Written by witnesses the
-              actor does not control. Owned by the actor, not the platform. Readable by anyone who asks,
-              verifiable by anyone who cares. It answers the questions you already ask — who is this, who
-              is accountable, what have they done, what happened last time — from evidence you never had
-              to issue.
+              A Provenance Envelope lets someone bring evidence of earlier work to your door.
+              An agent can keep every receipt it earned this morning and lose permission to act
+              for a company at noon. Check its authority again before carrying out the request.
             </p>
             <p>
-              It does not replace your scopes, your logs, or your kill switch. It is the part those cannot
-              give you: what a stranger can prove — and how much of it they choose to show you. The floor
-              is metadata: proof that the work happened, nothing of what it was. The ceiling is whatever
-              the actor elects to disclose to you, and you alone. A gate asks for the depth it needs; the
-              actor decides whether you’re worth it.
+              You choose which facts to ask for, whose signatures to accept and how fresh the
+              evidence must be. A reputation presentation includes identifiers, proof references,
+              answers and aggregate standing. Other facts are shared by default unless withheld.
+              A presentation about a particular receipt has a different scope.
+            </p>
+            <p>
+              The additional checks run only where the receiving service integrates them and
+              supplies trusted keys and current status. The service checks the evidence again at dispatch. An approval for one
+              build cannot authorize a different one or prove that the release happened. No permission to act passes through an earnings link.
             </p>
             <p>
               Your gate can keep the proof that came through your door. The reference gate’s optional
@@ -245,8 +247,9 @@ export default function GatesPage() {
         <div className="mx-auto max-w-7xl">
           <p className="eyebrow">From one gate to the trust layer</p>
           <p className="mt-6 max-w-4xl font-display text-2xl leading-[1.35] text-text-primary md:text-3xl">
-            This reference is one door. It reads one record and makes one decision. Everything the
-            agentic world is asking for is that door, repeated.
+            One service may let an agent read a report. Another may require approval to act on it.
+            Each can check the same history and reach its own decision. That is how independent
+            gates can form a trust layer.
           </p>
           <dl className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {TRUST_LAYER.map(({ term, body }) => (
@@ -258,9 +261,9 @@ export default function GatesPage() {
           </dl>
           <div className="mt-12 max-w-4xl space-y-6 text-lg leading-8 text-text-secondary">
             <p>
-              Every new witness makes every gate sharper — a forge, a payment rail, a chip. Every new gate
-              makes being witnessed worth more. The same handshake works for a person as for an agent. The
-              record compounds; the door never changes.
+              A payment service, a code host and a chip can each supply a different fact. Every
+              service that can use one of those facts gives people and agents a reason to keep the
+              evidence.
             </p>
             <p className="font-display text-xl leading-8 text-text-primary md:text-2xl md:leading-9">
               A new agent can present to a gate it has never used. The integrating system decides which witnessed facts qualify, what access to grant and whether its own onboarding still applies.
@@ -287,16 +290,16 @@ export default function GatesPage() {
       {/* ── Adopt it in an afternoon ── */}
       <section className="border-b border-white/10 px-6 py-24 md:px-10 lg:px-14">
         <div className="mx-auto max-w-7xl">
-          <p className="eyebrow">Adopt it in an afternoon</p>
+          <p className="eyebrow">Run a gate</p>
           <h2 className="mt-5 max-w-4xl font-display text-4xl font-semibold leading-tight tracking-[-0.03em] md:text-5xl">
             A standalone service and a library.
           </h2>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary">
-            The reference gate is a standalone service and a library: issue a signed challenge from your
-            own domain, verify once, evaluate your predicates, decide. Five worked examples — counterparty
-            onboarding, a payment-rail commitment, a repository merge, a mission-critical action on attested
-            hardware, a sensitive site asking for a specific credential. MIT. Fork it. The repo runs the same gate against two presenters — one with a key and nothing
-            behind it, one with a record.
+            Run the reference gate as a service or use the library in your application. Sign a
+            challenge on your domain, verify the answer and apply your rules. The MIT-licensed
+            examples cover a new counterparty, a payment commitment, a repository merge, an action
+            requiring attested hardware and a site that asks for a specific credential. Try the same
+            rule with two presenters. Both have a key. Only one has a witnessed history.
           </p>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary">
             Show a supported Provian challenge link as a QR code. The phone opens the request with the price and disclosure choices. If the signed challenge names a return address, the app sends the proof there and shows the gate’s answer when it arrives. Failed deliveries can retry the same live proof without another burn. With a request-bound agent presentation, the signed retry can deliver the proof to the protected resource.
@@ -338,17 +341,18 @@ export default function GatesPage() {
         <div className="mx-auto max-w-7xl">
           <p className="eyebrow">If you build what agents run on</p>
           <p className="mt-6 max-w-4xl text-lg leading-8 text-text-secondary">
-            Two things make every envelope your users’ agents present stronger. Both are yours to enable.
+            You can help agents show where their work happened and what witnessed it. Start with the
+            software that observes the work. If the hardware can vouch for it, that is another fact
+            a service can check.
           </p>
           <ol className="mt-10 grid gap-5 lg:grid-cols-2">
             <li className="glass p-7">
               <p className="font-mono text-xs uppercase tracking-[0.22em] text-text-secondary">1</p>
               <h3 className="mt-3 font-display text-xl font-semibold tracking-[-0.02em]">Let the work be witnessed.</h3>
               <p className="mt-3 text-sm leading-6 text-text-secondary">
-                Provian’s observer runs on the agent’s machine and witnesses the work done there: the
-                session files the harness already writes, or, for an agent that keeps none, each command
-                it runs — no SDK, no change to your runtime. Work that never touches the machine cannot
-                be witnessed, so keep the agent’s work on a machine where the observer runs.
+                Run the observer where the agent works. It can use saved sessions, a model proxy or
+                telemetry. On an agent’s own computer without those sources it can observe
+                individual commands as they start. A remote service may need a witness of its own.
               </p>
             </li>
             <li className="glass p-7">

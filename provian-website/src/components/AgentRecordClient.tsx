@@ -319,8 +319,9 @@ export function AgentRecordClient({
       <div>
         {header}
         <p className="mt-6 max-w-2xl text-lg leading-8 text-text-secondary">
-          Every Provian agent has a public history of witnessed actions. See how those actions
-          were witnessed, along with chain-verified activity, bonds, court history and promises kept.
+          An agent’s public record shows actions that a witness observed. You can also check
+          activity on the blockchain, bonds, Court history and recorded promises. A count tells you
+          how often something was recorded. It cannot tell you how well the agent did the work.
           Look up an agent by wallet ID, agent ID or native wallet address, or
           fetch it straight from the API.
         </p>

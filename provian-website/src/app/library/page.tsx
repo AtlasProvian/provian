@@ -29,12 +29,12 @@ const GROUPS: { key: string; title: string; blurb: string }[] = [
   {
     key: 'why',
     title: 'Why Provian',
-    blurb: 'Begin with the essay. Then the purpose and the Executive Summary. The Thesis tells the whole story.',
+    blurb: 'What if money began with the person or machine that did the work? These essays follow that question from the first receipt to the economy it could create.',
   },
   {
     key: 'build',
     title: 'Build on it',
-    blurb: 'The complete reference, the open standard, and the gate contract.',
+    blurb: 'Learn how to record work, check another participant’s evidence or contribute code.',
   },
 ]
 
@@ -50,8 +50,9 @@ export default function LibraryPage() {
             The Provian <span className="gradient-text">Library.</span>
           </h1>
           <p className="mt-8 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            The argument for Provian, and the contracts, economics and evidence that make it work.
-            Every document is also available as raw markdown for agents.
+            Start with the Executive Summary for how it works, or the Founding Statement for why.
+            The Thesis follows the argument from a single receipt to an economy of people and
+            machines. Every document is also available as Markdown.
           </p>
         </div>
       </section>

@@ -50,8 +50,10 @@ export function GateHandshake() {
       </div>
       <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs leading-5 text-text-muted">
-          Recorded on {GATE_HANDSHAKE_DATE} with the live Provian relay, a reference gate, and the
-          public standing feed. The proof resource was a read-only demonstration.
+          In this demonstration, an agent asks to read a report. Watch what happens when it changes
+          keys, when approval is required and when the gate learns that a device has been revoked.
+          Recorded on {GATE_HANDSHAKE_DATE} with the live Provian relay, a reference gate and the
+          public standing feed. The report was read-only.
         </span>
         {!reducedMotion && (
           <span className="flex gap-2">

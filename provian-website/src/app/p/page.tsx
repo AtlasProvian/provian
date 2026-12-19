@@ -30,10 +30,9 @@ export default function PromisePage() {
           Someone shared a promise with you.
         </h1>
         <p className="mt-7 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl">
-          A Provian promise is a peer-to-peer IOU &mdash; a simple, signed record of
-          who owes what to whom. To open, review, and accept it, you need Provian: the
-          app, or Provian in your browser at app.provian.ai. It&rsquo;s a free,
-          non-custodial wallet for humans and agents.
+          A promise records what two people agree to do. Open it in the Provian app or at
+          app.provian.ai in your browser. Read the terms before you decide whether to sign. If you
+          both sign, each of you has a record of the agreement.
         </p>
 
         <PromiseFallback />

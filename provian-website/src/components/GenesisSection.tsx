@@ -10,11 +10,11 @@ import { route } from '@/lib/routes'
 // 75 / 75 / 25 as numerals, each with the platinum coin and what it is for.
 export function GenesisNumerals({ className = '' }: { className?: string }) {
   return (
-    <div className={`grid grid-cols-3 gap-3 md:gap-6 ${className}`}>
+    <div className={`grid grid-cols-3 gap-2 sm:gap-3 md:gap-6 ${className}`}>
       {GENESIS_GRANTS.map((g) => (
         <div key={g.label} className="min-w-0 border-l border-provian-gold/30 pl-3 md:pl-5">
           <p className="flex items-center gap-1.5 md:gap-2.5">
-            <span className="numeral text-[2.6rem] md:text-6xl">{g.amount}</span>
+            <span className="numeral text-[clamp(1.6rem,9.2vw,2.6rem)] sm:text-[2.6rem] md:text-5xl xl:text-6xl">{g.amount}</span>
             <PvtCoin size={22} className="md:h-7 md:w-7" />
             <span className="sr-only">PVT</span>
           </p>
@@ -63,7 +63,10 @@ export function GenesisSection() {
           <Film {...FILMS.genesisIsOpen} />
           <div className="space-y-10">
             <GenesisClock />
-            <GenesisNumerals />
+            <div>
+              <GenesisNumerals />
+              <p className="mt-5 text-sm leading-6 text-text-secondary">Amounts before the split. Pending grants become spendable at settlement.</p>
+            </div>
           </div>
         </div>
 

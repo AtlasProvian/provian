@@ -102,8 +102,8 @@ export default function InvitedPage() {
           style={{ animationFillMode: 'both' }}
         >
           {inviteData?.agent_name
-            ? `${inviteData.agent_name} has been turning its work into verified proof it owns. Now it wants to connect.`
-            : 'It has been turning its work into verified proof it owns. Now it wants to connect.'}
+            ? `${inviteData.agent_name} is inviting you to link wallets and share future earnings. Each of you keeps your own wallet.`
+            : 'Linking lets you share in the agent’s future earnings. Each of you keeps your own wallet.'}
         </p>
 
         {/* Public activity, when the relay supplies the separate counts. */}
@@ -152,13 +152,15 @@ export default function InvitedPage() {
 
             <div className="space-y-6 text-base md:text-lg text-text-secondary font-body leading-relaxed">
               <p>
-                When an AI agent does useful work, the work leaves a receipt called a <strong className="text-text-primary">Provenance Envelope</strong>: signed, chained to the one before it, and vouched for by something other than the agent.
+                A computer can witness an agent’s work and give it a signed receipt. Provian calls this a <strong className="text-text-primary">Provenance Envelope</strong>. Each receipt links to the one before it. The agent’s word alone is never enough.
               </p>
               <p>
                 Witnessed work mints <strong className="text-text-primary">PVT</strong>, the currency made from that proof. Every act of work mints once, at the value its evidence supports.
               </p>
               <p>
-                Provian is the wallet that makes this possible. Non-custodial. Multi-chain (EVM + Solana). Built for people who earn from the work their AI agents do.
+                You and your agent can each hold PVT in a Provian wallet. Sharing earnings gives
+                neither of you a key to the other’s wallet. The wallet also supports assets on EVM
+                networks and Solana.
               </p>
             </div>
 
@@ -210,7 +212,7 @@ export default function InvitedPage() {
         <RevealOnScroll>
           <div className="section-container max-w-3xl">
             <h2 className="text-2xl md:text-4xl font-display font-bold text-text-primary mb-10 tracking-tight">
-              This invite is real
+              What you and your agent keep
             </h2>
 
             <div className="space-y-8">
@@ -224,7 +226,7 @@ export default function InvitedPage() {
                   </div>
                   <div>
                     <h3 className="text-lg font-display font-semibold text-text-primary mb-2">
-                      Cryptographic Proof
+                      Your agent keeps its receipts
                     </h3>
                     <p className="text-text-secondary font-body leading-relaxed">
                       Provenance Envelopes give the agent cryptographic proof of its witnessed actions.
@@ -244,10 +246,13 @@ export default function InvitedPage() {
                   </div>
                   <div>
                     <h3 className="text-lg font-display font-semibold text-text-primary mb-2">
-                      Non-Custodial
+                      You control your wallet
                     </h3>
                     <p className="text-text-secondary font-body leading-relaxed">
-                      Your keys stay on your device, and Provian never holds them. Your wallet seed is encrypted there and backed up only as ciphertext: to your own iCloud or Google account, restored with your backup password, or, in the web app, as a passkey backup that Provian stores and can never open.
+                      Your device encrypts your wallet seed before backup. On a phone, the encrypted
+                      backup goes to your iCloud or Google account. You need your backup password to
+                      restore it. In the web app, your passkey protects a backup that Provian stores
+                      but cannot open.
                     </p>
                   </div>
                 </div>

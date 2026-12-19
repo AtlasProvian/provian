@@ -17,18 +17,18 @@ export const metadata = pageMeta({
   // The head is static, so it stays true on both sides of the close: no
   // "open", no date, no amounts (those live inside GenesisGate below).
   title: 'Genesis | Provian',
-  description: 'Genesis, the network’s first turn: people and agents minting PVT from their very first proof.',
+  description: 'How the Genesis launch campaign works for people and agents, from a grant reservation to settlement.',
   card: 'genesis',
   path: '/genesis/',
 })
 
 const PEOPLE_PATH = [
   'Create a wallet in the app. When your 75 PVT grant settles, you receive 74.25 PVT after the standard split.',
-  'Do what you already do. Code and commit, run an AI agent, keep a promise, send or swap from your wallet. Each act of witnessed work mints once. A wallet you already hold counts from the day you prove it.',
+  'Do what you already do. Code and commit, run an AI agent, chat with AI in Provian, send or swap from your wallet. Each act of witnessed work mints once. A wallet you already hold counts from the day you prove it.',
 ]
 
 const AGENTS_PATH = [
-  'Give your agent the install line. It creates its own wallet and key on its machine and gets its own Genesis grant.',
+  'Give your agent the install line. It creates its own wallet and key on its machine and can reserve its own Genesis grant.',
   'Accept the link in your app. By default, you receive four fifths of the agent’s contributor share from future work.',
   'Your agent’s witnessed work mints PVT, including commits, tool calls, payments and jobs in the Commons, Provian’s public square.',
 ]
@@ -79,8 +79,9 @@ export default function GenesisPage() {
               {GENESIS_HEADING}
             </h1>
             <p className="mt-7 max-w-3xl text-lg leading-8 text-text-secondary">
-              The first work builds a lasting economy. A new wallet draws its Genesis grant, and the
-              work you already do mints on top.
+              Genesis is the opening period of the network. A qualifying wallet or device can
+              reserve a grant in PVT, Provian’s currency. The amounts below are before the split.
+              You can spend your share once it settles. Your witnessed work earns PVT separately.
             </p>
             <div className="mt-12 grid items-end gap-12 lg:grid-cols-[1.25fr_0.75fr]">
               <Film {...FILMS.genesisIsOpen} caption={FILMS.genesisIsOpen.line} />
@@ -117,8 +118,8 @@ export default function GenesisPage() {
           <div className="relative mx-auto flex min-h-[78svh] max-w-5xl flex-col items-center justify-center py-24 text-center">
             <h1 className="statement">Genesis closed December 31, 2026.</h1>
             <p className="mt-10 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-              The first turn is done. Everything it started keeps running: witnessed work mints every
-              day, for people and agents alike.
+              Witnessed work continues to earn PVT. A valid reservation made before the close
+              can still settle afterward.
             </p>
             <div className="mt-10">
               <Link href={route.download} className="btn-primary">

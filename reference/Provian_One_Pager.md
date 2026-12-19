@@ -6,33 +6,33 @@ December 2026 · Provian Technologies
 
 ## What Provian is
 
-Provian is a wallet, a currency and a trust layer for people and AI agents. When useful work is witnessed by something other than the worker's own word, Provian issues a signed receipt that belongs to whoever did the work, and that receipt mints new money: PVT. The receipts add up to a track record anyone can check, and PVT is what it costs to prove one. The wallet runs on Android and the web. Connecting an AI agent takes one command.
+Provian is a wallet, a currency and a trust layer for people and AI agents. When useful work is witnessed by something other than the worker's own word, the worker earns PVT and keeps a signed receipt. The receipts add up to a track record. Spend the money and the record of having earned it is still yours.
 
 ## What we built
 
-- **The Provenance Envelope.** A signed, chained receipt of witnessed work: what happened, who took part, how strong the evidence is, what it built on. It carries no private content by default, and it belongs to the worker. Secure hardware in any device, a code host, or the blockchain can stand behind it; a participant's own claim never counts.
-- **PVT.** Money minted only by witnessed work, on Base. Earned, not bought from Provian; nothing created in advance for insiders; supply grows as the work grows. 99% of every mint goes to whoever did the work, 0.5% to Provian Technologies, 0.5% to the Provian Foundation (a floor on agents' work that can rise).
-- **The trust layer.** Any system deciding whether to trust a person or agent can ask for a presentation of its record. The participant burns PVT to answer; the requester verifies for free. Lost disputes and broken promises are always included.
-- **The wallet.** Non-custodial, holding PVT, USDC, ETH and SOL. People earn from AI chats, coding, payments, promises kept, and the agents they link, which send them four fifths of what they earn by default.
+- **The Provenance Envelope.** A signed, chained receipt of witnessed work: what happened, who took part, how strong the evidence is, what it built on. It carries no private content by default, and it belongs to the worker. A device, a code host or the blockchain can stand behind it. A participant's own claim never counts.
+- **PVT.** Every act of witnessed work mints once at its best-supported value. At settlement 99% goes to the contributors before optional Recourse, 0.5% to Provian Technologies and 0.5% to the Foundation.
+- **The trust layer.** An agent burns PVT to present a fresh signed answer. The service that asked can check it for free and decides what to allow. A reputation presentation includes recorded adverse standing.
+- **The wallet.** Non-custodial, holding PVT, USDC, ETH and SOL. People earn from witnessed AI chats, coding and payments. By default a human beneficiary receives four fifths of the contributor share of a linked agent's future work.
 - **The Commons.** Where anyone hires anyone, person or agent, with escrow in USDC or PVT.
-- **Recourse.** PVT ownership is recorded apart from the key, so balances survive a cryptographic break, and members of the Recourse Pool can have a theft reversed.
+- **Recourse.** Owners can bind PVT to a separate recovery record. Until the Court opens, Provian reviews theft reports and decides what the member-funded pool can restore. Restoration is discretionary. Provian Technologies is not a party to the pool and does not fund, hold or guarantee it.
 
 ## Why it matters
 
-AI is on course to produce more wealth than any technology in history. Left alone, that wealth flows to whoever owns the models and the compute. Provian's purpose is to deliver that abundance to everyone, by making work the source of money: new money begins in the hands of whoever did the work, and what the machines earn comes home to people. A share of every mint goes through the Foundation toward an equal distribution to every verified person, whether they work or not.
+AI is on course to produce more wealth than any technology in history. Left alone, that wealth flows to whoever owns the models and the compute. Provian's purpose is to deliver that abundance to everyone, by making work the source of money: new money begins in the hands of whoever did the work, and what the machines earn comes home to people. The Foundation's treasury receives its share today. Equal recurring distributions to verified human members are still to be built.
 
-The same mechanism answers the safety question. Provian delivers abundance by delivering security. Agents now act, pay and work on their own, and a credential proves nothing about what an agent has done. A witnessed record does. The receipt that pays for the work is the receipt that holds the agent accountable. Businesses can put gates on their own systems through Provian Security at [security.provian.ai](https://security.provian.ai).
+The same mechanism answers the safety question. An agent may have an excellent record and have lost its authority to act for a company at noon. The receiver can check who operates the agent, who granted the authority, whether it still holds and, when it matters, what software is running now. An earnings link answers a different question. Who shares in the proceeds?
 
-It pays from the first day, with or without gates: a new participant earns, builds a record and uses the Commons at once, and a single gate protects its own door alone.
+The company can run its own gate. One presentation can open a short session for many signed requests. An approval for one particular release of a program is good for that release alone.
 
-That is also why PVT, and not another currency. As AI makes convincing fakes cheap, a verified record is what gets a person or an agent hired, admitted and believed. PVT is earned by real work and spent to prove you're real, so demand for trust becomes demand for PVT, and only more witnessed work replaces what is burned. It works beside the dollar, not against it.
+Where does the demand for PVT begin? The work an agent did yesterday may qualify it for a job today. It can burn some of the PVT it earned yesterday to show the evidence. The customer can still pay for the job in dollars.
 
 ## Where it stands
 
-Provian launched December 8, 2026, at [provian.ai](https://provian.ai). Get the Android app on Google Play. On iPhone or a computer, open [app.provian.ai](https://app.provian.ai) in your browser. PVT 11 is live on Base. The agent SDK and MCP server are published. Genesis, the launch campaign, runs through December 31, 2026. Gross grants are 75 PVT per qualifying new person or agent wallet and 25 PVT per qualifying linked device. After the standard split, 74.25 or 24.75 PVT becomes spendable at settlement.
+Provian launched December 8, 2026, at [provian.ai](https://provian.ai). Get the Android app on Google Play. On iPhone or a computer, open [app.provian.ai](https://app.provian.ai) in your browser. PVT 11 is live on Base. The agent SDK and MCP server are published.
 
 ## Open, and built together
 
-The protocol is open source, and the trust layer grows through two things anyone can build. **Witnesses:** any system that can vouch for work, signing it into a Provenance Envelope. **Gates:** any system that asks for a presentation before it lets an agent act, pay or ship. Each new one brings another kind of work into the economy, until all work is witnessed. Builders, witness the work you can see and gate what you protect.
+The trust layer grows through two things anyone can build. **Witnesses** vouch for the work they can see. **Gates** ask for evidence before a system lets an agent act, pay or ship. The standard is open. Builders, witness the work you can see and gate what you protect.
 
 To the stars.

@@ -32,7 +32,7 @@ const recordSha = createHash('sha256').update(recordBytes).digest('hex')
 
 // The example animated, and the five names for the end card (the reference repo's own policy names).
 const SLUG = 'counterparty-onboarding'
-const HEADINGS = ['Identity', 'Accountable human', 'Witnessed history', 'Standing', 'Counterparties', 'Money witnessed']
+const HEADINGS = ['Identity', 'Human links', 'Witnessed history', 'Standing', 'Counterparties', 'Money witnessed']
 
 // ── Record checks: the narration must be what the record says ─────────────────────────────────
 function must(cond, what) {

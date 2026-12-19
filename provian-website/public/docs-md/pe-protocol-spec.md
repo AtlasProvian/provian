@@ -33,6 +33,18 @@ Think of PEs as SMTP: the Provian wallet is one mail client, but the protocol ru
 
 This specification defines the proof and says nothing about what PVT is worth: Provian sets no price for it and makes no statement about what it buys outside the network. The link between the two is use. PVT is minted only from envelopes that meet the witness rules below, and its first use is to be burned for a presentation of those same envelopes to a counterparty deciding whether to trust their owner. The strictness of this document is what that use rests on.
 
+**Interpreting evidence at a gate (informative).** A receipt identifies an occurrence
+and the witness to it. That evidence remains part of the record when permission to act
+expires. A receiver can check a separate grant for the action, its scope and current
+status. The person who benefits from earnings, the operator and the party granting
+authority may all differ. An organization can operate an agent or grant authority.
+
+A historical measurement concerns the occurrence it accompanied. A receiver that
+needs a current configuration can require a fresh independent observation bound to
+the challenge, request key and action. This is a check at the receiving service.
+It adds no required field to a PE, alters no earlier envelope and imposes no gate on
+recording work. See [Burn-to-Present](https://provian.ai/docs-md/burn-to-present.md#request-bound-presentations).
+
 ---
 
 ## 1. Design Principles
