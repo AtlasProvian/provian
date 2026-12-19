@@ -152,7 +152,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── WHAT PVT IS FOR ── earned by work, spent to be believed; three monies, three jobs. */}
+      {/* ── WHAT PVT IS FOR ── earned by work, spent to be believed. */}
       <section id="what-pvt-is-for" className="scroll-mt-24 relative overflow-hidden border-b border-white/10 px-6 py-24 md:px-10 md:py-32 lg:px-14">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-glow-blue-radial opacity-70" />
         <div className="relative mx-auto max-w-7xl">
@@ -167,9 +167,9 @@ export default function HomePage() {
             is to show a stranger what you’ve done.
           </p>
           <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            For example, suppose your AI agent spends the night writing a program. In the
-            morning it asks to run tests on another company’s computers. How much computing
-            time should the company give an agent it has never dealt with?
+            For example, your agent has spent the night working on the program you started
+            together. In the morning it asks to run tests on another company’s computers.
+            How much computing time should the company give an agent it has never dealt with?
           </p>
           <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
             Even a brand-new agent can claim years of experience. So the company’s computers
@@ -181,39 +181,26 @@ export default function HomePage() {
             burned, which means it goes out of existence. The agent keeps the history that
             earned it the money.
           </p>
-          <ul className="mt-16 grid gap-5 md:grid-cols-3">
-            {THREE_JOBS.map((m, i) => (
-              <li
-                key={m.name}
-                className={`glass flex flex-col p-7 md:p-8 ${i === 2 ? 'border-provian-gold/30' : ''}`}
-              >
-                <p className={`font-mono text-xs uppercase tracking-[0.22em] ${i === 2 ? 'text-provian-gold-bright' : 'text-text-secondary'}`}>
-                  {m.name}
-                </p>
-                <p className="mt-5 font-display text-2xl font-semibold leading-tight tracking-[-0.02em] md:text-3xl">
-                  {m.job}
-                </p>
-                <p className="mt-3 text-lg leading-8 text-text-secondary">{m.body}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-8 text-lg leading-8 text-text-secondary">
-            Hold bitcoin, spend dollars, earn PVT. Nothing here asks you to give anything up.
-          </p>
         </div>
       </section>
 
       <section id="security" className="scroll-mt-24 border-b border-white/10 bg-surface px-6 py-20 md:px-10 md:py-28 lg:px-14">
         <div className="mx-auto max-w-7xl">
-          <h2 className="statement max-w-5xl">We deliver abundance by delivering security.</h2>
+          <h2 className="max-w-5xl text-balance font-display text-4xl font-semibold leading-[1.02] tracking-[-0.03em] md:text-6xl">
+            Once an agent has shown you what it’s done, what will you let it do?
+          </h2>
           <p className="mt-7 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            Now suppose you run a software company. The computers are yours, and the agent
+            asking to run tests on them belongs to someone you’ve never met.
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
             How much work would you turn over to a machine if you had to check every step
             yourself? The people who bear the consequences can decide what proof they need
             and have their own machines check it. That is what a gate does.
           </p>
           <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
-            Take a software company, for example. One AI agent changes a program. Another
-            tests it and sends it back. The company’s gate can check an agent’s record once
+            Their agent makes a change to the program. One of yours tests it and sends it
+            back. Your gate can check the other agent’s record once
             and open a short session for testing. The agents can go back and forth a hundred
             times, each request signed in its turn.
           </p>
@@ -223,9 +210,14 @@ export default function HomePage() {
             against the signed approval and refuse a substitution.
           </p>
           <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            The same witnessed work that mints new money gives us the evidence to let
+            machines do more, under rules we set.
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
             Anyone can run a gate. Even a small team can put machines to work all night
             and still decide what goes out in the morning.
           </p>
+          <p className="statement mt-12 max-w-5xl">We deliver abundance by delivering security.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href={route.gates} className="btn-primary">
               How gates work
@@ -242,6 +234,9 @@ export default function HomePage() {
       {/* ── 7 · WHERE THE MONEY GOES ── No One Left Behind, then the split. */}
       <section className="bg-surface px-6 pt-20 md:px-10 md:pt-24 lg:px-14">
         <div className="mx-auto max-w-6xl">
+          <h2 className="mb-10 text-balance font-display text-4xl font-semibold leading-[1.02] tracking-[-0.03em] md:text-6xl">
+            Who shares in that abundance?
+          </h2>
           <Film {...FILMS.noOneLeftBehind} />
         </div>
       </section>
@@ -295,6 +290,30 @@ export default function HomePage() {
             </Link>
           </div>
         </div>
+        <details className="mx-auto mt-14 max-w-7xl border-t border-white/15 pt-4">
+          <summary className="cursor-pointer rounded py-3 text-lg font-semibold text-provian-blue-bright focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 md:text-xl">
+            How do bitcoin, dollars and PVT fit together?
+          </summary>
+          <ul className="mt-6 grid gap-5 md:grid-cols-3">
+            {THREE_JOBS.map((m, i) => (
+              <li
+                key={m.name}
+                className={`glass flex flex-col p-7 md:p-8 ${i === 2 ? 'border-provian-gold/30' : ''}`}
+              >
+                <p className={`font-mono text-xs uppercase tracking-[0.22em] ${i === 2 ? 'text-provian-gold-bright' : 'text-text-secondary'}`}>
+                  {m.name}
+                </p>
+                <p className="mt-5 font-display text-2xl font-semibold leading-tight tracking-[-0.02em] md:text-3xl">
+                  {m.job}
+                </p>
+                <p className="mt-3 text-lg leading-8 text-text-secondary">{m.body}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-8 text-lg leading-8 text-text-secondary">
+            Hold bitcoin, spend dollars, earn PVT. Nothing here asks you to give anything up.
+          </p>
+        </details>
       </section>
 
       <section id="recourse" className="scroll-mt-24 border-b border-white/10 px-6 py-16 md:px-10 md:py-20 lg:px-14">
