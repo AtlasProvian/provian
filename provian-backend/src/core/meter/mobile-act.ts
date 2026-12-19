@@ -24,6 +24,8 @@ import { validateAIConversationMetadata, mergeAIConversationMetadata, type AICon
 import { parseHumanApprovalMetadata, HUMAN_APPROVAL_ACTION_TYPE, type HumanApprovalMetadata } from '../pe/human-approval';
 import { createApprovalSealHooks } from '../pvt/human-approval-seal';
 import { chainRecordEnqueue, isChainRecordChainId } from '../pvt/chain-record-watcher';
+import { HUMAN_PROMISE_ID, HUMAN_PROMISES_COLLECTION, matchesPromiseParticipant, type HumanPromiseDocument } from '../human-promises/types';
+import { ORDINARY_ACCRUAL_REPLAY_SOURCE } from '../pvt/cutover/ordinary-accrual-intake';
 import { mobileChatVerifiedFields } from '../pvt/mobile-chat-earning';
 import { isUnnamedActionTypeAtRecordTime, mobileLaneWitnessClass } from '../pvt/class-admission-earning';
 import { policyActionTypeValidationError } from '../pvt/policy/action-type-syntax';
@@ -163,6 +165,17 @@ export async function mobileActToAccrualParams(
     ? pricing.counterparty_address
     : null;
 
+  // The signed batch supplies durable replay only for a participant's new mutual close.
+  // The resolver still verifies both signatures, ownership and the per-participant claim.
+  let mobilePromiseId: string | undefined;
+  if (counterparty && lane.humanWalletDocId && typeof pricing.promise_id === 'string'
+    && HUMAN_PROMISE_ID.test(pricing.promise_id)) {
+    const snap = await lane.db.collection(HUMAN_PROMISES_COLLECTION).doc(pricing.promise_id).get();
+    const doc = snap.data() as HumanPromiseDocument | undefined;
+    if (doc && matchesPromiseParticipant(doc, pricing.promise_id, lane.userId,
+      lane.actorAddress.toLowerCase(), counterparty.toLowerCase())) mobilePromiseId = pricing.promise_id;
+  }
+
   const mergedChat = mergeAIConversationMetadata(chat);
   const params: RecordPEAccrualParams = {
     peId: relayPeId,
@@ -179,6 +192,7 @@ export async function mobileActToAccrualParams(
     ownerType: 'human',
     walletAddress: lane.actorAddress,
     counterpartyAddress: counterparty,
+    ...(mobilePromiseId ? { durableReplaySource: ORDINARY_ACCRUAL_REPLAY_SOURCE } : {}),
     ...mobileChatVerifiedFields({
       actionType,
       sessionFingerprintHash: chat?.session_fingerprint_hash ?? null,
@@ -219,5 +233,5 @@ export async function mobileActToAccrualParams(
       });
     }
   }
-  return { ok: true, params, walletId: lane.humanWalletDocId, ...(chat?.model_usage ? { modelUsage: chat.model_usage } : {}) };
+  return { ok: true, params, mobilePromiseId, walletId: lane.humanWalletDocId, ...(chat?.model_usage ? { modelUsage: chat.model_usage } : {}) };
 }

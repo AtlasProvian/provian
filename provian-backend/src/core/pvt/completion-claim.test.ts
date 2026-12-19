@@ -8,6 +8,7 @@ import { describe, it, expect } from '@jest/globals';
 import type { Firestore } from 'firebase-admin/firestore';
 import { createFakeFirestore } from './__test-helpers__/fake-firestore';
 import {
+  completionCanonicalIdForPromise,
   completionCanonicalIdForEscrow,
   completionCanonicalIdForHumanJob,
   completionCanonicalIdForOnchainEscrow,
@@ -44,6 +45,23 @@ describe('the canonical completion id — the exact forms both witnesses derive'
 });
 
 describe('the claim binding — (beneficiary economic actor, canonical completion id)', () => {
+  it('accepts the relay promise id grammar and rejects malformed completion claims', async () => {
+    const db = createFakeFirestore() as unknown as Firestore;
+    expect(completionClaimDocId(USER, completionCanonicalIdForPromise('A')))
+      .not.toBe(completionClaimDocId(USER, completionCanonicalIdForPromise('a')));
+    for (const id of ['A', 'p_abc:123.4-5', 'Z'.repeat(121), '11111111-1111-4111-8111-111111111111']) {
+      const canonical = completionCanonicalIdForPromise(id);
+      const plan = await prepareCompletionMintClaim(db, USER, canonical, 'pe-fulfilled', NOW);
+      expect(plan.evidence.claim.event_id).toBe(canonical);
+      if (id === id.toLowerCase()) expect(canonical).toBe('promise:' + id);
+      expect(plan.evidence.claim.claim_id).toBe(completionClaimDocId(USER, canonical));
+    }
+    for (const id of ['', '-x', 'a/b', 'a b', 'a'.repeat(122), '~short', '~' + 'z'.repeat(64)]) {
+      await expect(prepareCompletionMintClaim(db, USER, 'promise:' + id, 'pe-fulfilled', NOW))
+        .rejects.toThrow('mint_once_claim_completion_binding_invalid');
+    }
+  });
+
   it('prepares an OWNER plan in the completion collection with the commit-shaped subject', async () => {
     const db = createFakeFirestore() as unknown as Firestore;
     const plan = await prepareCompletionMintClaim(db, USER, `escrow:${ESCROW}`, 'pe-delivery', NOW);

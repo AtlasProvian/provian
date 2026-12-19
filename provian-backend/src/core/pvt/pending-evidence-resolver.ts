@@ -151,6 +151,7 @@ import {
   COMPLETION_CONFIRMATION_CORROBORATION_STATUS,
   applyCompletionPromotionInTransaction,
   applyCompletionPromotionToHeldAct,
+  retireDuplicatePromiseHold,
 } from './completion-promotion';
 import {
   applyForgeCommitPromotionInTransaction,
@@ -271,8 +272,8 @@ export type PendingEvidenceResolutionOutcome =
    * through a cross-source mint-once claim (another PE owns the slot: the
    * financial-settlement claim for a chain receipt, the completion claim for a
    * job whose on-chain release paid). The resolver's leg of the exactly-once
-   * invariant. Not persisted (the row stays pending like every refusal), and
-   * re-judged each pass.
+   * invariant. A verified duplicate human promise hold is retired after a
+   * second slot check. Other refusals stay pending and are re-judged.
    */
   | 'refused_canonical_event_already_minted'
   /**
@@ -1221,6 +1222,10 @@ export async function applyPendingEvidenceVerdictToHeldAct(
   evidenceHash: string | null,
 ): Promise<PendingEvidenceResolutionOutcome> {
   const outcome = await applyVerdictToHeldActRow(db, row, verdict, options, evidenceHash);
+  if (row.actionType === 'promise_fulfilled' && row.economic_snapshot_hash
+    && outcome === 'refused_canonical_event_already_minted') {
+    await retireDuplicatePromiseHold(db, row.peId, row.economic_snapshot_hash, options.nowMs);
+  }
   await corroborateWinningIncumbent(db, row, verdict, outcome);
   return outcome;
 }

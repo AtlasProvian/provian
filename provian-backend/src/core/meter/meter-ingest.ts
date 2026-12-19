@@ -56,6 +56,8 @@ export type LaneActMapping =
     readonly note?: string;
     /** The submitter's wallet id (kept in the act's facts for later verifiers). */
     readonly walletId?: string | null;
+    /** Only the promise identifier from the authenticated mobile pricing projection. */
+    readonly mobilePromiseId?: string;
     /** Model id(s) and token counts the act's lane observed (record-only; kept on the batch record). */
     readonly modelUsage?: ModelUsage | null;
     /** The device lane this act holds against the device's other model-response lane (`device-lane-fence.ts`). */
@@ -359,7 +361,11 @@ async function ingestMeterBatchAttempt(
         pricingCounters,
         occurrences,
         sink: (outcome) => { captured = outcome; },
-        facts: actFactsOf(act, {
+        // Private acts carry ciphertext on the wire. For a human close use only the
+        // opened identifier and the actor and counterparty bound by the mobile mapper.
+        facts: actFactsOf(mapping.mobilePromiseId
+          ? { ...act, pricing: { promise_id: mapping.mobilePromiseId } }
+          : act, {
           actorId: mapping.params.userId,
           walletId: mapping.walletId ?? null,
           counterpartyAddress: mapping.params.counterpartyAddress ?? null,

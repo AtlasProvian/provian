@@ -14,6 +14,8 @@
  * the digest the signatures cover.
  */
 
+export const HUMAN_PROMISE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,120}$/;
+
 export type HumanPromiseStatus =
   | 'pending'
   | 'accepted'
@@ -97,10 +99,23 @@ export interface HumanPromiseDocument {
   parties: Record<string, HumanPromisePartyRecord>;
   /** Close-out signers, ≤ 2 keys, a subset of `parties` keys. */
   closeout: Record<string, HumanPromiseCloseoutRecord>;
+  /** Written only by the relay on a new mutual close. Older closes stay historical. */
+  completion_version?: 1;
   created_at: number;
   updated_at: number;
   /** Auto-purge after this instant (30 days from create). */
   expires_at: number;
+}
+
+/** Bind the authenticated meter actor to the same participant who signed the agreement. */
+export function matchesPromiseParticipant(
+  doc: HumanPromiseDocument, promiseId: string, userId: string, actor: string, other: string,
+): boolean {
+  if (doc.promise_id !== promiseId || doc.status !== 'fulfilled' || doc.completion_version !== 1
+    || !doc.creator_user_id || !doc.acceptor_user_id || doc.creator_user_id === doc.acceptor_user_id
+    || actor === other) return false;
+  return (actor === doc.creator_address && other === doc.acceptor_address && userId === doc.creator_user_id)
+    || (actor === doc.acceptor_address && other === doc.creator_address && userId === doc.acceptor_user_id);
 }
 
 export const HUMAN_PROMISES_COLLECTION = 'human_promises';

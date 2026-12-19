@@ -69,9 +69,11 @@ import {
   applyMintOnceClaimDecision,
   canonicalMintOnceClaimEvidence,
   hashMintOnceClaimEvidence,
+  ClosedCrossWitnessOccurrenceError,
   inspectPreparedMintOnceClaimInTransaction,
   type MintOnceClaimEvidence,
 } from './mint-once-claim';
+import { completionCanonicalIdForPromise, completionClaimDocId, prepareCompletionMintClaim } from './completion-claim';
 import type { CompletionPromotionFacts } from './completion-verifier';
 import type { PEHistoryDocument } from '../../pe-history';
 import { EconomicAggregateWriter } from './policy/economic-aggregate';
@@ -277,4 +279,46 @@ export async function applyCompletionPromotionToHeldAct(
       // `missing` (another pass already resolved it), or an outcome a promotion cannot produce.
       return 'refused_not_pending';
   }
+}
+
+/**
+ * A second receipt can lose in verification or in the claim transaction.
+ * A race alone proves nothing. Re-read the actual slot for the sealed actor and
+ * promise and retire only a different PE's duplicate, without changing the seal.
+ */
+export async function retireDuplicatePromiseHold(
+  db: admin.firestore.Firestore, peId: string, snapshotHash: string, nowMs: number,
+): Promise<void> {
+  const snap = await privateRetentionCollection(db, METER_HELD_ACTS_COLLECTION).doc(peId).get();
+  const key = (snap.data() as HeldActDoc | undefined)?.key;
+  const facts = key?.facts;
+  if (!facts?.promise_id || facts.action_type !== 'promise_fulfilled' || !facts.user_id
+    || key?.row.economic_snapshot_hash !== snapshotHash || key.row.userId !== facts.user_id) return;
+  const canonical = completionCanonicalIdForPromise(facts.promise_id);
+  let ownerPeId: string | null = null;
+  try {
+    const plan = await prepareCompletionMintClaim(db, facts.user_id, canonical, peId, nowMs);
+    if (plan.evidence.relation !== 'duplicate') return;
+    ownerPeId = plan.evidence.claim.owner_pe_id;
+  } catch (error) {
+    // The permanent occurrence outlives the owner document. No other error
+    // establishes that this claim was already consumed.
+    if (!(error instanceof ClosedCrossWitnessOccurrenceError)) throw error;
+  }
+  const { resolveHeldAct } = await import('../meter/held-acts');
+  await resolveHeldAct(db, peId, {
+    mint_status: 'corroborated_duplicate',
+    mint_disposition: 'ineligible_terminal',
+    disposition_reason_code: 'exact_duplicate',
+    estimatedPVT: 0,
+    estimated_pvt_atomic: '0',
+    mint_once_slot_kind: 'completion',
+    mint_once_slot_claim_id: completionClaimDocId(facts.user_id, canonical),
+    mint_once_slot_owner_pe_id: ownerPeId,
+  }, {
+    nowMs,
+    expect: (before) => before.mint_status === HELD_STATUS && before.peId === peId
+      && before.actionType === 'promise_fulfilled' && before.userId === facts.user_id
+      && before.economic_snapshot_hash === snapshotHash,
+  });
 }

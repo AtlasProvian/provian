@@ -60,6 +60,7 @@
  */
 
 import crypto from 'crypto';
+import { HUMAN_PROMISE_ID } from '../human-promises/types';
 import type { Firestore } from 'firebase-admin/firestore';
 import {
   prepareMintOnceClaim,
@@ -72,8 +73,6 @@ export type CompletionWitness = 'onchain_release' | 'counterparty_confirmation';
 const ESCROW_ID = /^esc_[A-Za-z0-9-]{1,120}$/;
 const HUMAN_JOB_ID = /^hjob_[A-Za-z0-9-]{1,120}$/;
 const BYTES32 = /^0x[0-9a-fA-F]{64}$/;
-/** A mobile promise id is a client-minted UUID (uuidv4) shared by the two parties. */
-const PROMISE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,120}$/;
 
 export function completionCanonicalIdForEscrow(escrowId: string): string {
   const id = escrowId.trim();
@@ -96,9 +95,12 @@ export function completionCanonicalIdForHumanJob(jobId: string): string {
  * fulfillment by the SAME actor collides on the SAME slot.
  */
 export function completionCanonicalIdForPromise(promiseId: string): string {
-  const id = promiseId.trim();
-  if (!PROMISE_ID.test(id)) throw new Error('completion_canonical_promise_id_invalid');
-  return `promise:${id.toLowerCase()}`;
+  if (!HUMAN_PROMISE_ID.test(promiseId)) throw new Error('completion_canonical_promise_id_invalid');
+  // Relay paths and signatures preserve case. Claim events are lowercase. Reserve
+  // '~' (outside the relay grammar) for a digest of an exact mixed-case id.
+  return promiseId === promiseId.toLowerCase()
+    ? `promise:${promiseId}`
+    : `promise:~${crypto.createHash('sha256').update(promiseId).digest('hex')}`;
 }
 
 export function completionCanonicalIdForOnchainEscrow(chainId: number, onchainEscrowId: string): string {

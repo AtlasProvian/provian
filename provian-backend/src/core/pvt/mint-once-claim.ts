@@ -11,6 +11,7 @@ import {privateRetentionCollection,PRIVATE_ID_COLLECTIONS,protectedRetentionId,P
  */
 
 import crypto from 'crypto';
+import { HUMAN_PROMISE_ID } from '../human-promises/types';
 import stableStringify from 'json-stable-stringify';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { readActRowInTransaction } from '../meter/act-row-store';
@@ -91,12 +92,12 @@ const CHAIN_LOG_EVENT = /^\d{1,10}:0x[a-f0-9]{64}:\d{1,6}$/;
 const OCCURRENCE = /^[a-z0-9_.:@/=+\-]{8,200}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const COMMITMENT = /^sha256:[a-f0-9]{64}$/;
-// the canonical completion id — EXACTLY one of the three forms
+// The three job completion forms and the separate per-party promise form
 // `completion-claim.ts` derives, lowercased by canonicalInput. `escrow:` is the
 // relay's escrow document id (`esc_<uuid>`), `human_job:` the Commons job id
 // (`hjob_<uuid>`), and `escrow_onchain:` the chain-qualified bytes32 id for a
 // release whose escrow the relay never recorded. Anything else is refused.
-const COMPLETION_EVENT =
+const JOB_COMPLETION_EVENT =
   /^(?:escrow:esc_[a-z0-9-]{1,120}|human_job:hjob_[a-z0-9-]{1,120}|escrow_onchain:\d{1,10}:0x[a-f0-9]{64})$/;
 
 export interface MintOnceClaimDocument {
@@ -252,7 +253,11 @@ function validateKindBinding(claim: MintOnceClaimDocument): void {
     // the same `agent_id`/user id whether the watcher (agent_wallets by the
     // recipient address) or the resolver (the sealed `human_job_delivered` row)
     // names it, so the two witnesses of one job collide on one document.
-    if (claim.subject_id !== claim.owner_user_id || !COMPLETION_EVENT.test(claim.event_id)) {
+    const promise = claim.event_id.startsWith('promise:')
+      && claim.event_id === claim.event_id.toLowerCase()
+      && (HUMAN_PROMISE_ID.test(claim.event_id.slice('promise:'.length))
+        || /^promise:~[a-f0-9]{64}$/.test(claim.event_id));
+    if (claim.subject_id !== claim.owner_user_id || (!promise && !JOB_COMPLETION_EVENT.test(claim.event_id))) {
       throw new Error('mint_once_claim_completion_binding_invalid');
     }
     return;

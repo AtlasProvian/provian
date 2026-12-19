@@ -1370,4 +1370,140 @@ suite('PE meter ingest (Firestore emulator)', () => {
       spy.mockRestore();
     }
   });
+
+  it('two human promise participants earn once each through the mobile meter, including private pricing', async () => {
+    const { Wallet } = await import('ethers');
+    const { createCipheriv, createHmac, randomBytes } = await import('crypto');
+    const { PRIVATE_PRICING_SCHEMA } = await import('./private-pricing');
+    const { privateFirestore } = await import('../provenance/private-store');
+    const { privateRetentionCollection } = await import('../provenance/private-retention');
+    const { humanPromiseSignMessage } = await import('../human-promises/promise-signing');
+    const rail = await import('../human-promises/human-promises');
+    const { mobileActToAccrualParams } = await import('./mobile-act');
+    const resolver = await import('../pvt/pending-evidence-resolver');
+    const { completionClaimDocId, completionCanonicalIdForPromise } = await import('../pvt/completion-claim');
+    const { meterActClaimKey, pendingClaimIntact } = await import('./meter-claims');
+    const { Firestore } = await import('firebase-admin/firestore');
+    const raw = new Firestore({ projectId: 'demo-meter', databaseId: 'promise-' + RUN });
+    raw.settings((await import('../../firestore-settings')).RELAY_FIRESTORE_SETTINGS);
+    await raw.collection('private_retention_state_v1').doc('d554').set({
+      opaque_ids_ready: true, opaque_records_complete: true,
+    });
+    const db = privateFirestore(raw);
+    const promiseId = `Promise_${RUN}:A.1`;
+    const digest = fp('terms');
+    const party = (name: string) => {
+      const wallet = Wallet.createRandom();
+      const caller = { userId: `user_${name}_${RUN}`, address: wallet.address.toLowerCase() };
+      const sign = async (phase: 'create' | 'accept' | 'closeout') => ({
+        promiseId, digest, termsCiphertext: 'opaque',
+        signature: await wallet.signMessage(humanPromiseSignMessage(phase, promiseId, digest)),
+      });
+      return { caller, sign, walletId: `wallet_${name}_${RUN}` };
+    };
+    const a = party('creator'), b = party('acceptor');
+    for (const { caller, walletId } of [a,b]) {
+      await db.collection('wallets').doc(walletId).set({
+        id: walletId, type: 'human', user_id: caller.userId, address: caller.address, status: 'active',
+      });
+    }
+    await rail.createHumanPromise(db, a.caller, await a.sign('create'));
+    await rail.acceptHumanPromise(db, b.caller, await b.sign('accept'));
+    const partial = await rail.closeOutHumanPromise(db, a.caller, await a.sign('closeout'));
+    expect(partial.promise.completion_version).toBeUndefined();
+    const closed = await rail.closeOutHumanPromise(db, b.caller, await b.sign('closeout'));
+    expect(closed.promise.completion_version).toBe(1);
+    const nowMs = Date.now() + 1000;
+    const slots = new Set<string>();
+    const payoutIds = new Set<string>();
+    for (const [self, other] of [[a,b],[b,a]]) {
+      const { userId, address } = self.caller;
+      const deviceId = `phone_${userId}`;
+      const pricing = { promise_id: promiseId, counterparty_address: other.caller.address };
+      const secret = fp(userId);
+      const act = (i: number, prev_hash: string) => {
+        const pe_id = `pe_${userId}_${i}`;
+        const nonce = randomBytes(12);
+        const key = createHmac('sha256', secret).update('provian-private-pricing-key:v1').digest();
+        const cipher = createCipheriv('aes-256-gcm', key, nonce);
+        cipher.setAAD(Buffer.from(PRIVATE_PRICING_SCHEMA + '\0' + pe_id));
+        const data = Buffer.concat([cipher.update(JSON.stringify(pricing)), cipher.final(), cipher.getAuthTag()]);
+        const private_pricing = { schema: PRIVATE_PRICING_SCHEMA, nonce: nonce.toString('hex'), data: data.toString('hex') };
+        return { schema: m.wire.PE_V2_SCHEMA, pe_id, device_id: deviceId, prev_hash,
+          timestamp: nowMs - 10 + i, action_type: 'promise_fulfilled', ...(self === a ? { private_pricing } : pricing) };
+      };
+      const first = act(1, 'genesis');
+      const second = act(2, m.wire.peHashOf(first));
+      const batch = m.wire.buildBatch({ device_id: deviceId, seq: 1, prev_batch_hash: 'genesis',
+        created_at_ms: nowMs, pes: [first, second, act(3, m.wire.peHashOf(second))] });
+      const phone: import('./mobile-act').MobileBatchLane = {
+        db, userId, deviceId, attestationTier: 'software', deviceAttestationId: null, actorAddress: address,
+        humanWalletDocId: self.walletId, receivedAtMs: nowMs, appleAssertion: null, privacySecret: secret,
+        hooks: [], afterCommit: [],
+      };
+      // A stranger cannot pass the same pair of addresses under a different authenticated user.
+      const forged = await mobileActToAccrualParams({ ...phone, userId: 'stranger' }, batch.acts[0], 'pe_wrong_user');
+      expect(forged.ok && forged.params.durableReplaySource).toBeUndefined();
+      const res = await m.ingest.ingestMeterBatch(db, {
+        deviceId, actorId: userId, resolveSealedRecipient: () => null,
+        mapAct: (record, id) => mobileActToAccrualParams(phone, record, id),
+        extraWrites: () => [], txnHooks: () => phone.hooks, ownerBoundChain: true,
+      }, batch, nowMs);
+      expect(res.status).toBe(201);
+      const receipt = res.body as import('./meter-store').MeterBatchReceipt;
+      expect(receipt.acts).toHaveLength(3);
+      const deps: import('../pvt/pending-evidence-resolver').PendingEvidenceResolverDeps = {
+        db, verifyChainReceipt: async () => ({ ok: false, reason: 'unexpected' }), resolveActorAddress: async () => null,
+      };
+      const judged = await Promise.all(receipt.acts.map(async ({ relay_pe_id: id }) => {
+        const snap = await privateRetentionCollection(db, m.store.METER_HELD_ACTS_COLLECTION).doc(id).get();
+        const row = snap.data()?.key.row;
+        expect(row?.mint_status).toBe('pending_evidence');
+        const verdict = await resolver.judgePendingEvidenceRow(deps, row, { nowMs });
+        expect(verdict).toMatchObject({ outcome: 'promoted' });
+        const hash = verdict.evidence ? resolver.hashResolutionEvidence(verdict.evidence) : null;
+        return { id, row, apply: () => resolver.applyPendingEvidenceVerdictToHeldAct(db, row, verdict, { nowMs }, hash) };
+      }));
+      expect(await judged[0].apply()).toBe('promoted');
+      expect(await judged[1].apply()).toBe('refused_canonical_event_already_minted');
+      expect(await judged[0].apply()).toBe('already_resolved');
+      const losingHold = privateRetentionCollection(db, m.store.METER_HELD_ACTS_COLLECTION).doc(judged[1].id);
+      expect((await losingHold.get()).exists).toBe(false);
+      const losingKey = privateRetentionCollection(db, m.store.METER_ACT_KEYS_COLLECTION).doc(judged[1].id);
+      expect((await losingKey.get()).data()?.row).toMatchObject({
+        mint_status: 'corroborated_duplicate', disposition_reason_code: 'exact_duplicate',
+      });
+      const slot = completionClaimDocId(userId, completionCanonicalIdForPromise(promiseId));
+      slots.add(slot);
+      const owner = await db.collection('completion_mint_claims').doc(slot).get();
+      expect(owner.data()).toMatchObject({ owner_user_id: userId, owner_pe_id: judged[0].id });
+      const pending = db.collection(m.store.METER_PENDING_CLAIMS_COLLECTION);
+      const leg = await pending.doc(meterActClaimKey(judged[0].id, 'sole')).get();
+      const claim = leg.data() as import('./meter-store').MeterPendingClaim;
+      expect(pendingClaimIntact(claim)).toBe(true);
+      payoutIds.add(claim.claim_id);
+      expect(leg.data()?.contributor.toLowerCase()).toBe(address);
+      expect(BigInt(leg.data()?.record_points_atomic)).toBeGreaterThan(0n);
+      expect((await pending.doc(meterActClaimKey(judged[1].id, 'sole')).get()).exists).toBe(false);
+
+      // Simulate expiry of the temporary owner document. Only the permanent
+      // occurrence can now keep a later copy of the same fulfillment from paying.
+      await owner.ref.delete();
+      const later = await resolver.judgePendingEvidenceRow(deps, judged[2].row, { nowMs });
+      expect(later).toMatchObject({ outcome: 'refused_canonical_event_already_minted',
+        reason: 'canonical_event_ownership_preserved_at_cutover' });
+      await resolver.applyPendingEvidenceVerdictToHeldAct(db, judged[2].row, later, { nowMs }, null);
+      const holds = privateRetentionCollection(db, m.store.METER_HELD_ACTS_COLLECTION);
+      expect((await holds.doc(judged[2].id).get()).exists).toBe(false);
+      expect((await pending.doc(meterActClaimKey(judged[2].id, 'sole')).get()).exists).toBe(false);
+    }
+    expect(slots.size).toBe(2);
+    expect(payoutIds.size).toBe(2);
+    const { runMeterClaimInlet } = await import('./meter-settlement');
+    const due = { nowMs: nowMs + 4 * 86400000, payeeDue: async () => true };
+    expect((await runMeterClaimInlet(db, { nowMs, payeeDue: due.payeeDue })).registered).toBe(0);
+    expect((await runMeterClaimInlet(db, due)).registered).toBe(2);
+    expect((await runMeterClaimInlet(db, due)).registered).toBe(0);
+    await raw.terminate();
+  });
 });

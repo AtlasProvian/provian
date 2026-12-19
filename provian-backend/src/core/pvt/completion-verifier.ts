@@ -86,7 +86,7 @@ import {
   prepareCompletionMintClaim,
 } from './completion-claim';
 import { detectSameOwnerTransfer, isResolvableCounterpartyAddress } from './policy/same-owner-detection';
-import { HUMAN_PROMISES_COLLECTION, type HumanPromiseDocument } from '../human-promises/types';
+import { HUMAN_PROMISES_COLLECTION, HUMAN_PROMISE_ID, matchesPromiseParticipant, type HumanPromiseDocument } from '../human-promises/types';
 import { verifyHumanPromiseSignature } from '../human-promises/promise-signing';
 
 /** The minimal held-row facts this verifier reads. */
@@ -552,6 +552,7 @@ async function verifyPromiseFulfilled(
   }
 
   // (4) THE WITNESS — the relay's wallet-bound close-out record for this promise.
+  if (!HUMAN_PROMISE_ID.test(fulfillment.promise_id)) return refuse('promise_id_invalid');
   const promiseSnap = await db.collection(HUMAN_PROMISES_COLLECTION).doc(fulfillment.promise_id).get();
   if (!promiseSnap.exists) {
     // No relay record yet (never created/synced through the relay rail) → cannot
@@ -583,6 +584,9 @@ async function verifyPromiseFulfilled(
   const acceptorCloseout = closeout[acceptor];
   if (!creatorCloseout || !acceptorCloseout) {
     return { kind: 'awaiting', reason: 'awaiting_both_closeout_signatures' };
+  }
+  if (!matchesPromiseParticipant(promise, fulfillment.promise_id, row.userId, actorLc, counterpartyLc)) {
+    return refuse('promise_completion_participant_unbound');
   }
   const creatorOk = verifyHumanPromiseSignature({
     phase: 'closeout', promiseId: fulfillment.promise_id, digest: promise.digest,

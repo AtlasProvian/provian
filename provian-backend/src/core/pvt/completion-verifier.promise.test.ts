@@ -84,6 +84,9 @@ function relayRecord(over: Record<string, unknown> = {}): Record<string, unknown
     promise_id: PROMISE,
     digest: DIGEST,
     status: 'fulfilled',
+    creator_user_id: 'user_A',
+    acceptor_user_id: 'user_B',
+    completion_version: 1,
     creator_address: A_ADDR,
     acceptor_address: B_ADDR,
     parties: {},
@@ -167,7 +170,7 @@ describe('verifyPromiseFulfilled — the relay close-out record is the witness',
   it('RED — a record with only ONE close-out signature does NOT promote (no unilateral close)', async () => {
     const onlyA = {
       [PROMISE]: relayRecord({
-        status: 'accepted',
+        status: 'accepted', completion_version: undefined,
         closeout: { [A_ADDR]: { address: A_ADDR, signature: await closeoutSig(WALLET_A), signed_at: T0 + 1000 } },
       }),
     };
@@ -176,6 +179,10 @@ describe('verifyPromiseFulfilled — the relay close-out record is the witness',
 
     // Counter-proof: add B's valid close-out and the SAME path promotes.
     (onlyA[PROMISE].closeout as Record<string, unknown>)[B_ADDR] = { address: B_ADDR, signature: await closeoutSig(WALLET_B), signed_at: T0 + 2000 };
+    const premature = await verifySubstantiveOutcomeCompletion(mockDb({ [PE_A]: promiseEnvelope() }, onlyA), ROW, { nowMs: T0 + 5000 });
+    expect(premature.kind).toBe('refused');
+    // The relay atomically sets both fields when the second signature lands.
+    Object.assign(onlyA[PROMISE], { status: 'fulfilled', completion_version: 1 });
     const promoted = await verifySubstantiveOutcomeCompletion(mockDb({ [PE_A]: promiseEnvelope() }, onlyA), ROW, { nowMs: T0 + 5000 });
     expect(promoted.kind).toBe('promote');
   });
@@ -233,6 +240,20 @@ describe('verifyPromiseFulfilled — the relay close-out record is the witness',
     const v = await verifySubstantiveOutcomeCompletion(mockDb({ [PE_A]: promiseEnvelope() }, await bothClosed()), ROW, { nowMs: T0 + 5000 });
     expect(v.kind).toBe('refused');
     if (v.kind === 'refused') expect(v.outcome).toBe('refused_verifier_error');
+  });
+
+  it('refuses older closes, mismatched records and a third account presenting both parties’ addresses', async () => {
+    const signed = await bothClosed();
+    for (const override of [
+      { completion_version: undefined }, { status: 'disputed' }, { promise_id: 'another' },
+      { creator_user_id: 'third' }, { acceptor_user_id: 'user_A' }, { acceptor_user_id: null },
+    ]) {
+      const record = { [PROMISE]: { ...signed[PROMISE], ...override } };
+      const verdict = await verifySubstantiveOutcomeCompletion(
+        mockDb({ [PE_A]: promiseEnvelope() }, record), ROW, { nowMs: T0 + 5000 },
+      );
+      expect(verdict).toMatchObject({ kind: 'refused', reason: 'promise_completion_participant_unbound' });
+    }
   });
 
   it('a carried closed occurrence is a terminal duplicate, while read errors remain verifier errors', async () => {

@@ -24,6 +24,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { ValidationError, NotFoundError, ForbiddenError } from '../agent-bank/errors';
 import {
   HUMAN_PROMISES_COLLECTION,
+  HUMAN_PROMISE_ID,
   HUMAN_PROMISE_TTL_MS,
   HUMAN_PROMISE_TERMINAL_STATUSES,
   isValidHumanPromiseTransition,
@@ -43,7 +44,6 @@ export interface HumanPromiseCaller {
   readonly address: string;
 }
 
-const PROMISE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,120}$/;
 const DIGEST_RE = /^[0-9a-f]{64}$/;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 /** Cap opaque ciphertext to keep a doc small; ~ generous for a short IOU. */
@@ -61,7 +61,7 @@ function requireString(value: unknown, name: string, maxLen: number): string {
 
 function requirePromiseId(value: unknown): string {
   const s = requireString(value, 'promise_id', 121);
-  if (!PROMISE_ID_RE.test(s)) throw new ValidationError('promise_id has an invalid format');
+  if (!HUMAN_PROMISE_ID.test(s)) throw new ValidationError('promise_id has an invalid format');
   return s;
 }
 
@@ -438,7 +438,10 @@ export async function closeOutHumanPromise(
     // the CLOSE so a fulfilled record always outlives promotion by a wide margin;
     // non-fulfilled transitions keep the original expiry.
     const expiresAt = bothClosed ? now + HUMAN_PROMISE_TTL_MS : doc.expires_at;
-    const updated: HumanPromiseDocument = { ...doc, status, closeout, updated_at: now, expires_at: expiresAt };
+    const updated: HumanPromiseDocument = {
+      ...doc, status, closeout, updated_at: now, expires_at: expiresAt,
+      ...(bothClosed ? { completion_version: 1 } : {}),
+    };
     tx.set(docRef, updated);
     return { promise: updated, mode: bothClosed ? 'fulfilled' as const : 'awaiting_counterparty' as const };
   });
