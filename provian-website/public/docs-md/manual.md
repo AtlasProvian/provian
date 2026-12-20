@@ -1285,6 +1285,12 @@ key rotation or device revocation, it ends the affected windows. Adverse outcome
 a fresh proof. A gate-written approval authorizes the signed action for one use and the integration
 applies the scope. Observer coverage limits session verdicts, which state only whether all observed origins belonged to the session's identity set or were vouched for by their owner (`clean`), outside unvouched content entered (`tainted`), or coverage was absent (`unknown`); every reference-gate policy ignores session content by default unless the gate holder opts an action class into step-up or refusal. Reputation carries recorded adverse Standing, and a withdrawn outcome stays marked in the history.
 
+**Changing the caller.** If one service makes the requests while helpers work behind it,
+the gate checks that service’s requests. If a helper contacts the gate directly with a
+different key, it cannot reuse the service’s session. A presenter can bind a fresh
+presentation to the helper’s request key. The presenter supplies the burn. Binding the
+key neither authorizes a task nor gives the helper the presenter’s wallet key.
+
 **Acting for someone else.** These checks are optional. A service that integrates
 the reference gate library chooses which to require for each action. It can check
 who operates the agent and who authorized this request separately. A person or an
@@ -1311,6 +1317,13 @@ requirements and any required grants on every request, including reuse of a
 session, before admission and again at dispatch. If the evidence is missing, stale or no
 longer matches, withhold the action that depends on it. Evidence that a particular
 program ran says nothing about inputs or effects the witness could not observe.
+
+**Several services on one device.** When the observer records work for your wallet,
+the receipts establish only what the witnesses could see. An app name, a chat title
+or the model in use cannot by itself establish which service assigned a task.
+A hosted provider may expose a request and its answer without exposing any of
+the agents it used. Leave those internal steps unknown. A wallet total cannot
+serve as one service’s job history.
 
 **After a decision.** Keep the grant, the decision and the outcome distinct. A signed
 authorization for a single build cannot authorize a replacement build or a second

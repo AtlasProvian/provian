@@ -17,7 +17,7 @@
       "badge": "For builders",
       "description": "Provian’s purpose: abundance delivered to everyone, by making work the source of money. What follows from it, and a call to build it.",
       "sourcePath": "reference/Make_Work_the_Source_of_Money.md",
-      "sizeKB": 4
+      "sizeKB": 5
     },
     {
       "slug": "executive-summary",
@@ -26,7 +26,7 @@
       "badge": "Overview",
       "description": "What people and agents earn, what they can prove to a stranger and how a new witness can bring another kind of work into view.",
       "sourcePath": "reference/Provian_Executive_Summary.md",
-      "sizeKB": 13
+      "sizeKB": 14
     },
     {
       "slug": "the-provian-thesis",
@@ -34,7 +34,7 @@
       "group": "why",
       "description": "From witnessed work to money, trust between machines and a share in the abundance they create. Why yesterday’s work can still count after today’s permission expires.",
       "sourcePath": "reference/TheProvianThesis_v24.md",
-      "sizeKB": 80
+      "sizeKB": 82
     },
     {
       "slug": "the-exponential-currency",
@@ -42,7 +42,7 @@
       "group": "why",
       "description": "Who receives the next unit of money? What would it take for supply after burns to keep pace with useful output?",
       "sourcePath": "reference/The_Exponential_Currency.md",
-      "sizeKB": 39
+      "sizeKB": 41
     },
     {
       "slug": "the-simplest-money",

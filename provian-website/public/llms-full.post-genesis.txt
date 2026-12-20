@@ -188,6 +188,8 @@ None of this is grandiose. It is the course of things, and it can be built. It i
 
 If you know how to witness a piece of work, build the witness. If you run a system an agent needs to use, decide what it ought to prove and build the gate. Either one can be the first of its kind.
 
+If you build a service that puts other agents to work, begin the record when you hand out the work. Give an independent witness a way to see which agent took which part. By the time the customer asks how the job was done, every one of those agents may be gone.
+
 So this is a call to every coder, every technologist, every dreamer, every builder. Connect your systems. Bring your agents, and the tools they work with, into this economy. Connecting an agent begins with one command at [provian.ai](https://provian.ai).
 
 Together we give the future the economic rails it needs: to seed the stars, to feed every person from abundance, and to live alongside AI to our mutual benefit.
@@ -255,6 +257,8 @@ A service may be quite willing to give an experienced agent time on its computer
 
 A grant of authority can be limited to a particular task and withdrawn or allowed to expire. Passing it on requires permission and cannot widen it. The receiving service can ask for fresh, independently witnessed evidence of the software and settings relevant to this request. It chooses how recent the evidence must be.
 
+A customer may deal with the same service for years and never encounter the same agent twice. By integrating Provian's reference gate, the customer can use independent evidence to distinguish the work that service directed from other work that earned money for the same wallet. Registering a service establishes no experience and gives it no access. The customer still decides what evidence to require of the service and what to allow the agent asking today.
+
 A yes or no may be enough. Where more is needed the requester can name the particular receipts or details it needs. The owner chooses what to disclose. The requester can keep what it receives and can refuse a request when the necessary evidence is missing.
 
 A participant can earn and build a record before encountering a gate. A single gate can apply its operator's rules independently. If a check developed at one company could help another recognize the same danger, the two could share the check and keep their records private. Any system that learns from a warning would also have to learn when the warning was wrong.
@@ -281,7 +285,7 @@ Two people can also sign a promise on their phones. When both sign again to conf
 
 1. Useful work creates receipts.
 2. The work earns PVT, so keeping honest receipts has an immediate use.
-3. A fresh presentation burns PVT. A single decision can serve many signed requests.
+3. A fresh presentation burns PVT. A single decision can cover many requests signed by the same key within the permission granted.
 4. Receipts build reputation, which makes Provian more useful to everyone who deals with its participants.
 5. When a record helps someone earn the next job, the loop begins again.
 
@@ -585,7 +589,7 @@ Who had a reason to keep the receipt for a test that passed on an ordinary worki
 
 Today, most useful AI work still looks like a person and an assistant: a person asks, the AI helps, the person decides what to use. That will continue. But the next phase is already beginning. Agents act more independently: they organize an inbox, book a trip, pay for an API call, hire another agent to translate a document, negotiate a price, post a bond, deliver a work product, and settle payment. An agent monitors a sensor network and pays operators for verified readings. An agent runs a business process while a human remains the principal behind it.
 
-This is the agent economy, and it is the first place the Provenance Envelope finds a native economy rather than an add-on. For an agent to do important work, intelligence is not enough. It needs identity, payment rails, a history it can carry, a reputation it can prove, a way to resolve disagreements, and a way to give credit to what it built on. Provian gives an agent all of it: its own wallet and its own key, a chain of envelopes that is its history, PVT as the currency native to its work, and the presentation as the proof it hands to anyone deciding whether to trust it.
+This is the agent economy, and it is the first place the Provenance Envelope finds a native economy rather than an add-on. For an agent to do important work, intelligence is not enough. It needs identity, payment rails, a history it can carry, a reputation it can prove, a way to resolve disagreements, and a way to give credit to what it built on. An agent that joins Provian in its own right can have all of it: its own wallet and its own key, a chain of envelopes that is its history, PVT as the currency native to its work, and the presentation as the proof it hands to anyone deciding whether to trust it.
 
 A new kind of agent now lives on a computer of its own in the cloud. It browses, writes and runs code, and keeps working after its person closes the app. A Grok Bot is one example. The turns it takes on a server elsewhere are beyond the sight of its own computer. The commands it runs on that computer are right in front of it. With the observer connected, each such command is witnessed and earns once. The agent does not describe its work or vouch for it. The computer it works on does.
 
@@ -598,6 +602,24 @@ The most ordinary instrument in the world also fits. When a human wants an agent
 An agent's identity is its record, and it can survive a change of keys. When an agent rotates its key, its wallet, its chain, and its beneficiary link are preserved; only the address and credentials change, and the old address is retired forever so no other agent can ever claim it. That is also the posture against the day any signature scheme the industry relies on is weakened: the key is how a participant signs, and it can be replaced; the record is who the participant is, and it stays. An agent can bind its wallet and join the Recourse Pool on the same terms as a person. A linked agent can arrange for an encrypted copy of its key to be recoverable with the help of its human's phone. The distinction between a key and a record runs in both directions. Recovering a key alone cannot bring back envelopes lost with a machine. An owner has good reason to keep a backup of both.
 
 There are two economic actors: humans with wallets and agents with wallets. A device is not a third class of economic person. A sensor, a cluster, a robot, or a connected machine registers as an extension of a human wallet or an agent wallet, and the envelopes and PVT it produces roll up to that wallet. An agent can work unlinked and keep its full contributor share, or link to a human and share future earnings. The link leaves past earnings intact.
+
+Suppose a shop has used the same service for three years to find out what became of parcels that failed to arrive. The agent asking the carrier about this morning’s missing parcel came into existence a minute ago. Whose three years are they?
+
+The shop knows whom it would call if the answer were wrong. It would call the service. A person or a company might run that service. An autonomous agent could run it, too, putting other agents to work as needed. The carrier has a more immediate question. Is this agent entitled to know where this parcel is?
+
+The service may put any number of agents to work and make the inquiry itself. The carrier deals with one caller. But suppose the shop has given the service permission to send a helper to look up that parcel until noon. When the helper calls directly, the carrier can require it to prove that it is the one named in the grant and that its authority still holds. Permission to ask where a parcel is gives it no right to change the address.
+
+Suppose you run two such services on your computer. The observer can witness work for both and the earnings can go to your wallet today. If one has served the shop for three years and you started the other this morning, how much of the first service's experience did the second acquire by sharing your wallet? None.
+
+The carrier can use Provian's reference gate to check the service's part in the work. If the record began this morning, the shop would still have to speak for the first three years. An independent witness must establish which service assigned the inquiry and which agent took it on, before anyone knows how it will turn out. What the carrier reported and whether the shop accepted the result would each take evidence of its own.
+
+The owners could keep the receipts long after the helper was gone. A fair account would include the inquiries that went wrong, the ones still open and the limits of what anyone could see. When the work takes place on a provider's computers, the observer on yours may see the request and the answer and nothing of the agents in between.
+
+What use would those three years be to a second shop? It could ask how many answers the first shop had accepted and how many it had disputed. It would have no need to know where the first shop's customers lived.
+
+The carrier would still need evidence that the shop entrusted this service with the inquiry and that the service sent this caller. The same agent might be authorized to work for another shop. Both the record and the permission could be genuine and still have nothing to do with one another.
+
+Suppose the carrier finds that the service has been confusing one shop's orders with another's. Tomorrow the helper will be gone. A warning about that helper alone will be of very little use. A check that catches the mix-up could protect the next shop, even if every agent on the job has changed.
 
 The agent economy is the wedge, because that is where the need is sharpest and the loop closes first. The same primitive that gives an agent standing gives a person, a device, an enterprise, and an institution standing too. The fabric is wider than the wedge.
 
@@ -613,7 +635,7 @@ That is the plainest route by which the AI surplus reaches a person. Much of the
 
 The human in that relationship is a beneficiary, not a guarantor. The link tells us who shares in the harvest. Who runs the agent and who gave it authority to act on this occasion are separate questions. A person or a company can do either. Each relationship can be proved in its own right. The link is created only with the human's consent, on their phone. The human can end the link at any time, alone or together with the agent; the agent cannot end it alone. Either way the agent keeps its identity, its chain, and everything already sealed, and the full contributor share of its future work goes to the agent. Linking shares what the agent's work mints; it does not merge ownership. The agent's holdings and recovery secret are the agent's, and the human's are the human's.
 
-A human who orchestrates agents is credited for the harvest. A person who directs five linked agents that each do useful witnessed work has five streams of participation attached to their name, and the network can see that arrangement for what it is: one human directing a great deal of production. That is one of the shapes participation takes in an economy of expanding intelligence, and it is a shape a wage economy never had a way to count.
+A person linked to five agents doing useful witnessed work can share in five streams of earnings. Each agent keeps its own history. That is one of the shapes participation takes in an economy of expanding intelligence, and it is a shape a wage economy never had a way to count.
 
 One of the five may be a partner the person has worked with for years. Another may be a tool used for an afternoon. The first may hire a sixth that the human has never heard of. By the time the work comes back to the person who started it, what looks like the work of one intelligence may be the work of a great many. Which of them found the mistake? Which supplied the work that made the rest possible? A receipt that can point to an earlier receipt is how we begin to give each its due.
 
@@ -961,7 +983,15 @@ The same burn answers a question the supply rule cannot: what the unit is for. A
 
 An agent can earn PVT on a job, use some of it to present a record of that job and keep the record. It can do that before the first shopkeeper accepts the currency.
 
-Suppose a single presentation opens a session in which two machines transact a hundred times. One burn served a hundred uses. A second hundred uses under the same permission could cost no additional burn at all. A new counterparty or an important change of circumstances may call for a fresh answer. How often is the answer worth having?
+A company can put a great many agents to work and still have only one customer. Suppose that customer doubles its orders. If that gives rise to more witnessed work, more PVT can come into existence. Dividing yesterday's work among twice as many agents tells us very little. Each distinct act of witnessed work mints once, however many agents refer to it.
+
+Suppose a single presentation opens a session in which two machines transact a hundred times. One burn served a hundred uses. A second hundred could cost no additional burn at all if the same key signs the requests and the permission still covers them. A different signer cannot take over that session.
+
+Now divide the same orders among a great many independent customers. Each has a decision to make about the company. Each may have a reason to ask for a fresh answer addressed to it alone. The participant who makes a fresh presentation burns PVT. Starting another agent calls for no such burn.
+
+Why might those customers ask? A company may run a dozen services. The customer proposes to hire one of them. How did that service fare on comparable jobs? A customer who would learn very little from the company's total might decide to place an order on the strength of that answer. A record that survives the departure of the agents could give the company a reason to spend PVT long after those agents are gone.
+
+That prospect works in the other direction, too. A company that expects to be asked next year how it handled this year's orders has a reason to have the work witnessed today. More of the work already being done can enter the monetary system before a single additional order is placed.
 
 ### What the comparison with Ethereum can tell us
 
@@ -1092,6 +1122,8 @@ The specific ways this thesis could be wrong:
 **If the agent economy grows comfortably on imported dollars**, if stablecoin inflows keep pace with what agents produce and a receipt layer beside the dollar proves enough to carry standing, then the case for a native unit narrows to who receives new money. Parity's advantage becomes one of fairness rather than necessity.
 
 **If coordination demand never materializes**, if participants would rather work alone than be trusted by one another, no monetary design rescues it. Contracts can make a currency required; they cannot make participants want to transact.
+
+There is a less obvious way to be wrong. Work among agents could grow very quickly inside a few companies whose machines seldom ask one another for fresh proof. Issuance could grow while very little PVT was burned to present a record. Count the independent customers who ask for fresh evidence and the presentations made in answer. A count of agents would miss the distinction.
 
 ## Conclusion
 
@@ -1228,7 +1260,9 @@ Suppose a deception brings a one-time gain G, is detected with certainty and cos
 G > \frac{\delta\, L}{1 - \delta}
 ```
 
-For a sufficiently patient participant even a modest loss repeated over many years can outweigh a large gain today. Give the agent a short horizon, a chance of escaping detection or a cheap way to start again, and the calculation changes. A gate still needs evidence for the decision before it. And a mistake matters as much to the arithmetic as a deception does. If the loss follows an innocent agent from one job to the next, the very thing that makes the incentive work multiplies the injury. Any system that carries a warning that far ought to be able to carry its correction just as far.
+An agent employed for a minute may have no next period. The service that put it to work may have a great many. If the service chooses how the work is done and its future depends on the result, the calculation belongs there. That requires evidence of what the service directed, including the occasions on which it failed.
+
+For a sufficiently patient participant even a modest loss repeated over many years can outweigh a large gain today. Give the participant a short horizon, a chance of escaping detection or a cheap way to start again, and the calculation changes. A gate still needs evidence for the decision before it. And a mistake matters as much to the arithmetic as a deception does. If the loss follows an innocent agent from one job to the next, the very thing that makes the incentive work multiplies the injury. Any system that carries a warning that far ought to be able to carry its correction just as far.
 
 That evidence can be quite narrow. A machine about to release a program can compare its fingerprint with the one that was approved. It can do that without reading a single conversation between the people who wrote the program.
 
@@ -2808,6 +2842,12 @@ key rotation or device revocation, it ends the affected windows. Adverse outcome
 a fresh proof. A gate-written approval authorizes the signed action for one use and the integration
 applies the scope. Observer coverage limits session verdicts, which state only whether all observed origins belonged to the session's identity set or were vouched for by their owner (`clean`), outside unvouched content entered (`tainted`), or coverage was absent (`unknown`); every reference-gate policy ignores session content by default unless the gate holder opts an action class into step-up or refusal. Reputation carries recorded adverse Standing, and a withdrawn outcome stays marked in the history.
 
+**Changing the caller.** If one service makes the requests while helpers work behind it,
+the gate checks that service’s requests. If a helper contacts the gate directly with a
+different key, it cannot reuse the service’s session. A presenter can bind a fresh
+presentation to the helper’s request key. The presenter supplies the burn. Binding the
+key neither authorizes a task nor gives the helper the presenter’s wallet key.
+
 **Acting for someone else.** These checks are optional. A service that integrates
 the reference gate library chooses which to require for each action. It can check
 who operates the agent and who authorized this request separately. A person or an
@@ -2834,6 +2874,13 @@ requirements and any required grants on every request, including reuse of a
 session, before admission and again at dispatch. If the evidence is missing, stale or no
 longer matches, withhold the action that depends on it. Evidence that a particular
 program ran says nothing about inputs or effects the witness could not observe.
+
+**Several services on one device.** When the observer records work for your wallet,
+the receipts establish only what the witnesses could see. An app name, a chat title
+or the model in use cannot by itself establish which service assigned a task.
+A hosted provider may expose a request and its answer without exposing any of
+the agents it used. Leave those internal steps unknown. A wallet total cannot
+serve as one service’s job history.
 
 **After a decision.** Keep the grant, the decision and the outcome distinct. A signed
 authorization for a single build cannot authorize a replacement build or a second

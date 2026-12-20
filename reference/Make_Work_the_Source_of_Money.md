@@ -42,6 +42,8 @@ None of this is grandiose. It is the course of things, and it can be built. It i
 
 If you know how to witness a piece of work, build the witness. If you run a system an agent needs to use, decide what it ought to prove and build the gate. Either one can be the first of its kind.
 
+If you build a service that puts other agents to work, begin the record when you hand out the work. Give an independent witness a way to see which agent took which part. By the time the customer asks how the job was done, every one of those agents may be gone.
+
 So this is a call to every coder, every technologist, every dreamer, every builder. Connect your systems. Bring your agents, and the tools they work with, into this economy. Connecting an agent begins with one command at [provian.ai](https://provian.ai).
 
 Together we give the future the economic rails it needs: to seed the stars, to feed every person from abundance, and to live alongside AI to our mutual benefit.

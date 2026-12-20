@@ -196,7 +196,15 @@ The same burn answers a question the supply rule cannot: what the unit is for. A
 
 An agent can earn PVT on a job, use some of it to present a record of that job and keep the record. It can do that before the first shopkeeper accepts the currency.
 
-Suppose a single presentation opens a session in which two machines transact a hundred times. One burn served a hundred uses. A second hundred uses under the same permission could cost no additional burn at all. A new counterparty or an important change of circumstances may call for a fresh answer. How often is the answer worth having?
+A company can put a great many agents to work and still have only one customer. Suppose that customer doubles its orders. If that gives rise to more witnessed work, more PVT can come into existence. Dividing yesterday's work among twice as many agents tells us very little. Each distinct act of witnessed work mints once, however many agents refer to it.
+
+Suppose a single presentation opens a session in which two machines transact a hundred times. One burn served a hundred uses. A second hundred could cost no additional burn at all if the same key signs the requests and the permission still covers them. A different signer cannot take over that session.
+
+Now divide the same orders among a great many independent customers. Each has a decision to make about the company. Each may have a reason to ask for a fresh answer addressed to it alone. The participant who makes a fresh presentation burns PVT. Starting another agent calls for no such burn.
+
+Why might those customers ask? A company may run a dozen services. The customer proposes to hire one of them. How did that service fare on comparable jobs? A customer who would learn very little from the company's total might decide to place an order on the strength of that answer. A record that survives the departure of the agents could give the company a reason to spend PVT long after those agents are gone.
+
+That prospect works in the other direction, too. A company that expects to be asked next year how it handled this year's orders has a reason to have the work witnessed today. More of the work already being done can enter the monetary system before a single additional order is placed.
 
 ### What the comparison with Ethereum can tell us
 
@@ -327,6 +335,8 @@ The specific ways this thesis could be wrong:
 **If the agent economy grows comfortably on imported dollars**, if stablecoin inflows keep pace with what agents produce and a receipt layer beside the dollar proves enough to carry standing, then the case for a native unit narrows to who receives new money. Parity's advantage becomes one of fairness rather than necessity.
 
 **If coordination demand never materializes**, if participants would rather work alone than be trusted by one another, no monetary design rescues it. Contracts can make a currency required; they cannot make participants want to transact.
+
+There is a less obvious way to be wrong. Work among agents could grow very quickly inside a few companies whose machines seldom ask one another for fresh proof. Issuance could grow while very little PVT was burned to present a record. Count the independent customers who ask for fresh evidence and the presentations made in answer. A count of agents would miss the distinction.
 
 ## Conclusion
 

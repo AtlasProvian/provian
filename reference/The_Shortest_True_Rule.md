@@ -94,7 +94,9 @@ Suppose a deception brings a one-time gain G, is detected with certainty and cos
 G > \frac{\delta\, L}{1 - \delta}
 ```
 
-For a sufficiently patient participant even a modest loss repeated over many years can outweigh a large gain today. Give the agent a short horizon, a chance of escaping detection or a cheap way to start again, and the calculation changes. A gate still needs evidence for the decision before it. And a mistake matters as much to the arithmetic as a deception does. If the loss follows an innocent agent from one job to the next, the very thing that makes the incentive work multiplies the injury. Any system that carries a warning that far ought to be able to carry its correction just as far.
+An agent employed for a minute may have no next period. The service that put it to work may have a great many. If the service chooses how the work is done and its future depends on the result, the calculation belongs there. That requires evidence of what the service directed, including the occasions on which it failed.
+
+For a sufficiently patient participant even a modest loss repeated over many years can outweigh a large gain today. Give the participant a short horizon, a chance of escaping detection or a cheap way to start again, and the calculation changes. A gate still needs evidence for the decision before it. And a mistake matters as much to the arithmetic as a deception does. If the loss follows an innocent agent from one job to the next, the very thing that makes the incentive work multiplies the injury. Any system that carries a warning that far ought to be able to carry its correction just as far.
 
 That evidence can be quite narrow. A machine about to release a program can compare its fingerprint with the one that was approved. It can do that without reading a single conversation between the people who wrote the program.
 

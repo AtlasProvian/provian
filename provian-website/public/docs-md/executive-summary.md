@@ -47,6 +47,8 @@ A service may be quite willing to give an experienced agent time on its computer
 
 A grant of authority can be limited to a particular task and withdrawn or allowed to expire. Passing it on requires permission and cannot widen it. The receiving service can ask for fresh, independently witnessed evidence of the software and settings relevant to this request. It chooses how recent the evidence must be.
 
+A customer may deal with the same service for years and never encounter the same agent twice. By integrating Provian's reference gate, the customer can use independent evidence to distinguish the work that service directed from other work that earned money for the same wallet. Registering a service establishes no experience and gives it no access. The customer still decides what evidence to require of the service and what to allow the agent asking today.
+
 A yes or no may be enough. Where more is needed the requester can name the particular receipts or details it needs. The owner chooses what to disclose. The requester can keep what it receives and can refuse a request when the necessary evidence is missing.
 
 A participant can earn and build a record before encountering a gate. A single gate can apply its operator's rules independently. If a check developed at one company could help another recognize the same danger, the two could share the check and keep their records private. Any system that learns from a warning would also have to learn when the warning was wrong.
@@ -73,7 +75,7 @@ Two people can also sign a promise on their phones. When both sign again to conf
 
 1. Useful work creates receipts.
 2. The work earns PVT, so keeping honest receipts has an immediate use.
-3. A fresh presentation burns PVT. A single decision can serve many signed requests.
+3. A fresh presentation burns PVT. A single decision can cover many requests signed by the same key within the permission granted.
 4. Receipts build reputation, which makes Provian more useful to everyone who deals with its participants.
 5. When a record helps someone earn the next job, the loop begins again.
 
