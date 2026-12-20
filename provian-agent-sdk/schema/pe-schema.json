@@ -617,12 +617,16 @@
           "fields": [
             "work.<family>.<witness_class>",
             "work.total",
+            "work.external_events",
             "work.witnessed",
             "work.hardware_rooted",
             "work.witnessed_compute_tokens",
             "work.total_30d",
             "work.total_90d",
             "work.total_365d",
+            "work.external_events_30d",
+            "work.external_events_90d",
+            "work.external_events_365d",
             "work.witnessed_30d",
             "work.witnessed_90d",
             "work.witnessed_365d",
@@ -633,7 +637,7 @@
             "work.witnessed_compute_tokens_90d",
             "work.witnessed_compute_tokens_365d"
           ],
-          "note": "Acts of work by action family split by witness class; totals, witnessed, hardware-rooted and witnessed compute. A chain-continuity record is continuity, not work: it counts in no work.*, share.* or composition.* fact."
+          "note": "Work by witness class. work.witnessed includes device observations and historical reports. work.external_events counts newly recorded events first confirmed by a relay chain check or authenticated forge notification. It excludes device-only reports and legacy aggregates. An event does not establish authorship, quality or authority. Repeat sightings preserve chain depth without adding work."
         },
         {
           "group": "share",
@@ -793,6 +797,9 @@
           "work.total_30d",
           "work.total_90d",
           "work.total_365d",
+          "work.external_events_30d",
+          "work.external_events_90d",
+          "work.external_events_365d",
           "work.witnessed_30d",
           "work.witnessed_90d",
           "work.witnessed_365d",

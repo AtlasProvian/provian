@@ -44,7 +44,10 @@ export function witnessHealth(home = os.homedir(), now = Date.now()) {
           'Keep the program, lane and session definition. Check the exact scriptPaths in your local description. Confirm with ' + cliCommand('witness configure --description <file> --pid <PID>') + '. Never allow an entire runtime or home directory. '
         : 'If the updated observer still misses this tool, report the tool name and version only. Do not register a second capture lane. ') +
       'Use the program normally and check ' + cliCommand('witness health') + ' again. Never resend old work.';
-    return { program, reader, state, last_observed_ms: w?.lastRecorded ?? null,
+    const prior = w?.lastGap;
+    return { program, reader, state,
+      ...(prior ? { prior_gap: { since_ms: prior.since, fresh_record_ms: prior.fresh, reason: prior.reason } } : {}),
+      last_observed_ms: w?.lastRecorded ?? null,
       first_refusal_ms: w?.formatSince ?? w?.notRunningSince ?? null, reason: format ? 'records_unread' : w?.notRunning ? 'program_not_running' : null, guidance };
   }
   return [

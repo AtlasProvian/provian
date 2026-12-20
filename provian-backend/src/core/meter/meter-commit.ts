@@ -96,6 +96,7 @@ import { actLeafOf, batchLeafOf, type PeBatch } from './meter-wire';
 export function statsBumpOfOutcome(o: Pick<MeterActOutcome, 'side' | 'row'>): ActorStatsBump | null {
   const sealed = o.side.statsBump as unknown as ActorStatsBump | null;
   if (!sealed || !sealed.actorId) return null;
+  if (o.row.mint_status === 'corroborated_duplicate') return { ...sealed, repeatedObservation: true };
   return isChainContinuityRecord(o.row) ? { ...sealed, continuity: true } : sealed;
 }
 
@@ -268,7 +269,15 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
   const economicTotals = batchEconomicTotals(fresh, acceptedAtMs);
   // Device continuity: the work acts this device witnessed, counted in the same transaction that
   // accepts the batch (the tip CAS below guarantees each batch is counted once).
-  const witnessedNow = fresh.filter(o => statsBumpOfOutcome(o) !== null && !isChainContinuityRecord(o.row)).length;
+  const repeats = new Set(fresh.filter(o => statsBumpOfOutcome(o)?.repeatedObservation === true)
+    .map(o => o.relayPeId));
+  const distinct = fresh.filter(o => !repeats.has(o.relayPeId));
+  const usageIds = new Set(priced.filter(({ a }) => a.outcome.key && !repeats.has(a.outcome.relayPeId))
+    .map(({ index }) => batch.acts[index].pe_id));
+  const usage = input.modelUsageActs?.filter(item => usageIds.has(item.pe_id));
+  const acts = distinct.filter(o => !isChainContinuityRecord(o.row));
+  const witnessed = acts.filter(o => statsBumpOfOutcome(o) !== null);
+  const witnessedNow = witnessed.length;
   const priorWitnessed = input.expectedTip?.witnessed_acts ?? 0;
   const firstWitnessed = input.expectedTip?.first_witnessed_ms ?? (witnessedNow > 0 ? acceptedAtMs : undefined);
   const tip: MeterDeviceTip = {
@@ -290,7 +299,7 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
     const bump = statsBumpOfOutcome(o);
     if (bump === null) continue;
     const list = statsByActor.get(bump.actorId) ?? [];
-    list.push(bump);
+    list.push({ ...bump, relayAuthored: input.relayAuthored === true });
     statsByActor.set(bump.actorId, list);
   }
   const delegationByHuman = new Map<string, Map<string, { acts: number; total: number; human: number }>>();
@@ -299,7 +308,7 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
     if (!d) continue;
     const perAgent = delegationByHuman.get(d.humanUserId) ?? new Map();
     const t = perAgent.get(d.agentUserId) ?? { acts: 0, total: 0, human: 0 };
-    perAgent.set(d.agentUserId, { acts: t.acts + 1, total: t.total + d.totalPvt, human: t.human + d.humanShare });
+    perAgent.set(d.agentUserId, { acts: t.acts + Number(!repeats.has(o.relayPeId)), total: t.total + d.totalPvt, human: t.human + d.humanShare });
     delegationByHuman.set(d.humanUserId, perAgent);
   }
   // The per-actor totals the user-facing reads need (`actor-meter-totals.ts`): lifetime tiers,
@@ -307,7 +316,6 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
   // the day counters the participation summary reads. Once per fresh act, like every total here.
   // a chain-continuity record is not an act — it counts in no act total here
   // (attestation tiers, a human's acts by agent), exactly as it counts in no work.* fact.
-  const acts = fresh.filter((o) => !isChainContinuityRecord(o.row));
   const actorIncrements = acts
     .map((o) => actorActIncrementOf(o.row, o.key?.facts ?? null, o.heldReason !== null))
     .filter((inc): inc is ActorActIncrement => inc !== null);
@@ -315,7 +323,7 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
     .map((o) => beneficiaryOf(o.row))
     .filter((b): b is { humanId: string; agentId: string } => b !== null);
   const dayIncrements = new Map<string, ActorDayIncrement>();
-  for (const o of fresh) {
+  for (const o of distinct) {
     const inc = actorDayIncrementOf(o.row);
     if (inc === null) continue;
     const key = `${inc.actorId}\n${inc.day}`;
@@ -484,7 +492,7 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
       txn.set(ref, { ...doc });
     });
     for (const inc of dayIncrements.values()) stageActorDayIncrement(txn, db, inc);
-    networkCountable = applyMeterBatchEffects(txn, effectsPlan, effectsState).networkCountable;
+    networkCountable = applyMeterBatchEffects(txn, effectsPlan, effectsState, repeats).networkCountable;
     // The Firestore twin of the Redis hourly network buckets (`/v1/pvt/network-stats` reads it
     // when Redis is unavailable): the same network-countable acts, by commit hour.
     stageNetworkHourIncrement(txn, db, {
@@ -516,7 +524,7 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
       // Hashes only; never indexed (firestore.indexes.json fieldOverrides).
       act_leaves: batch.acts.map(actLeafOf),
       act_count: batch.acts.length,
-      work_summary: batchWorkSummary(fresh.filter(o => statsBumpOfOutcome(o) !== null && !isChainContinuityRecord(o.row))),
+      work_summary: batchWorkSummary(witnessed),
       eligible_points_atomic: eligiblePoints.toString(),
       claim_keys: claims.map((c) => c.claim_key),
       act_pages: actPages.length,
@@ -534,7 +542,7 @@ export async function commitMeterBatch(db: Firestore, input: MeterBatchCommitInp
       anchored: false,
       anchor: null,
       // Record-only: what Commons job receipts read (model ids and token counts, never content).
-      ...(input.modelUsageActs?.length ? { model_usage_acts: [...input.modelUsageActs] } : {}),
+      ...(usage?.length ? { model_usage_acts: usage } : {}),
     });
     for (const w of input.extraWrites ?? []) txn.set(w.ref, { ...w.doc });
     for (const hook of input.txnHooks ?? []) hook.write(txn);

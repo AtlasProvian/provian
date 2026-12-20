@@ -264,6 +264,8 @@ export interface ActorStatsDayBucket {
    * count toward the day's activity and nothing else — never `n`, never a class or facet map.
    */
   readonly cr: number;
+  /** Confirmed external events first counted under the external-source rule. */
+  readonly external?: number;
 }
 
 export interface ActorStatsDoc {
@@ -273,6 +275,8 @@ export interface ActorStatsDoc {
   readonly last_pe_at_ms: number | null;
   /** Acts of work sealed — every sealed PE except a chain-continuity record (see `continuity_records`). */
   readonly pe_count: number;
+  /** Prospective only. Older aggregates cannot prove which observations were repeats. */
+  readonly external_events?: number;
   /**
    * Chain-continuity records sealed : an idle `compute_session` sealed
    * `skipped_no_output` is continuity, not work. It moves the continuity facts (first / last
@@ -670,6 +674,12 @@ export interface ActorStatsBump {
    * facts only. Absent / false for every act of work.
    */
   readonly continuity?: boolean;
+  /** Additional evidence of an existing occurrence preserves the chain only. */
+  readonly repeatedObservation?: boolean;
+  /** Derived from the relay intake path, never copied from envelope metadata. */
+  readonly relayAuthored?: boolean;
+  /** The emitter positively verified this event. Witness class alone is insufficient. */
+  readonly sourceVerified?: boolean;
 }
 
 /**
@@ -741,6 +751,10 @@ export function hasAdverseTypeKey(byType: Readonly<Record<string, number>>): boo
 
 /** Pure: apply one bump to a stats document. Exported for the suite and the backfill. */
 export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump, nowMs: number): ActorStatsDoc {
+  if (bump.repeatedObservation === true) {
+    // A repeat adds a link without refreshing the activity clock, tier or work history.
+    return { ...current, continuity_records: current.continuity_records + 1, updated_at_ms: nowMs };
+  }
   const ts = Number.isSafeInteger(bump.timestampMs) && bump.timestampMs > 0 ? bump.timestampMs : nowMs;
   const day = utcDayKey(ts);
   let activeDays = current.active_days;
@@ -785,6 +799,10 @@ export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump
   const family = statsKey(bump.family) ?? 'other';
   const typeKey = statsKey(bump.actionType);
   const witnessed = cls !== 'actor_declared';
+  // The device key establishes the submitting device. Only the relay's own
+  // chain check or authenticated forge intake establishes an external event.
+  const external = bump.relayAuthored === true && bump.sourceVerified === true
+    && (cls === 'chain_witnessed' || cls === 'forge_witnessed');
   const comp = bump.composition;
   // Attested facts count at every witnessed lane class (the lane already
   // required the SEALED summary's `admitted === true`); witnessed payment ONLY under chain_witnessed.
@@ -846,6 +864,7 @@ export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump
       is: bumpKey(b.is, issuer, ACTOR_STATS_MAX_DAY_ISSUER_KEYS),
       py: bumpKey(b.py, payer, ACTOR_STATS_MAX_DAY_PAYER_KEYS),
       cr: b.cr,
+      ...(external || b.external ? { external: (b.external ?? 0) + Number(external) } : {}),
     };
   }
   if (cancels !== null && cancels.day >= oldestDay && days[cancels.day] !== undefined && days[cancels.day].adv > 0) {
@@ -858,6 +877,7 @@ export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump
     first_pe_at_ms: current.first_pe_at_ms === null ? ts : Math.min(current.first_pe_at_ms, ts),
     last_pe_at_ms: current.last_pe_at_ms === null ? ts : Math.max(current.last_pe_at_ms, ts),
     pe_count: current.pe_count + 1,
+    ...(external ? { external_events: (current.external_events ?? 0) + 1 } : {}),
     active_days: activeDays,
     last_active_day: lastDay,
     streak_days: streak,
@@ -917,6 +937,7 @@ export function encodeDayBucket(b: ActorStatsDayBucket): string {
   if (nonEmpty(b.is)) o.is = b.is;
   if (nonEmpty(b.py)) o.py = b.py;
   if (b.cr) o.cr = b.cr;
+  if (b.external) o.external = b.external;
   return JSON.stringify(o);
 }
 
@@ -946,6 +967,7 @@ export function decodeDayBucket(raw: unknown): ActorStatsDayBucket | null {
     is: numMap(o.is),
     py: numMap(o.py),
     cr: n(o.cr),
+    ...(n(o.external) ? { external: n(o.external) } : {}),
   };
 }
 
@@ -974,6 +996,7 @@ function coerceStats(actorId: string, raw: unknown): ActorStatsDoc {
     first_pe_at_ms: typeof d.first_pe_at_ms === 'number' ? d.first_pe_at_ms : null,
     last_pe_at_ms: typeof d.last_pe_at_ms === 'number' ? d.last_pe_at_ms : null,
     pe_count: num(d.pe_count, 0),
+    ...(num(d.external_events, 0) > 0 ? { external_events: num(d.external_events, 0) } : {}),
     continuity_records: num(d.continuity_records, 0),
     active_days: num(d.active_days, 0),
     last_active_day: typeof d.last_active_day === 'string' ? d.last_active_day : null,

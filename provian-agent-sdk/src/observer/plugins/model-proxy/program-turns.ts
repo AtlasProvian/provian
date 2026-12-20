@@ -37,7 +37,6 @@ export class ProgramProxyTurns {
   private save(): void { writeLocal(this.file, this.state); }
   observe(program: string, obs: ModelTurnObservation, ctx: { start: number; end: number; witness: OriginWitness | null; schemas?: RequestToolSchemas; digest: string; host?: string | null }): void {
     const response = obs.responseId ? hash(program + ':' + obs.provider + ':' + obs.responseId) : null;
-    if (response && this.state.responses[response]) return;
     const cls = classifyModelTurn(obs, { witness: ctx.witness, toolSchemas: ctx.schemas, responseDigest: ctx.digest,
       windowStart: ctx.start, windowEnd: Math.max(ctx.end, ctx.start + 1), durationMs: Math.max(1, ctx.end - ctx.start) });
     if (cls.kind !== 'tool_pe') return;
@@ -47,9 +46,12 @@ export class ProgramProxyTurns {
     // already claimed is not emitted again. The relay turn id is the cross-lane call-id anchor when the
     // response carries call ids, so the relay's per-actor turn mint-once catches the rest.
     const callIds = obs.toolCalls.map(c => c.id).filter((id): id is string => !!id);
+    const scope = ctx.witness?.identity ? hash(JSON.stringify(['proxy', ctx.witness.identity, program])) : null;
+    if (this.ledger().reconcileResponse(obs.provider, obs.responseId, callIds, obs.toolCalls.length, scope)) return;
+    if (response && this.state.responses[response]) return;
     const claimKeys = responseClaimKeys(obs.provider, obs.responseId, callIds);
     const turnId = callIds.length ? cls.turnId : key;
-    if (!this.ledger().claim(claimKeys.length ? claimKeys : ['p:' + key], { turn_id: turnId, at: ctx.end, provider: obs.provider, host: ctx.host ?? null, ...turnLineageMarkers(obs.toolCalls, null) })) {
+    if (!this.ledger().claim(claimKeys.length ? claimKeys : ['p:' + key], { turn_id: turnId, at: ctx.end, provider: obs.provider, host: ctx.host ?? null, ...turnLineageMarkers(obs.toolCalls, null) }, obs.toolCalls.length, scope)) {
       if (response) { this.state.responses[response] = true; this.save(); }
       return;
     }

@@ -45,14 +45,18 @@ import { turnLineageMarkers } from '../../turn-lineage';
 import type { SessionLaneClaim } from '../../agent-lane-wiring';
 import { AGENT_LANE_UNREADABLE_GRACE_MS } from '../../agent-lane-claim';
 import { defaultProcessLister, describedProgramRunning, fileBirthMs, processListReadAt, ProgramSightings, sightingsVerdict, LIVE_CLOCK_SKEW_MS, LIVE_WRITE_LAG_MS, type LivenessRefusal, type ProcessLister, type SightingsState } from '../../running-programs';
-interface Response { program?:string; key:string; start:number; end:number; calls:string[]; names:string[]; model?:string|null; input?:number|null; output?:number|null; provider?:string|null; responseId?:string|null; files?:string[]; cwd?:string|null; origins:NonNullable<PluginPE['input_origins']>; invocations:Record<string,LinkSpendInvocation>; fingerprints:string[];output_digests?:NonNullable<PluginPE['output_digests']>;
+interface Response { providerEnvelope?:boolean; program?:string; key:string; start:number; end:number; calls:string[]; names:string[]; model?:string|null; input?:number|null; output?:number|null; provider?:string|null; responseId?:string|null; files?:string[]; cwd?:string|null; origins:NonNullable<PluginPE['input_origins']>; invocations:Record<string,LinkSpendInvocation>; fingerprints:string[];output_digests?:NonNullable<PluginPE['output_digests']>;
  /** Why a record of this response was not written live (absent: every one was). */
  refusal?:LivenessRefusal;
  /** Its tool-call records' own times: each must fall where a process of the program was seen running. */
  times?:number[];
  /** Complete, but the sightings cannot decide it yet (the process table has not been read since, or could not be). */
  waiting?:boolean }
-interface SourceState { cursor:number; checkpoint?:string; replay?:boolean; response?:string;origins?:NonNullable<PluginPE['input_origins']>;
+function sourceIdentity(p:ProgramWitness, stamp?:FileStamp):string|undefined {
+ if(!stamp || !p.binding || !stamp.birthtimeMs || !stamp.ino)return;
+ return hash(JSON.stringify([p.program,p.setupAtMs,p.binding.store,stamp.dev,stamp.ino,stamp.birthtimeMs]));
+}
+interface SourceState { identity?:string; cursor:number; checkpoint?:string; replay?:boolean; response?:string;origins?:NonNullable<PluginPE['input_origins']>;
  /** The furthest record this lane has read (an offset or a row); a record at or before it never counts again. */
  readTo?:number;
  /** A file source's modification time when the lane last read it. */
@@ -163,7 +167,10 @@ export class TranscriptPlugin implements ObserverPlugin {
    if(current?.binding && pe.windowStart<current.binding.since){delete this.state.pending[pe.idempotencyKey];this.save();return;}
    recorded(w,pe.windowStart);
    if(current?.binding&&!this.broken.has(program))this.registry.captured(program,'transcript',pe.windowStart);
-   if(w.formatSince!==undefined&&!this.broken.has(program)&&pe.windowStart>w.formatSince)delete w.formatSince;
+   if(w.formatSince!==undefined&&!this.broken.has(program)&&pe.windowStart>w.formatSince){
+    w.lastGap={since:w.formatSince,fresh:pe.windowStart,reason:'format'};
+    delete w.formatSince;
+   }
   }
   delete this.state.pending[pe.idempotencyKey];this.save();
  }
@@ -211,6 +218,44 @@ export class TranscriptPlugin implements ObserverPlugin {
    if(v==='live')this.enqueue(h.pe);else this.notLive(h.program,v);
   }
  }
+ // Carry a file cursor across a rename within one already-authorized store.
+ // A pathname, same contents or a recycled inode is insufficient. The old
+ // path must be absent, the new identity unique and the full prefix intact.
+ private async followRenames(p:ProgramWitness, sources:RecordSource[]):Promise<void> {
+  if(!p.binding || p.session?.sqlite || !sources.length)return;
+  const prefix=p.program+':';
+  const current=new Set(sources.map(s=>prefix+s.source));
+  const incoming=sources.filter(s=>s.stamp && !this.state.sources[prefix+s.source] && p.baseline[s.source]===undefined);
+  if(!incoming.length)return;
+  const old=new Map<string,string|null>();
+  for(const [name,st] of Object.entries(this.state.sources)){
+   if(!name.startsWith(prefix)||!st.identity||current.has(name))continue;
+   old.set(st.identity,old.has(st.identity)?null:name);
+  }
+  if(!old.size)return;
+  const unique=new Set<string>(), ambiguous=new Set<string>();
+  for(const src of sources){
+   const token=sourceIdentity(p,src.stamp);
+   if(!token)continue;
+   if(unique.has(token))ambiguous.add(token);
+   unique.add(token);
+  }
+  for(const src of incoming){
+   const token=sourceIdentity(p,src.stamp);
+   if(!token||ambiguous.has(token))continue;
+   const name=old.get(token);
+   if(!name)continue;
+   const st=this.state.sources[name];
+   if(!st.checkpoint||!st.cursor||st.cursor>src.tip||st.replay)continue;
+   const checkpoint=await FileCheckpoint.open(src.file,st.cursor);
+   if(checkpoint.value()!==st.checkpoint)continue;
+   const after=await fs.promises.lstat(src.file);
+   if(!after.isFile()||after.nlink!==1||!sameFileStamp(src.stamp!,after))continue;
+   this.state.sources[prefix+src.source]=st;
+   delete this.state.sources[name];
+   this.marks.delete(name);
+  }
+ }
  private async poll():Promise<void> {
   if(this.agentLane&&this.agentLane.record()==='unreadable'){
    // A claim unreadable for a moment only pauses the lane: it reads nothing (so decides nothing) until
@@ -228,6 +273,8 @@ export class TranscriptPlugin implements ObserverPlugin {
    try{
     if(p.binding&&storeIdentity(spec.root)!==p.binding.store)throw Error('Changed store');
     sources=await recordSourcesAsync(spec);
+    try { await this.followRenames(p,sources); }
+    catch { this.flag(p.program);healthy=false; }
    }catch{this.flag(p.program);healthy=false;}
    this.harnesses.push({harness:p.program,sources:sources.length,containers:[spec.sqlite?'sqlite':'file']});
    for(const src of sources) {
@@ -261,7 +308,10 @@ export class TranscriptPlugin implements ObserverPlugin {
      // What was read before a rewrite is read again only to rebuild state: none of it counts again, up to
      // where the lane had read or the source's length now, whichever is less (a source truncated and
      // written on from there holds new records past its new length).
-     if(rewritten){st.readTo=Math.min(Math.max(st.readTo??0,st.cursor),src.tip);st.cursor=0;st.replay=true;delete st.response;running=undefined;}
+     if(rewritten){
+      // A changed file prefix invalidates the old byte boundary. The tail
+      // already in the replacement may be an import. Wait for a fresh append.
+      st.readTo=spec.sqlite?Math.min(Math.max(st.readTo??0,st.cursor),src.tip):src.tip;st.cursor=0;st.replay=true;delete st.response;running=undefined;}
      const readAt=this.now();
      // How a record read now is judged live (see the file comment).
      const first=st.firstSight;
@@ -313,6 +363,7 @@ export class TranscriptPlugin implements ObserverPlugin {
        if(!this.state.closed[id]&&!(st.replay&&this.state.copies[fingerprint])) {
         st.response=id;
         const r=this.state.responses[id]??={program:p.program,key:id,start:at,end:at,calls:[],names:[],origins:st.origins??[],invocations:{},fingerprints:[]};
+        if(placed.standard)r.providerEnvelope=true;
         if(!r.fingerprints.includes(fingerprint))r.fingerprints.push(fingerprint);
         if(refusal&&!r.refusal)r.refusal=refusal;
         (r.times??=[]).push(ts);
@@ -377,6 +428,7 @@ export class TranscriptPlugin implements ObserverPlugin {
      if(spec.sqlite)st.checkpoint=sourceCheckpoint(spec,src,st.cursor);
      else{if(running)await running.extend(src.file,st.cursor);else running=await FileCheckpoint.open(src.file,st.cursor);st.checkpoint=running.value();}
      if(st.cursor>=src.tip&&src.tip>0)st.replay=false;
+     if(!halted && !spec.sqlite)st.identity=sourceIdentity(p,src.stamp);
      if(!halted){st.readAtMs=readAt;if(times)st.seenMtimeMs=times.mtimeMs;delete st.firstSight;}
      // Only a complete, clean read of a file that has stopped changing may be skipped next pass.
      if(!halted&&src.stamp&&Date.now()-Math.max(src.stamp.mtimeMs,src.stamp.ctimeMs)>=this.settleMs)this.marks.set(source,{stamp:src.stamp,cursor:st.cursor,checkpoint:st.checkpoint});
@@ -421,7 +473,8 @@ export class TranscriptPlugin implements ObserverPlugin {
   // The provider-format lane reads a store until its next poll after the program is described; a call
   // it claimed in that minute was already witnessed there.
   const rawCallIds=r.calls.map(k=>{try{const v=JSON.parse(k) as unknown;return Array.isArray(v)&&v[0]==='string'?String(v[1]):null;}catch{return null;}}).filter((x):x is string=>!!x);
-  if(rawCallIds.length&&this.ledger().claimedBetween(responseClaimKeys(null,null,rawCallIds),p.setupAtMs,p.setupAtMs+DESCRIBED_HANDOFF_MS)){this.save();return;}
+  const handoff=rawCallIds.length>0&&this.ledger().claimedBetween(responseClaimKeys(null,null,rawCallIds),p.setupAtMs,p.setupAtMs+DESCRIBED_HANDOFF_MS);
+  if(handoff&&(!p.binding||!r.providerEnvelope)){this.save();return;}
   if(this.agentLane) {
    // On an agent's machine its described session files are its lane once a response is recognized there.
    // A machine the process lane holds moves to them now, once; this response is at the cut and is not
@@ -432,9 +485,13 @@ export class TranscriptPlugin implements ObserverPlugin {
    if(rec===null?!this.agentLane.claim():rec.lane==='process'){this.agentLane.moveHere();this.save();return;}
    if(rec!==null&&rec.cutMs!==null&&r.start<rec.cutMs){this.save();return;}
   }
+  const device=this.observer.observerDeviceWitness()?.identity;
+  const scope=device&&p.binding&&r.providerEnvelope?hash(JSON.stringify(['registered',device,p.program,p.setupAtMs,p.binding.store])):null;
+  if(p.binding&&r.providerEnvelope&&this.ledger().reconcileResponse(r.provider??null,r.responseId??null,rawCallIds,r.calls.length,scope)){this.save();return;}
+  if(handoff){this.save();return;}
   const claimKeys=[...responseClaimKeys(r.provider??null,r.responseId??null,p.binding ? rawCallIds : []),'d:'+id];
   const markers=turnLineageMarkers([],r.cwd??null);
-  if(!this.ledger().claim(claimKeys,{turn_id:turnId,at:r.end,provider:r.provider??null,files:r.files??[],dirs:markers.dirs})){this.save();return;}
+  if(!this.ledger().claim(claimKeys,{turn_id:turnId,at:r.end,provider:r.provider??null,files:r.files??[],dirs:markers.dirs},r.calls.length,scope)){this.save();return;}
   const usage=modelUsage(r.model?[r.model]:[],r.input??null,r.output??null);
   this.enqueue({actionType:'agent_tool_orchestration',description:`${p.program} — ${r.calls.length} tool call(s)`,metadata:{tool:'provian:transcript',source:'transcript',harness:p.program,program:p.program,turn_id:turnId,capture_unit:'model_response',tool_count:r.calls.length,tool_names:[...new Set(r.names)].slice(0,50),...(usage?{model_usage:usage}:{})},input_origins:r.origins,...(r.output_digests?{output_digests:r.output_digests}:{}),windowStart:r.start,windowEnd:Math.max(r.end,r.start+1),occurredAtMs:r.end,identityDecided:true,idempotencyKey:id});
   this.ledger().settle(turnId);

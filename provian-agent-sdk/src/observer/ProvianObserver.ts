@@ -790,6 +790,13 @@ export class ProvianObserver {
     try {
       const result = await this.client[SUBMIT_OBSERVED_PE](this.reportFor(pe, captureSession, pluginName, builtIn));
       if (result && 'pe_id' in result) {
+        // A hook may have stored this Git effect while the watcher was
+        // waiting. A replay cannot establish fresh work or claim a new window.
+        if (builtIn && pluginName === 'git' && pe.actionType === 'coding_session' &&
+            'idempotent_replay' in result && result.idempotent_replay === true) {
+          this.replayedSubmissions.add(pe);
+          return 'submitted';
+        }
         if (!pe.skipDedupClaim) {
           this.dedup.claim(pe.windowStart, pe.windowEnd, result.pe_id, pluginName);
         }

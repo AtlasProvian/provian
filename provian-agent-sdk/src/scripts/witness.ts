@@ -1,3 +1,4 @@
+import { TurnLedger } from '../observer/turn-ledger';
 import { createInterface } from 'readline';
 import { bindEntry, measureEntry, storeIdentity } from '../observer/entry-continuity';
 import fs from 'fs';
@@ -41,7 +42,12 @@ async function reviewBinding(value: string, raw: unknown) {
 
 export async function runWitnessCli(args = process.argv.slice(2)): Promise<void> {
   if (args[0] === 'discover') { console.log(JSON.stringify(await discoverCandidates(),null,2)); return; }
-  if (args[0] === 'health') { console.log(JSON.stringify(witnessHealth(), null, 2)); return; }
+  if (args[0] === 'health') {
+    const conflicts = new TurnLedger().lateConflicts();
+    if (conflicts) console.error(`Overlapping response records requiring review: ${conflicts}. Preserve the original local records. Never replay or resubmit them.`);
+    console.log(JSON.stringify(witnessHealth(), null, 2));
+    return;
+  }
   if (args[0] === 'inspect' && args.length === 3 && args[1] === '--pid') {
     console.log(JSON.stringify(await inspectPid(args[2]), null, 2)); return;
   }

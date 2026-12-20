@@ -120,7 +120,8 @@ describe('transcript lane — a pass costs what changed, and mints each response
     await p.rescan();
     // Same inode, new leading bytes, larger size: only the prefix hash can tell this from an append.
     // RED: a record edited into the rewrite (c, within what the lane had read) never mints.
-    const rewritten = b + a + c;
+    // Include a new identifier beyond the old cursor, inside the same rewrite.
+    const rewritten = b + a + c + response('imported');
     fs.writeFileSync(f.file, rewritten);
     await p.rescan();
     expect(p.lastScan().bytesParsed).toBe(Buffer.byteLength(rewritten));

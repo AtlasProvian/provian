@@ -1,4 +1,6 @@
-import { execSync, execFileSync } from '../../quiet-child';
+export { fileContentDigestAtCommit } from '../git-occurrence';
+import { readLocalCommits, gitCommitOutputs, gitCommitKey } from '../git-occurrence';
+import { execFileSync } from '../../quiet-child';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -6,10 +8,6 @@ import type { ObserverPlugin } from './PluginInterface';
 import type { ProvianObserver } from '../ProvianObserver';
 import type { PluginContribution, PluginPE, SessionState } from '../types';
 import type { InputOrigin } from '../../input-origins';
-import type { OutputDigest } from '../../output-digests';
-import { createHash } from 'crypto';
-import { sharedTurnLedger, type TurnLedger } from '../turn-ledger';
-import { gitCommitLineage } from '../turn-lineage';
 import { unmappedAuthorHint } from '../../git-identity-guidance';
 import {
   resolvableOrigin, privateOrigin, artifactScanOrigins, PRIVATE_FILE, npmDependencyOrigin,
@@ -62,7 +60,6 @@ export class GitPlugin implements ObserverPlugin {
   constructor(
     private readonly repoPaths: string[] = [],
     private readonly watchedReposFile: string = defaultWatchedReposFile(),
-    private readonly ledger: () => TurnLedger = sharedTurnLedger,
   ) {}
 
   async init(observer: ProvianObserver): Promise<void> {
@@ -132,7 +129,9 @@ export class GitPlugin implements ObserverPlugin {
         for (const [ref, hash] of current) {
           const prev = repo.lastHead.get(ref);
           if (prev && prev !== hash) {
-            this.onNewCommit(repo, ref, hash, prev);
+            const local = readLocalCommits(path.dirname(repo.gitDir), prev, hash);
+            if (!local.length) this.observer.log('warn', 'git.local_commit_continuity_unproved', {});
+            for (const item of local) this.onNewCommit(repo, ref, item.sha, item.parent);
           }
         }
         repo.lastHead = current;
@@ -147,7 +146,7 @@ export class GitPlugin implements ObserverPlugin {
   private onNewCommit(repo: WatchedRepo, ref: string, hash: string, prevHash: string): void {
     const now = Date.now();
     const repoRoot = path.dirname(repo.gitDir);
-    const branch = path.basename(ref);
+    const branch = ref.split(path.sep).join('/');
     let filesChanged = 0;
     let linesAdded = 0;
     let commitSubject = '';
@@ -155,7 +154,7 @@ export class GitPlugin implements ObserverPlugin {
     const changedFiles: string[] = [];
 
     try {
-      const stat = execSync(`git -C "${repoRoot}" diff --numstat ${prevHash} ${hash}`, {
+      const stat = execFileSync('git', ['-C', repoRoot, 'diff', '--numstat', prevHash, hash], {
         encoding: 'utf-8', timeout: 5000,
       }).trim();
       if (stat) {
@@ -172,10 +171,10 @@ export class GitPlugin implements ObserverPlugin {
           if (filePath) changedFiles.push(filePath);
         }
       }
-      commitSubject = execSync(`git -C "${repoRoot}" log -1 --pretty=%s ${hash}`, {
+      commitSubject = execFileSync('git', ['-C', repoRoot, 'log', '-1', '--pretty=%s', hash], {
         encoding: 'utf-8', timeout: 5000,
       }).trim().slice(0, 500);
-      authorEmail = execSync(`git -C "${repoRoot}" log -1 --pretty=%ae ${hash}`, {
+      authorEmail = execFileSync('git', ['-C', repoRoot, 'log', '-1', '--pretty=%ae', hash], {
         encoding: 'utf-8', timeout: 5000,
       }).trim();
     } catch (err) {
@@ -191,7 +190,7 @@ export class GitPlugin implements ObserverPlugin {
     const windowStart = session?.startedAt ?? (now - 60_000);
     const windowEnd = now;
 
-    const description = `${commitSubject || 'commit'}: ${filesChanged} files, ${linesAdded} lines`;
+    const description = `Structural coding_session record (${filesChanged} files, ${linesAdded} lines)`;
 
     // Prompt 2 — the external artifacts this commit consumed, honouring the
     // privacy rule. The observer's body-HMAC is the voucher → observer_device
@@ -217,18 +216,14 @@ export class GitPlugin implements ObserverPlugin {
     // Artifact-scan of the (potentially rich) commit subject — witnessed:false.
     origins.push(...artifactScanOrigins(commitSubject));
 
-    // What this commit PRODUCED: the commit object id and the sha256 of each
-    // changed file's bytes at that commit (content digests, never paths; a deleted/binary/oversize
-    // file simply contributes no digest). Capped at 20 files beside the commit itself.
-    const outputDigests: OutputDigest[] = [];
-    if (/^[0-9a-f]{40}$|^[0-9a-f]{64}$/i.test(hash)) outputDigests.push({ hash: `git:${hash.toLowerCase()}`, kind: 'commit' });
-    for (const filePath of changedFiles.slice(0, 20)) {
-      const digest = fileContentDigestAtCommit(repoRoot, hash, filePath);
-      if (digest) outputDigests.push({ hash: digest, kind: 'file' });
-    }
+    const outputDigests = gitCommitOutputs(repoRoot, hash);
 
     this.queue.push({
       actionType: 'coding_session',
+      // The local Git creation is independently identified, even when two
+      // commits share one poll. Keep claiming the generic compute window.
+      identityDecided: true,
+      idempotencyKey: gitCommitKey(hash),
       description,
       input_origins: origins,
       output_digests: outputDigests,
@@ -246,9 +241,7 @@ export class GitPlugin implements ObserverPlugin {
         branch_mac: privateOrigin(PRIVATE_FILE, branch, witness).hash,
         files_changed: filesChanged,
         lines_added: linesAdded,
-        author_email: authorEmail || undefined,
-        // The witnessed AI turns that produced this commit (ids only), from this machine's turn ledger.
-        ...gitCommitLineage(this.ledger(), repoRoot, hash),
+        // File overlap and proximity do not establish which turn wrote a change.
       },
       compute: {
         duration_ms: windowEnd - windowStart,
@@ -266,21 +259,6 @@ export class GitPlugin implements ObserverPlugin {
       windowStart,
       windowEnd,
     });
-  }
-}
-
-/** sha256 of a file's bytes at a commit (`git show <sha>:<path>`), or null when unreadable / >8 MB. */
-export function fileContentDigestAtCommit(repoRoot: string, commit: string, filePath: string): string | null {
-  try {
-    // execFile, never a shell: the path is REPOSITORY-CONTROLLED (`git diff --numstat` output),
-    // and a name like `$(...)` would execute inside a shell string.
-    if (!/^[0-9a-f]{40}$/i.test(commit)) return null;
-    const bytes = execFileSync('git', ['-C', repoRoot, 'show', `${commit}:${filePath}`], {
-      encoding: 'buffer', timeout: 5000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-  } catch {
-    return null;
   }
 }
 

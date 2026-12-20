@@ -171,6 +171,86 @@ suite('novelty ordinals are independent of batch partition (native Firestore)', 
     });
   });
 
+  async function checkHistory(actorId: string) {
+    const { readActorStats } = await import('../pvt/actor-stats');
+    const { assembleVocabulary } = await import('../presentation/vocabulary');
+    const stats = await readActorStats(db, actorId);
+    const facts = assembleVocabulary({
+      stats, principal: {kind: 'agent', walletId: 'test', peOwnerUserId: actorId, address: '0xabc'},
+      nowMs: NOW + 900000, inEdges: [], outEdges: {signer: actorId, owners: new Map(), totalEdges: 0},
+      registeredDevices: 0, bondActive: 0, openBondClaimsAgainst: 0, invalidationActive: 0, humanBeneficiary: 0,
+      linkedAgents: 0, presentationsProduced: 0, presentationsRecent: 0, presentationsWindowed: {30: 0, 90: 0, 365: 0},
+    });
+    expect(facts['continuity.chain_depth']).toBe(3);
+    expect(facts['work.total']).toBe(2);
+    expect(facts['work.witnessed']).toBe(2);
+    expect(facts['work.witnessed_90d']).toBe(2);
+    expect(facts['work.external_events']).toBe(0);
+  }
+
+  it.each(['same', 'split', 'devices', 'race'])('a second sighting of the same act leaves both ordinals intact (%s)', async mode => {
+    const { ingestMeterBatch } = await import('./meter-ingest');
+    const root = await newDevice('once' + mode);
+    const other = { ...root, deviceId: root.deviceId + '_b' };
+    await db.collection('devices').doc(other.deviceId).set(deviceDoc(other) as unknown as Record<string, unknown>);
+    const send = async (device: Device, ids: number[], step: number) => {
+      const now = NOW + 301000 * step;
+      const pes = ids.map(id => chatPe(device, fp(mode + '/' + id), NOW - 60000 + step));
+      const batch = batchOf(device, pes, now);
+      const lane = await laneFor(device, true, now);
+      const result = await ingestMeterBatch(db, lane, batch, now);
+      expect(result.status).toBe(201);
+      const receipt = result.body as import('./meter-store').MeterBatchReceipt;
+      expect(receipt.acts).toHaveLength(ids.length);
+      const retry = await ingestMeterBatch(db, lane, batch, now + 1);
+      expect(retry.status).toBe(200);
+      expect(retry.body).toEqual(receipt);
+      accept(device, batch);
+      return receipt.acts;
+    };
+    const pair = mode === 'same' ? await send(root, [0, 0], 0)
+      : mode === 'race' ? (await Promise.all([send(root, [0], 0), send(other, [0], 0)])).flat()
+      : [...await send(root, [0], 0), ...await send(mode === 'devices' ? other : root, [0], 1)];
+    expect(pair.filter(a => a.disposition === 'eligible')).toHaveLength(1);
+    expect(pair.filter(a => a.reason === 'mint_once_duplicate' && a.record_points_atomic === '0')).toHaveLength(1);
+    const [fresh] = await send(root, [1], 2);
+    expect(fresh.disposition).toBe('eligible');
+    await checkHistory(root.agentId);
+    const snapshot = committedRows.get(fresh.relay_pe_id)?.economic_snapshot as import('../pvt/policy/monetary-accounting').RecordEconomicSnapshot;
+    const factors = snapshot.recordTimeFactors;
+    // The suite starts with 24 existing acts. Only two new acts occurred.
+    expect([factors.dailyOrdinal, factors.occurrenceOrdinal,
+      memory.get('daily:' + root.agentId), memory.get('occ:' + root.agentId + ':ai_conversation')])
+      .toEqual([26, 26, 26, 26]);
+  });
+
+  it('a second report of the same local commit leaves the next commit at its original weight', async () => {
+    const { ingestMeterBatch } = await import('./meter-ingest');
+    const d = await newDevice('gitOnce');
+    const outcomes = [];
+    for (const [step, identity] of [1, 1, 2].entries()) {
+      const now = NOW + step * 301000;
+      const pe = {schema: wire.PE_V2_SCHEMA, pe_id: 'pe_' + d.deviceId + '_' + step,
+        device_id: d.deviceId, prev_hash: d.chainTip, timestamp: NOW - 60000 + step,
+        action_type: 'coding_session', metadata: {tool: 'provian-observer-git',
+          commit_sha: fp('local' + identity).slice(0, 40), files_changed: 1, success: true}};
+      d.chainTip = wire.peHashOf(pe);
+      const batch = batchOf(d, [pe], now);
+      const result = await ingestMeterBatch(db, await laneFor(d, true, now), batch, now);
+      expect(result.status).toBe(201);
+      const receipt = result.body as import('./meter-store').MeterBatchReceipt;
+      outcomes.push(receipt.acts[0]);
+      accept(d, batch);
+    }
+    expect(outcomes.map(a => a.disposition)).toEqual(['eligible', 'duplicate', 'eligible']);
+    expect(outcomes[1].record_points_atomic).toBe('0');
+    await checkHistory(d.agentId);
+    const snapshot = committedRows.get(outcomes[2].relay_pe_id)?.economic_snapshot as import('../pvt/policy/monetary-accounting').RecordEconomicSnapshot;
+    expect([snapshot.recordTimeFactors.dailyOrdinal, snapshot.recordTimeFactors.occurrenceOrdinal,
+      memory.get('daily:' + d.agentId), memory.get('occ:' + d.agentId + ':coding_session')])
+      .toEqual([26,26,26,26]);
+  });
+
   async function sequence(tag: string, partitions: number[], single: boolean, mobile = false) {
     const { ingestMeterBatch } = await import('./meter-ingest');
     const { readBatchActPages } = await import('./meter-act-pages');

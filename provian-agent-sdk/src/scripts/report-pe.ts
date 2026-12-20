@@ -23,8 +23,10 @@
  * report-pe --hook post-commit --commit-sha <sha>
  */
 
-import { TurnLedger } from '../observer/turn-ledger';
-import { gitCommitLineage } from '../observer/turn-lineage';
+import { COMMIT_WITNESS_FRESHNESS_MS, COMMIT_WITNESS_REFLOG_SCAN, COMMIT_REFLOG_SUBJECT,
+  evaluateCommitWitness, gitCommitKey, gitCommitOutputs, type CommitWitnessFacts } from '../observer/git-occurrence';
+export { COMMIT_WITNESS_FRESHNESS_MS, COMMIT_WITNESS_FUTURE_SKEW_MS, evaluateCommitWitness,
+  type CommitWitnessFacts, type CommitWitnessVerdict } from '../observer/git-occurrence';
 import { execFileSync } from '../quiet-child';
 import { ProvianClient } from '../ProvianClient';
 import { laneHardwareWitnessProvider } from '../hardware-witness';
@@ -110,67 +112,6 @@ export function classifyReportPeInvocation(argv: readonly string[]): ReportPeInv
   }
   if (hookIdx !== -1) return { mode: 'hook', claimedSha: null };
   return { mode: 'refused', reason: 'manual invocation' };
-}
-
-/**
- * The replay bound on a commit witness ( ). The hook runs
- * report-pe in the background IMMEDIATELY after `git commit` returns, so the
- * committer timestamp of the commit it witnesses is seconds old. Ten minutes
- * absorbs a loaded machine, a slow chained repo hook, and a cold Node start,
- * while refusing the replay the review found: `git checkout <old sha>` then
- * invoking the hook over existing history (other authors' commits included).
- * This is a freshness bound on WHICH commit a witness may name, not an economic
- * threshold — it changes no price, weight, or count.
- */
-export const COMMIT_WITNESS_FRESHNESS_MS = 10 * 60_000;
-/** Tolerated committer-clock lead over now (a clock step between commit and hook). */
-export const COMMIT_WITNESS_FUTURE_SKEW_MS = 60_000;
-
-/** How far back HEAD's reflog is scanned for the commit entry (a hook fires seconds after it). */
-const COMMIT_WITNESS_REFLOG_SCAN = 200;
-/** A reflog subject git writes when THIS repository creates a commit. */
-const COMMIT_REFLOG_SUBJECT = /^commit(?: \((?:initial|amend|merge)\))?: /;
-
-/** What git says about the commit a hook invocation names. */
-export interface CommitWitnessFacts {
-  /** Full lowercase sha when the name resolves to a commit object in this repo, else null. */
-  readonly resolvedSha: string | null;
-  /**
-   * This box MADE the commit: it appears in HEAD's reflog as a `commit` entry
-   * (`commit:`, `commit (initial):`, `commit (amend):`, `commit (merge):`). Git
-   * writes that entry before post-commit runs, it survives a branch switch or
-   * pull that races the backgrounded hook, and a commit that only arrived here
-   * (pull, fetch + merge, checkout of history) never carries one.
-   */
-  readonly madeOnThisBox: boolean;
-  /** The resolved commit's COMMITTER time (ms), or null when unreadable. */
-  readonly committerTimeMs: number | null;
-}
-
-export type CommitWitnessVerdict =
-  | { readonly ok: true; readonly commitSha: string }
-  | { readonly ok: false; readonly reason: string };
-
-/**
- * PURE. A hook invocation witnesses a commit only when the commit exists in this
- * repository, this box's reflog records making it, and it was committed within
- * COMMIT_WITNESS_FRESHNESS_MS of now (and not more than
- * COMMIT_WITNESS_FUTURE_SKEW_MS in the future).
- */
-export function evaluateCommitWitness(facts: CommitWitnessFacts, nowMs: number): CommitWitnessVerdict {
-  if (facts.resolvedSha === null) return { ok: false, reason: 'the named commit does not exist in this repository' };
-  if (!facts.madeOnThisBox) return { ok: false, reason: 'the named commit was not made in this repository on this box (no commit entry in its reflog)' };
-  if (facts.committerTimeMs === null || !Number.isFinite(facts.committerTimeMs)) {
-    return { ok: false, reason: 'the named commit has no readable committer time' };
-  }
-  const ageMs = nowMs - facts.committerTimeMs;
-  if (ageMs > COMMIT_WITNESS_FRESHNESS_MS) {
-    return { ok: false, reason: `the named commit was committed ${Math.round(ageMs / 1000)}s ago; a hook witnesses only a commit made in the last ${COMMIT_WITNESS_FRESHNESS_MS / 60_000} minutes` };
-  }
-  if (-ageMs > COMMIT_WITNESS_FUTURE_SKEW_MS) {
-    return { ok: false, reason: 'the named commit\'s committer time is in the future' };
-  }
-  return { ok: true, commitSha: facts.resolvedSha };
 }
 
 function readGit(args: string[]): string | null {
@@ -364,9 +305,8 @@ export async function runReportPeCli(): Promise<void> {
     hardwareWitness: laneHardwareWitnessProvider(process.env),
   });
 
-  const tool = detectTool();
   const metadata: Record<string, unknown> = {
-    tool,
+    tool: 'provian-observer-git',
     files_changed: commit.filesChanged,
     lines_added: commit.linesAdded,
     // commit_sha is the cross-witness mint-once key: the field name MUST be
@@ -374,23 +314,28 @@ export async function runReportPeCli(): Promise<void> {
     // findPEsByCommitSha lookup — exactly one witness of a commit mints.
     commit_sha: commit.commitSha,
   };
-  if (commit.branch) metadata.branch = commit.branch;
-  // The witnessed AI turns that produced this commit (ids only), from this machine's turn ledger.
-  try {
-    const repoRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf-8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    if (repoRoot) Object.assign(metadata, gitCommitLineage(new TurnLedger(), repoRoot, commit.commitSha));
-  } catch { /* not in a repository: no lineage */ }
-  const detail = [`${commit.filesChanged} files`, `${commit.linesAdded} lines`, ...(tool !== 'unknown' ? [tool] : [])];
+  // The background hook might run after a branch switch. A current
+  // branch is supporting context only if it still points at this commit.
+  const last = readGit(['log', '-g', '--format=%H%x09%gs', '-n', '1', 'HEAD']);
+  if (commit.branch && last?.startsWith(commit.commitSha + '\t') &&
+      COMMIT_REFLOG_SUBJECT.test(last.slice(commit.commitSha.length + 1)) &&
+      readGit(['rev-parse', '--abbrev-ref', 'HEAD']) === commit.branch)
+    metadata.branch_mac = privateOrigin(PRIVATE_FILE, commit.branch).hash;
+  // A Git event establishes neither an originating tool nor authorship.
+  const detail = [`${commit.filesChanged} files`, `${commit.linesAdded} lines`];
   const description = `Structural coding_session record (${detail.join(', ')})`;
 
   // The commit's rich origins (parent hash, resolved deps, changed files) — the
   // SAME origins the observer's GitPlugin records for a watched repo.
   const derived = deriveCodingSessionOrigins(commit.commitSha, credentials);
+  const outputs = gitCommitOutputs(readGit(['rev-parse', '--show-toplevel']) || process.cwd(), commit.commitSha);
   const effectiveInputOrigins: InputOrigin[] | undefined = derived.length > 0 ? derived : undefined;
 
   try {
     const result = await provian[SUBMIT_OBSERVED_PE]({
       actionType: 'coding_session',
+      idempotencyKey: gitCommitKey(commit.commitSha),
+      output_digests: outputs,
       description,
       success: true,
       metadata,
@@ -400,6 +345,10 @@ export async function runReportPeCli(): Promise<void> {
     if (result && 'recorded_locally' in result) {
       // Truthful: recorded here; it reaches the relay in the observer's next daily batch, and
       // what it earns arrives with that batch's receipt.
+      if ('idempotent_replay' in result && result.idempotent_replay === true) {
+        console.log(`Already recorded: ${result.pe_id}`);
+        return;
+      }
       console.log(`PE created: ${result.pe_id} (kept on this machine; sent in the next daily batch)`);
     } else if (result && 'pe_id' in result) {
       console.log(`PE created: ${result.pe_id}`);

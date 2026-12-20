@@ -276,6 +276,7 @@ export function assembleVocabulary(input: {
     }
   }
   facts['work.total'] = stats.pe_count;
+  facts['work.external_events'] = stats.external_events ?? 0;
   facts['work.witnessed'] = witnessedTotal;
   // Headline aggregate across families so a profile shows the hardware-rooted count at a glance
   // (App Attest / TPM / Nitro …), not only the per-family breakdown.
@@ -399,6 +400,7 @@ export function assembleVocabulary(input: {
       pay += BigInt(b.pay);
     }
     facts[`work.total${sfx}`] = n;
+    facts[`work.external_events${sfx}`] = buckets.reduce((total, b) => total + (b.external ?? 0), 0);
     facts[`work.witnessed${sfx}`] = n - declared;
     facts[`work.hardware_rooted${sfx}`] = hw;
     facts[`work.witnessed_compute_tokens${sfx}`] = tok;

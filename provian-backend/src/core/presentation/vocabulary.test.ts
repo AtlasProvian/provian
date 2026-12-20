@@ -9,7 +9,7 @@ import { applyReputationDisclosure, canonicalReputationDirective, normalizePredi
 import { missingStandingFields, STANDING_ALWAYS_PRESENT_FIELDS } from './vocabulary-fields';
 import { buildPeSchema } from '../schema/pe-schema';
 import {
-  emptyActorStats, applyActorStatsBump, serializeActorStats, ACTOR_STATS_COLLECTION, ACTOR_STATS_SCHEMA_V1,
+  coerceActorStats, emptyActorStats, applyActorStatsBump, serializeActorStats, ACTOR_STATS_COLLECTION, ACTOR_STATS_SCHEMA_V1,
   ACTOR_STATS_MAX_TYPE_KEYS, VOCABULARY_NAMED_TYPES, ADVERSE_STANDING_TYPES, CHAIN_WITNESSED_ADVERSE_TYPES, withInboundPayer,
   type ActorStatsBump, type CompositionSignals,
 } from '../pvt/actor-stats';
@@ -653,4 +653,24 @@ describe('2026-10-10 composition.issuer.<fingerprint> + share.issuer', () => {
     expect(e['composition.attested_issuers']).toBe(0);
     expect(Object.keys(e).filter((k) => k.startsWith('composition.issuer.'))).toEqual([]);
   });
+});
+
+it('counts only newly confirmed external events and keeps repeats out of work and active days', () => {
+  let stats = emptyActorStats('alice');
+  for (const witnessClass of ['device_tier', 'actor_declared', 'hardware_rooted', 'relay_verified', 'forge_witnessed', 'chain_witnessed']) {
+    stats = applyActorStatsBump(stats, b({ witnessClass, relayAuthored: true, sourceVerified: true }), T0);
+  }
+  stats = applyActorStatsBump(stats, b({ witnessClass: 'chain_witnessed', sourceVerified: true }), T0);
+  // The chain observer can also report a refusal. Its class alone is insufficient.
+  stats = applyActorStatsBump(stats, b({ witnessClass: 'chain_witnessed', relayAuthored: true }), T0);
+  stats = applyActorStatsBump(stats, b({ witnessClass: 'forge_witnessed', relayAuthored: true,
+    sourceVerified: true, repeatedObservation: true, timestampMs: T0 + DAY }), T0 + DAY);
+  const v = assembleVocabulary({ ...base, nowMs: T0 + DAY, stats: coerceActorStats('alice', serializeActorStats(stats)) });
+  expect(v['continuity.chain_depth']).toBe(9);
+  expect(v['continuity.active_days']).toBe(1);
+  expect(v['continuity.active_days_30d']).toBe(1);
+  expect(v['work.total']).toBe(8);
+  expect(v['work.external_events']).toBe(2);
+  expect(v['work.external_events_30d']).toBe(2);
+  expect(assembleVocabulary({ ...base, nowMs: T0 + 31 * DAY, stats })['work.external_events_30d']).toBe(0);
 });

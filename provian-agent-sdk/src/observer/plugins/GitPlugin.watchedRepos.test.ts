@@ -9,7 +9,7 @@
  * would violate.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -56,10 +56,11 @@ describe('GitPlugin watched-repos publication', () => {
   });
 
   it('writes an EMPTY file when no repo is watched (hook must fire, not defer)', async () => {
-    // cwd outside any git repo so cwd-discovery finds nothing either.
-    process.chdir(tmp);
+    // TMPDIR itself can be inside a checkout. Use a filesystem root as the
+    // outside-repository cwd for discovery without changing where we write.
     const plugin = new GitPlugin([], watchedFile);
-    await plugin.init(fakeObserver());
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(path.parse(tmp).root);
+    try { await plugin.init(fakeObserver()); } finally { cwd.mockRestore(); }
     await plugin.start();
 
     expect(fs.existsSync(watchedFile)).toBe(true);

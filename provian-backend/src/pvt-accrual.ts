@@ -1960,7 +1960,11 @@ async function recordPEAccrualAttempt(
       // A sealed record-only PE is provenance, not rate/novelty authority.
       // This also protects durable callers for policy-defined record-only
       // actions; the derived outbox must not consume Redis economic counters.
-      redisCountersRequired: !policyRecordOnly && !cacheUnavailable,
+      // Keep a duplicate sighting in the device chain. A new envelope for a
+      // commit or device occurrence already claimed by this actor consumes no additional
+      // daily or action ordinal, either in this batch or in the cache mirror.
+      redisCountersRequired: !policyRecordOnly && !cacheUnavailable
+        && !(params.meter && (deviceOccurrenceDuplicate || crossWitnessDuplicate)),
     });
 
     // 2. Write pe_history document (with deduplication)
@@ -2078,7 +2082,15 @@ async function recordPEAccrualAttempt(
       economic_snapshot: economicSnapshot,
       durable_accrual_effect: params.meter ? undefined : durableEffect,
     };
+    // Count the occurrence once even if a stronger witness takes over its settlement.
+    // The relay resolves these claims before any counters move. Never trust an input flag.
+    const repeatedObservation = crossWitnessDuplicate || x402Duplicate || occurrenceDuplicate
+      || financialSettlementDuplicate || deviceOccurrenceDuplicate || completionDuplicate
+      || commitTakeover !== null || completionTakeover !== null;
     const statsBumpInput = {
+      ...(repeatedObservation ? { repeatedObservation: true } : {}),
+      ...(params.economicEvidenceState === 'verified' && !mintClaimUnverifiable && !x402Unverified
+        ? { sourceVerified: true } : {}),
       actorId: params.userId,
       peId: params.peId,
       actionType: params.actionType,

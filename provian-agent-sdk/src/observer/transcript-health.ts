@@ -7,6 +7,8 @@ export const TOOL_WITNESS_IDLE_MS = 7 * 24 * 60 * 60_000;
 
 export interface Recognition {
   formatSince?: number;
+  /** Last confirmed interruption and recovery. Stays local to this reader. */
+  lastGap?: { since: number; fresh: number; reason: 'recognition' | 'format' };
   notRunning: number;
   notRunningSince?: number;
   lastMiss?: number;
@@ -36,6 +38,8 @@ export function recorded(w: Recognition, start: number): void {
   w.lastRecorded = start;
   // An older response may have waited in a queue through a more recent failure.
   if (start <= (w.lastMiss ?? w.notRunningSince ?? 0)) return;
+  if (w.notRunningSince !== undefined)
+    w.lastGap = { since: w.notRunningSince, fresh: start, reason: 'recognition' };
   w.notRunning = 0;
   delete w.notRunningSince;
   delete w.lastMiss;

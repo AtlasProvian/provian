@@ -48,3 +48,24 @@ describe('the proxy records the host its request names', () => {
     expect(chatCoveredByTurns('claude', now - 1000, now + 1000, cliLedger.turns(), true)).toBe(false);
   });
 });
+
+it('uses the complete replay before the proxy journal short-circuits a known response', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-proxy-replay-'));
+  try {
+    const file = path.join(dir, 'ledger.json');
+    const now = Date.now();
+    function observe(responseId: string | null, id: string | null) {
+      const ledger = new TurnLedger(file);
+      const proxy = new ProgramProxyTurns(path.join(dir, 'journal.json'), () => ledger);
+      proxy.observe('fixture', { ...obs('sample'), responseId, toolCalls: [{ id, name: 'Read', input: {} }] },
+        { start: now, end: now + 1, witness: { type: 'observer_device', identity: 'device' }, digest: 'sha256:fixture' });
+      const pes = proxy.drain();
+      for (const pe of pes) proxy.commit(pe, false);
+      return pes.length;
+    }
+    expect(observe('resp', null)).toBe(1);
+    expect(observe('resp', 'call')).toBe(0);
+    expect(observe(null, 'call')).toBe(0);
+    expect(observe('next', 'new')).toBe(1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

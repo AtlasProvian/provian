@@ -425,6 +425,7 @@ export function recordTime(record: unknown): number | null {
   return null;
 }
 
+const TAIL_BYTES = 4096;
 export class ProviderSessionPlugin implements ObserverPlugin {
   readonly name = 'provider_sessions';
   private observer!: ProvianObserver;
@@ -866,10 +867,16 @@ export class ProviderSessionPlugin implements ObserverPlugin {
     }
     const readTo0 = fsState.readTo ?? fsState.cursor;
     if (st.dev !== fsState.dev || st.ino !== fsState.ino || st.size < readTo0 || (fsState.cursor > 0 && this.tailHash(file, fsState.cursor) !== fsState.tail)) {
-      // Rewritten, replaced or edited: nothing before where the lane had read to is read for a mint
-      // again, whatever its records' times say. The store is read on from there (or from its new end,
-      // when it is shorter); a response open in it is dropped.
-      const at = Math.min(readTo0, st.size);
+      // Only carry an exact, complete prefix across rotation. A matching
+      // tail alone cannot prove a position in a different file. Otherwise
+      // the replacement is history and observation resumes at its new end.
+      const intact = readTo0 > 0 && readTo0 === fsState.cursor && readTo0 <= TAIL_BYTES &&
+        readTo0 <= st.size && this.tailHash(file, readTo0) === fsState.tail;
+      // A cursor-only upgrade on the very same file retains the old
+      // boundary and normal time checks. Never carry it to another file.
+      const cursorOnly = fsState.readTo === undefined && fsState.seenMtimeMs === undefined &&
+        fsState.tail === '' && st.dev === fsState.dev && st.ino === fsState.ino && st.size >= readTo0;
+      const at = intact || cursorOnly ? readTo0 : st.size;
       Object.assign(fsState, { cursor: at, readTo: at, dev: st.dev, ino: st.ino, tail: this.tailHash(file, at) });
       delete fsState.refusedStarts; delete fsState.openRefusal;
       this.open.delete(source); this.waiting.delete(source); this.refusedAt.delete(source); this.readPos.delete(source);
@@ -1252,9 +1259,9 @@ export class ProviderSessionPlugin implements ObserverPlugin {
 
   private tailHash(file: string, upTo: number): string {
     if (upTo <= 0) return '';
-    const len = Math.min(4096, upTo); const b = Buffer.alloc(len);
+    const len = Math.min(TAIL_BYTES, upTo); const b = Buffer.alloc(len);
     const fd = fs.openSync(file, 'r');
-    try { fs.readSync(fd, b, 0, len, upTo - len); } finally { fs.closeSync(fd); }
+    try { if (fs.readSync(fd, b, 0, len, upTo - len) !== len) throw Error('Session changed during read'); } finally { fs.closeSync(fd); }
     return hash(b.toString('base64'));
   }
 
@@ -1430,12 +1437,17 @@ export class ProviderSessionPlugin implements ObserverPlugin {
     // under another name is the same response).
     const key = p.responseId ? `rs:${p.provider}:${p.responseId}` : `sc:${p.content.digest('hex')}`;
     const callIds = p.calls.map(c => c.id).filter((id): id is string => !!id);
+    const witness = this.observer.observerDeviceWitness();
+    const scope = witness?.identity ? hash(JSON.stringify(['session', witness.identity, source, p.format])) : null;
+    if (this.ledger().reconcileResponse(p.provider, p.responseId, callIds, p.calls.length, scope)) {
+      this.skippedClaimed++;
+      return;
+    }
     const claimKeys = responseClaimKeys(p.provider, p.responseId, callIds);
     if (!claimKeys.length) claimKeys.push(`f:${hash(key)}`);
     const turnId = computeTurnId(callIds, 'ps:' + hash(key)).slice(0, TURN_ID_MAX_CHARS);
     const markers = turnLineageMarkers(p.calls, p.cwd);
-    if (!this.ledger().claim(claimKeys, { turn_id: turnId, at: p.end, provider: p.provider, ...markers, ...(p.host ? { host: p.host } : {}) })) { this.skippedClaimed++; return; }
-    const witness = this.observer.observerDeviceWitness();
+    if (!this.ledger().claim(claimKeys, { turn_id: turnId, at: p.end, provider: p.provider, ...markers, ...(p.host ? { host: p.host } : {}) }, p.calls.length, scope)) { this.skippedClaimed++; return; }
     let origins: NonNullable<PluginPE['input_origins']> = [];
     for (const c of p.calls) origins = mergeInputOrigins(origins, toolInputOriginDrafts(c.name, c.input).map(d => stampWitness(d, witness))) ?? [];
     const usage = modelUsage(p.model ? [p.model] : [], p.input, p.output);

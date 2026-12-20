@@ -19,6 +19,7 @@ jest.mock('../../cache', () => ({
 import type { Firestore } from 'firebase-admin/firestore';
 import { createFakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 import { commitMeterBatch } from './meter-commit';
+import { METER_BATCHES_COLLECTION } from './meter-store';
 import type { MeterActOutcome } from './meter-seal';
 import { ACTOR_STATS_COLLECTION, coerceActorStats, type ActorStatsBump } from '../pvt/actor-stats';
 import { ACTOR_METER_TOTALS_COLLECTION } from './actor-meter-totals';
@@ -93,4 +94,22 @@ describe('commitMeterBatch — continuity is not work (call site)', () => {
     const human = fake.store.get(`${ACTOR_METER_TOTALS_COLLECTION}/human_h`) as Record<string, unknown> | undefined;
     expect(human?.beneficiary_acts_by_agent).toEqual({ agent_m: 1 });
   });
+});
+
+it('keeps the full batch while excluding a repeated observation from model receipts and work', async () => {
+  const db = createFakeFirestore();
+  const types = ['coding_session', 'coding_session'];
+  const batch = buildBatch({ device_id: 'dev_m', seq: 1, prev_batch_hash: METER_GENESIS_PREV_HASH, created_at_ms: T0, pes: chain('dev_m', types) });
+  const batchHash = batchHashOf(batch);
+  await commitMeterBatch(db as unknown as Firestore, {
+    batch, batchHash, actorId: 'agent_m', expectedTip: null, acceptedAtMs: T0 + 10,
+    modelUsageActs: batch.acts.map(a => ({pe_id: a.pe_id, ts: T0, action_type: 'coding_session',
+      models: ['fixture'], input_tokens: 3, output_tokens: 1})),
+    acts: [priced(0, 'coding_session', 'eligible'), priced(1, 'coding_session', 'corroborated_duplicate')],
+  });
+  const stored = db.store.get(`${METER_BATCHES_COLLECTION}/${batchHash}`) as Record<string, unknown>;
+  expect(stored.act_leaves).toHaveLength(2);
+  expect(stored.model_usage_acts).toMatchObject([{ pe_id: batch.acts[0].pe_id }]);
+  const stats = coerceActorStats('agent_m', db.store.get(`${ACTOR_STATS_COLLECTION}/agent_m`));
+  expect([stats.pe_count, stats.continuity_records]).toEqual([1, 1]);
 });

@@ -676,6 +676,7 @@ export function applyMeterBatchEffects(
   txn: Transaction,
   plan: MeterBatchEffectsPlan,
   state: Map<string, Record<string, unknown> | undefined>,
+  repeatedPeIds: ReadonlySet<string> = new Set(),
 ): { networkCountable: Map<string, boolean> } {
   const dirty = new Map<string, DocumentReference>();
   const networkCountable = new Map<string, boolean>();
@@ -695,7 +696,7 @@ export function applyMeterBatchEffects(
         ...(prior ?? {}),
         pe_count: numberOrZero(prior?.pe_count) + 1,
         pvt_earned: numberOrZero(prior?.pvt_earned) + payload.agentPvt,
-        ...nextWalletWeeklyCounter(prior, payload.timestampMs),
+        ...(repeatedPeIds.has(payload.peId) ? {} : nextWalletWeeklyCounter(prior, payload.timestampMs)),
       });
     }
     if (refs.humanWallet) {
@@ -717,7 +718,7 @@ export function applyMeterBatchEffects(
         totalEstimatedPVT: numberOrZero(prior?.totalEstimatedPVT) + payload.estimatedPvt,
       });
     }
-    if (refs.streakAgent) {
+    if (refs.streakAgent && !repeatedPeIds.has(payload.peId)) {
       const prior = get(refs.streakAgent);
       if (prior !== undefined && prior.platform !== 'test') {
         const today = new Date(payload.timestampMs).toISOString().slice(0, 10);

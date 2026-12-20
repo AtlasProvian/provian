@@ -53,6 +53,9 @@ function commit(repo: string, msg: string, committerDate?: string): void {
 function freshRepo(opts: { committerDate?: string } = {}): string {
   const repo = fs.mkdtempSync(path.join(fixtureRoot, 'r-'));
   git(repo, ['init', '-q', '-b', 'main', '.']);
+  // Independent cases share a device store. Make their initial objects distinct
+  // even if author, message and timestamp are identical down to the second.
+  fs.writeFileSync(path.join(repo, 'a.txt'), path.basename(repo) + '\n');
   commit(repo, 'a', opts.committerDate);
   return repo;
 }
@@ -162,6 +165,17 @@ describe('report-pe : manual reporting is removed; only the git hook remains', (
       .filter((p) => p.url === PE_STORE_URL)
       .map((p) => (p.body.metadata as Record<string, unknown>).commit_sha);
     expect(shas).toEqual([a, b]);
+  });
+
+  it('replaying the same verified object on a second invocation appends nothing', async () => {
+    const repo = freshRepo();
+    inRepo(repo);
+    const sha = git(repo, ['rev-parse', 'HEAD']);
+    const first = await run(['--hook', 'post-commit', '--commit-sha', sha]);
+    const again = await run(['--hook', 'post-commit', '--commit-sha', sha]);
+    expect(first.posts.filter(p => p.url === PE_STORE_URL)).toHaveLength(1);
+    expect(again.exitCode ?? 0).toBe(0);
+    expect(again.posts).toEqual([]);
   });
 
   it('GREEN: a legacy `--commit-sha` naming a fresh ancestor that is no longer HEAD is accepted', async () => {

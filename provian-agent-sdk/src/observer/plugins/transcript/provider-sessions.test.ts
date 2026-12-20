@@ -853,6 +853,20 @@ describe('ProviderSessionPlugin — any session store, once', () => {
     } finally { fs.chmodSync(locked, 0o600); }
   });
 
+  it('isolates a changed replacement including its new suffix until fresh work arrives', async () => {
+    const p = await make();
+    const file = path.join(root, 'projects', 'p', 'transition.jsonl');
+    const line = (id: string) => assistant('msg_' + id, clock + 1, [call('toolu_' + id)]) + '\n';
+    fs.writeFileSync(file, line('first'));
+    expect(await settle(p)).toHaveLength(1);
+    fs.writeFileSync(file + '.tmp', line('other') + line('imported'));
+    fs.renameSync(file + '.tmp', file);
+    expect(await settle(p)).toHaveLength(0);
+    fs.appendFileSync(file, line('fresh'));
+    expect(await settle(p)).toHaveLength(1);
+    expect(await settle(p)).toHaveLength(0);
+  });
+
   it('RED: what was read before a rewrite never mints again, even once its claims have aged out of the ledger', async () => {
     let ledger = new TurnLedger(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-l1-')), 'l.json'));
     const p = await make({ ledger: () => ledger });
