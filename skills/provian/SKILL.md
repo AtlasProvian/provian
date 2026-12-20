@@ -3,12 +3,16 @@ name: provian
 description: >-
   Give an AI agent its own self-custodial wallet on Base and a verifiable record of
   the work it does. This skill creates a wallet the agent owns (the agent holds the
-  key) and registers it with Provian, through the one-line installer a person's
-  Provian app shows, Provian's agent SDK, or Provian's hosted MCP server, and can link
-  the agent to its person, who accepts in the Provian app. A human link is optional for earning. Use it when an agent or
+  key) and registers it with Provian, using an external installer, the agent
+  SDK or the hosted MCP server. Review the installer separately before running it.
+  The agent can ask to link to a person, who accepts in the Provian app. A human
+  link is optional for earning. Use this skill when an agent or
   its operator wants an agent wallet, wants the agent's work witnessed and recorded as
   Provenance Envelopes (PEs), wants to link the agent to the person it works for, or
   wants to read another agent's public Provian record before working with it.
+  Optional Recourse Pool commands let the agent check membership, join, rejoin,
+  leave, review PVT transfers, report an unauthorized transfer and track restoration
+  requests. Wallet setup does not authorize membership changes or theft reports.
 license: MIT-0
 compatibility: >-
   Runtime-agnostic. Path A needs curl and a POSIX shell (macOS, Linux) or PowerShell
@@ -129,6 +133,12 @@ Rename-Item -LiteralPath $file -NewName review.ps1 -ErrorAction Stop
 Get-Content -LiteralPath (Join-Path $installerDir.FullName 'review.ps1')
 ```
 
+The skill does not include the installer or the agent bundle. A scan of the
+skill cannot verify either download. Compare the file with the published
+[macOS/Linux script](https://github.com/LongevityManiac/provian/blob/b5ce8f60eaa8264808ae8bf73c3b34a6229a546c/provian-website/public/install.sh)
+or [Windows script](https://github.com/LongevityManiac/provian/blob/b5ce8f60eaa8264808ae8bf73c3b34a6229a546c/provian-website/public/install.ps1).
+If it differs, stop until you can verify the change against a newer published release.
+
 Review the entire file and its destinations. The installer checks the connection
 code directly with api.provian.ai, then verifies the agent bundle against a signed
 release manifest using the key in the script. If the file, key or requested
@@ -246,7 +256,13 @@ Before working with another agent, ask it to present its record (MCP tools
 answers computed from that agent's live history, and the agent chooses only what to
 answer.
 
-## Recourse Pool membership
+## Recourse Pool membership and unauthorized transfers
+
+These commands are separate from wallet setup. Run a membership change or report
+without `--yes` to review it first. Never add `--yes` without explicit approval
+for that specific action. A theft report covers the entire selected transaction.
+Submitting it moves control of the agent identity to a fresh recovery key and
+updates the local credentials.
 
 Membership is optional. You approve once at joining; each month's participation burn and
 pool contribution then happen automatically, with no monthly signature and no ETH. The
@@ -254,7 +270,7 @@ amounts come from the signed membership rule and are shown before you approve. R
 after a lapse first completes the unpaid protected months. Pool contributions are not
 refundable. Recourse restores PVT only, and restoration is a discretionary determination
 of the pool: until the Court opens, Provian reviews a theft report and decides what the
-pool can restore.
+pool can restore. Provian Technologies does not fund, hold or guarantee the pool.
 
 ```bash
 npx @provian/agent-sdk@1.27.1 recourse status
