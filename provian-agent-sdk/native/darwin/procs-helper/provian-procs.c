@@ -3,7 +3,8 @@
  *
  * The observer starts it once and asks it questions on stdin, one line each; it answers each
  * with one JSON line on stdout. It never starts another program, opens no window and holds no
- * network connection. It reads only what `ps` and `lsof` would show the same user.
+ * network connection. For the Codex desktop images only, it also checks the
+ * running code's signing identity locally through Security.framework.
  *
  *   P <id> <gen> [<pid> ...] the process table: pid, ppid, pgid, uid, start time, `ps` comm, executable
  *                            path, argv. Sent whole ("full") unless the caller holds generation
@@ -17,6 +18,8 @@
  *
  * It exits when stdin closes (the observer went away).
  */
+#include <CoreFoundation/CoreFoundation.h>
+#include <Security/Security.h>
 #include <errno.h>
 #include <libproc.h>
 #include <mach/mach_time.h>
@@ -127,6 +130,42 @@ static int by_pid(const void *a, const void *b) {
   return (x > y) - (x < y);
 }
 
+/* Check the live guest, never a name supplied by the process or an app's outer signature.
+ * Only these images need Security.framework work. Use the existing process cache, with no
+ * codesign subprocess, trust UI, or network lookup. */
+static int ends_with(const char *path, const char *suffix) {
+  size_t n = strlen(path), m = strlen(suffix);
+  return n >= m && memcmp(path + n - m, suffix, m) == 0;
+}
+
+static const char *codex_identity(pid_t pid, const char *path) {
+  const int app = ends_with(path, "/Codex.app/Contents/MacOS/Codex");
+  if (!app && !ends_with(path, "/Codex.app/Contents/Resources/codex") &&
+      !ends_with(path, "/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex") &&
+      !ends_with(path, "/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")) return NULL;
+  CFStringRef rule = app
+    ? CFSTR("anchor apple generic and certificate leaf[subject.OU] = \"2DC432GLL2\" and identifier \"com.openai.codex\"")
+    : CFSTR("anchor apple generic and certificate leaf[subject.OU] = \"2DC432GLL2\" and identifier \"codex\"");
+  CFNumberRef number = CFNumberCreate(NULL, kCFNumberIntType, &pid);
+  if (!number) return NULL;
+  const void *keys[] = { kSecGuestAttributePid }, *values[] = { number };
+  CFDictionaryRef attrs = CFDictionaryCreate(NULL, keys, values, 1,
+      &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  SecRequirementRef requirement = NULL;
+  SecCodeRef code = NULL;
+  char current[PROC_PIDPATHINFO_MAXSIZE];
+  int valid = attrs &&
+    SecRequirementCreateWithString(rule, kSecCSDefaultFlags, &requirement) == errSecSuccess &&
+    SecCodeCopyGuestWithAttributes(NULL, attrs, kSecCSDefaultFlags, &code) == errSecSuccess &&
+    SecCodeCheckValidity(code, kSecCSDefaultFlags, requirement) == errSecSuccess &&
+    proc_pidpath(pid, current, sizeof current) > 0 && strcmp(path, current) == 0;
+  if (code) CFRelease(code);
+  if (requirement) CFRelease(requirement);
+  if (attrs) CFRelease(attrs);
+  CFRelease(number);
+  return valid ? (app ? "com.openai.codex" : "codex") : NULL;
+}
+
 static void build(buf_t *b, struct kinfo_proc *k) {
   pid_t pid = k->kp_proc.p_pid;
   char path[PROC_PIDPATHINFO_MAXSIZE];
@@ -150,6 +189,12 @@ static void build(buf_t *b, struct kinfo_proc *k) {
   if (needs_vis(cs, cn)) { bput(b, ",\"vcomm\":", 9); bvstr(b, cs, cn); }
   bput(b, ",\"path\":", 8);
   if (plen > 0) bstr(b, path, (size_t)plen); else bput(b, "null", 4);
+  const char *identity = plen > 0 && !zombie ? codex_identity(pid, path) : NULL;
+  if (identity) {
+    const char *field = ",\"codexIdentity\":";
+    bput(b, field, strlen(field));
+    bstr(b, identity, strlen(identity));
+  }
   /* What ps shows for arguments it cannot read: the process's name in parentheses. */
   char shown[64];
   if (nw < 0) {

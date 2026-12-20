@@ -50,7 +50,7 @@ export const KNOWN_AI_TOOLS: readonly AiToolIdentity[] = [
     installDirs: ['/.local/share/claude/versions/', '/.claude/local/', '/application support/claude/claude-code/', '/appdata/roaming/claude/claude-code/', '/anthropic.claude-code-', ...brew('claude-code')],
     packages: ['/node_modules/@anthropic-ai/claude-code/'] },
   { tool: 'codex', stores: ['codex'], executables: ['codex'],
-    installDirs: ['/codex.app/contents/', '/.cargo/bin/', '/openai.chatgpt-', ...brew('codex')],
+    installDirs: ['/.cargo/bin/', '/openai.chatgpt-', ...brew('codex')],
     packages: ['/node_modules/@openai/codex/', '/node_modules/@openai/codex-'] },
   { tool: 'openclaw', stores: ['openclaw'], executables: ['openclaw', 'openclaw-gateway'], installDirs: brew('openclaw'), packages: ['/node_modules/openclaw/'] },
   { tool: 'gemini', stores: ['gemini'], executables: ['gemini'], installDirs: brew('gemini-cli'), packages: ['/node_modules/@google/gemini-cli/'] },
@@ -75,6 +75,8 @@ export const KNOWN_AI_TOOLS: readonly AiToolIdentity[] = [
 /** The process fields the identity reads (a `RunningProcess`). Only `realExe` names the executable. */
 export interface ToolProcess {
   readonly realExe?: string;
+  /** macOS only, from the native process reader after checking the live code signature. */
+  readonly codexIdentity?: 'codex' | 'com.openai.codex';
   readonly argv: readonly string[];
 }
 
@@ -168,6 +170,16 @@ export function processAiTool(
   versionCopy: (realExe: string) => boolean = isClaudeVersionCopy,
 ): string | null {
   if (!p.realExe) return null;
+  // ChatGPT itself is not evidence of local Codex work. Require the signed process
+  // and its exact bundle-relative path. Never trust an argv word or a bundle name.
+  if (p.codexIdentity && tools.some(t => t.tool === 'codex')) {
+    if (p.codexIdentity === 'codex' && (
+      p.realExe.endsWith('/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex')
+      || p.realExe.endsWith('/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex')
+      || p.realExe.endsWith('/Codex.app/Contents/Resources/codex')
+    )) return 'codex';
+    if (p.codexIdentity === 'com.openai.codex' && p.realExe.endsWith('/Codex.app/Contents/MacOS/Codex')) return 'codex';
+  }
   const exe = normPath(p.realExe);
   const base = baseName(p.realExe);
   if (CLAUDE_WINDOWS_COPY.test(p.realExe) && tools.some((t) => t.tool === 'claude') && versionCopy(p.realExe)) return 'claude';

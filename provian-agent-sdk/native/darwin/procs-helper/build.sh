@@ -4,5 +4,5 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT="${1:-$(mktemp -d)/provian-procs}"
-clang -O2 -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -o "$OUT" provian-procs.c
+clang -O2 -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -o "$OUT" provian-procs.c -framework Security -framework CoreFoundation
 node ../../../scripts/embed-procs-helper.mjs "$OUT" provian-procs.c ../../../src/observer/procs-helper-darwin.generated.ts
