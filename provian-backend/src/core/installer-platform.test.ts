@@ -233,7 +233,9 @@ describe('a system without curl is told exactly what to install (sh)', () => {
     const sh = buildStaticInstallSh();
     const check = sh.indexOf('if ! command -v curl >/dev/null 2>&1; then');
     expect(check).toBeGreaterThan(0);
-    expect(check).toBeLessThan(sh.indexOf('$(curl '));
+    const firstRequest = sh.indexOf('CODE_CHECK=$(printf');
+    expect(firstRequest).toBeGreaterThan(check);
+    expect(sh.indexOf('| curl -q ')).toBeGreaterThan(firstRequest);
     expect(check).toBeLessThan(sh.indexOf('if ! curl '));
   });
 });

@@ -6,10 +6,9 @@
  * HEAD /v1/bootstrap/agent answered by Express from the GET handler (headers only)
  * GET /v1/bootstrap/agent/code header `x-provian-token`: the check a new install runs before it writes
  *
- * The app shows one line — `curl -sSL -H 'x-provian-token: …'
- * "…/v1/bootstrap/agent" | sh` (PowerShell: `irm -Headers @{…} … | iex`) — and
- * this returns the POSIX-sh script (see core/agent-bootstrap-script) with the
- * connection token baked in.
+ * The app uses the public static installers. A legacy client requesting a
+ * personalized script here must keep the connection code in a header, refuse
+ * redirects and protect the returned script because it includes the code.
  *
  * WHY GET IS CANONICAL: an HTTP/1.1 POST with no body and no Content-Length
  * never reaches Cloud Run — Google Front End answers it 411 Length Required

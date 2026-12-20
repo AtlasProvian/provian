@@ -60,6 +60,10 @@ serve() {
 }
 case "$*" in
   *${codeCheckRoute}*)
+    if [ -n "$RIG_EXPECTED_CODE" ]; then
+      IFS= read -r header || exit 22
+      [ "$header" = "x-provian-token: $RIG_EXPECTED_CODE" ] || exit 22
+    fi
     if [ "$RIG_CODE_STATUS" = unreachable ]; then printf '000'; exit 7; fi
     printf '%s' "$RIG_CODE_STATUS"
     exit 0

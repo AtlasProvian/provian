@@ -166,6 +166,7 @@ function runInRig(
         RIG_MANIFEST: MANIFEST,
         RIG_REAL_NODE: process.execPath,
         RIG_CODE_STATUS: codeStatus,
+        RIG_EXPECTED_CODE: script.match(/^CONNECTION_TOKEN='([^']+)'/m)?.[1] ?? '',
       },
     });
     return {
@@ -337,6 +338,7 @@ describe.each(SHELLS)('the served install script under %s', (shell) => {
     ['the relay cannot be reached', 'unreachable'],
     ['the relay cannot read the code', '503'],
     ['the relay answers something unexpected', '500'],
+    ...['301', '302', '303', '307', '308'].map(status => ['the relay redirects with ' + status, status]),
   ])('when %s, it stops with a retry message, not a fresh-code one, and leaves nothing', async (_label, status) => {
     const run = runInRig(await servedScript(LIVE), status, { shell });
     expectRefusedClean(run);
@@ -387,11 +389,20 @@ describe('the check comes first, and the code stays out of the URL', () => {
     for (const file of AGENT_WALLET_STATE_FILES) expect(ps).toContain(`'${file}'`);
   });
 
-  it('the code rides the header, never the check URL', async () => {
+  it('PowerShell refuses redirects on the code check before processing the response', () => {
+    const check = buildAgentBootstrapPowershell(params).split('\n').find(line => line.includes(AGENT_BOOTSTRAP_CODE_CHECK_ROUTE));
+    expect(check).toContain('-MaximumRedirection 0 -ErrorAction Stop');
+    expect(check).toContain("'x-provian-token' = $ConnectionToken");
+  });
+
+  it('the code rides the header via stdin, never the check URL or curl arguments', async () => {
     const run = runInRig(await servedScript(LIVE), '200', { runtimeOnMachine: true });
     const call = run.curlCalls[0];
     expect(call).toContain(AGENT_BOOTSTRAP_CODE_CHECK_ROUTE);
-    expect(call).toContain(`x-provian-token: ${LIVE}`);
+    expect(call).toMatch(/^-q .*--no-location --max-redirs 0 /);
+    expect(call).toContain('-H @-');
+    expect(call).not.toContain(LIVE);
+    expect(run.status).toBe(0);
     expect(call.slice(call.lastIndexOf(' '))).toContain(AGENT_BOOTSTRAP_CODE_CHECK_ROUTE);
     expect(call.slice(call.lastIndexOf(' '))).not.toContain(LIVE);
   });
@@ -535,12 +546,26 @@ describe('the sh check, run for real with curl', () => {
     expect(run.output).toContain(PAST_THE_CHECK);
   }, 30_000);
 
-  it('a redirect is followed, as the install line follows it', async () => {
-    const moved = express();
-    moved.get(AGENT_BOOTSTRAP_CODE_CHECK_ROUTE, (_req, res) => { res.redirect(307, '/moved'); });
-    moved.get('/moved', (_req, res) => { res.status(200).json({ status: 'live' }); });
-    const run = await runCheckWithCurl(LIVE, moved);
-    expect(run.output).toContain(PAST_THE_CHECK);
+  it.each([301, 302, 303, 307, 308])('a %i cannot forward the code or continue setup', async (status) => {
+    const target = express();
+    let received = 0;
+    target.get('/moved', (_req, res) => { received++; res.status(200).json({ status: 'live' }); });
+    await onRealPort(target, async (other) => {
+      const moved = express();
+      let checked = false;
+      moved.get(AGENT_BOOTSTRAP_CODE_CHECK_ROUTE, (req, res) => {
+        checked = req.get('x-provian-token') === LIVE;
+        res.redirect(status, other + '/moved');
+      });
+      const run = await runCheckWithCurl(LIVE, moved);
+      expect(checked).toBe(true);
+      expect(received).toBe(0);
+      expect(run.status).toBe(1);
+      expect(run.home).toEqual([]);
+      expect(run.output).toContain(CODE_CHECK_UNAVAILABLE_LINE);
+      expect(run.output).not.toContain(PAST_THE_CHECK);
+      expect(run.output.join(' ')).not.toContain(LIVE);
+    }, '127.0.0.1');
   }, 30_000);
 
   it('the rate limit says to try later', async () => {

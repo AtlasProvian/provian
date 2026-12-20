@@ -117,12 +117,12 @@ if ($Mode -eq 'agent') {
     $codeCheck = 0
     foreach ($attempt in 1..3) {
       try {
-        $codeCheck = [int](Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Headers @{ 'x-provian-token' = $ConnectionToken } -Uri "$RelayUrl/v1/bootstrap/agent/code").StatusCode
+        $codeCheck = [int](Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -ErrorAction Stop -TimeoutSec 30 -Headers @{ 'x-provian-token' = $ConnectionToken } -Uri "$RelayUrl/v1/bootstrap/agent/code").StatusCode
       } catch {
         $codeCheck = 0
         if ($_.Exception.Response) { $codeCheck = [int]$_.Exception.Response.StatusCode }
       }
-      if (@(200, 404, 409, 410) -contains $codeCheck) { break }
+      if ((@(200, 404, 409, 410) -contains $codeCheck) -or ($codeCheck -ge 300 -and $codeCheck -lt 400)) { break }
       if ($attempt -lt 3) { Start-Sleep -Seconds $attempt }
     }
     if (@(404, 409, 410) -contains $codeCheck) {

@@ -99,29 +99,48 @@ no npm package and prints no key. The observer runs persistently in the backgrou
 and records work through the configured witness lane; registration also installs
 a git post-commit hook. Confirm that setup is within your owner's request before running it.
 
-The installer is a static file on provian.ai, the same for everyone, so download it, read
-it, then run it. It reads the code from `PROVIAN_CONNECTION_TOKEN` in your environment,
-never the command line or a URL, and it runs Provian's bundle only after the release
-manifest's Ed25519 signature checks out against the key written into the installer.
+Download the public script first. It needs no connection code or private header.
+Use a new private directory. Stop on an error, a redirect or any response other
+than HTTP 200. Never pipe a download into a shell.
 
-macOS / Linux:
+macOS / Linux, in a POSIX shell:
 
 ```sh
 umask 077
-curl -fsSL -o provian-install.sh https://provian.ai/install.sh
-cat provian-install.sh     # read what it does before running it
-sh provian-install.sh      # PROVIAN_CONNECTION_TOKEN is already in your environment
-rm -f provian-install.sh
+installer_dir=$(mktemp -d "${TMPDIR:-/tmp}/provian.XXXXXXXX") &&
+  status=$(unset PROVIAN_CONNECTION_TOKEN
+    curl -q -fsS --no-location --max-redirs 0 --proto '=https' \
+      -o "$installer_dir/install.sh" -w '%{http_code}' https://provian.ai/install.sh) &&
+  [ "$status" = 200 ] &&
+  mv "$installer_dir/install.sh" "$installer_dir/review.sh" &&
+  cat "$installer_dir/review.sh"
 ```
 
 Windows (PowerShell):
 
 ```powershell
-Invoke-RestMethod -Uri 'https://provian.ai/install.ps1' -OutFile provian-install.ps1
-Get-Content provian-install.ps1    # read what it does before running it
-& .\provian-install.ps1    # execute the local file only after reviewing it
-Remove-Item provian-install.ps1
+$installerDir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())) -ErrorAction Stop
+$file = Join-Path $installerDir.FullName 'install.ps1'
+try {
+  $response = Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -ErrorAction Stop -Uri 'https://provian.ai/install.ps1' -OutFile $file -PassThru
+} catch { throw 'Installer download refused' }
+if ($response.StatusCode -ne 200) { throw 'Installer download refused' }
+Rename-Item -LiteralPath $file -NewName review.ps1 -ErrorAction Stop
+Get-Content -LiteralPath (Join-Path $installerDir.FullName 'review.ps1')
 ```
+
+Review the entire file and its destinations. The installer checks the connection
+code directly with api.provian.ai, then verifies the agent bundle against a signed
+release manifest using the key in the script. If the file, key or requested
+access is unexpected, stop. Only after review and approval, supply
+`PROVIAN_CONNECTION_TOKEN` through the environment and run the same local file
+in the same shell. Keep the code out of arguments, URLs, chat and logs.
+
+- macOS / Linux: `sh "$installer_dir/review.sh"`
+- Windows: `& (Join-Path $installerDir.FullName 'review.ps1')`
+
+Remove the temporary installer after use. For a new install, repeat the download
+and review. Never reuse a personalized script or a previously spent code.
 
 This is the same install as the one-line command the Connect screen shows. When it
 finishes it prints what earns. After it, you act through
@@ -131,18 +150,19 @@ your own key).
 ## Path B: the SDK
 
 The same setup as Path A (wallet, recovery copy, device, observer, Commons, link
-request), run through Provian's agent SDK from npm. With your connection code in
-`PROVIAN_CONNECTION_TOKEN` in your environment:
+request), run through Provian's agent SDK from npm. Review the exact published
+package and its integrity before proceeding. Prefer the hidden prompt so the
+installer does not need the connection code while retrieving the package.
 
 ```sh
 npx @provian/agent-sdk@1.27.1 onboard
 ```
 
-The command pins an exact package version.
-
-Without the variable it asks for the code with hidden input. Do not pass the code with
-`--token`: a command-line argument is visible to other users of the machine while it
-runs. Add `--json --yes` for one JSON report on stdout with no prompts.
+For noninteractive setup, use a private environment to supply
+`PROVIAN_CONNECTION_TOKEN` and add `--json --yes` after `onboard`. Never pass
+the code as an argument. For updates, check the publisher, release notes and
+registry integrity for the proposed version. Review and approve it before
+changing the exact version above. Do not substitute a moving tag or range.
 
 ## Path C: the hosted MCP server (no shell)
 

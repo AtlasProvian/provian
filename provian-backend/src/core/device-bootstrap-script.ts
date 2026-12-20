@@ -13,11 +13,11 @@
  * $env:PROVIAN_SETUP_TOKEN='<hex>'; irm https://provian.ai/install.ps1 | iex
  *
  * Those run the website's static installer (core/static-installer). The relay's own lines keep
- * working and serve the script below:
- * curl -sSL -H 'x-provian-token: <hex>' "https://api.provian.ai/v1/bootstrap/device" | sh
- * irm -Headers @{'x-provian-token'='<hex>';'x-provian-platform'='windows'} "https://api.provian.ai/v1/bootstrap/device" | iex
+ * working.
+ * Legacy clients must disable redirects when requesting a personalized script
+ * and keep its token header out of argv.
  *
- * Both relay lines hit GET /v1/bootstrap/device (item 9: GET is canonical — a body-less
+ * The legacy endpoint uses GET /v1/bootstrap/device (a body-less
  * POST with no Content-Length is refused 411 by Google Front End before it
  * reaches Cloud Run; POST with a header or a {"token" "…"} body is still served).
  * The token rides the x-provian-token HEADER — never the URL; the header dodges agent-shell quote

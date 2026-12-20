@@ -13,10 +13,10 @@
  * Those run the static installer the website serves (core/static-installer, built from this
  * repository), which carries the release-signing key itself. The relay's own install lines keep
  * working and serve a script built by the same code, checking the same signature:
- * curl -sSL -H 'x-provian-token: PROV-XXXX-XXXX' "https://api.provian.ai/v1/bootstrap/agent" | sh
- * irm -Headers @{'x-provian-token'='PROV-XXXX-XXXX';'x-provian-platform'='windows'} "https://api.provian.ai/v1/bootstrap/agent" | iex
+ * Use the public installers above for new connections. Legacy clients that request
+ * a personalized script must disable redirects and keep the header out of argv.
  *
- * Both relay lines are a GET of /v1/bootstrap/agent (item 9: a body-less POST with no
+ * The legacy endpoint uses GET /v1/bootstrap/agent (a body-less POST with no
  * Content-Length is refused 411 by Google Front End before it reaches Cloud Run,
  * so GET is canonical; POST with the header or a {"token" "…"} body is still
  * served). The token rides the x-provian-token HEADER — never the URL; the
@@ -236,13 +236,15 @@ export function egressAllowPs(relayHost: string): string {
  * expired, and only request-link, which knows the wallet asking, can rule on a resume.
  * The body goes to stdout and the status is read off its end, because `-o /dev/null` cannot
  * retry: on Linux curl fails truncating /dev/null, exits 23, and never sends the second request.
+ * Disable curl configuration before any other option. The custom header must never
+ * follow a redirect or appear in the process list. Only a direct 200 can proceed.
  * Expects `say`, RELAY_URL and CONNECTION_TOKEN to be defined.
  */
 export function agentCodeCheckSh(relayHost: string): string {
   const noWalletHere = AGENT_WALLET_STATE_FILES.map((f) => `[ ! -f "\${HOME}/.provian/${f}" ]`).join(' && ');
   const deadCode = DEAD_CODE_LINES.map((l) => `        say ${shQuote(l)}`).join('\n');
   return `if ${noWalletHere}; then
-  CODE_CHECK=$(curl -sL -w '%{http_code}' --max-time 30 --retry 2 -H "x-provian-token: $CONNECTION_TOKEN" "$RELAY_URL${AGENT_BOOTSTRAP_CODE_CHECK_ROUTE}" 2>/dev/null) || CODE_CHECK=000
+  CODE_CHECK=$(printf 'x-provian-token: %s\\n' "$CONNECTION_TOKEN" | curl -q -s --no-location --max-redirs 0 -w '%{http_code}' --max-time 30 --retry 2 -H @- "$RELAY_URL${AGENT_BOOTSTRAP_CODE_CHECK_ROUTE}" 2>/dev/null) || CODE_CHECK=000
   CODE_CHECK=\${CODE_CHECK##*[!0-9]}
   case "$CODE_CHECK" in
     200) ;;
@@ -271,12 +273,12 @@ export function agentCodeCheckPs(relayHost: string): string {
   $codeCheck = 0
   foreach ($attempt in 1..3) {
     try {
-      $codeCheck = [int](Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Headers @{ 'x-provian-token' = $ConnectionToken } -Uri "$RelayUrl${AGENT_BOOTSTRAP_CODE_CHECK_ROUTE}").StatusCode
+      $codeCheck = [int](Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -ErrorAction Stop -TimeoutSec 30 -Headers @{ 'x-provian-token' = $ConnectionToken } -Uri "$RelayUrl${AGENT_BOOTSTRAP_CODE_CHECK_ROUTE}").StatusCode
     } catch {
       $codeCheck = 0
       if ($_.Exception.Response) { $codeCheck = [int]$_.Exception.Response.StatusCode }
     }
-    if (@(200, 404, 409, 410) -contains $codeCheck) { break }
+    if ((@(200, 404, 409, 410) -contains $codeCheck) -or ($codeCheck -ge 300 -and $codeCheck -lt 400)) { break }
     if ($attempt -lt 3) { Start-Sleep -Seconds $attempt }
   }
   if (@(404, 409, 410) -contains $codeCheck) {
