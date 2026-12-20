@@ -75,7 +75,7 @@ export interface DaemonStep {
   readonly n: string
   readonly title: string
   readonly body: string
-  readonly cmd: string | null
+  readonly guide: string | null
 }
 
 export const DAEMON_SETUP_SECTION = {
@@ -88,14 +88,14 @@ export const DAEMON_STEPS: readonly DaemonStep[] = [
   {
     n: '01',
     title: 'Confirm the code on your phone',
-    body: 'On your phone, open Earn and choose Your computer. Open provian.ai/pair on the computer, then scan its QR code or enter its code on the phone and confirm. For a computer without a browser, copy the setup command from the phone.',
-    cmd: null,
+    body: 'On your phone, open Earn and choose Your computer. Open provian.ai/pair on the computer, then scan its QR code or enter its code on the phone and confirm. If the computer has no browser, find the setup token on your phone.',
+    guide: null,
   },
   {
     n: '02',
-    title: 'Run the setup command on your computer',
-    body: 'Copy the setup command from the pairing page and run it in Terminal on macOS or Linux, or PowerShell on Windows. The command starts the observer, and both screens show when the computer is connected. After your first proof arrives, open Earn to see it.',
-    cmd: 'curl -fsSL https://provian.ai/install.sh | PROVIAN_SETUP_TOKEN=… sh',
+    title: 'Review the installer before you run it',
+    body: 'Download the installer and read the whole file. Run that same local copy. At the hidden prompt, enter only the value after PROVIAN_SETUP_TOKEN= in the pairing command. Leave out any quotes. This is different from the short pairing code or an agent connection code. Keep the full command out of your terminal and chat. Both screens show when the observer connects. Look for your first proof in Earn.',
+    guide: 'Installer steps for macOS, Linux and Windows →',
   },
 ]
 
@@ -130,9 +130,9 @@ export const DAEMON_BETA = {
   eyebrow: 'Help',
   heading: 'Need a hand?',
   body: {
-    before: 'If the',
-    code: 'curl … | sh',
-    after: 'line gives you any trouble, or you are on Windows and want help with the PowerShell line, email us and we will help you set it up.',
+    before: 'If you need help running',
+    code: 'review.sh',
+    after: 'or the reviewed PowerShell file, email us. Leave out the command and your private code.',
   } as InlineCodeSentence,
   mailtoHref: 'mailto:hello@provian.ai?subject=Daemon%20setup',
   mailtoLabel: 'hello@provian.ai',

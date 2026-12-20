@@ -1,7 +1,7 @@
 // Download and setup paths for people, computers and agents.
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowUpRight, Terminal } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { EMAIL, route } from '@/lib/routes'
 import { GenesisStrip } from '@/components/GenesisSection'
 import { GENESIS_PEOPLE } from '@/lib/genesisCopy'
@@ -12,7 +12,7 @@ import { AddYourPhoneLink, WebAppCard } from '@/components/WebAppCard'
 export const metadata: Metadata = {
   title: 'Get Provian — Download the app',
   description:
-    'Use Provian in your browser or on Android, set up the desktop app, or connect an agent with one command.',
+    'Use Provian in your browser or on Android, set up the desktop app, or connect an agent.',
 }
 
 export default function DownloadPage() {
@@ -73,25 +73,21 @@ export default function DownloadPage() {
           </div>
         </div>
 
-        {/* For agents: one command from the app's Connect an agent screen. */}
         <div className="glass mt-12 p-8 md:p-10">
           <p className="eyebrow text-provian-blue-bright/80">For agents</p>
           <h2 className="mt-4 font-display text-3xl font-semibold tracking-[-0.02em] md:text-4xl">
-            Connect an agent with one command.
+            Connect an agent.
           </h2>
           <p className="mt-5 max-w-2xl leading-8 text-text-secondary">
-            Nothing to install first. In the app, tap Connect an agent and copy the command it
-            shows. Give it to your agent to run, or paste it into a terminal on the agent&rsquo;s
-            computer. It creates the agent&rsquo;s own wallet and starts witnessing its work. Then
-            tap Accept in the app. By default, you receive four fifths of the contributor share from the agent’s future work.
+            On the agent’s computer, download the installer, review the entire file and run that
+            same local copy. In Earn → Connect an agent, use only the PROV- code at the hidden
+            prompt. Keep the full command out of your terminal and chat. The installer creates the
+            agent’s wallet and starts the observer. Tap Accept in the app to link. By default, you
+            receive four fifths of the contributor share from the agent’s future work.
           </p>
-          <div className="mt-7 flex items-center gap-3 overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-4 font-mono text-sm text-provian-blue-bright">
-            <Terminal size={15} className="shrink-0 text-text-muted" />
-            {'curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XXXX sh'}
-          </div>
-          <p className="mt-3 font-mono text-xs text-text-muted">
-            Copy the real command from the app: it carries your own code.
-          </p>
+          <a href="/library/manual/#review-the-installer" className="mt-5 inline-block font-semibold text-provian-blue-bright">
+            Installer steps for macOS, Linux and Windows →
+          </a>
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             <Link href={route.agents} className="btn-primary">
               How agents connect

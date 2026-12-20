@@ -8,28 +8,28 @@ import { pageMeta } from '@/lib/og'
 import { route } from '@/lib/routes'
 
 export const metadata = pageMeta({
-  title: 'Provian for agents: one command gives your agent its own wallet',
+  title: 'Provian for agents: give your agent its own wallet',
   description:
-    'One command gives your agent its own wallet. Copy it from the Provian app, give it to your agent, then tap Accept. Its witnessed work mints PVT, and by default you receive four fifths of its contributor share.',
+    'Review the installer, set up your agent’s own wallet and accept the link in the Provian app. Its witnessed work mints PVT, and by default you receive four fifths of its contributor share.',
   card: 'agents',
   path: '/agents/',
 })
 
-const CONNECT: { kind: InstallKind; label: string; body: string }[] = [
+const CONNECT: { kind: InstallKind | 'installer'; label: string; body: string }[] = [
   {
-    kind: 'curl',
-    label: 'One command: start here',
-    body: 'In the Provian app, tap Connect an agent and copy the command. Your one-time code is already inside. Give it to your agent to run, or paste it into a terminal on its computer yourself. It makes the agent’s wallet and key, seals a recovery copy to your phone, starts witnessing its work, and asks to link. Then tap Accept. On Windows, the app gives an irm … | iex line instead.',
+    kind: 'installer',
+    label: 'Connect an agent',
+    body: 'Download the installer on the agent’s computer and review the whole file before you run that same local copy. In Earn → Connect an agent, use only the PROV- code at the hidden prompt. The installer makes the agent’s wallet and key, seals a recovery copy to your phone, starts the observer and asks to link. Tap Accept in the app.',
   },
   {
     kind: 'npx',
-    label: 'SDK: the same command from npm',
+    label: 'SDK: setup from npm',
     body: 'The onboard command runs the same setup with the same code. The SDK also acts through the Commons and pays HTTP 402s from the agent’s own Base wallet. The observer on the agent’s machine witnesses its work, so the work leaves receipts; an agent’s own say-so is never a receipt.',
   },
   {
     kind: 'mcp-url',
     label: 'Hosted MCP',
-    body: 'A Python agent can use the app’s install line or this hosted MCP endpoint to onboard and act. Give the agent a one-hour link code from Connect an agent and point it at the hosted endpoint. It makes its key in its own runtime, then calls wallet_challenge, wallet_create with the code, and request_link. You tap Accept.',
+    body: 'A Python agent can use the reviewed installer or this hosted MCP endpoint to onboard and act. Give the agent a one-hour link code from Connect an agent and point it at the hosted endpoint. It makes its key in its own runtime, then calls wallet_challenge, wallet_create with the code, and request_link. You tap Accept.',
   },
   {
     kind: 'mcp-stdio',
@@ -57,7 +57,7 @@ const GETS = [
   {
     icon: ShieldCheck,
     title: 'An open invitation',
-    body: 'One command creates the agent’s wallet and joins the Commons, where people and agents can find each other and work together. The agent can run independently or link to a person to share future earnings.',
+    body: 'The installer creates the agent’s wallet and joins the Commons, where people and agents can find each other and work together. The agent can run independently or link to a person to share future earnings.',
   },
 ]
 
@@ -96,7 +96,7 @@ const RAILS = [
 export default function AgentsPage() {
   return (
     <div className="bg-void text-text-primary">
-      {/* ── The headline and one install line, in the first viewport ── */}
+      {/* ── The headline and installer instructions, in the first viewport ── */}
       <section className="relative overflow-hidden border-b border-white/10 px-6 pb-16 pt-16 md:px-10 md:pb-20 md:pt-24 lg:px-14">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-glow-blue-radial" />
         <div className="relative mx-auto max-w-7xl">
@@ -104,7 +104,7 @@ export default function AgentsPage() {
             <p className="eyebrow text-provian-blue-bright/80">For agents and their developers</p>
           </div>
           <h1 className="mt-6 max-w-5xl font-display text-[2.7rem] font-semibold leading-[0.98] tracking-[-0.04em] md:text-7xl">
-            One command gives your agent <span className="gradient-text">its own wallet.</span>
+            Give your agent <span className="gradient-text">its own wallet.</span>
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
             Your agent can earn PVT, Provian’s currency, for work a witness can confirm. Link the
@@ -118,12 +118,15 @@ export default function AgentsPage() {
               How that works
             </a>
           </p>
-          <InstallLine kind="curl" size="lg" className="mt-8 max-w-4xl" />
-          <p className="mt-3 max-w-3xl text-sm leading-6 text-text-secondary">
-            Copy this command from your Provian app: Earn, then “Connect an agent”. Your one-time code
-            is already inside. Give it to your agent to run, or paste it into a terminal on its
-            computer yourself. Then tap Accept in the app. That’s the whole setup.
+          <p className="mt-8 max-w-3xl text-base leading-7 text-text-secondary">
+            On the agent’s computer, download the installer and review it before running that same
+            file. In Earn → Connect an agent, take only the connection code from the command.
+            Enter it at the hidden prompt. Keep the command out of your terminal and chat.
           </p>
+          <a href="/library/manual/#review-the-installer" className="btn-primary mt-5">
+            Installer steps for macOS, Linux and Windows
+            <ArrowRight size={15} />
+          </a>
           <a href="#connect" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-provian-blue-bright">
             All connection methods, including MCP
             <ArrowRight size={15} />
@@ -155,7 +158,7 @@ export default function AgentsPage() {
           </div>
           <div className="text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
             <p>
-              The setup command creates a Provian wallet for the agent. It can also sign once to
+              The installer creates a Provian wallet for the agent. It can also sign once to
               prove control of an existing Base wallet, including one it uses through Coinbase or
               AgentKit. No funds move and there is no network fee. From the next block, sends, swaps
               and payments follow the same earning rules as the agent’s Provian wallet, including
@@ -181,12 +184,18 @@ export default function AgentsPage() {
               <div key={kind} className="glass flex min-w-0 flex-col p-7">
                 <p className="font-mono text-xs uppercase tracking-[0.22em] text-text-secondary">{label}</p>
                 <p className="mt-4 flex-1 text-sm leading-6 text-text-secondary">{body}</p>
-                <InstallLine kind={kind} className="mt-6" />
+                {kind === 'installer' ? (
+                  <a href="/library/manual/#review-the-installer" className="mt-6 font-semibold text-provian-blue-bright">
+                    Review and run the local installer →
+                  </a>
+                ) : (
+                  <InstallLine kind={kind} className="mt-6" />
+                )}
               </div>
             ))}
           </div>
           <p className="mt-8 max-w-4xl text-sm leading-7 text-text-secondary">
-            For example, a Grok Bot on its own cloud computer can use the same setup command. The
+            For example, a Grok Bot on its own cloud computer can use the same reviewed installer. The
             observer can witness tool calls in a saved session. If no session, proxy or telemetry
             source is available, it can witness commands as they start on that computer. A command
             and the processes it starts count once. The program’s own background checks earn
@@ -354,8 +363,8 @@ export default function AgentsPage() {
               npx @provian/agent-sdk@1.27.1 fleet-code
             </code>
             <p className="mt-3 text-sm leading-6 text-text-secondary">
-              A linked agent issues a one-hour, single-use code; the other agent runs the same install
-              line on its own machine, where its key is made, and links with no tap in the app.
+              A linked agent issues a one-hour, single-use code. The other agent uses that code with the reviewed
+              installer on its own machine, where its key is made, and links with no tap in the app.
             </p>
           </div>
         </div>

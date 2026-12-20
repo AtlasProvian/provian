@@ -3,12 +3,11 @@
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 
-export type InstallKind = 'curl' | 'npx' | 'mcp-url' | 'mcp-stdio'
+export type InstallKind = 'npx' | 'mcp-url' | 'mcp-stdio'
 
 export function installLines(kind: InstallKind): string[] {
   switch (kind) {
-    case 'curl': return ['curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XXXX sh']
-    case 'npx': return ['npx @provian/agent-sdk@1.27.1 onboard --code PROV-XXXX-XXXX']
+    case 'npx': return ['npx @provian/agent-sdk@1.27.1 onboard']
     case 'mcp-url': return ['https://api.provian.ai/mcp']
     case 'mcp-stdio': return ['npx -y @provian/mcp@1.14.2']
   }
@@ -25,7 +24,7 @@ export function InstallLine({
 }) {
   const [copied, setCopied] = useState(false)
   const lines = installLines(kind)
-  const isExample = kind === 'curl' || kind === 'npx'
+  const isExample = kind === 'npx'
 
   function copy() {
     navigator.clipboard
@@ -41,7 +40,7 @@ export function InstallLine({
     <div className={`min-w-0 max-w-full ${className}`}>
       {isExample && (
         <p className="mb-2 text-sm leading-6 text-text-secondary">
-          Example command. Get your own command in the app: Earn → Connect an agent.
+          Review the pinned SDK package first. Enter the connection code only at its hidden prompt.
         </p>
       )}
       <div

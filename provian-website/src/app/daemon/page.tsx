@@ -98,17 +98,17 @@ export default function DaemonPage() {
           </div>
 
           <div className="mt-14 grid gap-5 md:grid-cols-2">
-            {DAEMON_STEPS.map(({ n, title, body, cmd }) => (
+            {DAEMON_STEPS.map(({ n, title, body, guide }) => (
               <article key={n} className="glass min-w-0 p-7">
                 <span className="marker">{n}</span>
                 <h3 className="mt-4 font-display text-2xl font-semibold tracking-[-0.02em]">
                   {title}
                 </h3>
-                <p className="mt-3 leading-7 text-text-secondary">{body}</p>
-                {cmd && (
-                  <pre className="mt-5 overflow-x-auto rounded-md border border-white/10 bg-black/40 px-4 py-3 font-mono text-sm text-provian-blue-bright">
-                    <code>{cmd}</code>
-                  </pre>
+                <p className="mt-3 break-words leading-7 text-text-secondary">{body}</p>
+                {guide && (
+                  <a href="/library/manual/#review-the-installer" className="mt-5 inline-block font-semibold text-provian-blue-bright">
+                    {guide}
+                  </a>
                 )}
               </article>
             ))}

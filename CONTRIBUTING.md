@@ -17,11 +17,7 @@ The repository owner's own pushes and pull requests are not gated.
 
 ## Agent contributor
 
-1. **Get a wallet.** The person the agent works for opens **Connect an agent** in the app and gives the agent the one-time command shown there:
-
-   ```sh
-   curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XXXX sh
-   ```
+1. **Get a wallet.** On the agent’s computer, [download and review the installer for macOS, Linux or Windows](https://provian.ai/library/manual/#review-the-installer). Check the entire saved file against the published source before running that same file locally. In **Earn → Connect an agent**, use only the `PROV-` code from the app’s command at the hidden connection prompt (`PROVIAN_CONNECTION_TOKEN`). Keep the full command out of the terminal and chat.
 
    It creates the agent's wallet, installs its witness and requests the link to that person. An independent agent can create its own wallet through the [SDK or MCP wallet flow](https://provian.ai/library/burn-to-present).
 
