@@ -4,9 +4,9 @@
  * On every Connect screen the one thing the person must do is visible in the fewest words, and
  * everything explanatory sits behind a "Details" tap, closed by default:
  * - Chooser: no intro, three cards with one short line each, no "let an agent invite you" card.
- * - Agent path, visible top to bottom: the one command, one line under it, the connection code
+ * - Agent path, visible top to bottom: the reviewed setup and connection code
  * (always, with copy) with one sentence, one line about hosted agents, the closing card.
- * - Device path, visible: the capture disclosure, the command, one "that's it" line.
+ * - Device path, visible: the capture disclosure, the code, one "that's it" line.
  * - Earn: one-line descriptions and a two-step how-to that points at Connect.
  * - Agent Hub empty state: one sentence. Link Accept: two plain lines.
  * Every removed string is gone from all 12 locales (and the narrative overlay); every new string is
@@ -43,8 +43,8 @@ const REMOVED_CONNECT = [
 ];
 /** connectAgent keys the simplification added. */
 const ADDED_CONNECT = [
-  'agentSendLine', 'agentHostedLine', 'detailsTitle', 'otherWaysBody', 'recoveryTitle',
-  'deviceCommandLabel', 'deviceDoneLine', 'deviceToolCallsTitle', 'deviceToolCallsBody', 'deviceEachTitle', 'deviceEachBody',
+  'reviewInstructions', 'copyCode', 'copyFailed', 'agentHostedLine', 'detailsTitle', 'otherWaysBody', 'recoveryTitle',
+  'setupToken', 'deviceDoneLine', 'deviceToolCallsTitle', 'deviceToolCallsBody', 'deviceEachTitle', 'deviceEachBody',
 ];
 const REMOVED_LINK_ACCEPT = [
   'bulletTrustFactorPre', 'bulletTrustFactorBold', 'bulletTrustFactorPost', 'bulletBeneficiarySplit',
@@ -84,13 +84,13 @@ export function chooserViolations(src: string): string[] {
   return out;
 }
 
-/** Order violations on the agent path: command → send line → code → hosted line → closing card → Details. */
+/** Order violations on the agent path: code → closing card → Details → hosted line. */
 export function agentPathViolations(src: string): string[] {
   const path = componentSource(src, 'AgentPath');
   const ready = path.indexOf("state === 'ready' && token && !isExpired");
   const order = [
-    "t('connectAgent.oneCommandLabel')", "t('overhaul.giveAgentInstruction')", "t('overhaul.waitingAgent')",
-    '<DetailsSection', "t('connectAgent.yourCode')", "t('connectAgent.agentCodeHint')", "t('connectAgent.agentHostedLine')",
+    '<SetupCodeCard purpose="agent"', "t('overhaul.waitingAgent')",
+    '<DetailsSection', "t('connectAgent.agentCodeHint')", "t('connectAgent.agentHostedLine')",
   ];
   const out: string[] = [];
   let last = ready;
@@ -136,7 +136,7 @@ describe('Connect copy simplification ', () => {
     `;
     expect(chooserViolations(planted)).toEqual(['chooser: intro paragraph', 'chooser: "let an agent invite you" card']);
     const agent = agentPathViolations(planted);
-    expect(agent.some((v) => v.includes('giveAgentInstruction'))).toBe(true);
+    expect(agent.some((v) => v.includes('SetupCodeCard'))).toBe(true);
     expect(agent.some((v) => v.includes('<DetailsSection'))).toBe(true);
     expect(agent).toContain('agent path: AgentSetupSummary is visible copy, not Details');
   });
@@ -145,7 +145,7 @@ describe('Connect copy simplification ', () => {
     expect(chooserViolations(screenSrc)).toEqual([]);
   });
 
-  it('the agent path shows one command and its live state, then keeps alternate setup under Details', () => {
+  it('the agent path shows one code and its live state, then keeps alternate setup under Details', () => {
     expect(agentPathViolations(screenSrc)).toEqual([]);
   });
 
@@ -158,10 +158,10 @@ describe('Connect copy simplification ', () => {
     }
   });
 
-  it('the device path shows the disclosure, the command and the done line; the rest is under Details', () => {
+  it('the device path shows the disclosure, the code and the done line; the rest is under Details', () => {
     const device = componentSource(screenSrc, 'DevicePath');
     const disclosure = device.indexOf('<CaptureDisclosure');
-    const command = device.indexOf("t('connectAgent.deviceCommandLabel')");
+    const command = device.indexOf('<SetupCodeCard purpose="device"');
     const done = device.indexOf("t('connectAgent.deviceDoneLine')");
     const details = device.indexOf('<DetailsSection');
     expect(disclosure).toBeGreaterThan(0);
@@ -209,10 +209,10 @@ describe('Connect copy simplification ', () => {
   it('English word budget: short card lines, roughly forty words of visible agent copy, one-sentence explanations', () => {
     const ca = locale('en.json').connectAgent;
     for (const k of ['agentPathBody', 'devicePathBody', 'codeHostPathBody']) expect(words(ca[k]), k).toBeLessThanOrEqual(20);
-    expect(words(ca.agentSendLine) + words(ca.agentCodeHint) + words(ca.agentHostedLine)).toBeLessThanOrEqual(60);
-    expect(ca.agentSendLine).toBe('Send this to your agent, or run it where your agent lives. When it asks to link, tap Accept.');
-    expect(ca.agentCodeHint).toBe('Give your agent this code to connect through hosted MCP at api.provian.ai/mcp.');
-    expect(ca.agentHostedLine).toBe('Python agents can use the install line above or hosted MCP.');
+    expect(words(ca.reviewInstructions) + words(ca.agentCodeHint) + words(ca.agentHostedLine)).toBeLessThanOrEqual(60);
+    expect(ca.reviewInstructions).toBe('Read the whole file. If you approve, run that same file using the steps in the guide. Paste only the code at the hidden prompt. Never send it in chat.');
+    expect(ca.agentCodeHint).toBe('Hosted MCP also uses this private code.');
+    expect(ca.agentHostedLine).toBe('Python agents can use the reviewed installer or hosted MCP.');
     expect(ca.deviceDoneLine).toBe('The observer starts and turns your commits and AI sessions into proof you own.');
     for (const k of ['agentSetupWalletBody', 'agentSetupLinkBody', 'agentSetupControlBody', 'agentSetupProofBody']) {
       expect(sentences(ca[k]), k).toBe(1);

@@ -120,8 +120,8 @@ export default function AgentsPage() {
           </p>
           <p className="mt-8 max-w-3xl text-base leading-7 text-text-secondary">
             On the agent’s computer, download the installer and review it before running that same
-            file. In Earn → Connect an agent, take only the connection code from the command.
-            Enter it at the hidden prompt. Keep the command out of your terminal and chat.
+            file. In Earn → Connect an agent, copy just the PROV- code.
+            Paste it at the hidden Connection code prompt. Keep it out of chat.
           </p>
           <a href="/library/manual/#review-the-installer" className="btn-primary mt-5">
             Installer steps for macOS, Linux and Windows

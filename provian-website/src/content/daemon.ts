@@ -94,7 +94,7 @@ export const DAEMON_STEPS: readonly DaemonStep[] = [
   {
     n: '02',
     title: 'Review the installer before you run it',
-    body: 'Download the installer and read the whole file. Run that same local copy. At the hidden prompt, enter only the value after PROVIAN_SETUP_TOKEN= in the pairing command. Leave out any quotes. This is different from the short pairing code or an agent connection code. Keep the full command out of your terminal and chat. Both screens show when the observer connects. Look for your first proof in Earn.',
+    body: 'Download the installer and read the whole file. Run that same local copy. At the hidden Setup token prompt, return to the pairing page and choose Copy setup token. Paste it at the prompt and press Enter. The short code pairs the screens. Only the setup token registers the computer. Keep it out of chat. Both screens show when the observer connects. Look for your first proof in Earn.',
     guide: 'Installer steps for macOS, Linux and Windows →',
   },
 ]

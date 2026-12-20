@@ -1,10 +1,6 @@
 /**
- * items 6 + 9 on the Connect screen.
- *
- * Item 9: the install line is a GET with the code in the x-provian-token header.
- * A body-less POST with no Content-Length is refused 411 by Google Front End
- * before it reaches the relay, so the screen must never hand out the
- * `-X POST` / `-Method Post` form again.
+ * Setup cards let users copy a code into a reviewed local installer.
+ * Keep the standalone line builders pinned for other callers.
  *
  * Item 6, fleet (; supersedes 's removal of the fleet lines): fleet is a
  * working instruction on the agent path. A linked agent brings your other agents by running
@@ -27,15 +23,21 @@ const screenSrc = readFileSync(resolve(__dirname, 'ConnectAgentScreen.tsx'), 'ut
 const localesDir = resolve(__dirname, '../../i18n/locales');
 const localeFiles = readdirSync(localesDir).filter((f) => f.endsWith('.json'));
 
-describe('Connect screen install lines run the website\'s signature-checking installer', () => {
-  it('agent + device lines are the static installer with the code in the environment', () => {
-    expect(screenSrc).toContain("installLineSh([['PROVIAN_CONNECTION_TOKEN', token]], relayUrl)");
-    expect(screenSrc).toContain("installLinePs([['PROVIAN_CONNECTION_TOKEN', token]], relayUrl)");
-    expect(screenSrc).toContain("installLineSh([['PROVIAN_SETUP_TOKEN', token]], relayUrl)");
-    expect(screenSrc).toContain("installLinePs([['PROVIAN_SETUP_TOKEN', token]], relayUrl)");
+describe('Connect screen offers codes separately from the installer', () => {
+  it('both paths point to the review before offering a code', () => {
+    for (const purpose of ['agent', 'device']) {
+      expect(screenSrc).toContain(`<SetupCodeCard purpose="${purpose}" token={token}`);
+    }
+    expect(screenSrc).not.toMatch(/installLineSh|installLinePs|OSCommandBlock|BOOTSTRAP_(AGENT|DEVICE)/);
+    const card = screenSrc.slice(screenSrc.indexOf('const SetupCodeCard = ('));
+    expect(card).toContain('Linking.openURL(INSTALLER_REVIEW)');
+    expect(card.indexOf('onPress={copyCode}')).toBeGreaterThan(card.indexOf('Linking.openURL(INSTALLER_REVIEW)'));
+    expect(card).toContain('copySetupCode(purpose, token, RELAY_URL, Clipboard.setStringAsync)');
+    expect(card).toContain('show &&');
+    expect(card).toContain('connectAgent.copyFailed');
   });
 
-  it('the lines it renders', () => {
+  it('retains compatible standalone helpers for older clients', () => {
     const code = 'PROV-ABCD-2345';
     expect(installLineSh([['PROVIAN_CONNECTION_TOKEN', code]], 'https://api.provian.ai'))
       .toBe(`curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=${code} sh`);

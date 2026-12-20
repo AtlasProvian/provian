@@ -5,16 +5,9 @@ import { useWalletStore } from '../../store/walletStore';
  * simple instruction. On every screen the one thing the person must do is visible in the fewest
  * words, and everything explanatory sits behind a "Details" tap, closed by default.
  *
- * 1. An AI agent - the one-line install command first (send it to the agent, or run it where the
- * agent lives; when it asks to link, tap Accept), the connection code always shown with copy
- * (for an agent that connects over MCP or the SDK), one line about hosted agents, and the
- * waiting / request / already-connected card. Under Details: what connecting sets up, what
- * earns, MCP and the SDK, bring your other agents, recovery. The MCP server URL and the npx
- * onboard line are the two lines the relay's launch switch (`core/relay/launchState.ts`)
- * governs: "Opens at launch", not copyable, until the flip.
- * 2. Your computer - the capture disclosure, the one command, and one line saying it is done.
- * Under Details: what gets witnessed, the coding-tool exception, the agent-machine pointer,
- * one command per computer.
+ * 1. An AI agent - review the installer, copy the connection code and accept the link.
+ * Details include hosted MCP and SDK options, fleet and recovery.
+ * 2. Your computer - disclosure, installer review and a separate setup token per computer.
  * 3. A code host - GitHub, GitLab or Bitbucket, through signed webhooks (ForgeConnectScreen).
  *
  * All copy reads as if everything has launched. An agent-initiated beneficiary invite starts on
@@ -29,6 +22,7 @@ import {
     ScrollView,
     ActivityIndicator,
     BackHandler,
+    Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -46,7 +40,7 @@ import { resolveRelayBaseUrl } from '../../core/relay/DevHostDiscovery';
 import { mintAndPersistRecoveryAnchor } from '../../core/agents/agentRecovery';
 import { formatAgentOnboardingError } from '../../core/agents/agentOnboardingErrors';
 import BackButton from '../../components/BackButton';
-import { installLinePs, installLineSh } from '../../core/agents/installLines';
+import { copySetupCode, INSTALLER_REVIEW, validSetupCode, type SetupPurpose } from '../../core/agents/setupCode';
 import { connectLaunchGates, useLaunchState, type ConnectLaunchGates, type LaunchGate, type LaunchState } from '../../core/relay/launchState';
 import {
     AGENT_FLEET_CODE_CMD,
@@ -56,45 +50,12 @@ import {
     NPX_SDK_ONBOARD_CMD,
 } from '../../core/agents/agentShellCommands';
 
-// Setup commands are code, not translatable copy. The primary command on each path is the hosted
-// curl flow against the live relay - the exact endpoint each token is consumed by (mirrors
-// provian-backend/src/core/setup-command.ts - keep the shapes in step). The MCP server URL and the
-// npx onboard line need the open `/mcp` and the published SDK; they read the launch switch
-// (launchState.ts).
 const RELAY_URL = resolveRelayBaseUrl();
 /** How often the open agent path checks for the agent's link request. */
 const LINK_REQUEST_POLL_MS = 5000;
 
-// The agent install line: the website's static installer (provian.ai/install.sh), with the
-// connection code in PROVIAN_CONNECTION_TOKEN (never the URL, never argv). The installer carries
-// Provian's release-signing key itself and runs the bundle only after the signed release manifest
-// checks out, so the relay cannot change what a new install trusts. It checks the code with the
-// relay before it writes anything, and provisions the agent end to end from that one code, so this
-// is the PRIMARY copy artifact for the agent path. Mirrors buildAgentInstallLines in
-// provian-backend/src/core/agent-bootstrap-script.ts (via core/agents/installLines.ts).
-// relay_url is taken from the token response; token is PROV-XXXX-XXXX.
-const BOOTSTRAP_AGENT_CMD = (relayUrl: string, token: string): string =>
-    installLineSh([['PROVIAN_CONNECTION_TOKEN', token]], relayUrl);
-// Windows (PowerShell) equivalent: the same installer's .ps1 twin.
-const BOOTSTRAP_AGENT_CMD_WINDOWS = (relayUrl: string, token: string): string =>
-    installLinePs([['PROVIAN_CONNECTION_TOKEN', token]], relayUrl);
-
-// / the agent runs every Commons / on-chain act from its shell through the
-// installed agent script (`help` lists the verbs), and keeps the observer running where nothing on
-// its box restarts it. Shared with the Agent Hub hint (core/agents/agentShellCommands.ts).
 const HOSTED_BOT_HELP_CMD = AGENT_HELP_CMD;
 const HOSTED_BOT_KEEP_RUNNING_CMD = AGENT_START_OBSERVER_CMD;
-
-// "Connect a computer": the ONE command the human runs on their desktop. The same static
-// installer with the one-time 64-hex device_registration token in PROVIAN_SETUP_TOKEN: it ensures
-// Node.js and runs register-device full setup (register + credentials + git hook + observer). No
-// client Idempotency-Key: register-device carries its own per-machine replay marker. Mirrors
-// buildDeviceBootstrapCommand in provian-backend/src/core/device-bootstrap-script.ts.
-const BOOTSTRAP_DEVICE_CMD = (relayUrl: string, token: string): string =>
-    installLineSh([['PROVIAN_SETUP_TOKEN', token]], relayUrl);
-// Windows (PowerShell) equivalent. Day-one Windows support.
-const BOOTSTRAP_DEVICE_CMD_WINDOWS = (relayUrl: string, token: string): string =>
-    installLinePs([['PROVIAN_SETUP_TOKEN', token]], relayUrl);
 
 // Git-host connect (GitHub / GitLab / Bitbucket) is its own live flow (ForgeConnectScreen); the
 // code-host picker here deep-links straight into it.
@@ -104,16 +65,8 @@ type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 interface TokenState {
     token: string;
     expiresAt: number;
-    /**
-     * Stable idempotency anchor for the register curl, generated alongside the
-     * token so re-renders and re-copies keep ONE key per token (a re-run of
-     * the same pasted line then replays instead of burning a second device).
-     */
     idempotencyKey: string;
-    /**
-     * relay_url from the token response (agent path). Used to build the
-     * one-line hosted bootstrap command. Falls back to the RELAY_URL constant.
-     */
+    /** Only codes for the relay used by the public instructions can be copied here. */
     relayUrl?: string;
     /**
      * Two-touch onboarding (agent path): whether a durable, cloud-backed
@@ -147,6 +100,7 @@ async function loadCachedToken(kind: 'agent' | 'device'): Promise<TokenState | n
         if (typeof parsed.idempotencyKey !== 'string') return null;
         // Expired or too close to expiry to be worth reusing.
         if (parsed.expiresAt - Date.now() <= TOKEN_REUSE_MARGIN_MS) return null;
+        if (!validSetupCode(kind, parsed as TokenState, RELAY_URL)) return null;
         return parsed as TokenState;
     } catch {
         return null;
@@ -288,9 +242,11 @@ const ConnectAgentScreen = (): React.JSX.Element => {
             const data = await RelayAPIService.generateDeviceToken();
             const next: TokenState = {
                 token: data.token,
+                relayUrl: data.instructions?.relay_url ?? RELAY_URL,
                 expiresAt: data.expires_at,
                 idempotencyKey: Crypto.randomUUID(),
             };
+            if (!validSetupCode('device', next, RELAY_URL)) throw new Error('Invalid setup code');
             setDeviceToken(next);
             void saveCachedToken('device', next);
             setDeviceState('ready');
@@ -304,6 +260,7 @@ const ConnectAgentScreen = (): React.JSX.Element => {
         setAgentErrorMsg(null);
         try {
             const next = await mintAgentConnectionToken();
+            if (!validSetupCode('agent', next, RELAY_URL)) throw new Error('Invalid setup code');
             setAgentToken(next);
             void saveCachedToken('agent', next);
             const wallet = useWalletStore.getState().address;
@@ -320,7 +277,7 @@ const ConnectAgentScreen = (): React.JSX.Element => {
     // human already sent their agent. It never MINTS on entry : minting
     // seals the recovery anchor, which is a biometric prompt, and a prompt must
     // answer the human's tap — not fire because a screen opened. With no cached
-    // code the path shows "Get my setup command", which calls generateAgentToken.
+    // code the path shows "Get my connection code", which calls generateAgentToken.
     const restoreOrGenerateAgentToken = useCallback(async () => {
         setAgentState('loading');
         setAgentErrorMsg(null);
@@ -577,11 +534,11 @@ interface TokenPathProps extends PathCommonProps {
     existingAgentCount?: number;
 }
 
-// Capture disclosure (informed consent). The Desktop daemon's one-paste command
+// Capture disclosure (informed consent). The Desktop daemon's installer
 // (your own computer) enables AI-app session capture automatically (the daemon
 // fail-closes to OFF without it), so
 // the honest "what it reads / never reads" disclosure lives HERE, on the phone,
-// before the command is ever shown — mirroring ChatCaptureConsentScreen's model.
+// before the token is ever shown — mirroring ChatCaptureConsentScreen's model.
 const CaptureBullet = ({
     text, muted,
 }: { text: string; muted?: boolean }): React.JSX.Element => (
@@ -719,10 +676,10 @@ const AgentSetupRows = ({
     );
 };
 
-// Your computer : visible are the capture disclosure, the one command and one
+// Your computer : visible are the capture disclosure, the setup token and one
 // line saying it is done. Everything else sits under Details.
 const DevicePath = ({
-    state, token, isExpired, countdown, copiedKey, copy, regenerate, t, themeColors,
+    state, token, isExpired, countdown, regenerate, t, themeColors,
 }: TokenPathProps): React.JSX.Element => (
     <>
         <CaptureDisclosure t={t} themeColors={themeColors} />
@@ -732,22 +689,8 @@ const DevicePath = ({
 
         {state === 'ready' && token && (
             !isExpired ? (
-                <View style={styles.primaryCmdCard}>
-                    <Text style={styles.primaryCmdLabel}>{t('connectAgent.deviceCommandLabel')}</Text>
-                    <OSCommandBlock
-                        unixCmd={BOOTSTRAP_DEVICE_CMD(RELAY_URL, token.token)}
-                        windowsCmd={BOOTSTRAP_DEVICE_CMD_WINDOWS(RELAY_URL, token.token)}
-                        copyId="register"
-                        copiedKey={copiedKey}
-                        copy={copy}
-                        t={t}
-                    />
-                    <View style={styles.expiryRow}>
-                        <Ionicons name="time-outline" size={13} color={COLORS.textMuted} />
-                        <Text style={styles.expiryText}>
-                            {t('connectAgent.expiresIn', { time: countdown })}
-                        </Text>
-                    </View>
+                <View style={styles.setupCard}>
+                    <SetupCodeCard purpose="device" token={token} countdown={countdown} t={t} />
                     <Text style={styles.leadLine}>{t('connectAgent.deviceDoneLine')}</Text>
                 </View>
             ) : (
@@ -756,7 +699,7 @@ const DevicePath = ({
         )}
 
         {/* Details: what gets witnessed (deduplicated against the disclosure above), the
-            coding-tool tool-call exception, the agent-on-a-Mac-mini pointer, and one command
+            coding-tool tool-call exception, the agent-on-a-Mac-mini pointer, and one code
             per computer. Closed by default. */}
         <DetailsSection t={t} themeColors={themeColors}>
             <DetailsRow title={t('connectAgent.deviceWhatTitle')} themeColors={themeColors}>
@@ -775,10 +718,7 @@ const DevicePath = ({
     </>
 );
 
-// An AI agent. Visible, top to bottom: the one command (OS toggle, copy,
-// countdown) with one line under it; the connection code, always shown with copy, with one
-// sentence; one line about hosted agents; then the waiting / request / already-connected card.
-// Everything else sits under Details, closed by default.
+// Agent setup, followed by the link request and optional alternatives.
 const AgentPath = ({
     state, token, isExpired, countdown, copiedKey, copy, regenerate, errorMessage, onViewRequests, existingAgentCount = 0, pendingRequest = null, onReviewRequest, launch = null, t, themeColors,
 }: TokenPathProps): React.JSX.Element => (
@@ -813,33 +753,16 @@ const AgentPath = ({
 
         {state === 'ready' && token && !isExpired && (
             <>
-                {/* The one command, first. One line under it: send it to the agent or run it where
-                    the agent lives; when it asks to link, tap Accept. */}
-                <View style={styles.primaryCmdCard}>
-                    <Text style={styles.primaryCmdLabel}>{t('connectAgent.oneCommandLabel')}</Text>
-                    <OSCommandBlock
-                        unixCmd={BOOTSTRAP_AGENT_CMD(token.relayUrl ?? RELAY_URL, token.token)}
-                        windowsCmd={BOOTSTRAP_AGENT_CMD_WINDOWS(token.relayUrl ?? RELAY_URL, token.token)}
-                        copyId="bootstrap"
-                        copiedKey={copiedKey}
-                        copy={copy}
-                        t={t}
-                    />
-                    <View style={styles.expiryRow}>
-                        <Ionicons name="time-outline" size={13} color={COLORS.textMuted} />
-                        <Text style={styles.expiryText}>
-                            {t('connectAgent.expiresIn', { time: countdown })}
-                        </Text>
-                    </View>
-                    <Text style={styles.leadLine}>{t('overhaul.giveAgentInstruction')}</Text>
+                <View style={styles.setupCard}>
+                    <SetupCodeCard purpose="agent" token={token} countdown={countdown} t={t} />
                 </View>
 
                 {/* What-happens-next. Three shapes for the same closing card:
                     - A pending request: "{name} is asking to link" with a one-tap Review.
                     - Returning operator (already has agents): an "already connected → Manage"
-                      banner, no perpetual spinner. The command above still connects another.
+                      banner, no perpetual spinner. The code above still connects another.
                     - First-timer (no agents yet): the "waiting for your agent" spinner that
-                      closes the loop after the command is copied. */}
+                      closes the loop after setup. */}
                 {pendingRequest && onReviewRequest ? (
                     <View style={[styles.waitingCard, styles.requestCard]}>
                         <View style={styles.recoveryNoteRow}>
@@ -909,33 +832,7 @@ const AgentPath = ({
             needs the code's own answer, so it waits for one. */}
         <DetailsSection t={t} themeColors={themeColors}>
                 {token && !isExpired && (<>
-                <View style={styles.codeCard}>
-                    <Text style={styles.codeLabel}>{t('connectAgent.yourCode')}</Text>
-                    <ActionTouchable
-                        style={styles.tokenRow}
-                        onPress={() => copy(token.token, 'token')}
-                        activeOpacity={0.7}
-                    >
-                        {/* the code never wraps (a lone trailing "K" on a narrow Android
-                            phone) — one line, shrinking to fit. */}
-                        <Text
-                            style={styles.tokenText}
-                            selectable
-                            numberOfLines={1}
-                            adjustsFontSizeToFit
-                            minimumFontScale={0.6}
-                        >
-                            {token.token}
-                        </Text>
-                        <Ionicons
-                            name={copiedKey === 'token' ? 'checkmark-circle' : 'copy-outline'}
-                            size={18}
-                            color={copiedKey === 'token' ? (COLORS.success || '#4CC38A') : COLORS.primary}
-                        />
-                    </ActionTouchable>
-                    <Text style={styles.codeHint}>{t('connectAgent.agentCodeHint')}</Text>
-                </View>
-
+                <Text style={styles.codeHint}>{t('connectAgent.agentCodeHint')}</Text>
                 <Text style={styles.hostedLine}>{t('connectAgent.agentHostedLine')}</Text>
                 </>)}
 
@@ -1022,53 +919,61 @@ const CommandRow = ({
     </ActionTouchable>
 );
 
-// OS-aware command block: a macOS/Linux ↔ Windows toggle above the command, so
-// a Windows user gets the PowerShell (irm | iex) line and everyone else the
-// curl | sh line. One self-contained component (own OS state) reused by the
-// device and agent paths.
-const OSCommandBlock = ({
-    unixCmd,
-    windowsCmd,
-    copyId,
-    copiedKey,
-    copy,
-    t,
-}: {
-    unixCmd: string;
-    windowsCmd: string;
-    copyId: string;
-    copiedKey: string | null;
-    copy: (text: string, key: string) => void;
-    t: PathCommonProps['t'];
-}): React.JSX.Element => {
-    const [os, setOs] = useState<'unix' | 'windows'>('unix');
-    const cmd = os === 'windows' ? windowsCmd : unixCmd;
+// Each mounted card owns its clipboard feedback. A late result cannot affect a
+// replacement card after expiry, navigation or a fresh invite.
+const SetupCodeCard = ({
+    purpose, token, countdown, t,
+}: Pick<TokenPathProps, 'countdown' | 't'> & { purpose: SetupPurpose; token: TokenState }): React.JSX.Element => {
+    const [show, setShow] = useState(false);
+    const [linkFailed, setLinkFailed] = useState(false);
+    const [result, setResult] = useState<'idle' | 'busy' | 'copied' | 'failed'>('idle');
+    useEffect(() => {
+        if (result !== 'copied') return;
+        const timeout = setTimeout(() => setResult('idle'), 2000);
+        return () => clearTimeout(timeout);
+    }, [result]);
+
+    const copyCode = async () => {
+        setResult('busy');
+        const copied = await copySetupCode(purpose, token, RELAY_URL, Clipboard.setStringAsync);
+        setResult(copied ? 'copied' : 'failed');
+    };
+    if (!validSetupCode(purpose, token, RELAY_URL)) return <Text style={styles.noteBody}>{t('connectAgent.expired')}</Text>;
     return (
         <>
-            <View style={styles.osRow}>
-                <ActionTouchable
-                    style={[styles.osPill, os === 'unix' && styles.osPillActive]}
-                    onPress={() => setOs('unix')}
-                    activeOpacity={0.8}
-                >
-                    <Text style={[styles.osPillText, os === 'unix' && styles.osPillTextActive]}>
-                        {t('connectAgent.osUnix')}
-                    </Text>
-                </ActionTouchable>
-                <ActionTouchable
-                    style={[styles.osPill, os === 'windows' && styles.osPillActive]}
-                    onPress={() => setOs('windows')}
-                    activeOpacity={0.8}
-                >
-                    <Text style={[styles.osPillText, os === 'windows' && styles.osPillTextActive]}>
-                        {t('connectAgent.osWindows')}
-                    </Text>
-                </ActionTouchable>
+            <Text style={styles.setupLabel}>
+                {t(purpose === 'agent' ? 'connectAgent.yourCode' : 'connectAgent.setupToken')}
+            </Text>
+            <ActionTouchable accessibilityRole="link" style={styles.setupAction}
+                onPress={() => Linking.openURL(INSTALLER_REVIEW).catch(() => setLinkFailed(true))}>
+                <Text style={styles.setupLink}>{t('overhaul.reviewInstaller')}</Text>
+            </ActionTouchable>
+            {linkFailed && <Text style={styles.noteBody} selectable>{INSTALLER_REVIEW}</Text>}
+            <Text style={styles.noteBody}>{t('connectAgent.reviewInstructions')}</Text>
+            {/* Exact Manual block and terminal prompt names on both platforms. */}
+            <Text style={styles.codeHint}>{purpose === 'agent' ? 'Connect an agent → Connection code' : 'Your computer → Setup token'}</Text>
+            <ActionTouchable accessibilityRole="button" style={styles.tokenRow} onPress={copyCode} disabled={result === 'busy'}>
+                <Ionicons name={result === 'copied' ? 'checkmark-circle' : 'copy-outline'} size={18} color={COLORS.primary} />
+                <Text accessibilityLiveRegion="polite" style={styles.setupButton}>
+                    {t(result === 'copied' ? 'common.copied' : 'connectAgent.copyCode')}
+                </Text>
+            </ActionTouchable>
+            {result === 'failed' && <Text accessibilityLiveRegion="polite" style={styles.noteBody}>{t('connectAgent.copyFailed')}</Text>}
+            <ActionTouchable accessibilityRole="button" accessibilityState={{ expanded: show }}
+                style={styles.setupAction} onPress={() => setShow(!show)}>
+                <Text style={styles.setupLink}>{t(show ? 'common.hide' : 'common.show')}</Text>
+            </ActionTouchable>
+            {show && (purpose === 'agent' ? (
+                <Text style={styles.tokenText} selectable numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                    {token.token}
+                </Text>
+            ) : (
+                <Text style={styles.deviceTokenText} selectable>{token.token}</Text>
+            ))}
+            <View style={styles.expiryRow}>
+                <Ionicons name="time-outline" size={13} color={COLORS.textMuted} />
+                <Text style={styles.expiryText}>{t('connectAgent.expiresIn', { time: countdown })}</Text>
             </View>
-            <CommandRow cmd={cmd} copied={copiedKey === copyId} onCopy={() => copy(cmd, copyId)} />
-            {os === 'windows' && (
-                <Text style={styles.osHint}>{t('connectAgent.windowsHint')}</Text>
-            )}
         </>
     );
 };
@@ -1349,6 +1254,8 @@ const styles = StyleSheet.create({
         marginBottom: SPACING.m,
     },
     tokenRow: {
+        minHeight: 48,
+        marginTop: SPACING.s,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -1369,8 +1276,8 @@ const styles = StyleSheet.create({
     expiryRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: SPACING.s },
     expiryText: { flexShrink: 1, fontSize: 12, color: COLORS.textMuted },
 
-    // Primary "one command" card (the device and agent paths' hero)
-    primaryCmdCard: {
+    // Setup code card (the device and agent paths' hero)
+    setupCard: {
         backgroundColor: 'rgba(74,142,232,0.08)',
         borderRadius: 20,
         padding: SPACING.l,
@@ -1378,7 +1285,7 @@ const styles = StyleSheet.create({
         borderColor: 'rgba(74,142,232,0.45)',
         marginBottom: SPACING.l,
     },
-    primaryCmdLabel: {
+    setupLabel: {
         fontSize: 11,
         fontWeight: '700',
         color: '#6BA3F0',
@@ -1386,7 +1293,7 @@ const styles = StyleSheet.create({
         textTransform: 'uppercase',
         marginBottom: SPACING.m,
     },
-    // The one line under the command (send it to your agent / that's it).
+    // What happens after the computer connects.
     leadLine: {
         fontSize: 14,
         color: COLORS.text,
@@ -1430,27 +1337,10 @@ const styles = StyleSheet.create({
         borderColor: 'rgba(200,205,214,0.06)',
     },
     cmdText: { flex: 1, fontSize: 13, color: '#C8D0DC', fontFamily: 'Courier' },
-    osRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: SPACING.xs,
-        marginBottom: SPACING.s,
-    },
-    osPill: {
-        paddingVertical: 5,
-        paddingHorizontal: SPACING.m,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: 'rgba(200,205,214,0.12)',
-        backgroundColor: 'rgba(0,0,0,0.25)',
-    },
-    osPillActive: {
-        borderColor: COLORS.primary,
-        backgroundColor: 'rgba(107,163,240,0.14)',
-    },
-    osPillText: { fontSize: 12, color: COLORS.textMuted, fontWeight: '600' },
-    osPillTextActive: { color: COLORS.primary },
-    osHint: { fontSize: 12, color: COLORS.textMuted, marginTop: SPACING.xs },
+    setupAction: { justifyContent: 'center', minHeight: 44 },
+    setupLink: { color: COLORS.primary, fontSize: 15, textDecorationLine: 'underline' },
+    setupButton: { flexShrink: 1, color: COLORS.primary, fontSize: 16, fontWeight: '600' },
+    deviceTokenText: { fontSize: 14, fontFamily: 'Courier', color: COLORS.primary, flexShrink: 1 },
 
     // Note text (closing cards and Details rows)
     noteTitle: { fontSize: 14, fontWeight: '600', marginBottom: SPACING.xs },
@@ -1499,7 +1389,7 @@ const styles = StyleSheet.create({
     detailsRowTitle: { flexShrink: 1, fontSize: 14, fontWeight: '600' },
     detailsRowBody: { paddingBottom: SPACING.m },
 
-    // "Waiting for your agent" — closes the loop after the command is copied.
+    // "Waiting for your agent" — closes the loop after setup.
     waitingCard: {
         backgroundColor: 'rgba(107,163,240,0.06)',
         borderRadius: 16,
@@ -1529,7 +1419,7 @@ const styles = StyleSheet.create({
     requestCtaText: { fontSize: 15, fontWeight: '700', color: COLORS.onPrimary },
     getCommandCta: { alignSelf: 'stretch', paddingHorizontal: SPACING.l },
 
-    // Capture disclosure (informed consent) — shown before the connect command.
+    // Capture disclosure (informed consent) — shown before the setup token.
     discloseCard: {
         backgroundColor: 'rgba(143,184,245,0.06)',
         borderRadius: 16,

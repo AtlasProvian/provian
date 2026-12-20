@@ -80,8 +80,8 @@ export default function DownloadPage() {
           </h2>
           <p className="mt-5 max-w-2xl leading-8 text-text-secondary">
             On the agent’s computer, download the installer, review the entire file and run that
-            same local copy. In Earn → Connect an agent, use only the PROV- code at the hidden
-            prompt. Keep the full command out of your terminal and chat. The installer creates the
+            same local copy. In Earn → Connect an agent, copy only the PROV- code.
+            Paste it at the hidden Connection code prompt. Keep it out of chat. The installer creates the
             agent’s wallet and starts the observer. Tap Accept in the app to link. By default, you
             receive four fifths of the contributor share from the agent’s future work.
           </p>

@@ -3,7 +3,7 @@
  *
  * Fix 4: "PROV-QMJN-ZM6K" wrapped on a 320dp Android phone, leaving a lone "K" on the second line.
  * The code renders on ONE line and shrinks to fit.
- * Fix 8: the "already connected" banner said "connect another agent below" while the command it
+ * Fix 8: the "already connected" banner said "connect another agent below" while the code it
  * points at sits ABOVE it. Every locale now points up.
  *
  * RED baseline: against the pre-change tree the token Text carried no numberOfLines /
@@ -47,15 +47,15 @@ describe('connection code stays on one line (fix 4)', () => {
     });
 });
 
-describe('"already connected" copy points at the command ABOVE it (fix 8)', () => {
-    it('the banner renders after the one-command card (so "above" is the true direction)', () => {
-        const cmd = screenSrc.indexOf("t('connectAgent.oneCommandLabel')");
+describe('"already connected" copy points at the code ABOVE it (fix 8)', () => {
+    it('the banner renders after the code card (so "above" is the true direction)', () => {
+        const cmd = screenSrc.indexOf('<SetupCodeCard purpose="agent"');
         const banner = screenSrc.indexOf("t('connectAgent.alreadyConnectedBody')");
         expect(cmd).toBeGreaterThan(0);
         expect(banner).toBeGreaterThan(cmd);
     });
 
-    it('every locale (12 of 12) drops its "below" wording; English says "the command above"', () => {
+    it('every locale (12 of 12) drops its "below" wording; English says "the code above"', () => {
         let checked = 0;
         for (const f of localeFiles) {
             const loc = f.replace(/\.json$/, '');
@@ -65,7 +65,7 @@ describe('"already connected" copy points at the command ABOVE it (fix 8)', () =
             expect(PRE_FIX_BELOW[loc], `no pre-fix pin for ${loc}`).toBeDefined();
             expect(body, loc).not.toContain(PRE_FIX_BELOW[loc]);
             if (loc === 'en') {
-                expect(body).toContain('with the command above');
+                expect(body).toContain('with the code above');
                 expect(body).not.toMatch(/\bbelow\b/);
             }
             checked++;

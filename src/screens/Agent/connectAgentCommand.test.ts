@@ -145,14 +145,16 @@ describe('the screens read the switch', () => {
     expect(readFileSync(resolve(__dirname, '../../../provian-mcp/src/core/tools.ts'), 'utf8')).toContain("name: 'issue_fleet_code'");
   });
 
-  it('the connection code is shown always, with copy, independent of the switch (RED: the retired codeLive gate fails)', () => {
+  it('the connection code is available for copy, independent of the switch (RED: the retired codeLive gate fails)', () => {
     expect(screenSrc).not.toContain('codeLive');
     const agentPath = componentSource('AgentPath');
-    const code = agentPath.indexOf("t('connectAgent.yourCode')", agentPath.indexOf("t('connectAgent.oneCommandLabel')"));
+    const code = agentPath.indexOf('<SetupCodeCard purpose="agent"');
     expect(code).toBeGreaterThan(0);
-    const card = agentPath.slice(code, agentPath.indexOf("t('connectAgent.agentCodeHint')", code));
+    expect(code).toBeLessThan(agentPath.indexOf('<DetailsSection'));
+    const card = componentSource('SetupCodeCard');
     expect(card).toContain('{token.token}');
-    expect(card).toContain("copy(token.token, 'token')");
+    expect(card).toContain('onPress={copyCode}');
+    expect(card).toContain('copySetupCode(purpose, token, RELAY_URL, Clipboard.setStringAsync)');
     expect(card).not.toMatch(/gates|launch/);
   });
 

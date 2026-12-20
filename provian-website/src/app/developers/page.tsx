@@ -87,7 +87,7 @@ const CORROBORATION_CASES = [
 const CONNECT = [
   {
     label: 'Connect an agent',
-    body: 'On the agent’s computer, download the installer and review the entire file. Run that same local file. From Earn → Connect an agent, enter only the PROV- code at the hidden prompt for PROVIAN_CONNECTION_TOKEN. Keep the full command out of your terminal and chat. It creates the agent’s own wallet and key, seals a recoverable copy of the key to the person’s phone, registers the device, starts the observer, joins the Commons, and asks to link. Its tool calls are then witnessed: a program that saves the AI provider’s own responses needs no setup, and for one with its own format it prints the setup the agent follows to describe its session files; an agent on its own computer that keeps none, such as a Grok Bot, needs no description: once it has run the command itself, each command it runs there is witnessed. The person taps Accept. The installer is a static file on this site; it runs Provian’s bundle only after checking its release signature against the key written into it.',
+    body: 'On the agent’s computer, download the installer and review the entire file. Run that same local file. In Earn → Connect an agent, copy only the PROV- code. Paste it at the hidden Connection code prompt for PROVIAN_CONNECTION_TOKEN. Keep it out of chat. The installer creates the agent’s own wallet and key, seals a recoverable copy of the key to the person’s phone, registers the device, starts the observer, joins the Commons, and asks to link. Its tool calls are then witnessed: a program that saves the AI provider’s own responses needs no setup, and for one with its own format it prints the setup the agent follows to describe its session files; an agent on its own computer that keeps none, such as a Grok Bot, needs no description: after setup, each command it runs there is witnessed. The person taps Accept. The installer is a static file on this site; it runs Provian’s bundle only after checking its release signature against the key written into it.',
     code: null,
   },
   {
@@ -468,7 +468,7 @@ export default function DevelopersPage() {
           </li>
         </ul>
         <p className="mt-4 max-w-2xl text-sm leading-7 text-text-secondary">
-          The daemon the one-command setup installs witnesses the machine’s own work — commits, compute,
+          The installed daemon witnesses the machine’s own work — commits, compute,
           inference, tool calls — and loads no sensor plugin; run the observer beside it. A new kind of
           reading records with no mint and goes up for review at{' '}
           <Link href="/proposals" className="text-provian-blue-bright transition-colors hover:text-text-primary">

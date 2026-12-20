@@ -3,13 +3,51 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronRight, Monitor } from 'lucide-react'
 import QRCode from 'qrcode'
+import { isPairingCode, readPairingStatus, type PairingStatus } from './pairingStatus'
 
 const ENDPOINT = 'https://api.provian.ai/v1/computer-pairing'
 
-type PairingStatus =
-  | { state: 'waiting_for_phone' }
-  | { state: 'waiting_for_computer'; macLinux: string; windows: string }
-  | { state: 'connected'; name: string; firstProof: boolean }
+function SetupToken({ token }: { token: string }) {
+  const [shown, setShown] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!feedback) return
+    const timeout = setTimeout(() => setFeedback(''), 5000)
+    return () => clearTimeout(timeout)
+  }, [feedback])
+
+  async function copyToken() {
+    setBusy(true)
+    try {
+      await navigator.clipboard.writeText(token)
+      setFeedback('Setup token copied.')
+    } catch {
+      setFeedback('Choose Show token, then select and copy the value.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <p className="mb-5 text-lg text-slate-300">Your phone confirmed the pairing. Now install the program that witnesses work on this computer.</p>
+      <ol className="mb-6 list-decimal space-y-4 pl-5 text-slate-300">
+        <li><a className="text-sky-300 underline" href="/library/manual/#review-the-installer" target="_blank" rel="noopener noreferrer">Open the installer instructions</a> in a new tab. Download the file for your system and read it before you run it.</li>
+        <li>If you approve, use the <strong>Your computer</strong> block to run that same file. When you see <strong>Setup token</strong>, come back here.</li>
+        <li>Copy the setup token below and paste it at that prompt. The characters stay hidden. Press Enter. Keep the token private and out of chat.</li>
+      </ol>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950" disabled={busy} onClick={copyToken}>Copy setup token</button>
+        <button type="button" className="px-2 py-3 text-sky-300 underline" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide token' : 'Show token'}</button>
+      </div>
+      {shown && <code className="mt-3 block select-all break-all rounded-xl border border-slate-700 bg-slate-950 p-4 text-sm">{token}</code>}
+      <p className="mt-3 text-sky-300" role="status">{feedback}</p>
+      <p className="mt-5 text-sm text-slate-300" role="status">Waiting for your computer</p>
+    </>
+  )
+}
 
 async function request<T>(operation: string, browserKey: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(`${ENDPOINT}/${operation}`, {
@@ -17,6 +55,7 @@ async function request<T>(operation: string, browserKey: string, signal: AbortSi
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ browserKey }),
     cache: 'no-store',
+    redirect: 'error',
     signal,
   })
   if (!response.ok) throw new Error(String(response.status))
@@ -29,12 +68,6 @@ export default function PairComputerPage() {
   const [qr, setQr] = useState('')
   const [status, setStatus] = useState<PairingStatus | null>(null)
   const [error, setError] = useState('')
-  const [system, setSystem] = useState<'macLinux' | 'windows'>('macLinux')
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (/Windows/i.test(navigator.userAgent)) setSystem('windows')
-  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -43,11 +76,19 @@ export default function PairComputerPage() {
       byte => byte.toString(16).padStart(2, '0')).join('')
     let timer: ReturnType<typeof setTimeout> | undefined
 
+    let approvedToken: string | undefined
     async function poll() {
       let delay = 5000
       try {
-        const next = await request<PairingStatus>('browser-status', key, signal)
+        const next = readPairingStatus(await request<unknown>('browser-status', key, signal))
         if (signal.aborted) return
+        if (!next || (approvedToken && next.state !== 'connected' &&
+            (next.state !== 'waiting_for_computer' || next.token !== approvedToken))) {
+          setStatus(null)
+          setError('Couldn’t verify this setup token. Start again.')
+          return
+        }
+        if (next.state === 'waiting_for_computer') approvedToken = next.token
         setStatus(next)
         setError('')
         if (next.state === 'connected') return
@@ -58,6 +99,7 @@ export default function PairComputerPage() {
           setStatus(null)
           return
         }
+        setStatus(null)
         setError('Reconnecting…')
         delay = 10_000
       }
@@ -67,6 +109,7 @@ export default function PairComputerPage() {
     async function start() {
       try {
         const next = await request<{ code: string }>('start', key, signal)
+        if (!isPairingCode(next?.code)) throw new Error('Invalid pairing code')
         const displayCode = next.code.toUpperCase().match(/.{4}/g)?.join(' ') ?? next.code
         const image = await QRCode.toDataURL(`https://provian.ai/pair/scan#code=${next.code.toLowerCase()}`, { width: 224, margin: 4 })
         if (signal.aborted) return
@@ -83,7 +126,6 @@ export default function PairComputerPage() {
     setQr('')
     setStatus(null)
     setError('')
-    setCopied(false)
     void start()
     return () => {
       controller.abort()
@@ -107,31 +149,7 @@ export default function PairComputerPage() {
         </>
       )}
 
-      {status?.state === 'waiting_for_computer' && (
-        <>
-          <p className="mb-6 text-lg text-slate-300">Open {system === 'windows' ? 'PowerShell' : 'Terminal'} on this computer. Paste the command and press Enter to start the program that witnesses your work.</p>
-          <label className="mb-4 block text-sm text-slate-300">
-            Operating system
-            <select value={system} onChange={(event) => {
-              setSystem(event.target.value === 'windows' ? 'windows' : 'macLinux')
-              setCopied(false)
-            }} className="mt-2 block rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-white">
-              <option value="macLinux">macOS or Linux</option>
-              <option value="windows">Windows</option>
-            </select>
-          </label>
-          <pre className="max-w-full whitespace-pre-wrap break-all rounded-xl border border-slate-700 bg-slate-950 p-4 text-sm"><code>{status[system]}</code></pre>
-          <button type="button" className="mt-4 rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950" onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(status[system])
-              setCopied(true)
-            } catch {
-              setError('Select the command above to copy it.')
-            }
-          }}>{copied ? 'Copied' : 'Copy setup command'}</button>
-          <p className="mt-5 text-sm text-slate-300" role="status">Waiting for your computer</p>
-        </>
-      )}
+      {status?.state === 'waiting_for_computer' && <SetupToken token={status.token} />}
 
       {status?.state === 'connected' && (
         <div role="status">
