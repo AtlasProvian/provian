@@ -41,6 +41,7 @@ export interface TableRow {
   readonly path: string | null;
   /** macOS only, from the native process reader after checking the live code signature. */
   readonly codexIdentity?: 'codex' | 'com.openai.codex';
+  readonly claudeIdentity?: 'com.anthropic.claude-code';
   /** macOS: the command's words, as they are. Windows: empty (see `cmdline`). */
   readonly argv: readonly string[];
   /** macOS, only when they differ from `comm` / `argv`: as `LC_ALL=C ps` prints them (tab, newline,
@@ -244,6 +245,8 @@ export function parseTableAnswer(msg: Record<string, unknown> | null, platform: 
       const vcomm = str(r.vcomm);
       rows.push({
         pid, ppid: int(r.ppid), pgid: int(r.pgid), uid: int(r.uid), startSec: int(r.start), comm: str(r.comm) ?? '', path: str(r.path), argv, cmdline: null,
+        ...(platform === 'darwin' && r.claudeIdentity === 'com.anthropic.claude-code'
+          ? { claudeIdentity: r.claudeIdentity } : {}),
         ...(platform === 'darwin' && (r.codexIdentity === 'codex' || r.codexIdentity === 'com.openai.codex')
           ? { codexIdentity: r.codexIdentity } : {}),
         ...(vargv ? { psArgv: vargv } : {}),

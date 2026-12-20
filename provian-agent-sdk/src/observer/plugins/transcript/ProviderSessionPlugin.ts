@@ -162,6 +162,8 @@ interface Pending {
   preCut?: boolean;
 }
 interface State {
+  // Short-lived, machine-only hints. A candidate cannot establish identity or change lanes.
+  candidates?: { store: string; seen: number }[];
   watermark: number; files: Record<string, FileState>; pending: Record<string, PluginPE>;
   /** The lane claim cannot be read: this lane reads nothing (kept across restarts). */
   stoodDown?: boolean;
@@ -1373,7 +1375,14 @@ export class ProviderSessionPlugin implements ObserverPlugin {
     if (!names.length) { this.notLive(p, 'no_program_name'); return; }
     // Only a known AI tool's store, and only while a process of that tool ran.
     const programs = aiToolsForStore(names, this.aiTools);
-    if (!programs.length) { this.notLive(p, 'not_an_ai_tool_store'); return; }
+    if (!programs.length) {
+      const seen = this.now();
+      const store = hash(names[0]);
+      const recent = (this.state.candidates ?? []).filter(x => x.store !== store && seen-x.seen < 86400000);
+      this.state.candidates = [{store,seen}, ...recent.slice(0,63)];
+      this.notLive(p, 'not_an_ai_tool_store');
+      return;
+    }
     const verdict = sightingsVerdict(this.sightings, programs, p.times);
     if (verdict === 'hold') {
       // Not decidable yet (the process table has not been read since, or could not be): decided on a later

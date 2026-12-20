@@ -77,6 +77,7 @@ export interface ToolProcess {
   readonly realExe?: string;
   /** macOS only, from the native process reader after checking the live code signature. */
   readonly codexIdentity?: 'codex' | 'com.openai.codex';
+  readonly claudeIdentity?: 'com.anthropic.claude-code';
   readonly argv: readonly string[];
 }
 
@@ -170,6 +171,11 @@ export function processAiTool(
   versionCopy: (realExe: string) => boolean = isClaudeVersionCopy,
 ): string | null {
   if (!p.realExe) return null;
+  // The desktop updater alternates two fixed slots. Only the authenticated Code
+  // subprocess witnesses this store. The outer app and browser helper never do.
+  if (/\/Library\/Application Support\/Claude\/claude-code-fixed\/[ab]\/claude\.app\/Contents\/MacOS\/claude$/.test(p.realExe)) {
+    return p.claudeIdentity === 'com.anthropic.claude-code' && tools.some(t => t.tool === 'claude') ? 'claude' : null;
+  }
   // ChatGPT itself is not evidence of local Codex work. Require the signed process
   // and its exact bundle-relative path. Never trust an argv word or a bundle name.
   if (p.codexIdentity && tools.some(t => t.tool === 'codex')) {

@@ -724,7 +724,7 @@ export function selectDoctorOutcome(input: {
     const guidance = harnessEnableGuidance(input.detectedHarness);
     return {
       status: 'red',
-      next_step: `The Provian pipeline works and the transcript watcher is up, but no real tool activity has been observed on either path (OTel spans or harness session records) — ${guidance.summary} Run one agent turn with a tool call or two, then re-run doctor. If your harness stores its session log in a custom location, add it with \`${cliCommand('witness configure --description <local-json-file>')}\`.`,
+      next_step: `The Provian pipeline works and the transcript watcher is up, but no real tool activity has been observed on either path (OTel spans or harness session records) — ${guidance.summary} Run one agent turn with a tool call or two, then re-run doctor. If your harness stores its session log in a custom location, add it with \`${cliCommand('witness configure --description <local-json-file> --pid <PID>')}\`.`,
       // The hosted bundle has no `start` verb: re-run doctor after the turn.
       next_command: HOSTED_BUNDLE ? cliCommand('doctor') : cliCommand('start'),
     };
@@ -908,7 +908,7 @@ export function logLaneChecks(tail: string, running: boolean, logCurrent: boolea
   // The log describes the LAST run; with no observer running nothing is watched or
   // listening now, and saying so in the present tense would contradict the observer check.
   const watcherDetail = zeroSources
-    ? `running, but ZERO readable sources for an installed harness${watcher.harnesses.length ? ` [${watcher.harnesses.join(', ')}]` : ''} — the harness likely changed where it keeps sessions. Update the SDK, or point the watcher at it with \`${cliCommand('witness configure --description <local-json-file>')}\`.`
+    ? `running, but ZERO readable sources for an installed harness${watcher.harnesses.length ? ` [${watcher.harnesses.join(', ')}]` : ''} — the harness likely changed where it keeps sessions. Update the SDK, or point the watcher at it with \`${cliCommand('witness configure --description <local-json-file> --pid <PID>')}\`.`
     : watcher.active
       ? `watching ${watcher.files} session source(s)${watcher.harnesses.length ? ` [${watcher.harnesses.join(', ')}]` : ''}${storesText ? ` and ${storesText}` : ''} — harness session records are captured with no harness changes`
       : 'not active in the recent log — agent devices start it with the observer; on a human device it is off by design';
@@ -1068,9 +1068,9 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorRepo
 
   const checks: DoctorCheck[] = [];
   try {
-    const gaps = witnessHealth(options.home ?? homedir()).filter(r => r.state === 'recognition_gap');
+    const gaps = witnessHealth(options.home ?? homedir()).filter(r => r.state === 'recognition_gap' || r.state === 'format_gap');
     if (gaps.length) checks.push({ name: 'program_recognition', status: 'red',
-      detail: 'Tool responses were read without a matching running program. Check ' + cliCommand('witness health') + ' locally.' });
+      detail: 'Program identity or session records need attention. Check ' + cliCommand('witness health') + ' locally.' });
   } catch {
     checks.push({ name: 'program_recognition', status: 'red', detail: 'Cannot read local program recognition. Preserve the existing observer files.' });
   }

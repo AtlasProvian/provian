@@ -1,3 +1,4 @@
+import { findEntry, storeIdentity } from '../../entry-continuity';
 /**
  * One tool-calling model response, from the program's own described store.
  *
@@ -29,7 +30,7 @@ import os from 'os';
 import type { ProvianObserver } from '../../ProvianObserver';
 import type { ObserverPlugin, PECommitOutcome } from '../PluginInterface';
 import type { PluginPE, PluginContribution, SessionState } from '../../types';
-import { ProgramWitnessRegistry, programWitnessPath, describedEvents, recordPlacementProblem, recordSourcesAsync, readSource, sourceCheckpoint, sameFileStamp, FileCheckpoint, valuesAt, writeLocal, hash, canonicalRecord, type ProgramWitness, type FileStamp, type RecordSource } from '../../program-witness';
+import { ProgramWitnessRegistry, programWitnessPath, placeRecord, recordSourcesAsync, readSource, sourceCheckpoint, sameFileStamp, FileCheckpoint, valuesAt, writeLocal, hash, canonicalRecord, type ProgramWitness, type FileStamp, type RecordSource } from '../../program-witness';
 import { toolInputOriginDrafts, stampWitness, mergeInputOrigins } from '../../origin-capture';
 import { linkSpendInvocationFromToolCall, pairLinkSpend, linkSpendBindingTag, type LinkSpendInvocation } from '../../../link-invocation';
 import { recognizeLinkSpendInText, linkSpendDescription, linkSpendWitnessMetadata } from '../../../link-witness';
@@ -94,6 +95,7 @@ export class TranscriptPlugin implements ObserverPlugin {
  private queue:PluginPE[]=[];
  private lastPoll=-Infinity;
  private records=0;private calls=0;
+ private readonly liveSince=new Map<string,number>();
  private readonly broken=new Set<string>();
  private harnesses:Array<{harness:string;sources:number;containers:string[]}>=[];
  private lastCapture:number|null=null;
@@ -143,6 +145,8 @@ export class TranscriptPlugin implements ObserverPlugin {
   const now=this.now(), out:RecognitionReport[]=[];
   for(const p of this.registry.programs()){
    const w=this.state.recognition?.['program:'+p.program];
+   if(p.lane==='transcript'&&w?.formatSince!==undefined&&now-w.formatSince<=7*86400000)
+    out.push({tool:p.program,reason:'records_unread',since_ms:w.formatSince});
    if(p.lane==='transcript'&&w&&w.notRunningSince!==undefined&&ongoing(w,now))
     out.push({tool:p.program,reason:'not_seen_running',since_ms:w.notRunningSince});
   }
@@ -153,21 +157,37 @@ export class TranscriptPlugin implements ObserverPlugin {
   if(outcome==='failed'){this.queue.push(pe);return;}
   const program=pe.metadata?.program;
   if(!replay&&outcome==='submitted'&&this.state.pending[pe.idempotencyKey]===pe&&
-     pe.actionType==='agent_tool_orchestration'&&typeof program==='string')
-   recorded(this.recognition(program),pe.windowStart);
+     pe.actionType==='agent_tool_orchestration'&&typeof program==='string'){
+   const w=this.recognition(program);
+   const current=this.registry.programs().find(x=>x.program===program);
+   if(current?.binding && pe.windowStart<current.binding.since){delete this.state.pending[pe.idempotencyKey];this.save();return;}
+   recorded(w,pe.windowStart);
+   if(current?.binding&&!this.broken.has(program))this.registry.captured(program,'transcript',pe.windowStart);
+   if(w.formatSince!==undefined&&!this.broken.has(program)&&pe.windowStart>w.formatSince)delete w.formatSince;
+  }
   delete this.state.pending[pe.idempotencyKey];this.save();
  }
  private save():void{writeLocal(this.statePath,this.state);}
- private flag(program:string):void{this.broken.add(program);writeLocal(path.join(path.dirname(this.statePath),'witness-action-required.json'),{instruction:'Your observer cannot parse the current session records. Inspect the real files. Re-describe their response/tool format with provian witness configure --description <local-json-file>: it refuses a description that leaves a record the observer will read unplaced and names the first one. Keep the observer running. Never declare work or submit PEs.',programs:[...this.broken]});this.observer.log('warn','capture.session_format_broken — re-describe your session store',{program});}
+ private flag(program:string):void{
+  this.recognition(program).formatSince??=this.now();
+  if(this.broken.has(program))return;
+  this.broken.add(program);writeLocal(path.join(path.dirname(this.statePath),'witness-action-required.json'),{instruction:'Your observer cannot parse the current session records. Inspect the real files. Re-describe their response/tool format with provian witness configure --description <local-json-file> --pid <PID> after independent review. Check witness health after a new tool response. The check validates the local data: it refuses a description that leaves a record the observer will read unplaced and names the first one. Keep the observer running. Never declare work or submit PEs.',programs:[...this.broken]});this.observer.log('warn','capture.session_format_broken — re-describe your session store',{program});}
  /** One read of the process table per pass: which described programs (by their process identity) are running. */
  private observePrograms(programs:readonly ProgramWitness[]):void{
+  this.liveSince.clear();
   if(!programs.length)return;
   let procs:ReturnType<ProcessLister>=null;
   try{procs=this.listProcesses();}catch{procs=null;}
   if(procs===null){this.tableUnreadable++;this.sightings.record(this.now(),null);return;}
   const running=new Map<string,boolean>();
-  for(const p of programs)running.set(p.program,describedProgramRunning(p,procs));
-  this.sightings.record(Math.min(this.now(),processListReadAt(procs)??Infinity),running);
+  const starts=new Map<string,number>();
+  for(const p of programs){
+   if (!p.binding) { running.set(p.program,describedProgramRunning(p,procs)); continue; }
+   const start=findEntry(p.binding,procs,next=>this.registry.advance(p.program,p.binding!,next));
+   running.set(p.program,start!==null);
+   if(start!==null){ starts.set(p.program,start);this.liveSince.set(p.program,start); }
+  }
+  this.sightings.record(Math.min(this.now(),processListReadAt(procs)??Infinity),running,starts);
  }
  /** Whether one tool-call record's own time shows it written live (null: it does). The program-running
   *  check is made on the whole response, from the sightings (`emit`). */
@@ -205,7 +225,10 @@ export class TranscriptPlugin implements ObserverPlugin {
   const scan:TranscriptScan={sources:0,unchanged:0,bytesVerified:0,bytesParsed:0};this.scan=scan;
   for(const p of described) {
    const spec=p.session!;let sources:RecordSource[]=[];let healthy=true;
-   try{sources=await recordSourcesAsync(spec);}catch{this.flag(p.program);healthy=false;}
+   try{
+    if(p.binding&&storeIdentity(spec.root)!==p.binding.store)throw Error('Changed store');
+    sources=await recordSourcesAsync(spec);
+   }catch{this.flag(p.program);healthy=false;}
    this.harnesses.push({harness:p.program,sources:sources.length,containers:[spec.sqlite?'sqlite':'file']});
    for(const src of sources) {
     const source=p.program+':'+src.source;
@@ -260,22 +283,26 @@ export class TranscriptPlugin implements ObserverPlugin {
       // A record the lane already read: a file record that starts before where it had read to (an edit
       // can shift its end past it), a row at or before the row it had read to.
       const reread=spec.sqlite?row.ordinal<=w.readTo:rowStart<w.readTo;rowStart=row.ordinal;
-      this.records++;const events=describedEvents(row.record,spec);
+      this.records++;
+      const placed=placeRecord(row.record,spec,row.atMs);
+      const events=placed.events;
       // The same placement check configure applies to every real record (program-witness.ts).
-      if(recordPlacementProblem(row.record,spec,row.atMs,events)!==null){this.flag(p.program);healthy=false;halted=true;break;}
+      if(placed.problem!==null){this.flag(p.program);healthy=false;halted=true;break;}
       const ts=(normalizeEpoch(valuesAt(row.record,spec.timestamp)[0])??row.atMs) as number;
       const at=Math.min(ts,this.now());
       if(at<Math.max(p.setupAtMs,this.deviceRegisteredAtMs??0)){st.cursor=row.ordinal;if(row.ordinal>(st.readTo??-1))st.readTo=row.ordinal;continue;}
       const calls=events.filter(e=>e.rule.kind==='tool_call');
       // Model and token counts: the description's own paths when it names them, otherwise a provider
       // response object the record carries (structure only; never estimated).
-      const reading=readProviderRecord(row.record);
+      const reading=placed.standard
+        ? {kind:'response' as const,response:placed.standard,cwd:null}
+        : readProviderRecord(row.record);
       const described={model:spec.model?modelIdOrNull(valuesAt(row.record,spec.model)[0]):null,input:spec.inputTokens?valuesAt(row.record,spec.inputTokens)[0]:undefined,output:spec.outputTokens?valuesAt(row.record,spec.outputTokens)[0]:undefined};
       const seen=reading.kind==='response'?{model:described.model??reading.response.model,input:typeof described.input==='number'?described.input:reading.response.inputTokens,output:typeof described.output==='number'?described.output:reading.response.outputTokens,provider:reading.response.provider,responseId:reading.response.responseId,cwd:reading.cwd}
        :reading.kind==='usage'?{model:described.model,input:reading.inputTokens,output:reading.outputTokens,provider:null,responseId:null,cwd:null}
        :{model:described.model??reading.model,input:typeof described.input==='number'?described.input:null,output:typeof described.output==='number'?described.output:null,provider:null,responseId:null,cwd:reading.cwd};
       if(!calls.length&&st.response&&!this.state.closed[st.response]){const open=this.state.responses[st.response];if(open){open.model=seen.model??open.model??null;if(seen.input!==null&&open.input==null)open.input=seen.input;if(seen.output!==null)open.output=Math.max(open.output??0,seen.output);}}
-      const stable=spec.responseId?recordIdentity(valuesAt(row.record,spec.responseId)[0]):undefined;
+      const stable=placed.standard ? recordIdentity(placed.standard.responseId) : spec.responseId?recordIdentity(valuesAt(row.record,spec.responseId)[0]):undefined;
       const fingerprint=hash(p.program+':'+canonicalRecord(row.record));
       const refusal=calls.length?this.liveness(ts,reread,w):null;
       if(calls.length) {
@@ -372,7 +399,10 @@ export class TranscriptPlugin implements ObserverPlugin {
   if(!r.refusal){
    // A process of the program must have been running when each call was written. Not decidable yet: held
    // (not closed) and decided on a later pass.
-   const v=sightingsVerdict(this.sightings,[p.program],r.times??[r.start]);
+   const since=this.liveSince.get(p.program);
+   const v=p.binding&&(since===undefined||r.start<since)
+    ? 'program_not_running'
+    : sightingsVerdict(this.sightings,[p.program],r.times??[r.start]);
    if(v==='hold'){r.waiting=true;this.save();return;}
    delete r.waiting;
    if(v!=='live')r.refusal=v;
@@ -402,13 +432,13 @@ export class TranscriptPlugin implements ObserverPlugin {
    if(rec===null?!this.agentLane.claim():rec.lane==='process'){this.agentLane.moveHere();this.save();return;}
    if(rec!==null&&rec.cutMs!==null&&r.start<rec.cutMs){this.save();return;}
   }
-  const claimKeys=[...responseClaimKeys(r.provider??null,r.responseId??null,[]),'d:'+id];
+  const claimKeys=[...responseClaimKeys(r.provider??null,r.responseId??null,p.binding ? rawCallIds : []),'d:'+id];
   const markers=turnLineageMarkers([],r.cwd??null);
   if(!this.ledger().claim(claimKeys,{turn_id:turnId,at:r.end,provider:r.provider??null,files:r.files??[],dirs:markers.dirs})){this.save();return;}
   const usage=modelUsage(r.model?[r.model]:[],r.input??null,r.output??null);
   this.enqueue({actionType:'agent_tool_orchestration',description:`${p.program} — ${r.calls.length} tool call(s)`,metadata:{tool:'provian:transcript',source:'transcript',harness:p.program,program:p.program,turn_id:turnId,capture_unit:'model_response',tool_count:r.calls.length,tool_names:[...new Set(r.names)].slice(0,50),...(usage?{model_usage:usage}:{})},input_origins:r.origins,...(r.output_digests?{output_digests:r.output_digests}:{}),windowStart:r.start,windowEnd:Math.max(r.end,r.start+1),occurredAtMs:r.end,identityDecided:true,idempotencyKey:id});
   this.ledger().settle(turnId);
-  this.registry.captured(p.program,'transcript',this.now());this.lastCapture=this.now();
+  if(!p.binding)this.registry.captured(p.program,'transcript',this.now());this.lastCapture=this.now();
  }
  private enqueue(pe:PluginPE):void{const key=pe.idempotencyKey!;if(this.state.pending[key])return;this.state.pending[key]=pe;this.save();this.queue.push(pe);}
  captureHealth(){const result={harnesses:this.harnesses,cursorTotal:Object.keys(this.state.sources).length,lastVerdictAtMs:this.lastPoll,lastVerdict:(this.broken.size?'unknown':this.lastCapture?'capturing':'idle') as 'capturing'|'idle'|'unknown',lastCaptureAtMs:this.lastCapture,sqliteReadable:sqliteAvailability().available,recordsConsumedInWindow:this.records,toolCallsRecognizedInWindow:this.calls,formatBrokenPrograms:[...this.broken],refusedNotLive:this.refused,waitingForProcessTable:Object.values(this.state.responses).filter(r=>r.waiting).length+Object.keys(this.state.heldSpends??{}).length,processTableUnreadable:this.tableUnreadable};this.records=0;this.calls=0;this.refused={};this.tableUnreadable=0;return result;}

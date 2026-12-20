@@ -1,3 +1,5 @@
+import { recognizeResponseObject } from './plugins/transcript/provider-formats';
+import { storeIdentity, validBinding, type EntryBinding } from './entry-continuity';
 /** machine-local, setup-fixed witnesses. No harness or provider catalog. */
 import fs from 'fs';
 import path from 'path';
@@ -23,6 +25,8 @@ export interface RecordRule {
   error?: string;
 }
 export interface SessionDescription {
+  /** Complete provider envelopes at the root or this exact wrapper field. */
+  providerRecords?: true | string;
   root: string;
   maxDepth: number;
   fileNames?: string[];
@@ -43,6 +47,7 @@ export interface SessionDescription {
   outputTokens?: string;
 }
 export interface ProgramWitness {
+  binding?: EntryBinding;
   program: string;
   processNames: string[];
   /** The path of a runtime's script/package, matched as an exact directory segment. */
@@ -141,6 +146,54 @@ export function recordPlacementProblem(record: unknown, spec: SessionDescription
   if (normalizeEpoch(valuesAt(record, spec.timestamp)[0]) === null && atMs === null) return 'timestamp_unparsed';
   return null;
 }
+/**
+ * Only an explicitly scoped envelope can supply a standard response. Never
+ * search arbitrary nested tool results for a second response. Both setup and
+ * ongoing reads use this same function. Keep the original record for replay.
+ */
+export function placeRecord(record: unknown, spec: SessionDescription, atMs: number | null) {
+  const events = describedEvents(record, spec);
+  const problem = recordPlacementProblem(record,spec,atMs,events);
+  const custom = { events, problem, standard: null };
+  if (!spec.providerRecords || events.length) return custom;
+  const fields = spec.providerRecords === true ? [record] : valuesAt(record,spec.providerRecords);
+  if (fields.length !== 1 || !object(fields[0])) return custom;
+  const value = fields[0];
+  const response = recognizeResponseObject(value);
+  if (!response || response.item || !response.responseId?.trim() ||
+      response.calls.some(c => !toolNameParses(c.name)) ||
+      (normalizeEpoch(valuesAt(record,spec.timestamp)[0]) === null && atMs === null)) return custom;
+  // The general provider parser can supply a display fallback for a missing
+  // tool name. A new store must have real call names, roles and boundaries.
+  const ids = response.calls.flatMap(c=>c.id ? [c.id] : []);
+  if (new Set(ids).size !== ids.length || (response.format !== 'gemini' && ids.length !== response.calls.length)) return custom;
+  if (response.format === 'openai_chat') {
+    if (!Array.isArray(value.choices) || value.choices.length !== 1) return custom;
+    const choice = value.choices[0];
+    if (!object(choice) || !object(choice.message) || choice.message.role !== 'assistant') return custom;
+    const calls = choice.message.tool_calls ?? [];
+    if (!Array.isArray(calls) || calls.length !== response.calls.length ||
+        calls.some(c=>!object(c) || !object(c.function) || !toolNameParses(c.function.name))) return custom;
+  } else if (response.format === 'gemini') {
+    if (!Array.isArray(value.candidates) || value.candidates.length !== 1) return custom;
+    const c = value.candidates[0];
+    if (!object(c) || !object(c.content) || c.content.role !== 'model' || !Array.isArray(c.content.parts) ||
+        c.content.parts.some((part:unknown)=>!object(part) || ('functionCall' in part &&
+          (!object(part.functionCall) || !toolNameParses(part.functionCall.name))))) return custom;
+  } else if (response.format === 'openai_responses') {
+    if (value.status !== 'completed' || !Array.isArray(value.output) ||
+        value.output.some(c=>!object(c) || (c.type==='function_call' && !toolNameParses(c.name)))) return custom;
+  } else if (response.format === 'anthropic_messages') {
+    if (!Array.isArray(value.content) || value.content.some(c=>!object(c) ||
+        (c.type === 'tool_use' && !toolNameParses(c.name)))) return custom;
+  } else return custom;
+  const standardEvents: typeof events = [{rule:{kind:'model_response'},value}];
+  for (const call of response.calls) {
+    standardEvents.push({rule:{kind:'tool_call',id:'id',name:'name',input:'input'},value:call});
+  }
+  return {events:standardEvents, problem:null, standard:response};
+}
+
 export const toolNameParses = (name: unknown): name is string => typeof name === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(name);
 const PLACEMENT_HINTS: Record<RecordPlacementProblem, string> = {
   matches_no_rule: 'Every record in the store needs a rule: describe each kind of record that is not a model response, tool call, tool result, user prompt or turn end as kind "ignore".',
@@ -311,13 +364,18 @@ export class FileCheckpoint {
   value(): string { return this.digest.copy().digest('hex'); }
 }
 export function parseProgramDescription(raw: unknown): Omit<ProgramWitness, 'setupAtMs' | 'baseline'> {
-  if (!object(raw) || typeof raw.program !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(raw.program)) throw new Error('program must be a simple name');
+  if (!object(raw) || typeof raw.program !== 'string' || Object.prototype.hasOwnProperty.call(Object.prototype,raw.program) || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(raw.program)) throw new Error('program must be a simple name');
   if (!Array.isArray(raw.processNames) || !raw.processNames.length || !raw.processNames.every(v => typeof v === 'string' && /^[A-Za-z0-9_.-]+$/.test(v))) throw new Error('describe the program processNames');
   if (!['transcript', 'model_proxy', 'otel'].includes(String(raw.lane))) throw new Error('unknown witness lane');
   const p = raw as unknown as Omit<ProgramWitness, 'setupAtMs' | 'baseline'>;
   if (p.scriptPaths && (!Array.isArray(p.scriptPaths) || !p.scriptPaths.every(v => typeof v === 'string' && path.isAbsolute(v)))) throw new Error('scriptPaths must be absolute local package/script paths');
   if (p.lane === 'transcript') {
     const s = p.session;
+    if (s?.providerRecords !== undefined) {
+      if (s.providerRecords !== true && !(typeof s.providerRecords === 'string' && /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/.test(s.providerRecords))) throw Error('Select one provider envelope field or true');
+      if (s.atomicResponses === false) throw Error('Do not mix response fragments with complete provider envelopes');
+      if (s.rules === undefined) s.rules = [];
+    }
     if (!s || !path.isAbsolute(s.root) || !Number.isInteger(s.maxDepth) || s.maxDepth < 0 || s.maxDepth > 20 || !Array.isArray(s.rules)) throw new Error('describe the session root, depth and record rules');
     if (s.fileNames && (!Array.isArray(s.fileNames) || s.fileNames.some(n => typeof n !== 'string' || path.basename(n) !== n))) throw new Error('filenames must be plain local names');
     if (s.suffix !== undefined && (typeof s.suffix !== 'string' || !s.suffix || s.suffix.includes('/'))) throw new Error('invalid filename suffix');
@@ -329,7 +387,7 @@ export function parseProgramDescription(raw: unknown): Omit<ProgramWitness, 'set
       const archive = [s.sqlite.archiveTable, s.sqlite.archiveSessionColumn, s.sqlite.archiveLastSeqColumn];
       if (archive.some(v => v !== undefined) && !archive.every(v => v !== undefined)) throw new Error('a SQLite cold archive needs archiveTable, archiveSessionColumn and archiveLastSeqColumn together');
     }
-    if (!s.rules.some(r => r.kind === 'tool_call' && r.name)) throw new Error('describe model responses with tool calls');
+    if (!s.providerRecords && !s.rules.some(r => r.kind === 'tool_call' && r.name)) throw new Error('describe model responses with tool calls');
     // Fragments are grouped by responseId when the store gives one, otherwise in order up to the
     // completion rule (a Codex CLI rollout's tool-call records carry no response id,); a
     // missing completion can only merge two responses into one PE, never split one into two.
@@ -349,7 +407,7 @@ export function readPrograms(file = programWitnessPath()): ProgramWitness[] {
   if (!fs.existsSync(file)) return [];
   const raw: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!Array.isArray(raw)) throw new Error('invalid program witness registry');
-  return raw.map(v => { const p = parseProgramDescription(v); if (!object(v) || !Number.isSafeInteger(v.setupAtMs) || !object(v.baseline) || !Object.values(v.baseline).every(n => Number.isSafeInteger(n) && Number(n) >= 0)) throw new Error('invalid program witness setup'); return { ...p, setupAtMs: v.setupAtMs as number, baseline: v.baseline as Record<string, number>, ...(typeof v.readyAtMs === 'number' ? {readyAtMs:v.readyAtMs} : {}) }; });
+  return raw.map(v => { const p = parseProgramDescription(v); if (!object(v) || (p.binding !== undefined && !validBinding(p.binding)) || !Number.isSafeInteger(v.setupAtMs) || !object(v.baseline) || !Object.values(v.baseline).every(n => Number.isSafeInteger(n) && Number(n) >= 0)) throw new Error('invalid program witness setup'); return { ...p, setupAtMs: v.setupAtMs as number, baseline: v.baseline as Record<string, number>, ...(typeof v.readyAtMs === 'number' ? {readyAtMs:v.readyAtMs} : {}) }; });
 }
 export function writeLocal(file: string, value: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -360,11 +418,28 @@ export function writeLocal(file: string, value: unknown): void {
   fsyncDirectory(path.dirname(file), fs);
 }
 /** Validation is read-only against actual records; it cannot accept a declared turn or PE. */
-export function configureProgram(raw: unknown, file = programWitnessPath(), now = Date.now()): { program: ProgramWitness; records: number; calls: number; turns: number } {
+export function configureProgram(raw: unknown, file = programWitnessPath(), now = Date.now(), approved?: EntryBinding): { program: ProgramWitness; records: number; calls: number; turns: number } {
   const p = parseProgramDescription(raw); const programs = readPrograms(file);
+  if (Object.prototype.hasOwnProperty.call(p,'binding') || Object.prototype.hasOwnProperty.call(p,'readyAtMs')) throw Error('A description cannot supply approval or prior observations');
+  const oldBinding = programs.find(x => x.program === p.program)?.binding;
+  const binding = approved ?? oldBinding;
+  if (p.session?.providerRecords && !binding) throw Error('Standard records in a new store require an independently bound live program');
+  if (binding && (!validBinding(binding) || !p.session || binding.store !== storeIdentity(p.session.root)))
+    throw Error('Session store changed. Inspect the exact store and live program again');
+  if (oldBinding && !approved) throw Error('Reconfirm this bound program with a live PID when changing its description');
+  if (binding && (!p.processNames.some(n => n.toLowerCase().replace(/\.exe$/, '') === binding.image) ||
+      (binding.entry ? p.scriptPaths?.length !== 1 || fs.realpathSync(p.scriptPaths[0]) !== binding.resolved : p.scriptPaths?.length)))
+    throw Error('Describe exactly the measured executable and direct entry');
+  if (binding?.publisher && oldBinding?.publisher && binding.publisher.key === oldBinding.publisher.key &&
+      binding.publisher.product === oldBinding.publisher.product && (binding.publisher.sequence < oldBinding.publisher.sequence ||
+      (binding.publisher.sequence === oldBinding.publisher.sequence && binding.approvals[0] !== oldBinding.approvals[0])))
+    throw Error('Release rollback or conflicting sequence');
   // One source/process can belong to only one program, including symlink aliases.
   const realRoot = (root: string): string => fs.realpathSync(root);
   for (const other of programs.filter(x => x.program !== p.program)) {
+    if (binding?.publisher && other.binding?.publisher?.key === binding.publisher.key &&
+        other.binding.publisher.product === binding.publisher.product) throw Error('Publisher product already bound');
+    if (binding && other.binding?.approvals.some(h => binding.approvals.includes(h))) throw Error('Live entry already belongs to another witnessed program');
     if (p.session && other.session) {
       const a=realRoot(p.session.root), b=realRoot(other.session.root);
       if (a===b || a.startsWith(b+path.sep) || b.startsWith(a+path.sep)) throw new Error('session store already belongs to another witnessed program');
@@ -417,10 +492,11 @@ export function configureProgram(raw: unknown, file = programWitnessPath(), now 
       let n = 0;
       for (const row of rowsOf(r.src, r.from)) {
         records++; n++;
-        const events = describedEvents(row.record, spec);
+        const placed = placeRecord(row.record, spec, row.atMs);
+        const events = placed.events;
         // The lane's own check, over the records it will read: what configure accepts, the lane can read.
         const checked = anyLaneRead ? laneReads(r.from, row.ordinal) : r === newest;
-        const problem = checked ? recordPlacementProblem(row.record, spec, row.atMs, events) : null;
+        const problem = checked ? placed.problem : null;
         if (problem) throw new Error(placementError(problem, row.record, spec.sqlite ? `record at seq ${row.ordinal}` : `record ${n}`, r.src.file));
         for (const event of events) {
           if (event.rule.kind === 'user_prompt') hasCall = false;
@@ -432,7 +508,7 @@ export function configureProgram(raw: unknown, file = programWitnessPath(), now 
     }
     if (records === 0 || calls === 0 || turns === 0) throw new Error(`description did not parse real tool turns (records=${records}, calls=${calls}, ends=${turns})`);
   }
-  const program: ProgramWitness = { ...p, setupAtMs: previous?.setupAtMs ?? now, baseline: { ...baseline, ...(previous?.baseline ?? {}) }, ...(previous?.readyAtMs ? { readyAtMs: previous.readyAtMs } : {}) };
+  const program: ProgramWitness = { ...p, ...(binding ? {binding} : {}), setupAtMs: previous?.setupAtMs ?? now, baseline: { ...baseline, ...(previous?.baseline ?? {}) }, ...(!binding && previous?.readyAtMs ? { readyAtMs: previous.readyAtMs } : {}) };
   // A refresh keeps the original admission watermark and lane. Nothing is uploaded.
   writeLocal(file, [...programs.filter(x => x.program !== p.program), program]);
   return { program, records, calls, turns };
@@ -442,6 +518,13 @@ export class ProgramWitnessRegistry {
   programs(): ProgramWitness[] { return readPrograms(this.file); }
   lane(program: string | null): ProgramLane | null { return this.programs().find(p => p.program === program)?.lane ?? null; }
   allows(program: string | null, lane: ProgramLane): boolean { return program !== null && this.lane(program) === lane; }
+  advance(program: string, expected: EntryBinding, next: EntryBinding): boolean {
+    const all = this.programs(), current = all.find(x=>x.program===program);
+    if (!current?.binding || canonicalRecord(current.binding)!==canonicalRecord(expected) ||
+        all.some(x=>x.program!==program && x.binding?.approvals.includes(next.approvals[0]))) return false;
+    writeLocal(this.file,all.map(x=>x===current?{...x,binding:next,readyAtMs:undefined}:x));
+    return true;
+  }
   captured(program: string, lane: ProgramLane, atMs: number): void {
     const ps=this.programs(); const p=ps.find(x=>x.program===program);
     if (!p || p.lane!==lane || p.readyAtMs) return;

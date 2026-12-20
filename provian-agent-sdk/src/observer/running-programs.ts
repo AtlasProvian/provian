@@ -31,6 +31,8 @@ export interface RunningProcess {
   readonly exe?: string;
   /** The command line's words (argv[0] first). */
   readonly argv: readonly string[];
+  /** Exact argument boundaries where a compatibility view splits on spaces. */
+  readonly exactArgv?: readonly string[];
   /** When the OS says this process started, ms since the epoch (absent when the OS does not say). */
   readonly startMs?: number;
   /** The executable's real path as the OS reports it (Linux `/proc/<pid>/exe`, macOS proc_pidpath,
@@ -38,6 +40,7 @@ export interface RunningProcess {
   readonly realExe?: string;
   /** macOS only, from the native process reader after checking the live code signature. */
   readonly codexIdentity?: 'codex' | 'com.openai.codex';
+  readonly claudeIdentity?: 'com.anthropic.claude-code';
 }
 
 /** The machine's processes, or null when the process table cannot be read. */
@@ -120,7 +123,8 @@ export function processesFromTable(snap: TableSnapshot, platform: 'darwin' | 'wi
     // macOS rows read as `ps -o comm=` (the executable) and `ps -o args=` (words) gave them in a UTF-8
     // locale: the bytes as they are, so a described program's script path matches its own spelling.
     out.push(platform === 'darwin'
-      ? { pid: r.pid, comm: path.basename(r.comm), exe: r.comm, argv: rawWords(r), ...(r.startSec !== null ? { startMs: r.startSec * 1000 } : {}), ...(r.path ? { realExe: r.path } : {}),
+      ? { pid: r.pid, comm: path.basename(r.comm), exe: r.comm, argv: rawWords(r), exactArgv: r.argv, ...(r.startSec !== null ? { startMs: r.startSec * 1000 } : {}), ...(r.path ? { realExe: r.path } : {}),
+          ...(r.claudeIdentity ? { claudeIdentity: r.claudeIdentity } : {}),
           ...(r.codexIdentity ? { codexIdentity: r.codexIdentity } : {}) }
       : win32Process(r.pid, r.comm, r.path, r.cmdline, r.startSec));
   }

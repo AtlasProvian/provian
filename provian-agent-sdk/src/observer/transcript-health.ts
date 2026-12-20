@@ -6,6 +6,7 @@ export const NOT_RUNNING_MIN_MS = 10 * 60_000;
 export const TOOL_WITNESS_IDLE_MS = 7 * 24 * 60 * 60_000;
 
 export interface Recognition {
+  formatSince?: number;
   notRunning: number;
   notRunningSince?: number;
   lastMiss?: number;

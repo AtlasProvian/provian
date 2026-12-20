@@ -138,12 +138,16 @@ static int ends_with(const char *path, const char *suffix) {
   return n >= m && memcmp(path + n - m, suffix, m) == 0;
 }
 
-static const char *codex_identity(pid_t pid, const char *path) {
+static const char *signed_tool(pid_t pid, const char *path) {
+  const int claude = ends_with(path, "/Library/Application Support/Claude/claude-code-fixed/a/claude.app/Contents/MacOS/claude") ||
+                     ends_with(path, "/Library/Application Support/Claude/claude-code-fixed/b/claude.app/Contents/MacOS/claude");
   const int app = ends_with(path, "/Codex.app/Contents/MacOS/Codex");
-  if (!app && !ends_with(path, "/Codex.app/Contents/Resources/codex") &&
+  if (!claude && !app && !ends_with(path, "/Codex.app/Contents/Resources/codex") &&
       !ends_with(path, "/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex") &&
       !ends_with(path, "/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")) return NULL;
-  CFStringRef rule = app
+  CFStringRef rule = claude
+    ? CFSTR("anchor apple generic and certificate leaf[subject.OU] = \"Q6L2SF6YDW\" and identifier \"com.anthropic.claude-code\"")
+    : app
     ? CFSTR("anchor apple generic and certificate leaf[subject.OU] = \"2DC432GLL2\" and identifier \"com.openai.codex\"")
     : CFSTR("anchor apple generic and certificate leaf[subject.OU] = \"2DC432GLL2\" and identifier \"codex\"");
   CFNumberRef number = CFNumberCreate(NULL, kCFNumberIntType, &pid);
@@ -163,6 +167,7 @@ static const char *codex_identity(pid_t pid, const char *path) {
   if (requirement) CFRelease(requirement);
   if (attrs) CFRelease(attrs);
   CFRelease(number);
+  if (claude) return valid ? "com.anthropic.claude-code" : NULL;
   return valid ? (app ? "com.openai.codex" : "codex") : NULL;
 }
 
@@ -189,9 +194,10 @@ static void build(buf_t *b, struct kinfo_proc *k) {
   if (needs_vis(cs, cn)) { bput(b, ",\"vcomm\":", 9); bvstr(b, cs, cn); }
   bput(b, ",\"path\":", 8);
   if (plen > 0) bstr(b, path, (size_t)plen); else bput(b, "null", 4);
-  const char *identity = plen > 0 && !zombie ? codex_identity(pid, path) : NULL;
+  const char *identity = plen > 0 && !zombie ? signed_tool(pid, path) : NULL;
   if (identity) {
-    const char *field = ",\"codexIdentity\":";
+    const char *field = strcmp(identity, "com.anthropic.claude-code") == 0
+      ? ",\"claudeIdentity\":" : ",\"codexIdentity\":";
     bput(b, field, strlen(field));
     bstr(b, identity, strlen(identity));
   }
