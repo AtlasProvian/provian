@@ -31,6 +31,7 @@ import { OTelPlugin } from './plugins/OTelPlugin';
 import { ProviderSessionPlugin } from './plugins/transcript/ProviderSessionPlugin';
 import { agentLanePath } from './agent-lane-claim';
 import { wireAgentLane } from './agent-lane-wiring';
+import { recognitionReports } from './transcript-health';
 import { TranscriptPlugin } from './plugins/transcript/TranscriptPlugin';
 import { sqliteAvailability } from './plugins/transcript/record-store';
 import { buildCaptureHealthReport } from './capture-health';
@@ -1333,7 +1334,10 @@ export function startCaptureHealthHeartbeat(
         // first tick). Lets the console see a device frozen on an old release.
         selfUpdate: getLastSelfUpdate(),
         formatBrokenPrograms: [...new Set([...(health?.formatBrokenPrograms ?? []),...(otel?.getFormatBrokenPrograms()??[])])],
-        unwitnessedTools: (() => { try { return extras.providerSessions?.unwitnessedTools() ?? []; } catch { return []; } })(),
+        unwitnessedTools: recognitionReports(
+          (() => { try { return extras.providerSessions?.unwitnessedTools() ?? []; } catch { return []; } })(),
+          (() => { try { return plugin?.unwitnessedTools() ?? []; } catch { return []; } })(),
+        ),
         // Blind-but-healthy: local program homes present without a format description.
         detectedHarnessHomes: detectHarnessHomes(homedir(), isDirSafe),
         supervision: supervisionFacts(process.env),

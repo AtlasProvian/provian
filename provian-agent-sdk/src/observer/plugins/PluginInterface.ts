@@ -36,7 +36,7 @@ export interface ObserverPlugin {
    * submitted nor journaled). A lane that keeps a durable read position or
    * journal advances it past a PE only on a fate other than `failed`.
    */
-  onCommitted?(pe: PluginPE, outcome: PECommitOutcome): void;
+  onCommitted?(pe: PluginPE, outcome: PECommitOutcome, replay?: boolean): void;
 
   /**
    * review 4: called once on shutdown AFTER the observer has submitted (or

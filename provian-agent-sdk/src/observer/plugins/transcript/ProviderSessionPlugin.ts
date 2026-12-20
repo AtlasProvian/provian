@@ -1,3 +1,4 @@
+import { miss, ongoing, recorded, TOOL_WITNESS_IDLE_MS, type Recognition } from '../../transcript-health';
 /**
  * The provider-format session lane: tool-calling model responses found in the session stores of the
  * known AI tools on this machine (`ai-tools.ts`), read by the AI providers' own formats — no program
@@ -187,14 +188,10 @@ interface State {
  * never seen running, mean its work is being written but not witnessed: the reader or the tool's
  * recognition no longer fits it.
  */
-interface ToolWitnessState {
+interface ToolWitnessState extends Recognition {
   /** Records naming a tool call that gave no tool-calling response, since the last recognized tool-calling
    *  response: how many, and when the first and the latest were read. */
   unread: number; unreadSince?: number; unreadLastAt?: number;
-  /** Its recognized responses refused because no process of the tool was seen running, since its last witnessed one. */
-  notRunning: number; notRunningSince?: number;
-  /** When a record of its stores was last read. */
-  lastReadAt?: number;
 }
 interface TableState {
   rowid: number; readAt: number; label: string;
@@ -273,11 +270,7 @@ export function unreadCallRecord(record: unknown, text: string, reading: RecordR
   const refs = [...text.matchAll(CALL_REFERENCE)].map(m => m[1]);
   return !(refs.length > 0 && refs.every(id => knownCalls.has(id)));
 }
-/** A listed tool whose recognized responses were refused this many times over this long, with none witnessed, is not seen running. */
-export const NOT_RUNNING_RESPONSES_MIN = 3;
-export const NOT_RUNNING_MIN_MS = 10 * 60_000;
-/** A tool whose stores were not written for this long is no longer judged. */
-export const TOOL_WITNESS_IDLE_MS = 7 * 24 * 60 * 60_000;
+export { NOT_RUNNING_RESPONSES_MIN, NOT_RUNNING_MIN_MS, TOOL_WITNESS_IDLE_MS } from '../../transcript-health';
 /** Refusals that mean the tool's program was not recognized running (not a hand-written or copied record). */
 const NOT_RUNNING_REFUSALS: ReadonlySet<LivenessRefusal> = new Set(['program_not_running']);
 
@@ -529,9 +522,15 @@ export class ProviderSessionPlugin implements ObserverPlugin {
     return null;
   }
   drainPEs(): PluginPE[] { const out = this.queue; this.queue = []; return out; }
-  onCommitted(pe: PluginPE, outcome: PECommitOutcome): void {
+  onCommitted(pe: PluginPE, outcome: PECommitOutcome, replay = false): void {
     if (!pe.idempotencyKey) return;
     if (outcome === 'failed') { this.queue.push(pe); return; }
+    if (!replay && outcome === 'submitted' && this.state.pending[pe.idempotencyKey] === pe) {
+      const label = pe.metadata?.program;
+      const tool = typeof label === 'string' && this.aiTools.find(t => t.stores.includes(label))?.tool;
+      const w = tool && this.state.toolWitness?.[tool];
+      if (w && pe.actionType === 'agent_tool_orchestration') recorded(w, pe.windowStart);
+    }
     delete this.state.pending[pe.idempotencyKey]; this.save();
   }
   rescan(): Promise<void> {
@@ -556,7 +555,7 @@ export class ProviderSessionPlugin implements ObserverPlugin {
     for (const [tool, w] of Object.entries(this.state.toolWitness ?? {})) {
       if (w.lastReadAt === undefined || now - w.lastReadAt > TOOL_WITNESS_IDLE_MS) continue;
       if (w.unread >= UNREAD_RECORDS_MIN && w.unreadSince !== undefined && w.unreadLastAt !== undefined && w.unreadLastAt - w.unreadSince >= UNREAD_MIN_MS) out.push({ tool, reason: 'records_unread', since_ms: w.unreadSince });
-      if (w.notRunning >= NOT_RUNNING_RESPONSES_MIN && w.notRunningSince !== undefined && now - w.notRunningSince >= NOT_RUNNING_MIN_MS) out.push({ tool, reason: 'not_seen_running', since_ms: w.notRunningSince });
+      if (w.notRunningSince !== undefined && ongoing(w, now)) out.push({ tool, reason: 'not_seen_running', since_ms: w.notRunningSince });
     }
     return out.sort((a, b) => a.tool.localeCompare(b.tool) || a.reason.localeCompare(b.reason));
   }
@@ -1384,12 +1383,14 @@ export class ProviderSessionPlugin implements ObserverPlugin {
     }
     if (verdict !== 'live') {
       const tw = NOT_RUNNING_REFUSALS.has(verdict) ? this.toolOf(source) : null;
-      if (tw) { tw.notRunning++; tw.notRunningSince ??= this.now(); }
+      if (tw && p.end >= Math.max(this.state.watermark, this.deviceRegisteredAtMs ?? 0)) {
+        const ids = p.calls.map(c => c.id).filter(Boolean).sort();
+        const ref = p.responseId ?? (ids.length ? JSON.stringify(ids) : p.content.copy().digest('hex'));
+        miss(tw, this.now(), hash(JSON.stringify([p.provider, ref])));
+      }
       this.notLive(p, verdict);
       return;
     }
-    const witnessed = this.toolOf(source);
-    if (witnessed) { witnessed.notRunning = 0; delete witnessed.notRunningSince; }
     const floor = Math.max(this.state.watermark, this.deviceRegisteredAtMs ?? 0);
     if (p.end < floor) return;
     if (this.agentLane) {

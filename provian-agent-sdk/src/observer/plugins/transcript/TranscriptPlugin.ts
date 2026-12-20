@@ -22,6 +22,7 @@
  * A response that fails any of these is read and closed, logged at debug with its reason, counted, and
  * never minted.
  */
+import { miss, ongoing, recorded, type Recognition, type RecognitionReport } from '../../transcript-health';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -59,7 +60,7 @@ interface SourceState { cursor:number; checkpoint?:string; replay?:boolean; resp
  readAtMs?:number;
  /** A source first seen after setup, until it has been read through: its records count only when timed at or after this. */
  firstSight?:{floorMs:number;reason:LivenessRefusal} }
-interface State { sources:Record<string,SourceState>; pending:Record<string,PluginPE>; responses:Record<string,Response>; closed:Record<string,boolean>; copies:Record<string,boolean>; serial:number; lastReadMs:number;
+interface State { recognition?:Record<string,Recognition>; sources:Record<string,SourceState>; pending:Record<string,PluginPE>; responses:Record<string,Response>; closed:Record<string,boolean>; copies:Record<string,boolean>; serial:number; lastReadMs:number;
  /** When the lane's latest pass began: a source first seen in a later pass was created after it. */
  lastPassStartMs?:number;
  /** When the lane saw each described program running (see `ProgramSightings`). */
@@ -133,7 +134,29 @@ export class TranscriptPlugin implements ObserverPlugin {
  lastScan():TranscriptScan{return {...this.scan};}
  setDeviceRegisteredAtMs(ms:number|null):void{this.deviceRegisteredAtMs=ms;}
  drainPEs():PluginPE[]{const out=this.queue;this.queue=[];return out;}
- onCommitted(pe:PluginPE,outcome:PECommitOutcome):void{if(!pe.idempotencyKey)return;if(outcome==='failed'){this.queue.push(pe);return;}delete this.state.pending[pe.idempotencyKey];this.save();}
+ private recognition(program:string):Recognition {
+  const states=this.state.recognition??={};
+  // A registered program may share a name with an Object property.
+  return states['program:'+program]??={notRunning:0};
+ }
+ unwitnessedTools():RecognitionReport[]{
+  const now=this.now(), out:RecognitionReport[]=[];
+  for(const p of this.registry.programs()){
+   const w=this.state.recognition?.['program:'+p.program];
+   if(p.lane==='transcript'&&w&&w.notRunningSince!==undefined&&ongoing(w,now))
+    out.push({tool:p.program,reason:'not_seen_running',since_ms:w.notRunningSince});
+  }
+  return out;
+ }
+ onCommitted(pe:PluginPE,outcome:PECommitOutcome,replay=false):void{
+  if(!pe.idempotencyKey)return;
+  if(outcome==='failed'){this.queue.push(pe);return;}
+  const program=pe.metadata?.program;
+  if(!replay&&outcome==='submitted'&&this.state.pending[pe.idempotencyKey]===pe&&
+     pe.actionType==='agent_tool_orchestration'&&typeof program==='string')
+   recorded(this.recognition(program),pe.windowStart);
+  delete this.state.pending[pe.idempotencyKey];this.save();
+ }
  private save():void{writeLocal(this.statePath,this.state);}
  private flag(program:string):void{this.broken.add(program);writeLocal(path.join(path.dirname(this.statePath),'witness-action-required.json'),{instruction:'Your observer cannot parse the current session records. Inspect the real files. Re-describe their response/tool format with provian witness configure --description <local-json-file>: it refuses a description that leaves a record the observer will read unplaced and names the first one. Keep the observer running. Never declare work or submit PEs.',programs:[...this.broken]});this.observer.log('warn','capture.session_format_broken — re-describe your session store',{program});}
  /** One read of the process table per pass: which described programs (by their process identity) are running. */
@@ -357,6 +380,7 @@ export class TranscriptPlugin implements ObserverPlugin {
   this.state.closed[id]=true;for(const f of r.fingerprints)this.state.copies[f]=true;
   if(r.refusal){
    // Read and closed, never minted: not shown to have been written live by the program on this machine.
+   if(r.refusal==='program_not_running')miss(this.recognition(p.program),this.now(),hash(id));
    this.notLive(p.program,r.refusal);
    this.save();return;
   }

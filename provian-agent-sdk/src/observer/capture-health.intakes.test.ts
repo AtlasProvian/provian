@@ -27,6 +27,28 @@ describe('heartbeat without agent transcript capture', () => {
 });
 
 describe('heartbeat carries the tools whose work is written but not witnessed', () => {
+  it('delivers described incidents privately even if the standard reader fails, then clears', async () => {
+    vi.useFakeTimers();
+    const reportCaptureHealth = vi.fn().mockResolvedValue({});
+    const observer = {reportCaptureHealth,getLastWorkPeAtMs:()=>null} as unknown as ProvianObserver;
+    let active=true;
+    const transcript = {
+      captureHealth:()=>({harnesses:[],cursorTotal:0}),
+      unwitnessedTools:()=>active?[{tool:'private-customer-name',reason:'not_seen_running',since_ms:24}]:[],
+      setDeviceRegisteredAtMs:()=>undefined,
+    };
+    const providerSessions = {unwitnessedTools:()=>{throw Error('not reporting')}};
+    const timer = startCaptureHealthHeartbeat(observer,transcript as never,null,null,null,600000,{providerSessions:providerSessions as never});
+    try {
+      const report=reportCaptureHealth.mock.calls[0][0];
+      expect(report.unwitnessed_tools).toEqual([{tool:'registered-program',reason:'not_seen_running',since_ms:24}]);
+      expect(JSON.stringify(report)).not.toContain('private-customer-name');
+      active=false;
+      await vi.advanceTimersByTimeAsync(600000);
+      expect(reportCaptureHealth.mock.calls[1][0].unwitnessed_tools).toEqual([]);
+    } finally {clearInterval(timer);vi.useRealTimers();}
+  });
+
   it('reports what the provider-session lane says, and an empty list (never a failed report) when it throws', async () => {
     vi.useFakeTimers();
     const reportCaptureHealth = vi.fn().mockResolvedValue({});

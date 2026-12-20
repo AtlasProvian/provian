@@ -545,9 +545,15 @@ export class ProvianObserver {
     return { toSubmit: drained, suppressed: [] };
   }
 
+  // Replays finish the queue just as before, but cannot prove fresh capture.
+  private readonly replayedSubmissions = new WeakSet<PluginPE>();
+
   /** Tell the plugin that handed `pe` over what became of it (review 4). Never throws. */
   private notifyCommitted(plugin: ObserverPlugin, pe: PluginPE, outcome: PECommitOutcome): void {
-    try { plugin.onCommitted?.(pe, outcome); } catch (err) {
+    try {
+      if (this.replayedSubmissions.delete(pe)) plugin.onCommitted?.(pe, outcome, true);
+      else plugin.onCommitted?.(pe, outcome);
+    } catch (err) {
       this.log('warn', `plugin commit notice failed: ${plugin.name}`, { error: (err as Error).message });
     }
   }
@@ -789,6 +795,7 @@ export class ProvianObserver {
         }
         this.lastWorkPeAtMs = Date.now();
         noteCapturedWork(this.lastWorkPeAtMs);
+        if ('idempotent_replay' in result && result.idempotent_replay === true) this.replayedSubmissions.add(pe);
         this.log('info', 'plugin PE submitted', {
           plugin: pluginName,
           action_type: pe.actionType,

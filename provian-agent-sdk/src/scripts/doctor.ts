@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { witnessHealth } from './witness-health';
 import { currentProcessLaneState } from './process-lane';
 import { processLauncherPath, readLauncherRecord } from '../observer/plugins/process-lane/launcher';
 import { PROCESS_LANE_RECORD_COMMAND } from '../observer/capture-health';
@@ -1066,6 +1067,13 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorRepo
   const localFetch = options.fetchImpl ?? globalThis.fetch;
 
   const checks: DoctorCheck[] = [];
+  try {
+    const gaps = witnessHealth(options.home ?? homedir()).filter(r => r.state === 'recognition_gap');
+    if (gaps.length) checks.push({ name: 'program_recognition', status: 'red',
+      detail: 'Tool responses were read without a matching running program. Check ' + cliCommand('witness health') + ' locally.' });
+  } catch {
+    checks.push({ name: 'program_recognition', status: 'red', detail: 'Cannot read local program recognition. Preserve the existing observer files.' });
+  }
   const detectedHarness = detectAgentHarness();
   // Local inference is probed up front (loopback, bounded) so the readout is
   // there whether or not the rest of the pipeline is up.
@@ -1287,7 +1295,7 @@ export function finishDoctorReport(input: {
   });
 
   return {
-    status: outcome.status,
+    status: checks.some(c => c.name === 'program_recognition' && c.status === 'red') ? 'red' : outcome.status,
     checks,
     provian_side: input.provianSide,
     harness_emitting: eitherGreen ? 'green' : 'unknown',
@@ -1299,7 +1307,7 @@ export function finishDoctorReport(input: {
     local_inference: input.localInference,
     inference_emitting: input.inferenceEmitting,
     mirror_unwritten: mirrors.map((m) => m.harness),
-    next_step: outcome.next_step,
+    next_step: checks.find(c => c.name === 'program_recognition' && c.status === 'red')?.detail ?? outcome.next_step,
     next_command: outcome.next_command,
   };
 }

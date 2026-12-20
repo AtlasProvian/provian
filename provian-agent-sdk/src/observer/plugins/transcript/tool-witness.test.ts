@@ -192,7 +192,17 @@ describe('listed AI tools whose work is written but not witnessed', () => {
     await p.rescan();
     append([toolCall(`${R(50)}-0`, clock + 100)]);
     clock += 200; await pass(p);
-    expect(p.drainPEs()).toHaveLength(1);
+    const batch = p.drainPEs();
+    expect(batch).toHaveLength(1);
+    expect(p.unwitnessedTools()).toEqual(got);
+    p.onCommitted(batch[0], 'submitted', true);
+    expect(p.unwitnessedTools()).toEqual(got);
+    append([toolCall(`${R(51)}-0`, clock + 100)]);
+    clock += 200; await pass(p);
+    const [fresh] = p.drainPEs();
+    p.onCommitted(fresh, 'failed');
+    expect(p.unwitnessedTools()).toEqual(got);
+    p.onCommitted(p.drainPEs()[0], 'submitted');
     expect(p.unwitnessedTools()).toEqual([]);
   });
 

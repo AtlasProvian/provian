@@ -1,3 +1,5 @@
+import { witnessHealth } from '../scripts/witness-health';
+import { NOT_RUNNING_MIN_MS, TOOL_WITNESS_IDLE_MS } from './transcript-health';
 /**
  * The described lane mints a response only when it was written live, by the described program running
  * on this machine when the lane read it. Real file times and the real clock are used here (no pinned
@@ -73,6 +75,51 @@ describe('the described lane mints only what was written live', () => {
     await p.init(observer); await p.start(); return p;
   };
   const pass = async (p: TranscriptPlugin): Promise<PluginPE[]> => { await p.rescan(); const pes = p.drainPEs(); for (const pe of pes) p.onCommitted(pe, 'submitted'); return pes; };
+
+  it('retains a missing gateway across restart and clears only on a newly recorded response after owner reconfiguration', async () => {
+    const old = path.join(os.tmpdir(), 'old-entry.js'), current = path.join(os.tmpdir(), 'new-entry.js');
+    const f = openclawStore(() => ({processNames:['node'], scriptPaths:[old]}));
+    table = [{pid:23,exe:'/usr/bin/node',argv:['node','--max-old-space-size=1400',current,'gateway']}];
+    let advance = 0;
+    const plugin = async () => {
+      const p = new TranscriptPlugin({home:f.h,registry:f.registry,processes:()=>table, now:()=>Date.now()+advance});
+      await p.init(observer); await p.start(); return p;
+    };
+    let p = await plugin();
+    const append = (tag:string) => fs.appendFileSync(f.file, assistantLine(0,Date.now(),tag));
+    append('first'); await pass(p);
+    expect(witnessHealth(f.h)[0]).toMatchObject({program:'openclaw',state:'awaiting_fresh_response'});
+    await pass(p);
+    advance = NOT_RUNNING_MIN_MS + 1000;
+    expect(p.unwitnessedTools()).toEqual([]); // one response with three calls
+    advance = 0;
+    append('second'); append('third'); await pass(p);
+    expect(p.unwitnessedTools()).toEqual([]);
+    await p.stop();
+    p = await plugin();
+    advance = NOT_RUNNING_MIN_MS + 1000;
+    expect(p.unwitnessedTools()).toEqual([{tool:'openclaw',reason:'not_seen_running',since_ms:expect.any(Number)}]);
+    expect(witnessHealth(f.h, Date.now()+advance)[0].guidance).toContain('witness configure');
+    advance = TOOL_WITNESS_IDLE_MS + 5000;
+    expect(p.unwitnessedTools()).toEqual([]);
+    expect(witnessHealth(f.h,Date.now()+advance)[0].state).toBe('inactive');
+    advance = 0;
+    const [prior] = f.registry.programs();
+    const {program} = configureProgram({...prior,scriptPaths:[current]},path.join(f.h,'.provian','program-witnesses.json'));
+    expect(program.setupAtMs).toBe(prior.setupAtMs);
+    expect(program.baseline).toEqual(prior.baseline);
+    await pass(p);
+    expect(witnessHealth(f.h)[0].first_refusal_ms).toEqual(expect.any(Number));
+    for (const outcome of ['rejected','suppressed','journaled','submitted'] as const) {
+      append(outcome); await p.rescan();
+      const [pe] = p.drainPEs(); expect(pe.metadata?.tool_count).toBe(3);
+      p.onCommitted(pe,outcome);
+      const [row]=witnessHealth(f.h);
+      expect(row.state).toBe(outcome==='submitted'?'observed':'awaiting_fresh_response');
+    }
+    await p.stop();
+    expect(witnessHealth(f.h)[0].last_observed_ms).toEqual(expect.any(Number));
+  });
 
   it('an OpenClaw session written live, its gateway running, mints one PE per response', async () => {
     table = [gateway];
