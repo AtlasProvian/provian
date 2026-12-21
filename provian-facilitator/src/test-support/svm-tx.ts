@@ -20,6 +20,7 @@ import { MEMO_PROGRAM_ADDRESS } from '@x402/svm';
 import { SOLANA_USDC_MINT } from '../constants.js';
 
 export interface SvmTxOptions {
+  version?: 'legacy' | 0 | 1;
   buyer: KeyPairSigner;
   feePayer: Address;
   payTo: Address;
@@ -80,7 +81,7 @@ export async function buildSvmPayment(o: SvmTxOptions): Promise<string> {
   }
   if (o.extra) ixs.push(o.extra);
   const msg = pipe(
-    createTransactionMessage({ version: 0 }),
+    createTransactionMessage({ version: o.version ?? 0 }),
     (m) => setTransactionMessageFeePayer(o.feePayer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 1n }, m),
     (m) => appendTransactionMessageInstructions(ixs, m),

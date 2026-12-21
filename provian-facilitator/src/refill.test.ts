@@ -158,9 +158,9 @@ describe('Solana refill', () => {
     [wallet, stranger] = (await keypairs(2)) as [KeyPairSigner, KeyPairSigner];
   });
 
-  function txWith(feePayer: string, program: string): string {
+  function txWith(feePayer: string, program: string, version: 'legacy' | 0 | 1 = 0): string {
     const msg = pipe(
-      createTransactionMessage({ version: 0 }),
+      createTransactionMessage({ version }),
       (m) => setTransactionMessageFeePayer(address(feePayer), m),
       (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 1n }, m),
       (m) =>
@@ -171,6 +171,13 @@ describe('Solana refill', () => {
     );
     return getBase64EncodedWireTransaction(compileTransaction(msg));
   }
+
+  it('keeps legacy Jupiter messages valid and refuses unsupported message layouts', () => {
+    const program = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4';
+    expect(() => validateJupiterTransaction(txWith(wallet.address, program, 'legacy'), wallet.address)).not.toThrow();
+    const nextVersion = txWith(wallet.address, program, 1);
+    expect(() => validateJupiterTransaction(nextVersion, wallet.address)).toThrow('unsupported Jupiter transaction version');
+  });
 
   it('accepts a Jupiter transaction paid by the gas wallet', () => {
     expect(() => validateJupiterTransaction(txWith(wallet.address, 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'), wallet.address)).not.toThrow();

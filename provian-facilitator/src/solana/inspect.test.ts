@@ -49,6 +49,11 @@ describe('inspectSvmPayment — the Provian fee leg', () => {
     }
   });
 
+  it('keeps legacy payments valid and rejects unsupported message layouts', async () => {
+    expect(await inspect(await buildSvmPayment({ ...base(), version: 'legacy' }))).toMatchObject({ ok: true });
+    expect(await inspect(await buildSvmPayment({ ...base(), version: 1 }))).toEqual({ ok: false, reason: 'invalid_transaction' });
+  });
+
   it('RED: a payment with NO fee transfer is invalid (never submitted)', async () => {
     const r = await inspect(await buildSvmPayment({ ...base(), fee: null }));
     expect(r).toMatchObject({ ok: false, reason: 'invalid_instruction_layout' });

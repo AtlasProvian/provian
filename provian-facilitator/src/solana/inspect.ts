@@ -91,6 +91,8 @@ export async function inspectSvmPayment(args: {
   } catch {
     return refuse('invalid_transaction');
   }
+  // Preserve the legacy and v0 payment formats across decoder upgrades.
+  if (compiled.version !== 'legacy' && compiled.version !== 0) return refuse('invalid_transaction');
   if ('addressTableLookups' in compiled && Array.isArray(compiled.addressTableLookups) && compiled.addressTableLookups.length > 0) {
     return refuse('address_lookup_tables_refused');
   }

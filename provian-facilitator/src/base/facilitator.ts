@@ -1,7 +1,7 @@
 /**
  * Provian x402 facilitator — Base (eip155:8453).
  *
- * VERIFY runs x402's own open-source `ExactEvmScheme` verification (@x402/evm 2.28.0, Apache-2.0:
+ * VERIFY runs x402's own open-source `ExactEvmScheme` verification (@x402/evm 2.29.0, Apache-2.0:
  * signature, recipient, amount, validity window, asset, on-chain simulation) on top of Provian's
  * checks (registered seller, pinned assets, no sponsored approvals, presentation gate), and then
  * checks the fee can be collected.

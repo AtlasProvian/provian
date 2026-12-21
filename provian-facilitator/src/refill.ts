@@ -227,6 +227,8 @@ interface JupiterQuote {
 export function validateJupiterTransaction(base64: string, wallet: string): void {
   const tx = getTransactionDecoder().decode(getBase64Encoder().encode(base64));
   const compiled = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+  // Apply the program allowlist only to the two layouts it understands.
+  if (compiled.version !== 0 && compiled.version !== 'legacy') throw new Error('unsupported Jupiter transaction version');
   const statics = compiled.staticAccounts.map((a) => a.toString());
   if (statics[0] !== wallet) throw new Error('Jupiter transaction fee payer is not the gas wallet');
   if (compiled.header.numSignerAccounts !== 1) throw new Error('Jupiter transaction needs another signer');
