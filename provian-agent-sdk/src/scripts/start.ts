@@ -1,13 +1,7 @@
 #!/usr/bin/env node
 /**
- * npx @provian/agent-sdk@1.28.0 start — the ONE interactive command that shepherds a user from nothing
- * to CONFIRMED tool-call capture, and does not declare success until it is
- * proven. Each program has exactly one witness lane — its own session records
- * if it keeps them (zero harness changes), otherwise the local model proxy,
- * otherwise OTel, otherwise, on an agent's own machine with none of those, the
- * process lane (each command it runs, read from the OS,) — and this
- * wizard's job is to PROVE the program's lane is actually working, because silent
- * zero-capture is the failure mode that hid the Atlas gap.
+ * npx @provian/agent-sdk@1.28.1 start — guided setup and local diagnostics.
+ * A green result can include an idle personal device. Check new work separately.
  *
  * One terminal session:
  * [1/4] Wallet + device — onboard (observer + receiver up, endpoint published,
@@ -15,9 +9,7 @@
  * [2/4] Detect the harness — process scan; confirm or note it.
  * [3/4] Guide the ONE enable step for THAT harness (copy-paste ready), then
  * pause for the human to add it.
- * [4/4] PROVE it — `npx @provian/agent-sdk@1.28.0 doctor` synthetic span → PE (Provian side), then
- * watch for the user's REAL spans → GREEN, or RED with the exact next
- * step. Loop until GREEN.
+ * [4/4] Check setup with doctor and offer the next step on red.
  *
  * Two audiences, same command:
  * • Human developer (interactive default): prompts, pauses, loops to GREEN.
@@ -104,7 +96,7 @@ function runRegisterDevice(passthrough: string[]): number {
   const script = resolveSiblingScript('register-device');
   if (!script) {
     // Fall back to the published bin via npx if the sibling isn't on disk.
-    const r = spawnSync('npx', ['@provian/agent-sdk@1.28.0', 'register-device', ...passthrough], { stdio: 'inherit' });
+    const r = spawnSync('npx', ['@provian/agent-sdk@1.28.1', 'register-device', ...passthrough], { stdio: 'inherit' });
     return r.status ?? 1;
   }
   const r = spawnSync(process.execPath, [script, ...passthrough], { stdio: 'inherit' });
@@ -138,7 +130,7 @@ export async function runStart(args: StartArgs): Promise<StartReport> {
     say('  [1/4] Wallet + device');
     let onboarded = isOnboarded();
     if (onboarded) {
-      say('    Already registered. The observer + OTLP receiver are set up and git commits capture automatically.');
+      say('    Device credentials found. Checking whether the observer is running.');
     } else if (args.json) {
       // Machine path: onboarding must be done first (keeps stdout clean for JSON).
       say('    Not registered. Onboard non-interactively first, then re-run.');
@@ -147,7 +139,7 @@ export async function runStart(args: StartArgs): Promise<StartReport> {
       const code = runRegisterDevice(args.passthrough);
       onboarded = isOnboarded();
       if (code !== 0 && !onboarded) {
-        say('    Registration did not complete. Fix the error above and re-run `npx @provian/agent-sdk@1.28.0 start`.');
+        say('    Registration did not complete. Fix the error above and re-run `npx @provian/agent-sdk@1.28.1 start`.');
       }
     }
 
@@ -159,8 +151,8 @@ export async function runStart(args: StartArgs): Promise<StartReport> {
         harness_tier: harnessEnableGuidance(args.harness ?? detectAgentHarness()).tier,
         enable_steps: [],
         doctor: null,
-        next_step: 'Register this device, then re-run `npx @provian/agent-sdk@1.28.0 start`.',
-        next_command: 'npx @provian/agent-sdk@1.28.0 register-device --yes',
+        next_step: 'Register this device, then re-run `npx @provian/agent-sdk@1.28.1 start`.',
+        next_command: 'npx @provian/agent-sdk@1.28.1 register-device --yes',
       };
       return report;
     }
@@ -168,17 +160,17 @@ export async function runStart(args: StartArgs): Promise<StartReport> {
     if (isObserverRunning()) {
       say('    Observer is running.');
     } else {
-      say('    Note: the observer is not running yet — it starts at registration and at login; `npx @provian/agent-sdk@1.28.0 observe` starts it now.');
+      say('    Observer not detected. To run it in the foreground, use `npx @provian/agent-sdk@1.28.1 observe` in a separate terminal.');
     }
 
     // ---- [2/4] Detect the harness ----------------------------------------
     say('');
     say('  [2/4] Detect your harness');
-    // Session records found on disk are captured automatically — say so first.
+    // A saved description does not establish fresh capture.
     const transcriptSources = readPrograms().filter(p => p.lane === 'transcript').map(p => p.program);
     for (const line of witnessSetupLines()) say('    ' + line);
     if (transcriptSources.length > 0) {
-      say(`    Found session records on disk: ${transcriptSources.join(', ')} — these described session witnesses stay fixed across sign-in changes.`);
+      say(`    Registered transcript programs — ${transcriptSources.join(', ')}. After a new tool response, run npx @provian/agent-sdk@1.28.1 witness health and check that the correct program shows observed with a newer last_observed_ms.`);
     }
     // Zero-config local inference (Ollama / LM Studio / llama.cpp): witnessed
     // by the observer with no setup; say what was found on this machine.
@@ -212,9 +204,9 @@ export async function runStart(args: StartArgs): Promise<StartReport> {
       await pause('    Enable your framework\'s OTel instrumentation above, run one turn with one or more tool calls, then press Enter to verify… ');
     }
 
-    // ---- [4/4] PROVE it --------------------------------------------------
+    // ---- [4/4] Check setup --------------------------------------------------
     say('');
-    say('  [4/4] Verify capture end-to-end');
+    say('  [4/4] Check local setup');
     let report = await runDoctor({ logSink: (l) => say(`    ${l}`) });
     if (!args.json) {
       for (const line of renderReportLines(report)) say(line);
@@ -251,11 +243,13 @@ async function main(): Promise<void> {
   const args = parseStartArgs(process.argv.slice(2));
   if (args.help) {
     console.log(`
-Usage: npx @provian/agent-sdk@1.28.0 start [options]
+Usage: npx @provian/agent-sdk@1.28.1 start [options]
 
 The guided, one-terminal-session setup for Provian tool-call capture:
-onboard → detect your harness → enable the one emission step → PROVE capture.
-It won't declare success until capture is confirmed.
+onboard → detect your program → follow its setup steps → check local status.
+Green means the setup checks passed. It does not confirm a specific response,
+earnings or settlement. For Claude Code, compare witness health before and after
+a fresh tool call and look for a newer last_observed_ms under claude.
 
 Options:
   --yes, -y        Non-interactive: never pause on a prompt. Onboards with --yes
@@ -278,9 +272,9 @@ register-device during onboarding.
   if (args.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } else if (report.status === 'green') {
-    process.stderr.write('\n  All set — capture is confirmed. Your agent is earning from tool calls.\n\n');
+    process.stderr.write('\n  Setup checks passed. This does not confirm a specific response, earnings or settlement.\n\n');
   } else {
-    process.stderr.write('\n  Not confirmed yet. Follow the next step above and re-run `npx @provian/agent-sdk@1.28.0 start` (or `npx @provian/agent-sdk@1.28.0 doctor`).\n\n');
+    process.stderr.write('\n  Not confirmed yet. Follow the next step above and re-run `npx @provian/agent-sdk@1.28.1 start` (or `npx @provian/agent-sdk@1.28.1 doctor`).\n\n');
   }
   process.exit(report.status === 'green' ? 0 : 1);
 }

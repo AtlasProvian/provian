@@ -108,7 +108,7 @@ async function main(): Promise<void> {
   // `node <bundle> observe` — run the observer daemon FROM the bundle. Pre-publish
   // the bundle is the only SDK artifact on the machine, so the installed service
   // (launchd/systemd/schtasks) execs `node ~/.provian/agent.js observe` here
-  // instead of `npx @provian/agent-sdk@1.28.0 observe`, which is unpublished (E404) and
+  // instead of `npx @provian/agent-sdk@1.28.1 observe`, which is unpublished (E404) and
   // exited 78 with a dead observer.
   // Dispatch on the VERB POSITION (argv[2] = `node <bundle> <verb> …`), never on
   // `argv.includes(<verb>)`. A hook argument VALUE can equal a verb — the
@@ -445,7 +445,7 @@ async function main(): Promise<void> {
  * dispatcher does not run.
  */
 export const MAINTENANCE_HELP: ReadonlyArray<{ verb: BootstrapVerb; usage: string; summary: string }> = [
-  { verb: 'doctor', usage: 'doctor [--json]', summary: 'Check capture end-to-end: credentials, the observer, the receiver, real tool activity' },
+  { verb: 'doctor', usage: 'doctor [--json]', summary: 'Check local setup and recent activity signals' },
   { verb: 'process-lane', usage: 'process-lane record | status', summary: 'Record which program launches your commands (run it from your own harness when capture health says no launcher is recorded, or after it changes); status shows the process lane\'s state' },
   { verb: 'update', usage: 'update', summary: 'Check for a newer signed release now and move the observer onto it (it also updates itself, at least every 6 hours)' },
   { verb: 'repair', usage: 'repair', summary: 'Re-point the observer service (or background daemon + restart hook) and the git hook at this install' },

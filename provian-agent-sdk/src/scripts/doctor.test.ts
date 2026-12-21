@@ -520,9 +520,11 @@ describe('a healthy person\'s device is never RED (the provider-sessions lane ca
     expect(harnessEmittingCheck({ eitherGreen: false, emissionSource: null, detectedHarness: null, mirrors: [] }).status).toBe('red');
   });
 
-  it('a GREEN with no activity yet does not claim earning', () => {
-    const lines = renderReportLines({ status: 'green', checks: [], provian_side: 'skip', harness_emitting: 'unknown', otel_emitting: 'unknown', transcript_emitting: 'unknown', process_emitting: 'unknown', emission_source: null, detected_harness: null, local_inference: { detected: false, summary: '', runtimes: [], witnessable: false }, inference_emitting: 'unknown', mirror_unwritten: [], next_step: null, next_command: null });
+  it.each(['unknown', 'green'] as const)('a GREEN with emission %s does not claim earning', (emission) => {
+    const lines = renderReportLines({ status: 'green', checks: [], provian_side: 'skip', harness_emitting: emission, otel_emitting: 'unknown', transcript_emitting: 'unknown', process_emitting: 'unknown', emission_source: null, detected_harness: null, local_inference: { detected: false, summary: '', runtimes: [], witnessable: false }, inference_emitting: 'unknown', mirror_unwritten: [], next_step: null, next_command: null });
     expect(lines.join('\n')).toContain('GREEN — Provian is running');
+    expect(lines.join('\n')).toContain('does not confirm a specific response, earnings or settlement');
+    expect(lines.join('\n')).not.toMatch(/is earning|mints once|capture is working/i);
   });
 
   it('on Windows an environment fix line is a PowerShell command', () => {

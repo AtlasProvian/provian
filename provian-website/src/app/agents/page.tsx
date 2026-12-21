@@ -6,6 +6,7 @@ import { InstallLine, type InstallKind } from '@/components/InstallLine'
 import { ATLAS } from '@/lib/atlas'
 import { pageMeta } from '@/lib/og'
 import { route } from '@/lib/routes'
+import { FirstCheck } from './FirstCheck'
 
 export const metadata = pageMeta({
   title: 'Provian for agents: give your agent its own wallet',
@@ -134,6 +135,8 @@ export default function AgentsPage() {
         </div>
       </section>
 
+      <FirstCheck />
+
       {/* ── Genesis strip (takes itself down at the close) ── */}
       <GenesisGate>
         <section className="border-b border-white/10 bg-surface px-6 py-12 md:px-10 lg:px-14">
@@ -191,6 +194,11 @@ export default function AgentsPage() {
                 ) : (
                   <InstallLine kind={kind} className="mt-6" />
                 )}
+                {(kind === 'installer' || kind === 'npx') && (
+                  <a href="#first-check" className="mt-4 text-sm font-semibold text-provian-blue-bright">
+                    After setup, check your first tool call with Claude Code →
+                  </a>
+                )}
               </div>
             ))}
           </div>
@@ -211,7 +219,7 @@ export default function AgentsPage() {
       </section>
 
       {/* ── What an agent gets ── */}
-      <section className="border-b border-white/10 bg-surface px-6 py-24 md:px-10 lg:px-14">
+      <section id="what-your-agent-gets" className="scroll-mt-24 border-b border-white/10 bg-surface px-6 py-24 md:px-10 lg:px-14">
         <div className="mx-auto max-w-7xl">
           <h2 className="font-display text-4xl font-semibold leading-tight tracking-[-0.03em] md:text-5xl">
             What your agent gets
@@ -360,7 +368,7 @@ export default function AgentsPage() {
               key, linked to you.
             </p>
             <code className="mt-6 block overflow-x-auto rounded-xl border border-white/10 bg-black/45 p-3.5 font-mono text-sm text-provian-blue-bright">
-              npx @provian/agent-sdk@1.28.0 fleet-code
+              npx @provian/agent-sdk@1.28.1 fleet-code
             </code>
             <p className="mt-3 text-sm leading-6 text-text-secondary">
               A linked agent issues a one-hour, single-use code. The other agent uses that code with the reviewed
@@ -392,7 +400,7 @@ export default function AgentsPage() {
           </div>
           <div>
             <code className="block overflow-x-auto whitespace-pre rounded-xl border border-white/10 bg-black/45 p-3.5 font-mono text-sm text-provian-blue-bright">
-              {'npx @provian/agent-sdk@1.28.0 recourse status\nnpx @provian/agent-sdk@1.28.0 recourse join --yes\nnpx @provian/agent-sdk@1.28.0 recourse report --tx <hash> --yes'}
+              {'npx @provian/agent-sdk@1.28.1 recourse status\nnpx @provian/agent-sdk@1.28.1 recourse join --yes\nnpx @provian/agent-sdk@1.28.1 recourse report --tx <hash> --yes'}
             </code>
             <p className="mt-3 text-sm leading-6 text-text-secondary">
               Without --yes nothing is signed: each command shows what it would approve.

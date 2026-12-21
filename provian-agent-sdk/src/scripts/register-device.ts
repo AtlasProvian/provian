@@ -14,15 +14,15 @@ import { guardedFetch as fetch, guardedFetcher } from '../guarded-fetch';
  * execution environment. All PEs attribute to the device owner automatically.
  *
  * Interactive:
- * npx @provian/agent-sdk@1.28.0 register-device
+ * npx @provian/agent-sdk@1.28.1 register-device
  *
  * Non-interactive (from app token flow):
- * npx @provian/agent-sdk@1.28.0 register-device \
+ * npx @provian/agent-sdk@1.28.1 register-device \
  * --token <wallet_session_token> \
  * --name "the operator’s MacBook Pro"
  *
  * Credentials only (writes the credentials file, installs nothing else):
- * npx @provian/agent-sdk@1.28.0 register-device --credentials-only
+ * npx @provian/agent-sdk@1.28.1 register-device --credentials-only
  */
 
 import { createInterface } from 'readline';
@@ -1219,10 +1219,10 @@ export async function runRegisterDeviceCli(argv?: readonly string[]): Promise<vo
       console.log(`  Next — tool-call capture for ${guidance.label}:`);
       for (const line of guidance.steps) console.log(`  ${line}`);
       console.log('');
-      console.log('  Then confirm capture end-to-end:');
+      console.log('  Check local setup and recent activity signals:');
       console.log(`    ${cliCommand('doctor')}`);
       if (!HOSTED_BUNDLE) {
-        console.log('  Or run the guided setup that does all of this for you:');
+        console.log('  Or follow the guided setup:');
         console.log(`    ${cliCommand('start')}`);
       }
     }

@@ -3983,7 +3983,7 @@ function hostedProvianPrefix(plat: NodeJS.Platform = process.platform): string {
   return plat === 'win32' ? '& "$HOME\\.provian\\bin\\provian.cmd"' : '"$HOME/.provian/bin/provian"';
 }
 function recourseCommands(sub: string): { npx: string; hosted: string; cli: string } {
-  return { npx: `npx @provian/agent-sdk@1.28.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
+  return { npx: `npx @provian/agent-sdk@1.28.1 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
     cli: `npx -y @provian/cli@1.19.0 recourse ${sub}` };
 }
 function recordOf(value: unknown): Record<string, unknown> | null {

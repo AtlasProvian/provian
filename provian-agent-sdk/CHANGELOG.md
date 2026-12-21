@@ -1,3 +1,7 @@
+## 1.28.1
+
+Clarify how to register an agent on its own machine, start a stopped observer and confirm fresh tool activity. The setup check now reports saved credentials separately from observer status.
+
 ## 1.28.0
 
 Track local Git commits once across the hook and observer. Improve response replay checks and preserve verified session moves. The PE schema includes externally verified event counts. Use witness health to inspect gaps.

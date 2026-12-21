@@ -5,7 +5,7 @@ import { processLauncherPath, readLauncherRecord } from '../observer/plugins/pro
 import { PROCESS_LANE_RECORD_COMMAND } from '../observer/capture-health';
 import { guardedFetcher } from '../guarded-fetch';
 /**
- * doctor — the self-verifying, anti-silent-failure check (`npx @provian/agent-sdk@1.28.0 doctor` from the
+ * doctor — the self-verifying, anti-silent-failure check (`npx @provian/agent-sdk@1.28.1 doctor` from the
  * npm package; `"$HOME/.provian/bin/provian" doctor` on the hosted curl|sh install,).
  *
  * The failure this productizes: an agent device where the observer's OTLP
@@ -17,10 +17,9 @@ import { guardedFetcher } from '../guarded-fetch';
  * It does the manual isolation dance we did by hand, once, as a command:
  * 1. creds + observer + receiver are up;
  * 2. POST a synthetic 2×execute_tool OTLP/HTTP span to the local receiver and
- * confirm a PE is produced → proves the PROVIAN side end-to-end (GREEN/RED);
- * 3. check whether REAL (non-synthetic) harness spans have arrived recently →
- * tells the user if their HARNESS is actually emitting;
- * 4. print GREEN ("capture working — your agent is earning from tool calls") or
+ * check that it was classified without submitting work;
+ * 3. look for recent signals on the observation lanes;
+ * 4. print GREEN for passing setup checks or
  * RED with the EXACT next step.
  *
  * Two audiences, one command: interactive human output by default; `--json`
@@ -78,10 +77,10 @@ export interface DoctorCheck {
 }
 
 export interface DoctorReport {
-  /** Overall: green ONLY when the pipeline works AND real capture is observed. */
+  /** Overall setup status. An idle personal device can pass. */
   status: 'green' | 'red';
   checks: DoctorCheck[];
-  /** Synthetic span → PE round-trip (the Provian side). */
+  /** Synthetic receiver and classification check. */
   provian_side: CheckStatus;
   /**
    * AGGREGATE (kept for --json compat): green when real tool activity was
@@ -631,7 +630,7 @@ export function harnessEmittingCheck(input: {
     return {
       name: 'harness_emitting',
       status: 'skip',
-      detail: 'no AI tool activity in the recent log yet — nothing is wrong; use an AI tool on this machine and each response that calls a tool mints once',
+      detail: 'no AI tool activity in the recent log yet',
     };
   }
   return {
@@ -639,7 +638,7 @@ export function harnessEmittingCheck(input: {
     // `eitherGreen` is the any-lane-green signal (otel / transcript / process —).
     status: eitherGreen ? 'green' : 'red',
     detail: eitherGreen
-      ? `real tool activity observed via ${emissionSource}${detectedHarness ? ` (${detectedHarness})` : ''}`
+      ? `recent log signal via ${emissionSource}`
       : mirrors.length > 0
         ? `no real tool activity observed on either path — ${mirrorSentence(mirrors)} Its tool calls cannot be witnessed until it writes there`
         : `no real tool activity observed on either path${detectedHarness ? ` from ${detectedHarness}` : ''} — the harness may be idle, or its session log is somewhere the watcher does not cover`,
@@ -937,7 +936,7 @@ export function logLaneChecks(tail: string, running: boolean, logCurrent: boolea
         : providerOn
           ? (providerActs > 0
             ? `reading your AI tools' session files — ${providerActs} tool-calling response(s) recorded in the recent log`
-            : "reading your AI tools' session files (Claude Code, Codex and others) — each response that calls a tool mints once; none in the recent log yet")
+            : "reading your AI tools' session files (Claude Code, Codex and others) — no tool-calling responses in the recent log yet")
           : 'not in the recent log — an observer before this lane existed; it arrives by self-update',
   });
 
@@ -1336,9 +1335,10 @@ export function renderReportLines(report: DoctorReport): string[] {
     out.push('');
   }
   if (report.status === 'green') {
-    out.push(report.harness_emitting === 'green'
-      ? '  GREEN — capture is working. Your agent is earning from tool calls.'
-      : '  GREEN — Provian is running. Use an AI tool here and each response that calls a tool mints once.');
+    out.push('  GREEN — Provian is running. Setup checks passed.');
+    out.push('  This does not confirm a specific response, earnings or settlement.');
+    out.push('  For Claude Code, compare witness health before and after a new tool call.');
+    out.push('  Look for a newer last_observed_ms under claude.');
   } else {
     out.push('  RED — capture is NOT confirmed yet.');
     if (report.next_step) out.push(`  Next: ${report.next_step}`);
@@ -1380,10 +1380,10 @@ export async function runDoctorCli(argv: string[] = process.argv.slice(2)): Prom
     console.log(`
 Usage: ${cliCommand('doctor')} [--json]
 
-Verifies tool-call capture end-to-end: credentials, the observer, the OTLP
-receiver, a synthetic span → PE round-trip (the Provian side), and whether your
-harness is actually emitting OpenTelemetry. Prints GREEN, or RED with the exact
-next step. Also reports local inference: which runtimes (Ollama / LM Studio /
+Checks local setup and recent log signals. When applicable, it tests the OTLP
+receiver with a synthetic span. GREEN can include an idle personal computer.
+It does not confirm a specific response, earnings or settlement.
+RED includes a next step. Also reports local inference: which runtimes (Ollama / LM Studio /
 llama.cpp llama-server) are detected on this machine, whether their request log
 can be witnessed, and whether an inference_session PE has been captured yet. And
 the model-endpoint proxy (Lane 5): whether the loopback shim is listening and
