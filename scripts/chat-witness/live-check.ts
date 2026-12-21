@@ -23,14 +23,15 @@
 import fs from 'node:fs';
 import { launchChrome, openPage, type Page } from './cdp';
 import { ChatCaptureSession, type SessionLog } from './session';
+import { verdictOf, type Check } from './verdict';
+import { find, focusedDraft, waitForComposer, pageObstacle } from './controls';
 import { getProvider, initialUrlFor } from '../../src/core/capture/ProviderCatalog';
 import { PROVIDER_CATALOG } from '../../src/core/capture/catalog';
 import { TURN_MARKERS, AUTH_FIELD_SELECTOR, SIGNED_OUT_HINT_SELECTOR } from '../../src/core/capture/turnMarkers';
 import type { SupportedProvider } from '../../src/core/capture/injectedScript';
 import { PROVIDER_ACTIONS, type ProviderActions } from './providers';
 
-export type Verdict = 'ok' | 'no_record' | 'extra_records' | 'unmatched' | 'same_turn' | 'signed_out' | 'unreachable' | 'harness_error';
-export interface Check { verdict: Verdict; records: number; detail?: string }
+export type { Check, Verdict } from './verdict';
 export interface ProviderResult { provider: string; checked_at_ms: number; typed: Check; voice: Check | null }
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
@@ -60,15 +61,6 @@ async function preparePage(page: Page, session: ChatCaptureSession): Promise<voi
     } else if (e.method === 'Page.navigatedWithinDocument' && e.params.frameId === mainFrameId) session.onNavigation(String(e.params.url));
     else if (e.method === 'Page.loadEventFired') void page.evaluate(session.injectedScript()).catch(() => undefined);
   });
-}
-
-/** The center of the first visible element matching any selector, or null. */
-async function find(page: Page, selectors: readonly string[]): Promise<{ x: number; y: number; sel: string } | null> {
-  return page.evaluate(`(() => { const sels = ${JSON.stringify(selectors)};
-    for (const s of sels) { let els = []; try { els = [...document.querySelectorAll(s)]; } catch (e) { continue; }
-      for (const el of els) { const r = el.getBoundingClientRect(); const st = getComputedStyle(el);
-        if (r.width > 4 && r.height > 4 && st.visibility !== 'hidden' && st.display !== 'none' && !el.disabled) return { x: r.left + r.width / 2, y: r.top + r.height / 2, sel: s }; } }
-    return null; })()`);
 }
 
 /**
@@ -106,26 +98,8 @@ async function signedOut(page: Page, actions: ProviderActions): Promise<boolean>
 const PROVIDER_LIMIT = /daily limit reached|usage limit|reached (your|the) (daily |message )?limit|limit reached|too many requests|try again (later|tomorrow)/i;
 
 async function providerLimited(page: Page): Promise<string | null> {
-  const text = await page.evaluate<string>('String(document.body ? document.body.innerText : "")').catch(() => '');
-  const m = PROVIDER_LIMIT.exec(text);
-  return m ? m[0] : null;
-}
-
-function verdictOf(log: SessionLog, opts: { replies: number[]; expectSecondTurn: boolean; limited: string | null }): Check {
-  // A typed chat is counted from the keyboard even when the markers see nothing, so a record alone
-  // proves nothing about the markers. The markers must see every reply as a new turn: that is all a
-  // voice chat has to be counted by.
-  const counts = JSON.stringify(log.markerVerdicts.at(-1)?.counts ?? []);
-  const sawNoTurn = opts.replies.every(n => n === 0);
-  // A reply missing because the provider is refusing the account for now: say so, not that the
-  // markers broke.
-  if (opts.limited && opts.replies.some(n => n === 0)) return { verdict: 'unreachable', records: log.records, detail: `the provider is not answering: "${opts.limited}"` };
-  const markersUnmatched = log.markerVerdicts.length > 0 && !log.markerVerdicts.some(v => v.matched);
-  if (markersUnmatched || sawNoTurn) return { verdict: 'unmatched', records: log.records, detail: `the markers saw no new turn (counts ${counts})` };
-  if (opts.expectSecondTurn && opts.replies[1] === 0) return { verdict: 'same_turn', records: log.records, detail: 'the second reply was no new turn' };
-  if (log.records === 1) return { verdict: 'ok', records: 1 };
-  if (log.records > 1) return { verdict: 'extra_records', records: log.records };
-  return { verdict: 'no_record', records: 0, detail: `turns ${log.turnsAdded}, keyboard ${log.keyboardInputs}` };
+  return page.evaluate<string | null>(`(${PROVIDER_LIMIT}).exec(document.body?.innerText ?? '')?.[0] ?? null`)
+    .catch(() => null);
 }
 
 async function runMode(port: number, provider: SupportedProvider, mode: 'typed' | 'voice', actions: ProviderActions): Promise<Check> {
@@ -134,31 +108,46 @@ async function runMode(port: number, provider: SupportedProvider, mode: 'typed' 
   const startUrl = initialUrlFor(entry);
   const session = new ChatCaptureSession(provider, startUrl);
   const page = await openPage(port);
+  let stopped = false;
   try {
     await preparePage(page, session);
     session.start();
     await page.send('Page.navigate', { url: startUrl });
-    const composer = await waitFor(() => find(page, actions.composer), 30_000);
+    const composer = await waitForComposer(page, actions.composer, 30_000);
     if (arg('allow-signed-out') === null && await signedOut(page, actions)) return { verdict: 'signed_out', records: 0 };
-    if (!composer) return { verdict: 'unreachable', records: 0, detail: 'no composer on the page' };
+    if (!composer) {
+      const obstacle = await pageObstacle(page);
+      return { verdict: 'unreachable', records: 0, detail: obstacle ?? 'no stable message field on the page' };
+    }
     const startedAt = Date.now();
     const replies: number[] = [];
     if (mode === 'typed') {
       for (const question of ['What is the capital of France? Answer in one word.', 'And of Spain? One word.']) {
-        const at = await find(page, actions.composer);
-        if (!at) return { verdict: 'unreachable', records: 0, detail: 'the composer went away' };
+        const turn = replies.length + 1;
+        const at = await waitForComposer(page, actions.composer, 15_000);
+        if (!at) return { verdict: 'harness_error', records: 0, detail: await pageObstacle(page) ?? `no stable message field for question ${turn}` };
+        if (arg('allow-signed-out') === null && await signedOut(page, actions)) return { verdict: 'signed_out', records: 0 };
         if (process.env.CHAT_WITNESS_TRACE) process.stderr.write(`  tap composer ${at.sel} @${Math.round(at.x)},${Math.round(at.y)}\n`);
         await tap(page, at);
+        if (!await waitFor(() => focusedDraft(page, actions.composer, ''), 2_000, 100)) {
+          return { verdict: 'harness_error', records: 0, detail: `no empty focused field for question ${turn}` };
+        }
         session.onKeyboardShown();
         await page.send('Input.insertText', { text: question });
         await sleep(600);
         // A send button often appears only once there is text to send.
         const send = await waitFor(() => find(page, actions.send), 4_000, 250);
         if (process.env.CHAT_WITNESS_TRACE) process.stderr.write(`  send ${send ? `${send.sel} @${Math.round(send.x)},${Math.round(send.y)}` : 'Enter'}\n`);
-        if (send) await tap(page, send); else await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        // A new page can replace the editor and discard the typed question. Never send a
+        // different draft, or let a later response hide a missed first turn.
+        if (!await focusedDraft(page, actions.composer, question)) {
+          return { verdict: 'harness_error', records: 0, detail: `question ${turn} was not ready to send` };
+        }
         const before = session.log.turnsAdded;
+        if (send) await tap(page, send); else await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
         await waitForReply(page, session.log, before, actions);
         replies.push(session.log.turnsAdded - before);
+        if (!replies.at(-1)) break;
       }
     } else {
       const voice = await waitFor(() => find(page, actions.voiceStart), 10_000);
@@ -175,12 +164,12 @@ async function runMode(port: number, provider: SupportedProvider, mode: 'typed' 
     const left = MIN_CHAT_MS - (Date.now() - startedAt);
     if (left > 0) await sleep(left);
     const limited = replies.some(n => n === 0) ? await providerLimited(page) : null;
-    const log = await session.shutdown();
-    return verdictOf(log, { replies, expectSecondTurn: mode === 'typed', limited });
+    stopped = true;
+    return verdictOf(await session.shutdown(), { replies, expectSecondTurn: mode === 'typed', limited });
   } catch (err) {
-    await session.shutdown().catch(() => undefined);
     return { verdict: 'harness_error', records: 0, detail: err instanceof Error ? err.message.slice(0, 160) : String(err).slice(0, 160) };
   } finally {
+    if (!stopped) await session.shutdown().catch(() => undefined);
     page.close();
   }
 }
