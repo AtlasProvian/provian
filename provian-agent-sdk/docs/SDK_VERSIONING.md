@@ -88,6 +88,8 @@ npm i --save-exact @provian/agent-sdk@1.28.0
 The published launch line uses an exact version, such as `npx @provian/agent-sdk@1.28.0 <command>`.
 Each release updates the setup commands and ships a lock for its dependencies.
 
-The observer daemon (including one installed by the hosted `curl … | sh` line)
-does not wait for this: it updates its own bundle from the Provian-signed release
-channel, on by default — see [SELF_UPDATE.md](./SELF_UPDATE.md).
+For `npx`, change the version in the launch command. Restart the affected process
+under the same account and keep `~/.provian` intact. The hosted single-file observer
+installed with the [reviewed installer](https://provian.ai/library/manual/#review-the-installer)
+checks for Provian-signed updates by default. These updates leave npm packages
+unchanged. See [SELF_UPDATE.md](./SELF_UPDATE.md).

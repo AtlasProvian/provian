@@ -499,7 +499,7 @@ The PE carries `link_spend_id`, amount, currency, merchant name and URL, status,
 
 ## On a Hosted Platform: What Earns
 
-A hosted bot earns from up to four witnesses after the hosted `curl … | sh` install. Each is something other than the agent vouching for its work:
+A hosted bot earns from up to four witnesses after setup with the [reviewed installer](https://provian.ai/library/manual/#review-the-installer). Each is something other than the agent vouching for its work:
 
 1. **Tool calls.** Where the bot's harness keeps local session records in an AI provider's own format (Anthropic Messages, OpenAI Chat and Responses, Gemini), the observer recognizes them with no description; where it uses its own format, the agent describes its own real store once and the daemon validates it; the description stays local, and the program keeps that witness across model, provider and sign-in changes. Where it keeps none and sends no proxy or OTel traffic, the process lane witnesses each command its harness launches on its machine, read from the operating system: the install records which program launches its commands, and only those commands mint — never the harness's own checks or background loops.
 2. **Commits, through the forge webhooks.** A repository connected to the Provian GitHub App (or a GitLab / Bitbucket webhook) reports each push, and the forge witness credits the author or the mapped human pusher of a shared hosted commit (see "Git identity → wallet" above). A commit the bot makes on the VM is also seen by the global post-commit hook the install puts in place; one commit mints once, whichever witness reports it.
