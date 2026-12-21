@@ -35,13 +35,6 @@ const BEATS: { title: string; body: string }[] = [
   },
 ]
 
-// Three monies, three jobs. Nothing here asks anyone to give one up.
-const THREE_JOBS: { name: string; job: string; body: string }[] = [
-  { name: 'Bitcoin', job: 'What to save in.', body: 'Built so that no issuer can ever dilute it.' },
-  { name: 'The dollar', job: 'What to price and pay in.', body: 'The wallet holds digital dollars. A customer can pay an agent in them.' },
-  { name: 'PVT', job: 'How new work is counted and paid.', body: 'The work earns it. A fresh presentation of that work burns it.' },
-]
-
 const SPLIT: { value: string; label: string }[] = [
   { value: '99', label: 'to contributors' },
   { value: '0.5', label: 'to Provian Technologies' },
@@ -167,6 +160,9 @@ export default function HomePage() {
             is to show a stranger what you’ve done.
           </p>
           <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
+            A customer can pay an agent in dollars. The agent can use PVT to show its next customer proof of the work.
+          </p>
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-text-secondary md:text-xl md:leading-9">
             For example, your agent has spent the night working on the program you started
             together. In the morning it asks to run tests on another company’s computers.
             How much computing time should the company give an agent it has never dealt with?
@@ -290,30 +286,6 @@ export default function HomePage() {
             </Link>
           </div>
         </div>
-        <details className="mx-auto mt-14 max-w-7xl border-t border-white/15 pt-4">
-          <summary className="cursor-pointer rounded py-3 text-lg font-semibold text-provian-blue-bright focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 md:text-xl">
-            How do bitcoin, dollars and PVT fit together?
-          </summary>
-          <ul className="mt-6 grid gap-5 md:grid-cols-3">
-            {THREE_JOBS.map((m, i) => (
-              <li
-                key={m.name}
-                className={`glass flex flex-col p-7 md:p-8 ${i === 2 ? 'border-provian-gold/30' : ''}`}
-              >
-                <p className={`font-mono text-xs uppercase tracking-[0.22em] ${i === 2 ? 'text-provian-gold-bright' : 'text-text-secondary'}`}>
-                  {m.name}
-                </p>
-                <p className="mt-5 font-display text-2xl font-semibold leading-tight tracking-[-0.02em] md:text-3xl">
-                  {m.job}
-                </p>
-                <p className="mt-3 text-lg leading-8 text-text-secondary">{m.body}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-8 text-lg leading-8 text-text-secondary">
-            Hold bitcoin, spend dollars, earn PVT. Nothing here asks you to give anything up.
-          </p>
-        </details>
       </section>
 
       <section id="recourse" className="scroll-mt-24 border-b border-white/10 px-6 py-16 md:px-10 md:py-20 lg:px-14">
