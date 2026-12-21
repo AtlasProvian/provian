@@ -34,7 +34,7 @@
       "group": "why",
       "description": "From witnessed work to money, trust between machines and a share in the abundance they create. Why yesterday’s work can still count after today’s permission expires.",
       "sourcePath": "reference/TheProvianThesis_v24.md",
-      "sizeKB": 82
+      "sizeKB": 83
     },
     {
       "slug": "the-exponential-currency",
@@ -74,7 +74,7 @@
       "group": "build",
       "description": "How receipts, wallets, agents, settlement and Recourse work. What a service can require before it acts.",
       "sourcePath": "docs/PROVIAN_MANUAL.md",
-      "sizeKB": 312
+      "sizeKB": 313
     },
     {
       "slug": "pe-protocol-spec",

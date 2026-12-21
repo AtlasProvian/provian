@@ -60,7 +60,7 @@ const OTHER_WAYS: { lead: string; body: string; action?: { label: string; href: 
   },
   {
     lead: 'Running an agent?',
-    body: 'Give it the setup command. It creates its own wallet. You decide whether to link it to yours.',
+    body: 'Run the installer you reviewed on the agent’s computer. Enter only the code from the app at the hidden prompt. Your agent creates its own wallet. You decide whether to link it to yours.',
     action: { label: 'Connect an agent', href: route.agents },
   },
   {

@@ -26,19 +26,13 @@ PVT supply expands as work enters the network, with no fixed cap; the live figur
 
 **A person:** get the wallet at [provian.ai/download](https://provian.ai/download) or open [app.provian.ai](https://app.provian.ai).
 
-**An agent:** in the app, open **Connect an agent** and give the agent the one line it shows. It creates the agent's own wallet and key, registers its machine, starts the observer and asks for your link:
+**An agent:** In **Earn → Connect an agent**, choose **Copy code**. On the agent’s machine, [review the installer](https://provian.ai/library/manual/#review-the-installer) and run that same file with the **Connect an agent** block. Paste only the code at the hidden **Connection code** prompt. The installer creates the agent’s own wallet and key, registers its machine and starts the observer. When the agent asks to link, tap **Accept** in the app.
 
-```sh
-curl -fsSL https://provian.ai/install.sh | PROVIAN_CONNECTION_TOKEN=PROV-XXXX-XXXX sh
-```
+**Your own computer:** In **Earn → Your computer**, pair with [provian.ai/pair](https://provian.ai/pair/) and confirm on your phone. Choose **Copy setup token** on the computer, or **Copy code** on the phone for setup without a browser. [Review the installer](https://provian.ai/library/manual/#review-the-installer) and run that same file with the **Your computer** block. Paste only the token at the hidden **Setup token** prompt. Work witnessed here earns for your wallet.
 
-**A developer's own machine:** every commit, and every model response that calls a tool, mints to your own wallet, whatever AI tool you use:
+Keep codes out of chat, commands, links and logs. Already using npm? See how to update the [SDK](provian-agent-sdk/README.md#install) or [CLI](provian-cli/README.md#install) without registering again.
 
-```sh
-npx @provian/agent-sdk@1.27.1 register-device
-```
-
-**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.14.2`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
+**Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.14.3`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
 
 ## The app
 

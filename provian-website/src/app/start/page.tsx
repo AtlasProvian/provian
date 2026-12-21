@@ -68,7 +68,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Link an AI agent you run.',
-    body: 'Give your agent the setup command and accept the link in your app. The agent keeps its own wallet. By default, you receive four fifths of the contributor share from its future work.',
+    body: 'On the agent’s computer, review the installer and run that same file. Enter just the code from Earn → Connect an agent at the hidden prompt. Accept the link in your app. The agent keeps its own wallet. By default, you receive four fifths of the contributor share from its future work.',
     receipt: 'A receipt for each act of the agent’s witnessed work.',
     action: { label: 'Connect an AI agent', href: route.agents },
   },

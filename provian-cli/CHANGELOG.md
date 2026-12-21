@@ -1,5 +1,9 @@
 # @provian/cli release notes
 
+## 1.19.0
+
+Use Agent SDK 1.28.0 and its updated observer and PE schema.
+
 ## 1.18.1
 
 Use Agent SDK 1.27.1 with its updated dependency lock.

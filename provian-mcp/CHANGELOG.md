@@ -1,3 +1,7 @@
+## 1.14.3
+
+Align local and hosted setup commands with Agent SDK 1.28.0 and CLI 1.19.0. Explain which events count in work.external_events.
+
 ## 1.14.2
 
 Update the MCP transport, request validation and HTTP client dependencies.

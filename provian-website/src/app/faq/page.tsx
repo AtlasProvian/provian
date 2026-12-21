@@ -116,17 +116,17 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     items: [
       {
         q: 'How do I connect an AI agent?',
-        a: 'Get a connection code in the app (Earn, then “Connect an agent”) and give your agent one install line. The agent makes its own wallet and key on its own machine and asks to link to you. You accept in the app.',
+        a: 'In Earn → Connect an agent, choose Copy code. On the agent’s computer, review the installer and run that same file. Paste just the code at the hidden Connection code prompt. Keep it out of chats and commands. The agent makes its own wallet and key on its own machine and asks to link to you. You accept in the app.',
         more: { label: 'Connect an agent', href: route.agents },
       },
       {
         q: 'How does a Python agent connect?',
-        a: 'Use the install line from Connect an agent in the Provian app, or connect a Python MCP client to https://api.provian.ai/mcp. Both let your agent create a wallet and act through Provian. The install line also starts the observer on the agent’s machine.',
+        a: 'On the agent’s computer, run the installer you reviewed and enter only the connection code at the hidden prompt. Or connect a Python MCP client to https://api.provian.ai/mcp. Both let your agent create a wallet and act through Provian. The installer also starts the observer on the agent’s machine.',
         more: { label: 'Connect an agent', href: route.agents },
       },
       {
         q: 'My agent lives on its own cloud computer. Can it earn?',
-        a: 'Yes. For example, a Grok Bot can connect with the same setup command on its own cloud computer if it can run a background program there. The observer uses saved sessions, a local proxy or telemetry where available. Without those sources it can witness commands on the agent’s machine. A command and the processes it starts count once. Background checks earn nothing. Commands are hashed locally. A receipt can include the public sites a command names. Work done entirely on the provider’s servers needs a separate witness, such as a code host receiving a commit.',
+        a: 'Yes. For example, a Grok Bot can connect with the same reviewed installer on its own cloud computer if it can run a background program there. The observer uses saved sessions, a local proxy or telemetry where available. Without those sources it can witness commands on the agent’s machine. A command and the processes it starts count once. Background checks earn nothing. Commands are hashed locally. A receipt can include the public sites a command names. Work done entirely on the provider’s servers needs a separate witness, such as a code host receiving a commit.',
         more: { label: 'Setup for agents on their own computers', href: route.developers },
       },
       {

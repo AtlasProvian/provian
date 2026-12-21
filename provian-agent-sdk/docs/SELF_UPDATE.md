@@ -1,12 +1,8 @@
 # Daemon self-update
 
-*The observer daemon updates its own bundle from a Provian-signed
-channel, so a fleet is not frozen at whatever bundle each machine installed.*
-
-Fixes to the daemon (a new capture lane, a bug fix, silence counters)
-otherwise reach an existing install only when a human restarts it. Self-update lets a
-daemon pick up a **Provian-signed** release of itself on its own. It is **on by default**,
-because a fix must land on every machine with no user action.
+The hosted single-file observer checks for Provian-signed updates by default.
+If you run the SDK from npm or `npx`, [update that installation](../README.md#install)
+and restart the observer. Its package files are outside this update channel.
 
 ## Trust model (read this first)
 
@@ -41,8 +37,8 @@ A release is **executable code**, so every step below fails closed.
 
 Self-update requires a **KeepAlive supervisor** (launchd / systemd / pm2) that relaunches
 the daemon when it exits — the daemon re-execs by exiting after an atomic swap, and the
-supervisor starts it again on the just-swapped bytes. The hosted `curl … | sh` install sets
-one up, so nothing is needed to enable self-update there.
+supervisor starts it again on the just-swapped bytes. Check that your host
+can restart the daemon after an update.
 
 ```sh
 # On by default. To turn it OFF:
@@ -70,7 +66,7 @@ changes nothing but the runtime in `~/.provian`: no wallet, no credentials, no P
 old install line to update: it carries a used connection code and starts setup again.
 
 The target must be the single-file bundle the daemon runs (`~/.provian/agent.js` for the
-hosted `curl … | sh` install). A multi-file `npx @provian/agent-sdk@1.27.1` install has no
+hosted installer). A multi-file `npx @provian/agent-sdk@1.28.0` install has no
 single-file entry to swap, so self-update is inert there (nothing to replace) — that is not
 the same as opting out, and it is safe: it simply does nothing.
 

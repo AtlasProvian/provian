@@ -6,13 +6,13 @@
  * wallet, linked to you."
  *
  * Run by an agent that is already LINKED to its human. Prints a one-hour,
- * single-use link code and the install line for ONE other agent. That agent runs
- * the line on its own machine: its wallet key is generated there (this command
+ * single-use link code for ONE other agent. That agent uses the reviewed
+ * installer on its own machine: its wallet key is generated there (this command
  * never sees, carries or ships a key), and the link to the same human forms
  * without a tap in the app. Run it once per agent.
  *
  * Usage:
- * npx @provian/agent-sdk@1.27.1 fleet-code # after the npm publish
+ * npx @provian/agent-sdk@1.28.0 fleet-code # after the npm publish
  * node "$HOME/.provian/agent.js" fleet-code # the hosted install's bundle
  * … fleet-code --json # one JSON object on stdout
  */
@@ -30,8 +30,9 @@ Usage: fleet-code [--json] [--relay <url>]
 
 ${FLEET_ONBOARDING_LINE}
 
-Prints a one-hour, single-use link code and the install line for ONE other agent
-of your human. That agent runs the line on its own machine; its key is generated
+Prints a one-hour, single-use link code for ONE other agent of your human.
+On its machine review the installer (https://provian.ai/library/manual/#review-the-installer).
+Enter only the code at the hidden connection prompt. Its key is generated
 there, and it links to your human with no tap in the app. Run once per agent.
 Requires this agent to be linked to its human already.
 
@@ -81,10 +82,8 @@ export async function runFleetCodeCli(argv: string[] = process.argv.slice(2)): P
   console.log('');
   console.log(`  Code: ${result.code}   (one agent, expires in ${minutes} min)`);
   console.log('');
-  console.log('  Run this on the OTHER agent\'s own machine:');
-  console.log(`    macOS / Linux:  ${result.installLine.sh}`);
-  console.log(`    Windows:        ${result.installLine.powershell}`);
-  console.log('');
+  console.log('  Review the installer on the other agent’s own machine: https://provian.ai/library/manual/#review-the-installer');
+  console.log('  Enter only the code at the hidden connection prompt. Do not run or forward a legacy line.');
   console.log('  It gets its own wallet (its key is made there) and links to your human — no tap needed.');
   console.log('  Run this command again for each additional agent.\n');
 }

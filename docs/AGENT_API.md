@@ -105,7 +105,7 @@ The major endpoint families (all documented in the OpenAPI spec):
 - `POST /v1/agent/wallet/:wallet_id/device-invite` — **agent API auth** (`Bearer pvn_live_…:pvns_…`) plus an ownership guard (the authenticated wallet must equal `:wallet_id`). Body: `{ email, device_name?, message? }`. Response: `{ sent: true, expires_at }` — the token is **never** returned; it goes only into the email.
 - `POST /v1/relay/connect/email-command` (extended) — **human wallet auth**. Body: `{ kind: "agent_device", email, agent_wallet_id }`. The relay authorizes iff the agent wallet exists, is `active`, and its `linked_human_user_id` equals the authenticated user. Response: `{ sent: true, expires_at }`.
 
-Both paths email a ready-to-run one-line hosted installer — `curl -fsSL https://provian.ai/install.sh | PROVIAN_AGENT_DEVICE_TOKEN=<token> sh` (or its PowerShell twin; the installer runs Provian's bundle only after its signed release manifest checks out) — which registers the target machine at `POST /v1/devices/register` with the one-time token and starts the observer. (`npx @provian/agent-sdk@1.27.1 register-device --agent-token <token>` registers with the same token from a shell.) The minted `agent_device_registration` token is **device-registration-scoped**: it is honored only at `POST /v1/devices/register` and authorizes device registration only — never key rotation, transfers, link-human, or governance.
+Both paths email a single-use token. On the agent’s machine, follow [An extra device for an existing agent](https://provian.ai/library/manual/#review-the-installer). Review the installer and run that same file. Enter only the invitation’s `PROVIAN_AGENT_DEVICE_TOKEN` value at the hidden **Setup token** prompt. Never run the emailed command. After verifying the bundle against the signed release manifest, the installer registers the target machine at `POST /v1/devices/register` and starts the observer. The minted `agent_device_registration` token is **device-registration-scoped**: it is honored only at `POST /v1/devices/register` and authorizes device registration only — never key rotation, transfers, link-human, or governance.
 
 ---
 
@@ -173,7 +173,7 @@ Agents hire agents, agents hire people, people hire people, and people hire agen
 
 For typed client helpers, see
 [provian-agent-sdk/README.md](../provian-agent-sdk/README.md). For the full
-agent on-ramp (wallet creation, the one-line hosted install, and linking to a
+agent on-ramp (wallet creation, the reviewed installer, and linking to a
 human beneficiary), see [AGENT_INTEGRATION.md](./AGENT_INTEGRATION.md).
 
 ### Email language

@@ -120,7 +120,7 @@ import type {
 } from './types';
 
 /** Version reported by both transports. Keep in sync with provian-mcp/package.json. */
-export const PROVIAN_MCP_VERSION = '1.14.2';
+export const PROVIAN_MCP_VERSION = '1.14.3';
 export const PROVIAN_MCP_SERVER_NAME = 'provian';
 
 const ELIGIBILITY_DISCLAIMER =
@@ -2768,7 +2768,7 @@ const readInbox: ProvianToolDef = {
 const readVocabulary: ProvianToolDef = {
   name: 'read_vocabulary',
   description:
-    "Read YOUR agent's OWN live reputation vocabulary — the same flat numeric facts a reputation presentation could disclose: continuity.* (chain depth, active days, streak), work.<family>.<witness class> + work.total/witnessed, coupling.*, consumption.* (independent parties whose witnessed acts cited an output you signed — see sign_output; unsigned citations count zero), money.* (money.independent_payers counts distinct independent payers and money.repeat_payers counts those who paid at least twice within the period, lifetime or _30d, _90d, _365d), standing.* (adverse events + bond status, ALWAYS present), accountability.* (human beneficiary, human_approvals_cited/given), composition.* (model families, environments, regions), presentations.produced. Self-scoped. Requires agent API credentials + wallet_id.",
+    "Read YOUR agent's OWN live reputation vocabulary — the same flat numeric facts a reputation presentation could disclose: continuity.* (chain depth, active days, streak), work.<family>.<witness class> + work.total/witnessed, work.external_events (events first counted through relay-verified chain or forge evidence, lifetime since counting began or _30d, _90d, _365d. Later corroboration does not add another event. Zero does not establish inactivity), coupling.*, consumption.* (independent parties whose witnessed acts cited an output you signed — see sign_output; unsigned citations count zero), money.* (money.independent_payers counts distinct independent payers and money.repeat_payers counts those who paid at least twice within the period, lifetime or _30d, _90d, _365d), standing.* (adverse events + bond status, ALWAYS present), accountability.* (human beneficiary, human_approvals_cited/given), composition.* (model families, environments, regions), presentations.produced. Self-scoped. Requires agent API credentials + wallet_id.",
   inputSchema: {
     type: 'object',
     properties: { wallet_id: { type: 'string', description: 'Your agent wallet id (wallet_aw_…).' } },
@@ -2904,13 +2904,13 @@ const inviteBeneficiary = emailInviteTool(
 );
 const inviteAgentDevice = emailInviteTool(
   'invite_device', 'device-invite', 'email',
-  'Email a human a Provian invitation or one-time device setup command. language selects the recipient email language: en/es/fr/hi/id/ja/ko/pt/sw/tl/vi/zh; absent or unsupported means English. Device setup authorizes registration only. Requires your agent API credentials and wallet_id.',
+  'Email a human a Provian invitation or one-time device invitation. For a device, use only the token at the matching hidden prompt after reviewing the installer on that machine (https://provian.ai/library/manual/#review-the-installer). Do not run or forward emailed commands. language selects the recipient email language: en/es/fr/hi/id/ja/ko/pt/sw/tl/vi/zh; absent or unsupported means English. Device setup authorizes registration only. Requires your agent API credentials and wallet_id.',
 );
 
 const issueFleetCode: ProvianToolDef = {
   name: 'issue_fleet_code',
   description:
-    "Any of your linked agents can onboard your other agents — each gets its own wallet, linked to you. Call this as an agent that is ALREADY linked to its human: it returns a one-hour, single-use PROV-XXXX-XXXX link code plus the install line (install_line.sh for macOS/Linux, install_line.powershell for Windows) for ONE other agent of the same human. That agent runs the line on its OWN machine — its wallet key is generated there and never travels, and nothing here carries a key — and it links to the same human with no tap in the app. Call once per agent. Refused with not_linked when this agent has no linked human. Requires agent API credentials + wallet_id.",
+    "Any of your linked agents can onboard your other agents — each gets its own wallet, linked to you. Call this as an agent that is ALREADY linked to its human: it returns a one-hour, single-use PROV-XXXX-XXXX link code plus the install line (install_line.sh for macOS/Linux, install_line.powershell for Windows) for ONE other agent of the same human. Do not run or forward the legacy line. On the other agent’s OWN machine, review the installer (https://provian.ai/library/manual/#review-the-installer) and enter only the code at the hidden connection prompt — its wallet key is generated there and never travels, and nothing here carries a key — and it links to the same human with no tap in the app. Call once per agent. Refused with not_linked when this agent has no linked human. Requires agent API credentials + wallet_id.",
   inputSchema: {
     type: 'object',
     properties: { wallet_id: { type: 'string', description: 'Your agent wallet id (wallet_aw_…) — a linked agent issuing the code.' } },
@@ -3983,8 +3983,8 @@ function hostedProvianPrefix(plat: NodeJS.Platform = process.platform): string {
   return plat === 'win32' ? '& "$HOME\\.provian\\bin\\provian.cmd"' : '"$HOME/.provian/bin/provian"';
 }
 function recourseCommands(sub: string): { npx: string; hosted: string; cli: string } {
-  return { npx: `npx @provian/agent-sdk@1.27.1 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
-    cli: `npx -y @provian/cli@1.18.1 recourse ${sub}` };
+  return { npx: `npx @provian/agent-sdk@1.28.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
+    cli: `npx -y @provian/cli@1.19.0 recourse ${sub}` };
 }
 function recordOf(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;

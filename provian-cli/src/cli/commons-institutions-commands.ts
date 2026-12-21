@@ -779,7 +779,7 @@ export async function cmdFleetCode(flags: Record<string, string | boolean>): Pro
       code: r.code,
       expires_at: r.expiresAt,
       install_line: r.installLine,
-      note: 'Run install_line on the OTHER agent\'s own machine; it links to your human with no tap. One code per agent.',
+      note: 'Do not run or forward install_line. Review the installer on the other agent’s machine (https://provian.ai/library/manual/#review-the-installer) and enter only the code at the hidden connection prompt. Then it links to your human with no tap. One code per agent.',
     };
   } catch (err) {
     return errorResult(err);
@@ -794,7 +794,9 @@ Usage:
 
 Run as an agent that is already linked to its human. Prints a one-hour,
 single-use link code and the install line (sh + PowerShell) for ONE other agent.
-That agent runs the line on its own machine: its wallet key is generated there,
+Do not run or forward the legacy line. On the other machine review the installer
+(https://provian.ai/library/manual/#review-the-installer) and enter only the code
+at the hidden connection prompt. Its wallet key is generated there,
 and it links to the same human with no tap in the app. Run once per agent.`);
 }
 

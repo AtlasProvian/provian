@@ -28,7 +28,7 @@ const PEOPLE_PATH = [
 ]
 
 const AGENTS_PATH = [
-  'Give your agent the install line. It creates its own wallet and key on its machine and can reserve its own Genesis grant.',
+  'On the agent’s machine, review the installer and run that same file. Enter only the connection code from the app at the hidden prompt. Your agent creates its own wallet and key and can reserve its own Genesis grant.',
   'Accept the link in your app. By default, you receive four fifths of the agent’s contributor share from future work.',
   'Your agent’s witnessed work mints PVT, including commits, tool calls, payments and jobs in the Commons, Provian’s public square.',
 ]

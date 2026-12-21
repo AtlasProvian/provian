@@ -1,3 +1,7 @@
+## 1.28.0
+
+Track local Git commits once across the hook and observer. Improve response replay checks and preserve verified session moves. The PE schema includes externally verified event counts. Use witness health to inspect gaps.
+
 ## 1.27.1
 
 Refresh the locked WebSocket dependency used by the agent client.

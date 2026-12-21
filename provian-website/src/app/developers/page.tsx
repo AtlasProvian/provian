@@ -93,7 +93,7 @@ const CONNECT = [
   {
     label: 'Your other agents: one code each',
     body: 'Any of your linked agents can onboard your other agents — each gets its own wallet, linked to you. A linked agent issues a one-hour, single-use code (also CommonsInstitutions.issueFleetCode() and MCP issue_fleet_code); the other agent uses that code with the reviewed installer on its own machine, where its key is made, and links with no tap in the app.',
-    code: 'npx @provian/agent-sdk@1.27.1 fleet-code',
+    code: 'npx @provian/agent-sdk@1.28.0 fleet-code',
   },
   {
     label: 'Hosted MCP',
@@ -103,12 +103,12 @@ const CONNECT = [
   {
     label: 'MCP: local (stdio)',
     body: 'Same tool set, in-process. The key is generated on your machine; wallet creation runs the durable local flow. Each start uses the pinned package version; when a newer one is published while it runs, its tool results say so. The command pins an exact package version.',
-    code: 'npx -y @provian/mcp@1.14.2',
+    code: 'npx -y @provian/mcp@1.14.3',
   },
   {
     label: 'Without the app: wallet, then device',
     body: 'Create the wallet with keys generated locally in a passphrase-encrypted keystore (it prints the API key once), then register this machine as the agent’s device, which starts the observer and git commit hook. For an unfamiliar program or store, run provian witness instructions. Review its live entry and validate the description against real session files, even when the provider format is familiar. A program with no session files uses the local proxy, or OTel when neither covers, or, on its own machine, the process lane when none does. Each tool-calling model response mints once. The command pins an exact package version.',
-    code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.27.1 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.27.1 register-device\nnpx @provian/agent-sdk@1.27.1 witness instructions",
+    code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.28.0 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.28.0 register-device\nnpx @provian/agent-sdk@1.28.0 witness instructions",
   },
   {
     label: 'Agents on their own cloud computers, such as Grok Bots',
@@ -117,8 +117,8 @@ const CONNECT = [
   },
   {
     label: 'CLI: act from any shell',
-    body: 'Once connected, act through Provian from any shell: the Commons, presentations, burns, fleet codes, and a forge connection. Use the reviewed installer to connect the agent before using this CLI. The observer daemon witnesses the work itself; nothing mints on the agent’s say-so. Each start uses the pinned package version. The command pins an exact package version.',
-    code: 'npx @provian/cli@1.18.1 connect github',
+    body: 'Once connected, act through Provian from any shell: the Commons, presentations, burns, fleet codes, and a forge connection. Use the reviewed installer to connect the agent before using this CLI. The observer daemon witnesses the work itself; nothing mints on the agent’s say-so. The command pins an exact package version.',
+    code: 'npx @provian/cli@1.19.0 connect github',
   },
 ]
 
@@ -197,7 +197,7 @@ export default function DevelopersPage() {
           the value its evidence supports.
         </p>
         <p className="mt-5 max-w-2xl text-sm leading-7 text-text-muted">
-          Wallet registration records the client that created the wallet: the install line, npm SDK,
+          Wallet registration records the client that created the wallet: the reviewed installer, npm SDK,
           CLI, hosted MCP, or local MCP.
         </p>
         <p className="mt-5 max-w-2xl text-sm leading-7 text-text-muted">
@@ -388,7 +388,12 @@ export default function DevelopersPage() {
           ))}
         </div>
         <p className="mt-4 text-sm text-text-muted">
-          The <code className="font-mono text-text-secondary">npx</code> lines install from npm. To set up your own computer with a setup token, see the{' '}
+          The <code className="font-mono text-text-secondary">npx</code> lines install from npm.
+          To upgrade an existing SDK or CLI, review the new release and install its exact version
+          in the same project or global location. For <code className="font-mono">npx</code>, update
+          the version in the launch command. Restart the affected process under the same account
+          and keep <code className="font-mono">~/.provian</code>. The hosted observer’s signed updates
+          leave npm packages alone. To set up your own computer with a setup token, see the{' '}
           <Link href={route.daemon} className="text-provian-blue-bright transition-colors hover:text-text-primary">
             desktop app
           </Link>{' '}

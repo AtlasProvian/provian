@@ -31,7 +31,7 @@ function reportSetupFailure(error: unknown, relay: string): void {
     return;
   }
   const host = relayHostForMessages(relay);
-  const failure = describeSetupFailure(error, { relayHost: host, proxy: proxyForRelay(), proxyVar: proxyVarForRelay(), retry: 'paste the command again' });
+  const failure = describeSetupFailure(error, { relayHost: host, proxy: proxyForRelay(), proxyVar: proxyVarForRelay(), retry: 'retry with the reviewed installer' });
   console.error('');
   for (const line of failure.lines) console.error(line);
   if (failure.connection) for (const line of standingEgressAllowLines(host, '  ')) console.error(line);
@@ -108,7 +108,7 @@ async function main(): Promise<void> {
   // `node <bundle> observe` — run the observer daemon FROM the bundle. Pre-publish
   // the bundle is the only SDK artifact on the machine, so the installed service
   // (launchd/systemd/schtasks) execs `node ~/.provian/agent.js observe` here
-  // instead of `npx @provian/agent-sdk@1.27.1 observe`, which is unpublished (E404) and
+  // instead of `npx @provian/agent-sdk@1.28.0 observe`, which is unpublished (E404) and
   // exited 78 with a dead observer.
   // Dispatch on the VERB POSITION (argv[2] = `node <bundle> <verb> …`), never on
   // `argv.includes(<verb>)`. A hook argument VALUE can equal a verb — the
@@ -380,7 +380,7 @@ async function main(): Promise<void> {
       isAgentDeviceToken, runAgentDeviceInstall, renderAgentDeviceOutcome, resolveAgentDeviceName,
     } = await import('../agent-device-install.js');
     if (!isAgentDeviceToken(agentDeviceToken)) {
-      console.error('  That device setup code is not valid. Ask for a fresh one in the Provian app under "A device for your agent" and paste the new line.');
+      console.error('  That device setup code is not valid. Ask for a fresh one in the Provian app under "A device for your agent" and enter only the new code at the matching hidden prompt in the reviewed installer.');
       process.exit(1);
     }
     try {
@@ -412,7 +412,7 @@ async function main(): Promise<void> {
   const solanaProofOptOut = /^(1|true|yes)$/i.test(process.env.PROVIAN_SOLANA_PROOF_OPT_OUT ?? '');
 
   if (!token) {
-    console.error('  Something went wrong reading your invite code. Generate a fresh code in the Provian app under "Connect an agent" and paste the command again.');
+    console.error('  Something went wrong reading your invite code. Generate a fresh code in the Provian app under "Connect an agent" and enter only the code at the hidden connection prompt in the reviewed installer.');
     process.exit(1);
   }
 

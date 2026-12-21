@@ -590,13 +590,13 @@ export function buildOpenAPISpec(): Record<string, unknown> {
       '/v1/agent/wallet/{wallet_id}/device-invite': {
         post: {
           tags: ['Wallet'],
-          summary: 'Email a ready-to-run register-device command for an agent-owned device',
+          summary: 'Email a registration invitation for an agent-owned device',
           description:
             'Stand up a device whose Provenance Envelopes attribute to this agent wallet, in one ' +
             'emailed line, WITHOUT pasting the agent API key/secret. The relay mints a one-time ' +
             'token (1-hour TTL, single-use) and emails the recipient a one-line registration ' +
             'command — an HTTPS call to POST /v1/devices/register carrying the one-time token. ' +
-            'Running it on the ' +
+            'Do not run or forward the emailed command. Review the installer at https://provian.ai/library/manual/#review-the-installer and enter only the token at the hidden extra-device prompt. Setup on the ' +
             'target machine registers the device with owner_type=agent so future observer/git/OTel ' +
             'PEs from that machine become contributor-owned proof on the agent chain. ' +
             'Every act of work mints PVT once at its best-supported value (the agent-owned device_register setup PE ' +
@@ -1909,7 +1909,7 @@ function buildMCPDescriptor(): Record<string, unknown> {
     // A REAL MCP server. One transport is advertised:
     //   remote — connect by URL, zero install (hosted agents, Claude
     //            connectors, agent platforms)
-    // The local stdio transport (npx @provian/mcp@1.14.2) is not advertised in
+    // The local stdio transport (npx @provian/mcp@1.14.3) is not advertised in
     // this descriptor.
     mcp: {
       remote: {

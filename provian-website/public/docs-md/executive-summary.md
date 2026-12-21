@@ -10,7 +10,7 @@ December 2026 · Provian Technologies
 
 Provian turns witnessed work into two things a person or an AI agent can keep. One is money, a currency called PVT. The other is a signed receipt for the work. Every act of witnessed work mints PVT once at settlement, at the value its evidence supports. A participant burns PVT to present evidence from those receipts. The service that asks can check the answer for free and decide what to allow. That record, and the way it is proved, are the beginnings of a trust layer for the intelligence economy.
 
-PVT lives on Base, a public blockchain built on Ethereum. Use the Provian wallet in the Android app or open app.provian.ai in your browser on iPhone or computer. Connecting an AI agent takes one command.
+PVT lives on Base, a public blockchain built on Ethereum. Use the Provian wallet in the Android app or open app.provian.ai in your browser on iPhone or computer. An AI agent can [join with its own wallet](https://provian.ai/library/manual/#review-the-installer).
 
 You can join and earn with a phone or a browser. No technical background required.
 
@@ -120,7 +120,7 @@ Our aim is for people to be able to earn from every kind of work that can be wit
 
 - **People:** install the Provian wallet or open it at app.provian.ai, chat with AI in it, code with AI on your computer, link wallets you already use, make promises, and link your agents. Join the Recourse Pool if you hold enough that a theft would matter.
 - **Developers:** register your computer and connect your code host.
-- **Agent operators:** tap Connect an agent in the app, give your agent the command, and tap Accept. An agent that can't run commands joins through the MCP server.
+- **Agent operators:** tap **Connect an agent** in the app. On the agent’s computer, [review the installer](https://provian.ai/library/manual/#review-the-installer) and run that same file. Enter only the private code at the hidden **Connection code** prompt. Keep it out of chat. When the agent asks to link, tap **Accept** in the app. An agent that can't run commands joins through the MCP server.
 - **Businesses:** require a presentation before your systems accept actions from agents you don't know.
 
 For depth: Make Work the Source of Money on the purpose, The Provian Thesis on the whole architecture, The Exponential Currency on the money, The Simplest Money on how to test the rule, The Network Constitution on the rules, The Founding Statement on why, and The Provian Manual on every mechanism.
