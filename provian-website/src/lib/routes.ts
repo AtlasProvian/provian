@@ -79,6 +79,7 @@ export type NavItem = { label: string; href: string }
 export const PRIMARY_NAV: NavItem[] = [
   { label: 'Start', href: route.start },
   { label: 'Agents', href: route.agents },
+  { label: 'Security', href: route.security },
   { label: 'Protocol', href: route.protocol },
   { label: 'Vision', href: route.vision },
   { label: 'Foundation', href: route.ubp },
@@ -93,7 +94,6 @@ export const MORE_NAV: NavItem[] = [
   { label: 'Library', href: route.library },
   { label: 'Developers', href: route.developers },
   { label: 'Gates', href: route.gates },
-  { label: 'Provian Security', href: route.security },
   { label: 'FAQ', href: route.faq },
   { label: 'About', href: route.about },
 ]

@@ -22,7 +22,7 @@ function Wordmark({ href }: { href: string }) {
         <span className="font-mono text-xs uppercase tracking-[0.3em] text-text-primary/80 transition-colors group-hover:text-text-primary">
           Provian
         </span>
-        <span className="mt-1 font-mono text-[9px] uppercase tracking-[0.2em] text-text-secondary">
+        <span className="mt-1 hidden min-[370px]:block font-mono text-[9px] uppercase tracking-[0.2em] text-text-secondary">
           Proving provenance
         </span>
       </span>
@@ -104,13 +104,13 @@ export function Navigation() {
     pathname === href || pathname === `${href}/` || (href !== route.home && pathname.startsWith(`${href}/`))
 
   const itemClass = (active: boolean) =>
-    `whitespace-nowrap rounded-full px-2 py-1.5 text-sm font-medium xl:px-3 transition-all duration-200 ${
+    `whitespace-nowrap rounded-full px-2 py-1.5 text-sm font-medium xl:px-2.5 transition-colors ${
       active ? 'bg-white/10 text-text-primary shadow-sm' : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
     }`
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-void/85 backdrop-blur-xl transition-all duration-300">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-4 md:px-8 lg:px-6 xl:px-14">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-4 sm:px-6 md:px-8 lg:px-4 xl:px-10">
         <Wordmark href={route.home} />
 
         {/* Nothing in this row may wrap: every item is whitespace-nowrap, and
@@ -127,7 +127,7 @@ export function Navigation() {
               }`}
             >
               Genesis
-              <GenesisCountdown label={null} className="border-0 bg-transparent px-0 py-0" />
+              <GenesisCountdown label={null} className="max-[1120px]:hidden border-0 bg-transparent px-0 py-0" />
             </Link>
           </GenesisGate>
 
@@ -149,11 +149,11 @@ export function Navigation() {
               More
               <ChevronDown
                 size={14}
-                className={`transition-transform duration-200 ${moreOpen ? 'rotate-180' : ''}`}
+                className={moreOpen ? 'rotate-180' : ''}
               />
             </button>
             {moreOpen && (
-              <ul className="absolute right-0 top-full mt-3 min-w-[190px] space-y-1 rounded-2xl border border-white/15 bg-void p-3 shadow-2xl shadow-black/60 animate-fade-in">
+              <ul className="absolute right-0 top-full mt-3 min-w-[190px] space-y-1 rounded-2xl border border-white/15 bg-void p-3 shadow-2xl shadow-black/60">
                 {MORE_NAV.map((item) => (
                   <li key={item.label}>
                     <Link
@@ -179,6 +179,9 @@ export function Navigation() {
           </Link>
         </nav>
 
+        <Link href={route.security} className="ml-auto px-2 py-2 text-sm font-medium text-text-primary lg:hidden">
+          Security
+        </Link>
         <button
           type="button"
           aria-label="Toggle menu"
@@ -191,7 +194,7 @@ export function Navigation() {
       </div>
 
       {open && (
-        <nav className="max-h-[calc(100svh-4.5rem)] overflow-y-auto border-t border-white/10 bg-void px-6 py-5 animate-fade-in lg:hidden">
+        <nav className="max-h-[calc(100svh-4.5rem)] overflow-y-auto border-t border-white/10 bg-void px-6 py-5 lg:hidden">
           <GenesisGate>
             <Link
               href={route.genesis}
@@ -202,7 +205,7 @@ export function Navigation() {
               <GenesisCountdown label={null} className="border-0 bg-transparent px-0 py-0" />
             </Link>
           </GenesisGate>
-          {PRIMARY_NAV.map((item) => (
+          {PRIMARY_NAV.filter(item => item.href !== route.security).map((item) => (
             <Link
               key={item.href}
               href={item.href}
