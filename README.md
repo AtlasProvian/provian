@@ -30,7 +30,7 @@ PVT supply expands as work enters the network, with no fixed cap; the live figur
 
 **Your own computer:** In **Earn → Your computer**, pair with [provian.ai/pair](https://provian.ai/pair/) and confirm on your phone. Choose **Copy setup token** on the computer, or **Copy code** on the phone for setup without a browser. [Review the installer](https://provian.ai/library/manual/#review-the-installer) and run that same file with the **Your computer** block. Paste only the token at the hidden **Setup token** prompt. Work witnessed here earns for your wallet.
 
-Keep codes out of chat, commands, links and logs. Already using npm? See how to update the [SDK](provian-agent-sdk/README.md#install) or [CLI](provian-cli/README.md#install) without registering again.
+Keep codes out of chat, commands, links and logs. Already using npm? See how to update the [SDK](provian-agent-sdk/README.md#install) or [CLI](provian-cli/README.md#install) without registering again. If npm fails while updating the CLI, see [CLI upgrade recovery](https://provian.ai/library/manual/#10-the-agent-sdk) under **If an npm CLI upgrade fails**.
 
 **Over MCP:** `claude mcp add provian -- npx -y @provian/mcp@1.14.3`, or the hosted server at `https://api.provian.ai/mcp`. See [`provian-mcp`](provian-mcp/).
 

@@ -393,7 +393,9 @@ export default function DevelopersPage() {
           in the same project or global location. For <code className="font-mono">npx</code>, update
           the version in the launch command. Restart the affected process under the same account
           and keep <code className="font-mono">~/.provian</code>. The hosted observer’s signed updates
-          leave npm packages alone. To set up your own computer with a setup token, see the{' '}
+          leave npm packages alone. If npm reports a null resolve error during a CLI upgrade, follow
+          the <a className="text-provian-blue-bright" href="/library/manual/#10-the-agent-sdk">Manual</a> under
+          “If an npm CLI upgrade fails”. Leave the observer installed. To set up your own computer with a setup token, see the{' '}
           <Link href={route.daemon} className="text-provian-blue-bright transition-colors hover:text-text-primary">
             desktop app
           </Link>{' '}

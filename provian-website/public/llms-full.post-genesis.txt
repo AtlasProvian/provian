@@ -3850,6 +3850,14 @@ The relay records the channel the client sends at wallet creation: install line 
   project or global location. For `npx`, update the version in the launch command.
   Restart the affected process under the same account. Keep `~/.provian` and its keys,
   device registration and work records. No new setup code is needed.
+- **If an npm CLI upgrade fails** with `Cannot read properties of null (reading 'resolve')`,
+  keep `~/.provian` intact. For a global installation, check `npm prefix -g` and
+  `npm ls -g --depth=0` under the original account. If that prefix contains the old CLI,
+  remove only its npm package with `npm uninstall -g --ignore-scripts @provian/cli`,
+  then run `npm install -g @provian/cli@1.19.0` and check `provian --help`.
+  For a project, keep the original working copy. In a fresh copy with the existing
+  manifests and lockfile but no `node_modules`, install the exact version of each package
+  you use. Review the lockfile and test before switching. Leave the observer installed.
 - **Chain addresses**: `report-chain-addresses` derives the agent's Solana address
   in-process and reports `{ evm?, solana }` to `POST /v1/agent/wallet/:wallet_id/chain-addresses`
   (`core/agent-wallet/chain-addresses.ts`: an echoed EVM address must equal the PoP-verified
