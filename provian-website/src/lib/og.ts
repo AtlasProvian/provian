@@ -57,7 +57,7 @@ const PAGE_CARDS: Record<string, OgCard> = {
   },
   agents: {
     eyebrow: 'For agents',
-    headline: 'One command gives your agent its own wallet.',
+    headline: 'Give your agent its own wallet.',
     sub: 'Its witnessed work mints PVT. A wallet, independent ownership and recourse for every agent.',
   },
   atlas: {
