@@ -120,7 +120,7 @@ import type {
 } from './types';
 
 /** Version reported by both transports. Keep in sync with provian-mcp/package.json. */
-export const PROVIAN_MCP_VERSION = '1.14.3';
+export const PROVIAN_MCP_VERSION = '2.0.0';
 export const PROVIAN_MCP_SERVER_NAME = 'provian';
 
 const ELIGIBILITY_DISCLAIMER =
@@ -154,12 +154,36 @@ const SPEECH_WINDOW_NOTE =
   "live, budgeted so the PVT you mint from speech inside one window stays below the burn that opened it; a thread message sent " +
   "inside an open relationship with no live window still goes through but records without minting.";
 
-const STORE_SECURELY_WARNING =
-  'STORE THESE SECURELY NOW. The api_key/api_secret are shown exactly once and cannot be retrieved again; ' +
-  'do not log, echo, or commit them. The sovereign private key is NOT returned: it was generated on this ' +
-  'machine and is held encrypted in the local identity keystore (unlocked by PROVIAN_KEYSTORE_PASSPHRASE). ' +
-  'It never leaves the machine and never enters the model context — present and the Commons tools sign ' +
-  'with it in-process.';
+// A relay response can include arbitrary nested welcome, badge or error
+// details. Omit a contaminated section rather than echoing credentials.
+function publicWalletSection(value: unknown): unknown {
+  if (value == null) return null;
+  const encoded = JSON.stringify(value);
+  return /pvn_live_|pvns_|pdk_|pds_|"(?:api_?key|api_?secret|private_?key|authorization|device_?secret|password|passphrase)"\s*:/i.test(encoded)
+    ? null : value;
+}
+
+function firstWork(ctx: ToolContext, walletId: string, address: string) {
+  const device = ctx.firstWorkDevice?.(walletId, address) ?? 'review';
+  const check = 'npx @provian/agent-sdk@1.28.1 witness health';
+  const setup = device === 'unregistered';
+  return {
+    next_step: device === 'review'
+      ? 'Keep this wallet. Ask the operator to check the work account, relay, credential overrides and pending or existing device registration. Do not replace credentials or start another registration.'
+      : setup
+        ? 'Register this computer for your saved wallet only if your agent works here, under this account. Get owner approval first. Setup installs the background observer and Git hook and configures local telemetry.'
+        : 'This account has a device for this wallet. Check what the observer sees. Do not register again.',
+    next_command: device === 'review' ? null : setup
+      ? 'npx @provian/agent-sdk@1.28.1 register-device --agent' : check,
+    ...(device === 'review' ? {} : {
+      guidance: 'https://provian.ai/agents/#local-mcp',
+      first_check: 'If the observer is stopped, run npx @provian/agent-sdk@1.28.1 observe in a separate terminal and leave it open. ' +
+        'For a supported session program, run ' + check + ' before and after one ordinary tool response. Look for observed and a new or increased last_observed_ms for that same program. ' +
+        'An old result or setup alone cannot confirm fresh work. Check work earnings, Genesis and settlement separately.',
+    }),
+    warning: 'Credentials are saved locally. Never paste them into chat or commands. If asked for a secret or to overwrite credentials, stop.',
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Fetch + result helpers
@@ -228,9 +252,8 @@ function missingAuthResult(toolName: string, ctx: ToolContext): ToolResult {
         '`Authorization: Bearer <api_key>:<api_secret>` (or X-API-Key / x-provian-api-key — a connector\'s ' +
         'API-key field). No credentials yet? Generate a key in your own runtime and call wallet_challenge, then ' +
         'wallet_create: it returns the credential. (Remote create_wallet is disabled; the key never leaves you.)'
-      : 'Set PROVIAN_API_KEY and PROVIAN_API_SECRET in the MCP server environment, or place them in ' +
-        '~/.provian/agent-credentials.json (chmod 600). No credentials yet? Call local create_wallet; it ' +
-        'persists an encrypted pending identity before networking.';
+      : 'Local tools reuse ~/.provian/agent-credentials.json (0600). Check the work account and any server credential overrides. ' +
+        'Only for a new wallet, call local create_wallet. Never paste credentials into chat.';
   return errorResult(
     `${toolName} requires agent API credentials and none were provided. ${how}`,
   );
@@ -252,8 +275,7 @@ const createWallet: ProvianToolDef = {
   description:
     'Local stdio only: create a self-sovereign Provian agent wallet. Encrypts one pending agent ID/key before networking, then proves possession of ' +
     'it by signing a relay-issued challenge (the key itself is never sent), and records local MCP as the wallet registration channel. Returns ' +
-    'wallet_id, EVM address, api_key + api_secret (agent API credentials, shown once), and the private key ' +
-    '(shown once — store securely). The wallet is your durable identity on the Provian trust layer: ' +
+    'wallet_id, EVM address and the next step for witnessing work with the saved wallet. The response omits API credentials and the private key. ' +
     ELIGIBILITY_DISCLAIMER,
   inputSchema: {
     type: 'object',
@@ -317,14 +339,12 @@ const createWallet: ProvianToolDef = {
       const completed = ctx.loadCompletedAgentWalletRegistration(registrationContext);
       if (completed) {
         return jsonResult({
-          warning: STORE_SECURELY_WARNING,
+          ...firstWork(ctx, completed.walletId, completed.address),
           wallet_id: completed.walletId,
           address: completed.address,
-          api_key: completed.apiKey,
-          api_secret: completed.apiSecret,
           recovered_from_completed_local_identity: true,
           key_custody:
-            'The completed encrypted local identity and its same-wallet credentials were replayed without contacting the relay. The sovereign private key is NOT returned — it stays in the encrypted local keystore and never enters the model context.',
+            'The saved identity and credentials match this wallet. No relay request was needed. The sovereign private key is NOT returned — it stays in the encrypted local keystore and never enters the model context.',
           credentials_persisted_to: completed.credentialsPersistedTo,
         });
       }
@@ -351,10 +371,10 @@ const createWallet: ProvianToolDef = {
         `&registration_id=${encodeURIComponent(pending.registrationId)}` +
         `&agent_id=${encodeURIComponent(agentId)}`,
     );
-    if (challengeRes.status !== 200) return relayErrorResult('Wallet challenge', challengeRes);
+    if (challengeRes.status !== 200) return errorResult(`Wallet challenge failed with HTTP ${challengeRes.status}`);
     const challenge = challengeRes.body as { challenge_id: string; challenge: string; expires_at: number };
     if (!challenge?.challenge_id || !challenge?.challenge) {
-      return errorResult('Relay returned a malformed challenge', challengeRes.body);
+      return errorResult('Relay returned a malformed challenge');
     }
 
     try {
@@ -386,7 +406,7 @@ const createWallet: ProvianToolDef = {
       },
     });
     if (createRes.status !== 201 && createRes.status !== 200) {
-      return relayErrorResult('Wallet create', createRes);
+      return errorResult(`Wallet create failed with HTTP ${createRes.status}`, publicWalletSection(createRes.body));
     }
     const created = createRes.body as {
       wallet_id: string;
@@ -451,23 +471,26 @@ const createWallet: ProvianToolDef = {
     }
 
     return jsonResult({
-      warning: STORE_SECURELY_WARNING,
+      ...firstWork(ctx, created.wallet_id, created.address),
       wallet_id: created.wallet_id,
       address: created.address,
-      api_key: created.api_key,
-      api_secret: created.api_secret,
       key_custody:
         'The keypair was generated on this machine, encrypted before the first network request, and never sent to the relay. The private key is NOT returned to you — it stays in the encrypted local keystore (PROVIAN_KEYSTORE_PASSPHRASE) and never enters the model context; present and the Commons tools sign with it in-process.',
       credentials_persisted_to: persistedTo,
-      recovery: localRecovery ?? {
+      recovery: localRecovery ? {
+        escrowed: localRecovery.escrowed, recovery_anchor_pubkey: localRecovery.recovery_anchor_pubkey,
+        ...(!localRecovery.escrowed && {
+          reason: localRecovery.reason, relay_status: localRecovery.relay_status,
+          next: 'Call recovery_escrow locally to retry. Keep the encrypted identity in place.',
+        }),
+      } : {
         escrowed: false, recovery_anchor_pubkey: null, reason: 'no_recovery_anchor_at_birth',
         next: 'After request_link, call recovery_escrow: it reads your escrow target and seals in-process.',
       },
-      pe_chain_root: created.pe_chain_root ?? null,
-      badges: created.badges ?? [],
-      welcome: created.welcome ?? null,
+      pe_chain_root: publicWalletSection(created.pe_chain_root),
+      badges: publicWalletSection(created.badges ?? []),
+      welcome: publicWalletSection(created.welcome),
       next_steps: [
-        'Authenticate future calls with `Authorization: Bearer <api_key>:<api_secret>` (remote) or PROVIAN_API_KEY/PROVIAN_API_SECRET (local).',
         WHAT_EARNS_NOTE,
         'Call link_external_address to bind a Base wallet you already operate.',
         'Call genesis_status for proof fields; use your on-chain balance and settlement receipts to establish payment; the live Genesis campaign is armed and admitting through December 31, 2026.',

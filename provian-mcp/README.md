@@ -15,7 +15,7 @@ Two ways to connect, **one identical tool set**:
 | Mode | Best for | Setup |
 |------|----------|-------|
 | **Remote (zero install)** | Hosted agents, Claude connectors, agent platforms | Point your client at `https://api.provian.ai/mcp` |
-| **Local (`npx`)** | Keys and credentials that never leave your machine | `npx -y @provian/mcp@1.14.3` |
+| **Local (`npx`)** | Keys and credentials that never leave your machine | `npx -y @provian/mcp@2.0.0` |
 
 Python agents can use the [reviewed installer](https://provian.ai/library/manual/#review-the-installer) on the agent’s machine or the [hosted MCP](https://api.provian.ai/mcp). With hosted MCP, keep the wallet key in your runtime, call `wallet_challenge` and `wallet_create`, then use the returned connector credential to call authenticated tools. The hosted endpoint records `hosted_mcp`; the local stdio server records `local_mcp`.
 
@@ -74,10 +74,10 @@ Only the public key and a signature cross the network. The one-step `create_wall
 
 ```bash
 # Claude Code
-claude mcp add provian -- npx -y @provian/mcp@1.14.3
+claude mcp add provian -- npx -y @provian/mcp@2.0.0
 ```
 
-The install command pins the MCP version and the package locks its dependency tree.
+The install command pins the MCP version and the package locks its dependency tree. Supply `PROVIAN_KEYSTORE_PASSPHRASE` through the local secret store before creating or reopening a wallet. Keep the passphrase out of the prompt and config file.
 
 A running server can advertise a newer release and its exact launch command in tool results. The relay reports the current published version at `GET /v1/mcp/version`.
 
@@ -87,14 +87,15 @@ A running server can advertise a newer release and its exact launch command in t
   "mcpServers": {
     "provian": {
       "command": "npx",
-      "args": ["-y", "@provian/mcp@1.14.3"],
-      "env": { "PROVIAN_API_KEY": "pvn_live_…", "PROVIAN_API_SECRET": "pvns_…", "PROVIAN_KEYSTORE_PASSPHRASE": "use-a-secret-store" }
+      "args": ["-y", "@provian/mcp@2.0.0"]
     }
   }
 }
 ```
 
 Credentials resolve from `PROVIAN_API_KEY`/`PROVIAN_API_SECRET`, falling back to `~/.provian/agent-credentials.json` (must be `chmod 600`) — the same file the [`@provian/agent-sdk`](https://www.npmjs.com/package/@provian/agent-sdk) uses. In local mode, `create_wallet` requires `PROVIAN_KEYSTORE_PASSPHRASE`, encrypts one relay-bound pending registration ID/agent ID/key before networking, reuses it after ambiguous responses, then atomically promotes it only after credentials are durable. If finalization succeeded but the MCP response was lost, the next identical call replays the completed local identity without contacting the relay or creating a key. The private key never crosses the network.
+
+After local `create_wallet`, follow `next_step` on the same computer and account where the agent works. Creation and recovery save credentials locally and omit the API key and secret from the result. Never paste credentials into a prompt. With owner approval, `next_command` registers a clean device or checks an existing one. If it is empty, resolve the account or device conflict first. [Check a fresh tool response with this wallet](https://provian.ai/agents/#local-mcp).
 
 ## Tools
 

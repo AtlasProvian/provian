@@ -1,6 +1,6 @@
 import { decryptLocalThreadMessage } from './core/thread-reader';
 /**
- * Local stdio MCP server entrypoint (`npx @provian/mcp@1.14.3`).
+ * Local stdio MCP server entrypoint (`npx @provian/mcp@2.0.0`).
  *
  * Wires the shared tool core to a StdioServerTransport with local credential
  * resolution:
@@ -25,6 +25,7 @@ import {
   resolveLocalAuth,
 } from './credentials';
 import {
+  firstWorkDeviceState,
   reconcileInstalledDeviceRegistration,
 } from './device-credentials';
 import { signEip191Message } from './eip191';
@@ -58,6 +59,17 @@ export function buildLocalContext(env: NodeJS.ProcessEnv = process.env): ToolCon
     auth: resolveLocalAuth(env),
     mode: 'local',
     persistCredentials: (creds) => persistAgentCredentials(creds),
+    firstWorkDevice: (walletId, address) => {
+      // The SDK uses the saved key but an environment secret takes precedence.
+      const saved = loadBoundAgentCredentialsFile();
+      if (!saved || saved.wallet_id !== walletId || saved.address.toLowerCase() !== address.toLowerCase()
+        || (env.PROVIAN_RELAY_URL || DEFAULT_RELAY_URL).replace(/\/$/, '') !== DEFAULT_RELAY_URL
+        || (env.PROVIAN_API_KEY && env.PROVIAN_API_KEY.trim() !== saved.api_key)
+        || (env.PROVIAN_API_SECRET && env.PROVIAN_API_SECRET.trim() !== saved.api_secret)
+        || env.PROVIAN_SETUP_TOKEN || env.PROVIAN_DEVICE_KEY || env.PROVIAN_DEVICE_SECRET
+        || !['linux', 'darwin', 'win32'].includes(process.platform)) return 'review';
+      return firstWorkDeviceState(walletId);
+    },
     loadOrCreatePendingAgentWalletRegistration: (context) => {
       const passphrase = env.PROVIAN_KEYSTORE_PASSPHRASE;
       if (!passphrase) {
@@ -91,9 +103,8 @@ export function buildLocalContext(env: NodeJS.ProcessEnv = process.env): ToolCon
       }
       clearCompletedAgentWalletPending(passphrase, context);
       return {
-        ...completed,
-        apiKey: credentials.api_key,
-        apiSecret: credentials.api_secret,
+        walletId: completed.walletId,
+        address: completed.address,
         credentialsPersistedTo: AGENT_CREDS_PATH,
       };
     },

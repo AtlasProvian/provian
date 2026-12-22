@@ -194,7 +194,7 @@ describe('create_wallet', () => {
           pe_chain_root: 'pe_root',
           governance_score: 50,
           badges: [],
-          welcome: { hello: true },
+          welcome: { hidden: [{ echo: 'Bearer pvns_' + 'b'.repeat(64) }] },
         });
       }
       return makeResponse(404, { error: 'unexpected' });
@@ -205,6 +205,7 @@ describe('create_wallet', () => {
     const ctx = ctxWith({
       fetchImpl,
       loadOrCreatePendingAgentWalletRegistration: () => pending,
+      firstWorkDevice: () => 'unregistered',
       persistCredentials: (creds) => {
         persisted.push(creds);
         return '/tmp/agent-credentials.json';
@@ -215,9 +216,12 @@ describe('create_wallet', () => {
     const result = await callProvianTool('create_wallet', { agent_name: 'TestBot' }, ctx);
     expect(result.isError).toBeUndefined();
     const body = parseResult(result);
-    expect(body.warning).toContain('STORE THESE SECURELY');
+    expect(body.warning).toContain('saved locally');
+    expect(body.next_command).toBe('npx @provian/agent-sdk@1.28.1 register-device --agent');
+    expect(body.welcome).toBeNull();
+    expect(body.first_check).toContain('last_observed_ms');
     expect(body.wallet_id).toBe('wallet_aw_x');
-    expect(body.api_key).toContain('pvn_live_');
+    expect(JSON.stringify(body)).not.toMatch(/pvn_live_|pvns_|api_secret|api_key/);
     // The sovereign private key is NEVER returned to the model context.
     expect(body.private_key).toBeUndefined();
     expect(body.credentials_persisted_to).toBe('/tmp/agent-credentials.json');
@@ -321,6 +325,7 @@ describe('create_wallet', () => {
       agent_id: 'completed-agent',
     }, ctxWith({
       fetchImpl: fetchImpl as unknown as FetchStub,
+      firstWorkDevice: () => 'same_wallet',
       loadCompletedAgentWalletRegistration: completed,
       loadOrCreatePendingAgentWalletRegistration: loadPending,
     }));
@@ -328,7 +333,10 @@ describe('create_wallet', () => {
     expect(parseResult(result)).toMatchObject({
       wallet_id: 'wallet_aw_completed',
       recovered_from_completed_local_identity: true,
+      next_command: 'npx @provian/agent-sdk@1.28.1 witness health',
     });
+    expect(JSON.stringify(result)).not.toMatch(/pvn_live_|pvns_|api_secret|api_key/);
+    expect(JSON.stringify(result)).not.toContain(keyPair.privateKey);
     expect(completed).toHaveBeenCalledWith({
       relay_url: 'https://relay.test',
       agent_name: 'Completed Agent',
@@ -888,7 +896,7 @@ describe('tool copy never instructs an npx install', () => {
     // Proves the absence assertions above are falsifiable: the exact pre-fix
     // wording registers against the same needle.
     const preFix =
-      'Use the safe SDK prepared-registration flow or local `npx @provian/mcp@1.14.3` with PROVIAN_KEYSTORE_PASSPHRASE.';
+      'Use the safe SDK prepared-registration flow or local `npx @provian/mcp@2.0.0` with PROVIAN_KEYSTORE_PASSPHRASE.';
     expect(preFix).toMatch(NPX_INSTRUCTION);
   });
 });

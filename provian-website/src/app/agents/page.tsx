@@ -35,7 +35,7 @@ const CONNECT: { kind: InstallKind | 'installer'; label: string; body: string }[
   {
     kind: 'mcp-stdio',
     label: 'MCP: local (stdio)',
-    body: 'Same tool set. The key is generated on your machine and stays there; when a person’s phone invited the agent, the only copy that leaves is ciphertext sealed to that phone, so the person can restore the agent’s key if its runtime or key is lost. That recovery escrow never holds earnings.',
+    body: 'When you use create_wallet, local MCP saves the wallet and its credentials on this computer. The key is generated here. When a person’s phone invited the agent, the only copy that leaves is ciphertext sealed to that phone, so the person can restore the agent’s key if its runtime or key is lost. That recovery escrow never holds earnings.',
   },
 ]
 
@@ -193,6 +193,11 @@ export default function AgentsPage() {
                   </a>
                 ) : (
                   <InstallLine kind={kind} className="mt-6" />
+                )}
+                {kind === 'mcp-stdio' && (
+                  <a href="#local-mcp" className="mt-4 text-sm font-semibold text-provian-blue-bright">
+                    Use the saved wallet and check for witnessed work →
+                  </a>
                 )}
                 {(kind === 'installer' || kind === 'npx') && (
                   <a href="#first-check" className="mt-4 text-sm font-semibold text-provian-blue-bright">

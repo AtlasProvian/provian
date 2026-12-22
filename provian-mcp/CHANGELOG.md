@@ -1,3 +1,7 @@
+## 2.0.0
+
+Local `create_wallet` no longer returns `api_key` or `api_secret` on creation or recovery. Clients reading those fields must use the saved same-account credentials through the local tools or SDK. Follow `next_step` and check `next_command` before continuing. A null command means the operator should review local setup. Remote `wallet_create` is unchanged.
+
 ## 1.14.3
 
 Align local and hosted setup commands with Agent SDK 1.28.0 and CLI 1.19.0. Explain which events count in work.external_events.

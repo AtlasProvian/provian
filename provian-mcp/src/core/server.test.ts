@@ -34,6 +34,7 @@ describe('buildProvianMcpServer over MCP protocol', () => {
     // Bound to the registry the server registers (tool-set.ts), not a redeclared count or list.
     assertServedToolSet(tools.map((t) => t.name));
     const createWallet = tools.find((t) => t.name === 'create_wallet')!;
+    expect(createWallet.description).toContain('omits API credentials and the private key');
     expect(createWallet.inputSchema).toMatchObject({ type: 'object' });
     expect(createWallet.description).toContain('Every act of work mints PVT once at its best-supported value');
   });

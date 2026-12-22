@@ -9,7 +9,7 @@ export function installLines(kind: InstallKind): string[] {
   switch (kind) {
     case 'npx': return ['npx @provian/agent-sdk@1.28.1 onboard']
     case 'mcp-url': return ['https://api.provian.ai/mcp']
-    case 'mcp-stdio': return ['npx -y @provian/mcp@1.14.3']
+    case 'mcp-stdio': return ['npx -y @provian/mcp@2.0.0']
   }
 }
 

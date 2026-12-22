@@ -6,7 +6,7 @@
  * remote /mcp endpoint). Never edit the mirror directly; edit the canonical
  * copy and run `scripts/sync-mcp-core.sh` from the repo root.
  *
- * The core is transport-agnostic: the stdio server (npx @provian/mcp@1.14.3) and the
+ * The core is transport-agnostic: the stdio server (npx @provian/mcp@2.0.0) and the
  * relay's streamable-HTTP /mcp endpoint both assemble the SAME tool set from
  * these definitions. Handlers speak to the Provian REST API over fetch — they
  * never reach into relay internals, so every existing auth path, rate limit,
@@ -40,12 +40,10 @@ export interface PendingAgentWalletRegistration {
   address: string;
 }
 
-/** Local final identity plus the already-durable credentials needed to replay
- * a tool response without generating a second key or contacting the relay. */
-export interface CompletedAgentWalletRegistration extends PendingAgentWalletRegistration {
+/** Replay needs only the verified public identity and its credential location. */
+export interface CompletedAgentWalletRegistration {
   walletId: string;
-  apiKey: string;
-  apiSecret: string;
+  address: string;
   credentialsPersistedTo: string;
 }
 
@@ -91,6 +89,8 @@ export interface ToolContext {
     wallet_id: string;
     address: string;
   }) => string | null;
+  /** Read local state after finalization. This never installs or registers a device. */
+  firstWorkDevice?: (walletId: string, address: string) => 'unregistered' | 'same_wallet' | 'review';
   /** Local mode only: load or create one encrypted pending wallet identity
    * before GET /challenge. Handles both default and explicit agent IDs. */
   loadOrCreatePendingAgentWalletRegistration?: (context: {

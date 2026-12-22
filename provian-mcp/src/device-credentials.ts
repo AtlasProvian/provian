@@ -286,10 +286,28 @@ function loadDeviceCredentialValues(credsPath: string): Record<string, string> |
   }
 }
 
+// Only advise registration on a clean account. An unreadable file, a device
+// belonging to a human or another agent, or a pending request needs review.
+export function firstWorkDeviceState(
+  walletId: string,
+  directory = path.dirname(DEVICE_CREDS_PATH),
+): 'unregistered' | 'same_wallet' | 'review' {
+  const file = path.join(directory, 'credentials');
+  if (['pending-mcp-device-registration.json', 'pending-device-registration.json']
+    .some(name => hasPathEntry(path.join(directory, name)))) return 'review';
+  if (!hasPathEntry(file)) return 'unregistered';
+  const values = loadDeviceCredentialValues(file);
+  return values?.PROVIAN_RELAY_URL === DEFAULT_RELAY_URL
+    && boundDevice(values)?.walletId === walletId ? 'same_wallet' : 'review';
+}
+
 export function loadBoundDeviceCredentialsFile(
   credsPath: string = DEVICE_CREDS_PATH,
 ): BoundDeviceCredentialsFile | null {
-  const values = loadDeviceCredentialValues(credsPath);
+  return boundDevice(loadDeviceCredentialValues(credsPath));
+}
+
+function boundDevice(values: Record<string, string> | null): BoundDeviceCredentialsFile | null {
   if (!values
     || values.PROVIAN_OWNER_TYPE !== 'agent'
     || !DEVICE_KEY.test(values.PROVIAN_DEVICE_KEY || '')

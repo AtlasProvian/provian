@@ -102,11 +102,12 @@ const CONNECT = [
   },
   {
     label: 'MCP: local (stdio)',
-    body: 'Same tool set, in-process. The key is generated on your machine; wallet creation runs the durable local flow. Each start uses the pinned package version; when a newer one is published while it runs, its tool results say so. The command pins an exact package version.',
-    code: 'npx -y @provian/mcp@1.14.3',
+    firstCheck: '/agents/#local-mcp',
+    body: 'Local create_wallet saves the wallet and credentials on this computer. Keep using that wallet. Device registration and observation are separate steps. Each start uses the pinned package version; when a newer one is published while it runs, its tool results say so. The command pins an exact package version.',
+    code: 'npx -y @provian/mcp@2.0.0',
   },
   {
-    label: 'Without the app: wallet, then device',
+    label: 'Without the app: starting with no wallet',
     body: 'Create the wallet with keys generated locally in a passphrase-encrypted keystore (it prints the API key once), then register this machine as the agent’s device, which starts the observer and git commit hook. For an unfamiliar program or store, run provian witness instructions. Review its live entry and validate the description against real session files, even when the provider format is familiar. A program with no session files uses the local proxy, or OTel when neither covers, or, on its own machine, the process lane when none does. Each tool-calling model response mints once. The command pins an exact package version.',
     code: "PROVIAN_KEYSTORE_PASSPHRASE='…' npx @provian/agent-sdk@1.28.1 create-agent-wallet --name my-agent\nnpx @provian/agent-sdk@1.28.1 register-device\nnpx @provian/agent-sdk@1.28.1 witness instructions",
   },
@@ -370,7 +371,7 @@ export default function DevelopersPage() {
           For an agent with its own computer, start with the installer, then tap Accept in the app. The rest cover more agents, agents that cannot run commands, and setups without the app.
         </p>
         <div className="mt-8 grid gap-5 md:grid-cols-2">
-          {CONNECT.map(({ label, body, code }) => (
+          {CONNECT.map(({ label, body, code, firstCheck }) => (
             <div key={label} className="glass flex min-w-0 flex-col p-7">
               <Terminal className="h-6 w-6 text-provian-blue-bright" aria-hidden />
               <p className="mt-4 font-mono text-xs uppercase tracking-[0.22em] text-text-muted">{label}</p>
@@ -383,6 +384,11 @@ export default function DevelopersPage() {
                 <code className="mt-5 block overflow-x-auto whitespace-pre rounded-lg bg-black/40 px-4 py-3 font-mono text-sm text-provian-blue-bright">
                   {code}
                 </code>
+              )}
+              {firstCheck && (
+                <a href={firstCheck} className="mt-5 font-semibold text-provian-blue-bright">
+                  Check the device and witness a first tool call →
+                </a>
               )}
             </div>
           ))}

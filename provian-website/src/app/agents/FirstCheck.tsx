@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 
 const setups = [
@@ -44,10 +44,22 @@ function Command({ line }: { line: string }) {
 
 export function FirstCheck() {
   const [setup, setSetup] = useState(setups[0])
+  const walletGuide = useRef<HTMLDetailsElement>(null)
+
+  useEffect(() => {
+    function openLocalGuide() {
+      if (window.location.hash !== '#local-mcp') return
+      setSetup(setups[2])
+      if (walletGuide.current) walletGuide.current.open = true
+    }
+    openLocalGuide()
+    window.addEventListener('hashchange', openLocalGuide)
+    return () => window.removeEventListener('hashchange', openLocalGuide)
+  }, [])
 
   return (
     <section id="first-check" aria-labelledby="first-check-title" className="scroll-mt-24 border-b border-white/10 bg-surface px-6 py-16 md:px-10 md:py-20 lg:px-14">
-      <div className="mx-auto max-w-7xl">
+      <div id="local-mcp" className="mx-auto max-w-7xl scroll-mt-24">
         <p className="eyebrow text-provian-blue-bright/80">After setup · Claude Code</p>
         <h2 id="first-check-title" className="mt-5 font-display text-4xl font-semibold leading-tight tracking-[-0.03em] md:text-5xl">
           Did Provian see your agent work?
@@ -55,17 +67,42 @@ export function FirstCheck() {
         <p className="mt-4 max-w-3xl text-lg leading-8 text-text-secondary">
           Your agent can have a wallet even if its computer isn’t registered or the observer isn’t running.
         </p>
-        <details className="mt-3 max-w-2xl text-sm leading-6 text-text-secondary">
+        <details ref={walletGuide} className="mt-3 max-w-2xl text-sm leading-6 text-text-secondary">
           <summary className="cursor-pointer font-semibold text-provian-blue-bright">
             Finish setup with an existing agent wallet
           </summary>
           <p className="mt-3">
-            The standalone SDK needs no phone pairing. Review the pinned package first.
-            If this computer is unregistered and the agent’s credentials are saved here, run this command.
+            Work on the computer and account where your agent runs. The SDK can use the wallet
+            local MCP saved there. You don’t need to pair a phone or copy any credentials.
           </p>
-          <Command line="npx @provian/agent-sdk@1.28.1 register-device --agent" />
-          <p className="mt-4">If the observer is stopped, run this in a separate terminal and leave it open.</p>
-          <Command line="npx @provian/agent-sdk@1.28.1 observe" />
+          <p className="mt-3">
+            Stop if MCP asks you to check the account or device, or if a command asks for a secret
+            or offers to replace credentials. Check with the computer’s owner before continuing.
+          </p>
+          <p className="mt-3">
+            If this computer is already registered to your wallet, skip registration. If the observer
+            is running, go to step 1. For local MCP, use <strong>npm SDK</strong>.
+          </p>
+          <details className="mt-4">
+            <summary className="cursor-pointer font-semibold text-provian-blue-bright">
+              This computer still needs registration
+            </summary>
+            <p className="mt-2">
+              Get the computer owner’s approval and review the pinned SDK package first.
+              This command can set up a background observer, a Git hook and local telemetry
+              without asking again. Run it once.
+            </p>
+            <Command line="npx @provian/agent-sdk@1.28.1 register-device --agent" />
+          </details>
+          <details className="mt-3">
+            <summary className="cursor-pointer font-semibold text-provian-blue-bright">
+              This computer is registered but the observer is stopped
+            </summary>
+            <p className="mt-2">
+              Review the pinned SDK package, then run this in a separate terminal and leave it open.
+            </p>
+            <Command line="npx @provian/agent-sdk@1.28.1 observe" />
+          </details>
         </details>
         <p className="mt-6 max-w-3xl leading-7 text-text-secondary">
           If Claude Code is the agent you connected, open a project with a <code>README.md</code> file.
@@ -80,7 +117,7 @@ export function FirstCheck() {
               An empty list (<code>[]</code>) or <code>null</code> is fine for now.
             </p>
             <fieldset className="mt-4 min-w-0">
-              <legend className="sr-only">How did you install Provian?</legend>
+              <legend className="sr-only">Choose the command for your setup</legend>
               <div className="flex flex-wrap gap-2">
                 {setups.map(option => (
                   <button

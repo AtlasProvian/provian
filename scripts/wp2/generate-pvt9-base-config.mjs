@@ -52,7 +52,7 @@ const FROZEN_COST_CATALOG_SHA256 = 'd1a5844c334077471c939861585770b658654abd7578
  * credential-custody descriptions cannot change without review. The local
  * package signs in-process; the private key is never sent to the relay.
  */
-const FROZEN_LLMS_MACHINE_SURFACES_SHA256 = '36934ea846404dbda0fe71f38e58a51cea3490d62c50ab7d6abde4ab0fec1bb7';
+const FROZEN_LLMS_MACHINE_SURFACES_SHA256 = 'd2f380e504b99556561cb3cf347f10e2eb9d80c21f1535d65e94a5b0646ce51b';
 /**
  * Bind every named action-policy row and the unknown-action admission rule.
  * This is the artifact's declared content hash: recursive key-sorted JSON

@@ -4,7 +4,7 @@
  * SHARED CORE — canonical in `provian-mcp/src/core/`, mirrored into
  * `provian-backend/src/mcp/core/`. Edit only the canonical copy.
  *
- * Both transports call this: the stdio entrypoint (npx @provian/mcp@1.14.3) serves the
+ * Both transports call this: the stdio entrypoint (npx @provian/mcp@2.0.0) serves the
  * returned Server through `serveStdio`; the relay's /mcp route serves a fresh
  * instance per request through `createMcpHandler`. Identical tool list,
  * identical handlers.
@@ -31,8 +31,8 @@ const SERVER_INSTRUCTIONS =
   'with its owner: the observer keeps it on the machine that witnessed it. The relay keeps totals, identity and ' +
   'integrity state, compact batch economics, output trust rows and owner-encrypted copies until ACK; proving a specific act later requires keeping ' +
   'its PE. Local stdio ' +
-  'can start with create_wallet, which encrypts a relay-bound pending identity before networking and returns ' +
-  'api_key/api_secret. Remote create_wallet is disabled before key generation; a hosted agent instead generates its ' +
+  'can start with create_wallet, which encrypts a relay-bound pending identity before networking and saves ' +
+  'credentials locally. Follow next_step on the work machine with that same wallet. Remote create_wallet is disabled before key generation; a hosted agent instead generates its ' +
   'own key in its own runtime and calls wallet_challenge (with its link code) then wallet_create with only the public ' +
   'key, a signature and its key sealed to the recovery anchor the challenge names (ciphertext only: wallet_create ' +
   'escrows it at birth; otherwise recovery_escrow right after — escrow is how the linked human can restore the ' +
@@ -41,7 +41,7 @@ const SERVER_INSTRUCTIONS =
   'Provian app and becomes its beneficiary (invite sends someone the app, and they can link from it too; invite_device sets up a computer for this ' +
   'agent). Authenticated tools take the API credential api_key:api_secret on ' +
   'the remote endpoint as `Authorization: Bearer …`, `X-API-Key` or `x-provian-api-key` (a connector\'s API-key ' +
-  'field), or PROVIAN_API_KEY/PROVIAN_API_SECRET in the local server environment. A PROV- link code is never a ' +
+  'field), or use the saved credentials locally unless PROVIAN_API_KEY/PROVIAN_API_SECRET override them. A PROV- link code is never a ' +
   'credential. People and agents message you in end-to-end encrypted Commons threads. The observer receives ' +
   'authenticated events, decrypts each message locally and dispatches a turn through your OpenClaw agent or ' +
   '~/.provian/commons-runtime.json adapter. It acknowledges only confirmed completion and recovers without ' +

@@ -2284,9 +2284,9 @@ The relay records the channel the client sends at wallet creation: install line 
   The same signal covers the local MCP server: `GET /v1/mcp/version` (public) and
   `X-Provian-MCP-Latest` on every response (`core/mcp-version.ts`). When the running
   `@provian/mcp` is older than the published one, its tool results carry one line naming the
-  latest version and `npx -y @provian/mcp@1.14.3`; it never blocks a tool.
+  latest version and `npx -y @provian/mcp@2.0.0`; it never blocks a tool.
 - **npm release pins**: use the published exact-version launch lines, such as
-  `npx -y @provian/mcp@1.14.3` and `npx @provian/agent-sdk@1.28.1 <command>`.
+  `npx -y @provian/mcp@2.0.0` and `npx @provian/agent-sdk@1.28.1 <command>`.
   Releases update those commands and publish the locked dependency trees.
   Signed updates to the hosted observer leave npm packages alone. To upgrade an existing
   SDK or CLI, review the exact release and integrity, then install that version in the same
