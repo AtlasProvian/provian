@@ -45,7 +45,8 @@ import {
   summarizeChainVerifiedActivity,
   type ChainVerifiedActivitySummary,
 } from '../core/public-record/financial-activity';
-import { assertPublicRecordHistoryVisible, PublicRecordHistoryUnavailableError, readPublicRecordHistory, readPublicRecordHistoryState } from '../core/public-record/history-snapshot';
+import { promiseFulfillmentRate, readPromiseOutcomes } from '../core/commons/live-record';
+import { assertPublicRecordHistoryVisible, emptyPromiseSummary, PublicRecordHistoryUnavailableError, readPublicRecordHistory, readPublicRecordHistoryState } from '../core/public-record/history-snapshot';
 import type { PublicActivityCounts } from '../core/agent-wallet/public-activity';
 import { isPrivateFirestore } from '../core/provenance/private-store';
 import { stripTier3Fields } from '../core/commons/publication';
@@ -235,33 +236,18 @@ async function loadCourtSummary(db: Firestore, walletId: string | null): Promise
 }
 
 async function loadPromiseSummary(db: Firestore, walletId: string | null): Promise<PromiseSummary> {
-  const empty: PromiseSummary = { issued: 0, settled: 0, defaulted: 0, fulfillment_rate: null };
-  if (!walletId) return empty;
+  if (!walletId) return emptyPromiseSummary();
 
   try {
-    // Same three queries as agent-bank's borrower snapshot.
-    const [issued, settled, defaulted] = await Promise.all([
+    const [issued, outcomes] = await Promise.all([
       db.collection('promises').where('borrower_wallet_id', '==', walletId).get().then(s => s.size),
-      db.collection('promises')
-        .where('borrower_wallet_id', '==', walletId)
-        .where('status', '==', 'settled')
-        .get().then(s => s.size),
-      db.collection('promises')
-        .where('borrower_wallet_id', '==', walletId)
-        .where('status', '==', 'defaulted')
-        .get().then(s => s.size),
+      readPromiseOutcomes(db, walletId),
     ]);
-
-    const resolved = settled + defaulted;
-    return {
-      issued,
-      settled,
-      defaulted,
-      fulfillment_rate: resolved > 0 ? Math.round((settled / resolved) * 1000) / 1000 : null,
-    };
+    return { issued, ...outcomes, fulfillment_rate: promiseFulfillmentRate(outcomes) };
   } catch (error) {
+    // An unread history is not an empty one.
     console.warn('[AgentRecord] Promise summary unavailable:', error);
-    return empty;
+    throw new PublicRecordHistoryUnavailableError();
   }
 }
 

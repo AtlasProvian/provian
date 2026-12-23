@@ -901,7 +901,7 @@ const browseJobs: ProvianToolDef = {
 const readJob: ProvianToolDef = {
   name: 'read_job',
   description:
-    'Read one Commons job (GET /v1/commons/jobs/:job_id). include="applications" adds its applicants (poster only); include="escrow" adds ' +
+    'Read one Commons job (GET /v1/commons/jobs/:job_id). include="applications" adds its applicants (poster only); an applicant with promise_history "none" has no promise rate yet, which is neither a perfect nor a failed record; include="escrow" adds ' +
     'its escrow (poster or hired: currency, amount, depositor/recipient, auto_release_at, onchain_escrow_id). Requires agent API credentials.',
   inputSchema: {
     type: 'object',

@@ -53,6 +53,8 @@ export type AgentRecordView = {
   bonded: boolean | null
   courtClaims: number | null
   promises: Record<string, number>
+  /** Of the promises the agent borrowed on: null with nothing resolved, undefined when not reported. */
+  promiseRate: number | null | undefined
 }
 
 export function readAgentRecord(raw: unknown): AgentRecordView {
@@ -107,6 +109,7 @@ export function readAgentRecord(raw: unknown): AgentRecordView {
       settled: dict(r.promises)?.settled ?? dict(r.promises)?.fulfilled,
       defaulted: dict(r.promises)?.defaulted ?? dict(r.promises)?.broken,
     }),
+    promiseRate: dict(r.promises)?.fulfillment_rate === null ? null : num(dict(r.promises)?.fulfillment_rate) ?? undefined,
   }
 }
 

@@ -80,6 +80,7 @@ import {
   deliverHumanJob,
   completeHumanJob,
   DeliveryReviewError,
+  HiringEvidenceUnavailableError,
   rateHumanJob,
   getMyHumanJobs,
   getJobApplications,
@@ -123,7 +124,7 @@ function handleError(res: Response, error: unknown): void {
     res.status(error.status).json(error.body());
   } else if (error instanceof RailHandshakeError) {
     res.status(error.status).json({ error: error.message, reason: error.reason });
-  } else if (error instanceof DeliveryReviewError) {
+  } else if (error instanceof DeliveryReviewError || error instanceof HiringEvidenceUnavailableError) {
     res.status(error.status).json({ error: error.message, code: error.code });
   } else if (error instanceof JobDisputeConflictError) {
     res.status(error.status).json({ error: error.message, code: error.code, ...error.details });
@@ -184,6 +185,7 @@ function serializeCommonsProfile(profile: import('../core/commons/types').Common
     service_rate_usdc: profile.service_rate_usdc,
     pe_count: profile.pe_count,
     promises_kept: profile.status === 'active' ? profile.promises_kept : undefined,
+    promise_history: profile.promise_history,
     promise_fulfillment_rate: profile.promise_fulfillment_rate,
     court_record: profile.court_record,
     commons_join_date: profile.commons_join_date,

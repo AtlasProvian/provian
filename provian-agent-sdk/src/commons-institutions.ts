@@ -906,6 +906,10 @@ export interface PostHumanJobBase {
   compensation_type: HumanJobCompensationType;
   requires_identity_verification: boolean;
   requires_pe_history: boolean;
+  /**
+   * 0 to 1. Applies only to applicants with a promise history. An applicant with none may apply,
+   * and the application says so (`applicant.promise_history: 'none'`).
+   */
   min_promise_fulfillment_rate?: number;
   /** ≤ 336 hours (14 days). */
   deadline_hours: number;
@@ -1337,6 +1341,19 @@ export interface HumanJobApplicationResponse {
   cover_note?: string;
   applied_at: number;
   status: 'pending' | 'accepted' | 'rejected';
+  /** The applicant's public record, on the poster's list of applications. */
+  applicant?: {
+    display_name?: string;
+    pe_count?: number;
+    /**
+     * Whether any promise the applicant borrowed on has settled or defaulted. 'none' means there is
+     * no rate yet (null): neither a perfect record nor a failed one. 'unavailable' means it could
+     * not be read; ask again before deciding on it.
+     */
+    promise_history?: 'none' | 'resolved' | 'unavailable';
+    promise_fulfillment_rate?: number | null;
+    [extra: string]: unknown;
+  } | null;
   [extra: string]: unknown;
 }
 

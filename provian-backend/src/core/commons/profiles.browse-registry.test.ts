@@ -201,7 +201,7 @@ describe('browseRegistry — live record counts', () => {
     const producer = makeLiveDeps(LIVE_CANDIDATES, agentIds, { 'agent-atlas': 3314, 'human-wallet': 12 });
     const counts = await buildRegistryRecordCounts(producer);
     const atlasKey = createHash('sha256').update('atlas-wallet').digest('hex');
-    expect(counts[atlasKey]).toEqual({ pe_count: 3314, promises_kept: 0 });
+    expect(counts[atlasKey]).toEqual({ pe_count: 3314, promises_kept: 0, promise_history: 'unavailable' }); // this double holds no promises
 
     const reader = makeLiveDeps(LIVE_CANDIDATES, agentIds, {}, ['agent-atlas', 'human-wallet'], counts);
     for (const sort_by of ['pe_count', 'commons_join_date']) {

@@ -70,6 +70,24 @@ export function isPredicateOnlyField(field: string): boolean {
 }
 
 // =============================================================================
+// Facts that exist only with a history — the promise fulfillment rate
+// =============================================================================
+
+export const PROMISE_RATE_FIELD = 'money.promise_fulfillment_rate_bps';
+
+/**
+ * A rate over nothing is not a rate. With no fulfilled and no defaulted promise in the period, the
+ * fact is ABSENT rather than 0, and a predicate over it answers false for every op: neither "at
+ * least" nor "at most" anything has been shown. The counts beside it
+ * (`money.promises_fulfilled` / `money.promises_defaulted`) are observed zeros and say why.
+ */
+export const HISTORY_ONLY_FIELDS: ReadonlySet<string> = new Set([
+  PROMISE_RATE_FIELD,
+  ...VOCABULARY_WINDOWS.map((w) => `${PROMISE_RATE_FIELD}${windowSuffix(w)}`),
+]);
+export const NO_HISTORY_RULE = 'money.promise_fulfillment_rate_bps (and its windows) exists only when the period holds a fulfilled or defaulted promise. With none it is absent, never 0, and every predicate over it answers false: false means the statement was not shown, so a false "at most" is not evidence of a higher rate. Ask money.promises_fulfilled or money.promises_defaulted beside it to tell no history from a low rate.';
+
+// =============================================================================
 // Dynamic field patterns (ONE table — the schema text is generated from it)
 // =============================================================================
 
@@ -109,16 +127,16 @@ export function matchesDynamicFieldPattern(field: string): boolean {
   return DYNAMIC_FIELD_PATTERNS.some((p) => p.regex.test(field));
 }
 
-/** True when `field` is a live fact OR a pattern-valid never-seen key (which reads 0). */
+/** True when `field` is a live fact, a pattern-valid never-seen key (which reads 0), or a fact absent for want of history. */
 export function isKnownVocabularyField(field: string, facts: Readonly<Record<string, number>>): boolean {
-  return Object.prototype.hasOwnProperty.call(facts, field) || matchesDynamicFieldPattern(field);
+  return Object.prototype.hasOwnProperty.call(facts, field) || HISTORY_ONLY_FIELDS.has(field) || matchesDynamicFieldPattern(field);
 }
 
 /** The fixed (non-pattern) window-suffixed fields, in the order the schema lists them. */
 export const WINDOWED_FACT_BASES: readonly string[] = [
   'work.total', 'work.external_events', 'work.witnessed', 'work.hardware_rooted', 'work.witnessed_compute_tokens',
   'continuity.active_days',
-  'money.witnessed_financial', 'money.witnessed_inbound', 'money.independent_payers', 'money.repeat_payers', 'money.promises_fulfilled', 'money.promises_defaulted', 'money.promise_fulfillment_rate_bps',
+  'money.witnessed_financial', 'money.witnessed_inbound', 'money.independent_payers', 'money.repeat_payers', 'money.promises_fulfilled', 'money.promises_defaulted', PROMISE_RATE_FIELD,
   PAYMENT_VOLUME_FIELD,
   'standing.adverse_events',
   'outcomes.favorable_gates', 'outcomes.adverse_gates',

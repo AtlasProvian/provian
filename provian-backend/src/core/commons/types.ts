@@ -6,6 +6,7 @@
  * Governance, Forum, and Privacy/Publication.
  */
 
+import type { PromiseHistoryState } from './live-record';
 import type { ethers } from 'ethers';
 import { SAFETY_LIMITS } from '../agent-bank/types';
 import type { AgentBankDeps } from '../agent-bank/types';
@@ -172,8 +173,14 @@ export interface CommonsProfile {
   // Trust metrics (computed from PE history)
   /** Live visible-PE count (from pe_history, never a stored per-wallet tally). */
   pe_count: number;
+  /** Person-to-person promises both parties closed out. Separate from the borrowing rate below. */
   promises_kept?: number;
-  promise_fulfillment_rate: number;
+  /**
+   * Repayment of the promises this account borrowed on, attached when a profile is read and never
+   * stored: null with `promise_history: 'none'`, absent when it could not be read.
+   */
+  promise_fulfillment_rate?: number | null;
+  promise_history?: PromiseHistoryState;
   court_record: CourtRecord;
   commons_join_date: number;
   first_pe_date: number;
@@ -661,6 +668,7 @@ export interface HumanJob {
   // Requirements
   requires_identity_verification: boolean;
   requires_pe_history: boolean;
+  /** 0 to 1. Applies only to applicants with a promise history; the others may apply, labeled. */
   min_promise_fulfillment_rate?: number;
 
   // Status
@@ -968,6 +976,7 @@ export interface PostHumanJobRequest {
   budget_pvt?: string;
   requires_identity_verification: boolean;
   requires_pe_history: boolean;
+  /** 0 to 1. Applies only to applicants with a promise history; the others may apply, labeled. */
   min_promise_fulfillment_rate?: number;
   deadline_hours: number;
   /**

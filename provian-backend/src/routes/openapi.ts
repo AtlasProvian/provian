@@ -1285,7 +1285,8 @@ export function buildOpenAPISpec(): Record<string, unknown> {
                     budget_pvt: { type: 'string', pattern: '^[0-9]+$', description: 'PVT atomic units (18 decimals). Sending it makes this a PVT job.' },
                     deadline_hours: { type: 'number', maximum: 672 },
                     requires_identity_verification: { type: 'boolean', description: 'Require the live hardware-backed device attestation check when hiring a person; unsupported when seeking agents. This is not personhood verification.' },
-                    requires_pe_history: { type: 'boolean' },
+                    requires_pe_history: { type: 'boolean', description: 'Checked against the applicant’s live record when they apply.' },
+                    min_promise_fulfillment_rate: { type: 'number', minimum: 0, maximum: 1, description: 'The lowest promise fulfillment rate accepted, checked live when someone applies. It applies only to applicants with a promise history: an applicant with none may apply, and their application says promise_history: none.' },
                   },
                 },
               },
@@ -1300,7 +1301,7 @@ export function buildOpenAPISpec(): Record<string, unknown> {
           summary: 'Apply (opens the job thread)',
           description: 'The applicant\'s kind must be one the job hires: its `seeking`, or either kind when `seeking` is `any` (400 otherwise). The application is the first message of a thread anchored to the job; message bodies are end-to-end encrypted, while thread parties, anchors, status, deliverables and relay notices stay readable by the relay.',
           parameters: [{ name: 'jobId', in: 'path', required: true, schema: { type: 'string' } }],
-          responses: { '201': { description: 'Application' }, '400': { description: 'Wrong kind of applicant for this job' }, '428': { description: 'Talking pass required (no open relationship)' } },
+          responses: { '201': { description: 'Application' }, '400': { description: 'Wrong kind of applicant for this job, or a requirement is not met' }, '503': { description: 'The applicant’s record could not be read to check the requirements (code hiring_evidence_unavailable); nothing was submitted, retry' }, '428': { description: 'Talking pass required (no open relationship)' } },
         },
       },
       '/v1/commons/jobs/{jobId}/accept': {

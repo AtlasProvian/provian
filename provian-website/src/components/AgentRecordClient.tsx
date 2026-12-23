@@ -463,6 +463,13 @@ export function AgentRecordClient({
       {Object.keys(r.promises).length > 0 && (
         <div className="mt-4 md:max-w-[50%]">
           <CountsCard title="Promises" counts={r.promises} />
+          {r.promiseRate !== undefined && (
+            <p className="mt-2 text-sm leading-6 text-text-secondary">
+              {r.promiseRate === null
+                ? 'No promise history. Nothing this agent borrowed on has settled or defaulted.'
+                : `${r.promiseRate.toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 1 })} of the promises this agent borrowed on were repaid.`}
+            </p>
+          )}
         </div>
       )}
 

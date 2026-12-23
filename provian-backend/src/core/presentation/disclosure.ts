@@ -19,7 +19,7 @@
 
 import type { ReputationDisclosure, ReputationPredicate, PredicateOp } from './types';
 import { PREDICATE_OPS, PREDICATE_SET_MAX } from './types';
-import { isKnownVocabularyField, isPredicateOnlyField, isStandingField, PREDICATE_ONLY_OPS } from './vocabulary-fields';
+import { HISTORY_ONLY_FIELDS, isKnownVocabularyField, isPredicateOnlyField, isStandingField, PREDICATE_ONLY_OPS } from './vocabulary-fields';
 
 /** A requested predicate over one vocabulary field. */
 export interface PredicateRequest {
@@ -141,7 +141,8 @@ export type ApplyDisclosureResult =
  * covered by a predicate. Predicate fields are withheld and emitted only as a boolean result.
  * A directive naming a field that is neither a live fact nor a pattern-valid never-seen key is
  * refused (fail-closed — no silent no-op that would let a presenter believe a value was hidden when
- * it was disclosed); a pattern-valid never-seen key reads 0 and evaluates normally.
+ * it was disclosed); a pattern-valid never-seen key reads 0 and evaluates normally. A rate absent
+ * for want of history (`HISTORY_ONLY_FIELDS`) answers false to every predicate.
  * `standing.*` can never be redacted (refused) and is never withheld behind a predicate (ALWAYS
  * PRESENT). PREDICATE-ONLY fields (the witnessed payment volume) are never disclosed raw,
  * accept only an order op (`gte|gt|lte|lt`), and at most ONE predicate per field.
@@ -200,13 +201,17 @@ export function applyReputationDisclosure(
     facts[field] = value;
   }
 
-  // A pattern-valid key the actor never produced is an observed 0.
-  const valueOf = (field: string): number => (Object.prototype.hasOwnProperty.call(fullFacts, field) ? fullFacts[field] : 0);
+  // A pattern-valid key the actor never produced is an observed 0. A rate with no history behind it
+  // has no value: nothing about it has been shown, so no predicate over it is true.
+  const answer = (p: PredicateRequest): boolean => {
+    if (Object.prototype.hasOwnProperty.call(fullFacts, p.field)) return evalPredicate(fullFacts[p.field], p);
+    return !HISTORY_ONLY_FIELDS.has(p.field) && evalPredicate(0, p);
+  };
   const predicates: ReputationPredicate[] = directive.predicates.map((p) => ({
     field: p.field,
     op: p.op,
     ...(p.op === 'in' ? { set: canonicalPredicate(p).op === 'in' ? (canonicalPredicate(p) as { set: number[] }).set : [] } : { threshold: p.threshold as number }),
-    result: evalPredicate(valueOf(p.field), p),
+    result: answer(p),
   }));
 
   return {

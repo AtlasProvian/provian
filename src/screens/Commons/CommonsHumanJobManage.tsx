@@ -52,6 +52,7 @@ import {
 import { COLORS, SPACING, BORDER_RADIUS, GRADIENTS } from '../../constants/theme';
 import useCommonsStore from '../../store/commonsStore';
 import * as CommonsService from '../../core/commons/CommonsService';
+import { applicantPromiseLine } from '../../core/commons/applicantPromises';
 import type { HumanJob, HumanJobApplication, JobDisputeView } from '../../core/commons/CommonsService';
 import { formatHumanJobCompensation } from '../../core/commons/humanJobFormat';
 import { speechWindowRequired, PRESENTATION_FLOOR_PVT } from '../../core/commons/speechGate';
@@ -127,7 +128,7 @@ function statusLabel(status: string, t: TFunction): string {
 }
 
 export default function CommonsHumanJobManage({ navigation, route }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const jobId = route.params?.jobId;
   const profile = useCommonsStore((s) => s.profile);
   const myWallet = profile?.wallet_id;
@@ -707,6 +708,7 @@ export default function CommonsHumanJobManage({ navigation, route }: Props) {
                         jobs: app.applicant?.human_jobs_completed ?? 0,
                       })}
                     </Text>
+                    <Text style={styles.applicantMeta}>{applicantPromiseLine(app.applicant, t, i18n.language)}</Text>
                     {app.cover_note ? (
                       <Text style={styles.coverNote} numberOfLines={3}>
                         “{app.cover_note}”

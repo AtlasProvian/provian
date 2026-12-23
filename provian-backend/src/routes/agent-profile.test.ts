@@ -64,6 +64,10 @@ class FakeQuery {
     return next;
   }
 
+  count() {
+    return { get: async () => { const { size } = await this.get(); return { data: () => ({ count: size }) }; } };
+  }
+
   async get(): Promise<FakeQuerySnapshot> {
     const docs: FakeDocSnapshot[] = [];
     for (const [path, data] of this.store.entries()) {
@@ -260,6 +264,7 @@ describe('Agent Provenance Record route', () => {
       published_pe_count: 9,
       commons_join_date: day1,
     });
+    for (const status of ['settled', 'defaulted']) fake.seed('promises', `promise_${status}`, { borrower_wallet_id: 'wallet_aw_atlas', status });
     // Two FREE vouches must be IGNORED (the free vouch path is retired);
     // only the single burn-vouch (keyed by target_agent_id) counts.
     fake.seed('commons_vouches', 'vouch_1', { vouchee_wallet_id: 'wallet_aw_atlas' });
@@ -343,7 +348,9 @@ describe('Agent Provenance Record route', () => {
     expect(res.body.badges).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'agent_identity', owner_type: 'agent' }),
     ]));
-    expect(res.body.commons.promise_fulfillment_rate).toBe(0.75);
+    // From the public record's promises, never the 0.75 the profile document saved.
+    expect(res.body.commons.promise_fulfillment_rate).toBe(0.5);
+    expect(res.body.commons.promise_history).toBe('resolved');
     expect(res.body.public_url).toBe('https://api.test/v1/agents/wallet_aw_atlas/profile');
     expect(res.body.provenance_url).toBe('https://api.test/v1/agents/wallet_aw_atlas/provenance');
   });

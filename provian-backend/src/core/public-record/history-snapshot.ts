@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, Timestamp, type Firestore, type WriteBatch } from 'firebase-admin/firestore';
 import { computeHiddenAccounts, isHiddenAccount } from '../commons/hidden-accounts';
+import { promiseFulfillmentRate } from '../commons/live-record';
 import { isPrivateFirestore, visitQueryDocuments } from '../provenance/private-store';
 
 const SNAPSHOTS = 'public_record_history_v1';
@@ -118,10 +119,7 @@ export async function refreshPublicRecordHistory(db: Firestore, nowMs = Date.now
       if (data.status === 'defaulted') summary.defaulted += 1;
     }),
   ]);
-  for (const { promises } of wallets.values()) {
-    const resolved = promises.settled + promises.defaulted;
-    if (resolved > 0) promises.fulfillment_rate = Math.round((promises.settled / resolved) * 1000) / 1000;
-  }
+  for (const { promises } of wallets.values()) promises.fulfillment_rate = promiseFulfillmentRate(promises);
 
   const byKey = (a: [string, unknown], b: [string, unknown]) => a[0].localeCompare(b[0]);
   const stamp = createHash('sha256');

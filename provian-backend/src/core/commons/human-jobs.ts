@@ -1,3 +1,4 @@
+import { readLiveRecordCounts, readPromiseHistory, readPromiseOutcomes, type PromiseHistoryState } from './live-record';
 import { computeWalletAttestationTier } from './wallet-reads';
 /**
  * Provian Commons - Human Jobs
@@ -771,6 +772,25 @@ export async function getJobCategories(
 
 // ─── Apply for Job ──────────────────────────────────────────────────────────
 
+/** A hiring requirement could not be checked against the applicant's current record. Retry. */
+export class HiringEvidenceUnavailableError extends Error {
+  readonly status = 503;
+  readonly code = 'hiring_evidence_unavailable';
+  constructor() {
+    super('Your record could not be read to check this job\'s requirements. Nothing was submitted. Please try again.');
+    this.name = 'HiringEvidenceUnavailableError';
+  }
+}
+
+async function hiringEvidence<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    console.error('[Commons] hiring evidence unavailable:', error);
+    throw new HiringEvidenceUnavailableError();
+  }
+}
+
 export async function applyForHumanJob(
   deps: CommonsDeps,
   walletId: string,
@@ -842,14 +862,18 @@ export async function applyForHumanJob(
       throw new ValidationError('This job requires a hardware-backed device');
     }
   }
-  if (job.requires_pe_history && profile.pe_count === 0) {
+  if (job.requires_pe_history
+    && (await hiringEvidence(() => readLiveRecordCounts(deps.db, walletId))).pe_count === 0) {
     throw new ValidationError('This job requires PE history');
   }
-  if (job.min_promise_fulfillment_rate !== undefined &&
-      profile.promise_fulfillment_rate < job.min_promise_fulfillment_rate) {
-    throw new ValidationError(
-      `This job requires a promise fulfillment rate of ${job.min_promise_fulfillment_rate}`,
-    );
+  // The minimum judges a record that exists, on its exact counts. An applicant with nothing
+  // resolved may apply: the poster sees that there is no promise history and decides.
+  const minimumRate = job.min_promise_fulfillment_rate;
+  if (typeof minimumRate === 'number') {
+    const { settled, defaulted } = await hiringEvidence(() => readPromiseOutcomes(deps.db, walletId));
+    if (settled + defaulted > 0 && settled / (settled + defaulted) < minimumRate) {
+      throw new ValidationError(`This job requires a promise fulfillment rate of ${minimumRate}`);
+    }
   }
 
   // Check for duplicate application
@@ -950,7 +974,10 @@ export interface HumanJobApplicantSummary {
   pe_count?: number;
   human_jobs_completed?: number;
   human_jobs_avg_rating?: number;
-  promise_fulfillment_rate?: number;
+  promises_kept?: number;
+  /** 'none' is an applicant with no promise history: neither a perfect rate nor a failed one. */
+  promise_history: PromiseHistoryState;
+  promise_fulfillment_rate?: number | null;
 }
 
 export interface HumanJobApplicationWithApplicant extends HumanJobApplication {
@@ -989,16 +1016,20 @@ export async function getJobApplications(
         .doc(app.applicant_wallet_id)
         .get();
       const p = pDoc.exists ? pDoc.data()! : null;
+      const [counts, promises] = p ? await Promise.all([
+        readLiveRecordCounts(deps.db, app.applicant_wallet_id).catch((): { pe_count?: number; promises_kept?: number } => ({ pe_count: p.pe_count })),
+        readPromiseHistory(deps.db, app.applicant_wallet_id),
+      ]) : [];
       return {
         ...app,
-        applicant: p
+        applicant: p && counts && promises
           ? {
               display_name: p.display_name,
               attestation_tier: p.attestation_tier,
-              pe_count: p.pe_count,
+              ...counts,
+              ...promises,
               human_jobs_completed: p.human_jobs_completed,
               human_jobs_avg_rating: p.human_jobs_avg_rating,
-              promise_fulfillment_rate: p.promise_fulfillment_rate,
             }
           : null,
       };

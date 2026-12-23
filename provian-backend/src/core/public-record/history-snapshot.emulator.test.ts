@@ -1,3 +1,4 @@
+import { readPromiseOutcomes } from '../commons/live-record';
 import { randomUUID } from 'node:crypto';
 import { Firestore } from 'firebase-admin/firestore';
 import express from 'express';
@@ -68,6 +69,9 @@ suite('public record history snapshots', () => {
         },
         vouches: 1,
       });
+      // The live count hiring and profiles use, over the same encrypted rows.
+      expect(await readPromiseOutcomes(db, 'wallet_agent')).toEqual({ settled: 1, defaulted: 1 });
+      expect(await readPromiseOutcomes(db, 'unknown-wallet')).toEqual({ settled: 0, defaulted: 0 });
       expect(await readPublicRecordHistory(db, 'unknown-wallet', 'unknown-agent')).toEqual({
         history: { court: emptyCourtSummary(), promises: emptyPromiseSummary() }, vouches: 0,
       });

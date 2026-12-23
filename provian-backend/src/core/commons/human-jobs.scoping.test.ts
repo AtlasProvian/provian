@@ -164,13 +164,15 @@ describe('getJobApplications (poster-only)', () => {
   it('returns enriched applicants for the poster, newest first', async () => {
     const db = createFakeFirestore();
     seedJobWithApplicants(db);
+    // The live total, not the 3 the profile saved when Bob joined.
+    db.store.set(`actor_stats_v1/${BOB}`, { actor_id: BOB, pe_count: 7 });
 
     const apps = await getJobApplications(makeDeps(db), ALICE, 'hjob1');
     // applied_at 200 (Car) before 100 (Bob).
     expect(apps.map((a) => a.applicant_wallet_id)).toEqual([CAR, BOB]);
     expect(apps[0].applicant?.display_name).toBe('Car');
     expect(apps[0].applicant?.attestation_tier).toBe('hardware');
-    expect(apps[1].applicant?.pe_count).toBe(3);
+    expect(apps[1].applicant?.pe_count).toBe(7);
   });
 
   it('forbids a non-poster from listing applicants', async () => {

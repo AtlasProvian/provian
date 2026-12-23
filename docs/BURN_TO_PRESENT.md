@@ -504,6 +504,19 @@ thresholds would reveal the amount.
 presentation is an observed zero, never a failed read. `governance_score` does not
 exist; nothing in the vocabulary is a composite.
 
+**No promise history is not a rate.** `money.promise_fulfillment_rate_bps` (and each window) is
+present only when the period holds a fulfilled or defaulted promise. With none it is absent, never
+0, and every predicate over it answers `false`, "at most" included. `false` means the statement was
+not shown, so a `false` "at most 50%" is not evidence of a higher rate. A gate that needs to tell no
+history from a low rate asks `money.promises_fulfilled` or `money.promises_defaulted` beside it.
+A real 0% is still disclosed as 0, and its defaults stay in Standing.
+
+**Two promise rates.** The presentation's rate counts sealed PEs: settlements on the promise
+contract, on either side, and promises between people that both closed out, with a default counted on the
+borrower once it is proven on chain. The rate on a Commons profile and the public agent record counts only
+promises the agent borrowed on, and counts a default from its missed deadline. The two can differ for
+the same agent.
+
 ## Verifying — the contract
 
 `POST https://api.provian.ai/v1/present/verify` is **public**: no account, no API key,

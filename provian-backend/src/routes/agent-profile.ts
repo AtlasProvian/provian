@@ -25,6 +25,7 @@ import { readActorStats } from '../core/pvt/actor-stats';
 import { readActorMeterTotals } from '../core/meter/actor-meter-totals';
 import { isAgentWalletHidden, isHiddenAccount, loadHiddenAccounts } from '../core/commons/hidden-accounts';
 import { isPrivateFirestore } from '../core/provenance/private-store';
+import { promiseHistoryFields, readPromiseOutcomes, type PromiseHistoryFields, type PromiseHistoryState } from '../core/commons/live-record';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -73,7 +74,9 @@ export interface CommonsSignal {
   status: string | null;
   attestation_tier: string | null;
   identity_verification_level: string | null;
+  /** null with `promise_history: 'none'`; null with 'unavailable' when it could not be read. */
   promise_fulfillment_rate: number | null;
+  promise_history: PromiseHistoryState;
   court_record: PublicRecord | null;
   published_pe_count: number | null;
   commons_join_date: number | null;
@@ -619,7 +622,9 @@ export async function loadCommonsSignal(db: Firestore, walletId: string | null):
       status: stringField(data.status),
       attestation_tier: stringField(data.attestation_tier),
       identity_verification_level: stringField(data.identity_verification_level),
-      promise_fulfillment_rate: nullableNumberField(data.promise_fulfillment_rate),
+      // The profile document's saved rate is its joining day's; the public record supplies this one.
+      promise_fulfillment_rate: null,
+      promise_history: 'unavailable',
       court_record: Object.keys(asRecord(data.court_record)).length > 0 ? asRecord(data.court_record) : null,
       published_pe_count: nullableNumberField(data.published_pe_count),
       commons_join_date: timestampField(data.commons_join_date),
@@ -627,6 +632,18 @@ export async function loadCommonsSignal(db: Firestore, walletId: string | null):
   } catch (error) {
     console.warn('[AgentProfile] Commons signal unavailable:', error);
     return null;
+  }
+}
+
+/** The rate the public record publishes; a store without published history is counted directly. */
+async function loadPromiseHistory(db: Firestore, walletId: string | null, generation?: string): Promise<PromiseHistoryFields> {
+  if (!walletId) return promiseHistoryFields(null);
+  try {
+    const snapshot = await readPublicRecordHistory(db, walletId, null, generation);
+    return promiseHistoryFields(snapshot ? snapshot.history.promises : await readPromiseOutcomes(db, walletId));
+  } catch (error) {
+    console.warn('[AgentProfile] Promise history unavailable:', error);
+    return promiseHistoryFields(null);
   }
 }
 
@@ -977,7 +994,7 @@ export function createAgentProfileRouter(deps: AgentProfileDeps): Router {
 
       const historyState = await readPublicRecordHistoryState(db);
       if (historyState === null && isPrivateFirestore(db)) throw new PublicRecordHistoryUnavailableError();
-      const cacheKey = `agent_profile:v4:${historyState?.generation ?? 'legacy'}:${identifier}`;
+      const cacheKey = `agent_profile:v5:${historyState?.generation ?? 'legacy'}:${identifier}`;
       // An account hidden on its profile or wallet document (moderation, prelaunch fixture) has no
       // public profile: it answers 404 with the body an unknown identifier gets. Check the wallet
       // on cache hits so hiding takes effect immediately.
@@ -1008,10 +1025,11 @@ export function createAgentProfileRouter(deps: AgentProfileDeps): Router {
         return;
       }
 
-      const [accrual, stats, commons, burnVouchCount, artifactSignal, identity, bond] = await Promise.all([
+      const [accrual, stats, commonsProfile, promiseHistory, burnVouchCount, artifactSignal, identity, bond] = await Promise.all([
         loadPVTAccrual(db, ownerAggregationKeys(resolved)),
         computePEStats(db, ownerAggregationKeys(resolved)),
         loadCommonsSignal(db, resolved.walletId),
+        loadPromiseHistory(db, resolved.walletId, historyState?.generation),
         // The vouch signal is burn-vouches only — the free
         // `commons_vouches` rows are not counted (the free vouch path is
         // retired). vouch_count and burn_vouch_count both derive from
@@ -1022,6 +1040,9 @@ export function createAgentProfileRouter(deps: AgentProfileDeps): Router {
         loadBondSignal(db, resolved.walletId),
       ]);
 
+      const commons = commonsProfile && {
+        ...commonsProfile, ...promiseHistory, promise_fulfillment_rate: promiseHistory.promise_fulfillment_rate ?? null,
+      };
       const response = buildResponse({
         identifier,
         resolved,

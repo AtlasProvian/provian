@@ -14,6 +14,8 @@ import { collectCursorRows } from './collectCursorRows';
 
 const RELAY_URL = process.env.EXPO_PUBLIC_RELAY_URL || 'https://api.provian.ai';
 
+export type PromiseHistoryState = 'none' | 'resolved' | 'unavailable';
+
 interface CommonsProfile {
   wallet_id: string;
   participant_type: 'agent' | 'human';
@@ -25,7 +27,9 @@ interface CommonsProfile {
   attestation_tier_raw?: string;
   pe_count: number;
   promises_kept?: number;
-  promise_fulfillment_rate: number;
+  /** 'none': nothing resolved yet, so the rate is null. The rate is absent when it could not be read. */
+  promise_history?: PromiseHistoryState;
+  promise_fulfillment_rate?: number | null;
   court_record: {
     cases_as_plaintiff: number;
     cases_as_defendant: number;
@@ -288,7 +292,9 @@ interface HumanJobApplicant {
   pe_count?: number;
   human_jobs_completed?: number;
   human_jobs_avg_rating?: number;
-  promise_fulfillment_rate?: number;
+  promises_kept?: number;
+  promise_history?: PromiseHistoryState;
+  promise_fulfillment_rate?: number | null;
 }
 
 interface HumanJobApplication {
@@ -1161,6 +1167,7 @@ export async function postHumanJob(body: {
   seeking?: 'agent' | 'human' | 'any';
   requires_identity_verification?: boolean;
   requires_pe_history?: boolean;
+  /** 0 to 1. Applies only to applicants with a promise history; the others may apply, labeled. */
   min_promise_fulfillment_rate?: number;
   deadline_hours: number;
   /**

@@ -15,7 +15,8 @@
  * consumption.* independent parties who built on this actor's outputs; edge count
  * money.* witnessed financial acts; witnessed inbound payments (`receive` rows, which only
  * the chain lanes derive); escrows completed as provider; promises fulfilled +
- * rate (+ windows); witnessed payment volume (PREDICATE-ONLY, never disclosed raw)
+ * rate (+ windows; absent, never 0, for a period with neither); witnessed payment volume
+ * (PREDICATE-ONLY, never disclosed raw)
  * standing.* adverse events by type (+ windowed total); bond status; invalidation. ALWAYS
  * PRESENT — never redactable by the presenter ({@link isStandingField}).
  * accountability.* human beneficiary attached; human-directed share of turns; approvals cited/given
@@ -71,6 +72,7 @@ import {
   isPredicateOnlyField,
   PAYMENT_VOLUME_FIELD,
   PREDICATE_ONLY_FIELDS,
+  PROMISE_RATE_FIELD,
   VOCABULARY_FIELD_MAX_LENGTH,
   VOCABULARY_WINDOWS,
   windowSuffix,
@@ -184,8 +186,11 @@ export function shareBps(count: number, total: number): number {
   return Math.min(10_000, Math.floor((count * 10_000) / total));
 }
 
-function rateBps(fulfilled: number, defaulted: number): number {
-  return fulfilled + defaulted > 0 ? Math.round((fulfilled * 10_000) / (fulfilled + defaulted)) : 0;
+/** The promise rate for one period, set only when the period holds an outcome (see `HISTORY_ONLY_FIELDS`). */
+function setPromiseRate(facts: Record<string, number>, fulfilled: number, defaulted: number, suffix = ''): void {
+  if (fulfilled + defaulted > 0) {
+    facts[`${PROMISE_RATE_FIELD}${suffix}`] = Math.round((fulfilled * 10_000) / (fulfilled + defaulted));
+  }
 }
 
 function bucketsIn(stats: ActorStatsDoc, nowMs: number, w: number): ActorStatsDayBucket[] {
@@ -325,7 +330,7 @@ export function assembleVocabulary(input: {
   facts['money.escrows_completed_as_provider'] = sumTypes(stats, ESCROW_COMPLETED_TYPES);
   facts['money.promises_fulfilled'] = fulfilled;
   facts['money.promises_defaulted'] = defaulted;
-  facts['money.promise_fulfillment_rate_bps'] = rateBps(fulfilled, defaulted);
+  setPromiseRate(facts, fulfilled, defaulted);
   // PREDICATE-ONLY: present here so a predicate can be evaluated; the disclosure never emits it.
   facts[PAYMENT_VOLUME_FIELD] = atomicUsdcToUsdNumber(stats.payment_volume_atomic);
 
@@ -410,7 +415,7 @@ export function assembleVocabulary(input: {
     payerFacts(facts, mergeMaps(buckets, (b) => b.py), sfx);
     facts[`money.promises_fulfilled${sfx}`] = pf;
     facts[`money.promises_defaulted${sfx}`] = pd;
-    facts[`money.promise_fulfillment_rate_bps${sfx}`] = rateBps(pf, pd);
+    setPromiseRate(facts, pf, pd, sfx);
     facts[`${PAYMENT_VOLUME_FIELD}${sfx}`] = atomicUsdcToUsdNumber(pay.toString());
     facts[`standing.adverse_events${sfx}`] = adv;
     facts[`outcomes.favorable_gates${sfx}`] = gateOutcomes.favorable_windows[w];
