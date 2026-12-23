@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ActivityDetails, ActivityTiles } from '../src/components/AgentRecordClient'
+import { ActivityDetails, ActivityTiles, PromiseRateLine } from '../src/components/AgentRecordClient'
 import { readAgentRecord } from '../src/lib/agentRecord'
 
 // The site uses Next's JSX transform. Supply its React binding to the standalone runner.
@@ -82,4 +82,14 @@ test('x402 payments made fall back to the legacy settlement count only when the 
   for (const value of [undefined, -1, 1.5, '7', Number.MAX_SAFE_INTEGER + 1]) {
     assert.equal(readAgentRecord({ chain_verified: { x402_settlements: value } }).x402, null)
   }
+})
+
+test('no promise history is named, a real 0% is shown, and an unreported rate says nothing', () => {
+  const line = (promises: unknown) => renderToStaticMarkup(<PromiseRateLine rate={readAgentRecord({ promises }).promiseRate} />)
+  assert.match(line({ issued: 2, settled: 0, defaulted: 0, fulfillment_rate: null }), /No promise history/)
+  assert.doesNotMatch(line({ fulfillment_rate: null }), /%/)
+  assert.match(line({ settled: 0, defaulted: 2, fulfillment_rate: 0 }), />0% of the promises/)
+  assert.match(line({ settled: 2999, defaulted: 1, fulfillment_rate: 0.999 }), />99\.9% of the promises/)
+  assert.equal(line({ settled: 1 }), '')
+  assert.equal(line(undefined), '')
 })

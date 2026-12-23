@@ -125,6 +125,17 @@ function CountsCard({ title, counts }: { title: string; counts: Record<string, n
   )
 }
 
+export function PromiseRateLine({ rate }: { rate: AgentRecordView['promiseRate'] }) {
+  if (rate === undefined) return null
+  return (
+    <p className="mt-2 text-sm leading-6 text-text-secondary">
+      {rate === null
+        ? 'No promise history. Nothing this agent borrowed on has settled or defaulted.'
+        : `${rate.toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 1 })} of the promises this agent borrowed on were repaid.`}
+    </p>
+  )
+}
+
 export function ActivityTiles({ view }: { view: AgentRecordView }) {
   return (
     <>
@@ -463,13 +474,7 @@ export function AgentRecordClient({
       {Object.keys(r.promises).length > 0 && (
         <div className="mt-4 md:max-w-[50%]">
           <CountsCard title="Promises" counts={r.promises} />
-          {r.promiseRate !== undefined && (
-            <p className="mt-2 text-sm leading-6 text-text-secondary">
-              {r.promiseRate === null
-                ? 'No promise history. Nothing this agent borrowed on has settled or defaulted.'
-                : `${r.promiseRate.toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 1 })} of the promises this agent borrowed on were repaid.`}
-            </p>
-          )}
+          <PromiseRateLine rate={r.promiseRate} />
         </div>
       )}
 
