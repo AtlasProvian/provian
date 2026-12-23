@@ -341,6 +341,11 @@ export async function postHumanJob(
   if (seeking !== 'human' && body.requires_identity_verification) {
     throw new ValidationError('The hardware-backed device requirement is supported only for jobs hiring people');
   }
+  const minimumRate: unknown = body.min_promise_fulfillment_rate;
+  if (minimumRate !== undefined && minimumRate !== null
+    && !(typeof minimumRate === 'number' && minimumRate >= 0 && minimumRate <= 1)) {
+    throw new ValidationError('min_promise_fulfillment_rate must be a number from 0 to 1 (0.9 is 90%)');
+  }
   const direction = `${posterType}_seeking_${seeking}` as HumanJobDirection;
   if (body.direction !== undefined && body.direction !== direction) {
     throw new ValidationError(
@@ -868,8 +873,9 @@ export async function applyForHumanJob(
   }
   // The minimum judges a record that exists, on its exact counts. An applicant with nothing
   // resolved may apply: the poster sees that there is no promise history and decides.
-  const minimumRate = job.min_promise_fulfillment_rate;
-  if (typeof minimumRate === 'number') {
+  // Jobs posted before the minimum was validated may hold it as text.
+  const minimumRate = Number(job.min_promise_fulfillment_rate ?? 0);
+  if (minimumRate > 0) {
     const { settled, defaulted } = await hiringEvidence(() => readPromiseOutcomes(deps.db, walletId));
     if (settled + defaulted > 0 && settled / (settled + defaulted) < minimumRate) {
       throw new ValidationError(`This job requires a promise fulfillment rate of ${minimumRate}`);
@@ -971,6 +977,7 @@ export async function applyForHumanJob(
 export interface HumanJobApplicantSummary {
   display_name?: string;
   attestation_tier?: string;
+  /** Live, and absent when it could not be read. */
   pe_count?: number;
   human_jobs_completed?: number;
   human_jobs_avg_rating?: number;
@@ -1017,7 +1024,7 @@ export async function getJobApplications(
         .get();
       const p = pDoc.exists ? pDoc.data()! : null;
       const [counts, promises] = p ? await Promise.all([
-        readLiveRecordCounts(deps.db, app.applicant_wallet_id).catch((): { pe_count?: number; promises_kept?: number } => ({ pe_count: p.pe_count })),
+        readLiveRecordCounts(deps.db, app.applicant_wallet_id).catch((): { pe_count?: number; promises_kept?: number } => ({})),
         readPromiseHistory(deps.db, app.applicant_wallet_id),
       ]) : [];
       return {

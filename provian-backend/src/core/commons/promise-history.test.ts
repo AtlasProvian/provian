@@ -20,15 +20,20 @@ jest.mock('./threads', () => ({
   postDeliverableMessage: async () => undefined,
 }));
 
+const mockAuth = jest.fn(async (): Promise<unknown> => null);
+jest.mock('../../routes/middleware/commons-auth', () => ({ __esModule: true, getAuthenticatedWallet: () => mockAuth() }));
+
 import type { RedisCache } from '../../cache';
+import { createCommonsRouter } from '../../routes/commons';
 import { createAgentProfileRouter } from '../../routes/agent-profile';
 import { createAgentRecordRouter } from '../../routes/agent-record';
 import { assembleVocabulary } from '../presentation/vocabulary';
 import { applyReputationDisclosure } from '../presentation/disclosure';
 import { ACTOR_STATS_COLLECTION, applyActorStatsBump, emptyActorStats, type ActorStatsDoc } from '../pvt/actor-stats';
 import { createFakeFirestore, type FakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
-import { applyForHumanJob, getJobApplications } from './human-jobs';
+import { applyForHumanJob, getJobApplications, postHumanJob } from './human-jobs';
 import { browseRegistry, buildRegistryRecordCounts, getProfile, joinCommons, updateProfile } from './profiles';
+import { TEST_WINDOW } from './__test-helpers__/speech';
 import { COMMONS_COLLECTIONS, type CommonsDeps } from './types';
 
 const AGENT = 'wallet_aw_borrower';
@@ -192,6 +197,9 @@ describe('hiring requirements read the applicant’s current record', () => {
     db.store.set(`${ACTOR_STATS_COLLECTION}/${AGENT_ID}`, { ...emptyActorStats(AGENT_ID), pe_count: 4 });
     await expect(apply()).resolves.toMatchObject({ status: 'pending' });
     expect((await getJobApplications(deps, POSTER, JOB))[0].applicant?.pe_count).toBe(4);
+    // Unread is absent, never the 0 saved at joining.
+    failReads(ACTOR_STATS_COLLECTION);
+    expect((await getJobApplications(deps, POSTER, JOB))[0].applicant).not.toHaveProperty('pe_count');
   });
 
   it.each([
@@ -204,6 +212,47 @@ describe('hiring requirements read the applicant’s current record', () => {
     expect(applied()).toBe(0);
     expect(mockOpenThread).not.toHaveBeenCalled();
     expect(mockGeneratePE).not.toHaveBeenCalled();
+  });
+});
+
+describe('a minimum rate is a number from 0 to 1', () => {
+  const post = (minimum: unknown) => postHumanJob(deps, AGENT, AGENT_ID, '0xAGENT', {
+    title: 'Summarize', description: 'Carefully.', category: 'professional_services', skills_required: ['writing'],
+    location: { type: 'remote' }, compensation_type: 'fixed', budget_usdc: 5, seeking: 'agent', deadline_hours: 24,
+    requires_identity_verification: false, requires_pe_history: false, min_promise_fulfillment_rate: minimum as number,
+  }, TEST_WINDOW);
+  it.each(['0.9', 90, -0.1, Number.NaN])('posting %p is refused', async (minimum) => {
+    await expect(post(minimum)).rejects.toThrow('must be a number from 0 to 1');
+  });
+  it('a job stored with the minimum as text still enforces it', async () => {
+    borrow('defaulted', 1);
+    seedJob({ min_promise_fulfillment_rate: '0.9' });
+    await expect(apply()).rejects.toThrow('requires a promise fulfillment rate of 0.9');
+  });
+});
+
+describe('through the Commons routes', () => {
+  const app = () => {
+    const server = express();
+    server.use(express.json());
+    server.use('/v1/commons', createCommonsRouter(deps as never));
+    return server;
+  };
+  it('the profile and the registry carry the explicit state beside a null rate', async () => {
+    db.store.set('public_stats_snapshots_v1/registry_record_counts', { payload: JSON.stringify(await buildRegistryRecordCounts(deps)) });
+    const profile = await request(app()).get(`/v1/commons/agent/${AGENT}`).expect(200);
+    expect(rateOf(profile.body)).toEqual(NONE);
+    const registry = await request(app()).get('/v1/commons/registry').expect(200);
+    expect(rateOf(registry.body.profiles[0])).toEqual(NONE);
+  });
+  it('an unreadable record answers a retryable 503 with its code, and a low rate a 400', async () => {
+    mockAuth.mockResolvedValue({ walletId: AGENT, agentId: AGENT_ID, actorAddress: '0xAGENT', isAgent: true });
+    seedJob({ min_promise_fulfillment_rate: 0.5 });
+    borrow('defaulted', 1);
+    await request(app()).post(`/v1/commons/jobs/${JOB}/apply`).send({ cover_note: 'hi' }).expect(400);
+    failReads('promises');
+    const refused = await request(app()).post(`/v1/commons/jobs/${JOB}/apply`).send({ cover_note: 'hi' }).expect(503);
+    expect(refused.body.code).toBe('hiring_evidence_unavailable');
   });
 });
 

@@ -704,7 +704,7 @@ export default function CommonsHumanJobManage({ navigation, route }: Props) {
                     <PublicStandingLine walletId={app.applicant_wallet_id} />
                     <Text style={styles.applicantMeta}>
                       {t('commonsHumanJobManage.applicantMeta', {
-                        records: app.applicant?.pe_count ?? 0,
+                        records: app.applicant?.pe_count ?? '—',
                         jobs: app.applicant?.human_jobs_completed ?? 0,
                       })}
                     </Text>

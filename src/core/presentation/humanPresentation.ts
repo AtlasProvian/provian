@@ -173,6 +173,19 @@ export function normalizePredicateRequests(raw: unknown): PredicateRequest[] | n
   return out;
 }
 
+const PROMISE_RATE = /^money\.promise_fulfillment_rate_bps(_(?:30|90|365)d)?$/;
+
+/**
+ * The promise rate exists only for a period with a fulfilled or defaulted promise. With both counts
+ * an observed zero it is absent for good, and the relay answers false to every question about it.
+ */
+function lacksPromiseHistory(field: string, facts: Readonly<Record<string, number>>): boolean {
+  const rate = PROMISE_RATE.exec(field);
+  return rate !== null && !Object.prototype.hasOwnProperty.call(facts, field)
+    && facts[`money.promises_fulfilled${rate[1] ?? ''}`] === 0
+    && facts[`money.promises_defaulted${rate[1] ?? ''}`] === 0;
+}
+
 /**
  * Evaluate one predicate LOCALLY against the presenter's own live vocabulary,
  * so the presenter can PREVIEW the yes/no it is about to co-sign before the burn.
@@ -184,9 +197,10 @@ export function normalizePredicateRequests(raw: unknown): PredicateRequest[] | n
  * facts), a predicate-only field the self view never shows, or anything this screen has not been
  * told. The preview then says the answer is known when the person presents, never a definite
  * yes / no that the issued presentation could contradict. A field present with 0 is an observed
- * zero and answers normally.
+ * zero and answers normally. A promise rate absent beside two zero promise counts is known: no.
  */
 export function evaluatePredicateLocally(p: PredicateRequest, facts: Readonly<Record<string, number>> | null): boolean | null {
+  if (facts !== null && lacksPromiseHistory(p.field, facts)) return false;
   if (facts === null || !Object.prototype.hasOwnProperty.call(facts, p.field)) return null;
   const value = facts[p.field];
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
