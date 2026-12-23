@@ -433,8 +433,8 @@ describe('protocol invariants', () => {
   });
 
   it('the two new types are decided by the envelope, and a pre-split document holding them is NOT "unknown"', () => {
-    expect(m.adverseDecisionNeedsEnvelope('escrow_resolved')).toBe(true);
-    expect(m.adverseDecisionNeedsEnvelope('commons_challenge_resolved')).toBe(true);
+    expect(m.standingDecisionNeedsEnvelope('escrow_resolved')).toBe(true);
+    expect(m.standingDecisionNeedsEnvelope('commons_challenge_resolved')).toBe(true);
     const doc = m.coerceActorStats('a', { schema_version: 'actor-stats/v2', history_complete: true, pe_count: 2, by_type: { escrow_resolved: 1, commons_challenge_resolved: 1 } });
     expect(doc.adverse_by_type).toEqual({}); // RED: null here would make every past dispute winner's vocabulary unavailable
     expect(m.coerceActorStats('a', { schema_version: 'actor-stats/v2', history_complete: true, by_type: { promise_broken: 1 } }).adverse_by_type).toBeNull();

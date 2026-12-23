@@ -137,7 +137,7 @@ function makeLiveDeps(
     doc: (id: string) => ({
       async get() {
         if (failFor.includes(id)) throw new Error('count unavailable');
-        return { exists: id in liveCounts, data: () => ({ actor_id: id, pe_count: liveCounts[id] }) };
+        return { exists: id in liveCounts, data: () => ({ actor_id: id, pe_count: liveCounts[id], schema_version: 'actor-stats/v2', history_complete: true }) };
       },
     }),
   };
@@ -158,6 +158,7 @@ function makeLiveDeps(
         };
       }
       if (name === 'actor_stats_v1') return actorStats;
+      if (name === 'arbitrators') return { doc: () => ({ get: async () => ({ exists: false }) }) };
       if (name === 'pe_history') throw new Error('pe_history must not be read');
       return profilesQuery;
     },
@@ -201,7 +202,13 @@ describe('browseRegistry — live record counts', () => {
     const producer = makeLiveDeps(LIVE_CANDIDATES, agentIds, { 'agent-atlas': 3314, 'human-wallet': 12 });
     const counts = await buildRegistryRecordCounts(producer);
     const atlasKey = createHash('sha256').update('atlas-wallet').digest('hex');
-    expect(counts[atlasKey]).toEqual({ pe_count: 3314, promises_kept: 0, promise_history: 'unavailable' }); // this double holds no promises
+    expect(counts[atlasKey]).toEqual({
+      pe_count: 3314, promises_kept: 0, promise_history: 'unavailable', // this double holds no promises
+      court_record: {
+        cases_as_plaintiff: null, cases_as_defendant: null, cases_as_arbitrator: 0, wins: null, losses: 0,
+        arbitrations_completed: null, slashing_events: 0,
+      },
+    });
 
     const reader = makeLiveDeps(LIVE_CANDIDATES, agentIds, {}, ['agent-atlas', 'human-wallet'], counts);
     for (const sort_by of ['pe_count', 'commons_join_date']) {

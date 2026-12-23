@@ -27,9 +27,12 @@ import type { RedisCache } from '../../cache';
 import { createCommonsRouter } from '../../routes/commons';
 import { createAgentProfileRouter } from '../../routes/agent-profile';
 import { createAgentRecordRouter } from '../../routes/agent-record';
-import { assembleVocabulary } from '../presentation/vocabulary';
+import { assembleVocabulary, computeActorVocabulary } from '../presentation/vocabulary';
 import { applyReputationDisclosure } from '../presentation/disclosure';
-import { ACTOR_STATS_COLLECTION, applyActorStatsBump, emptyActorStats, type ActorStatsDoc } from '../pvt/actor-stats';
+import {
+  ACTOR_STATS_COLLECTION, applyActorStatsBump, deriveCompositionSignals, emptyActorStats, serializeActorStats, utcDayKey,
+  type ActorStatsDoc,
+} from '../pvt/actor-stats';
 import { createFakeFirestore, type FakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 import { applyForHumanJob, getJobApplications, postHumanJob } from './human-jobs';
 import { browseRegistry, buildRegistryRecordCounts, getProfile, joinCommons, updateProfile } from './profiles';
@@ -258,9 +261,10 @@ describe('through the Commons routes', () => {
 
 describe('the same agent in a selective proof', () => {
   const FIELD = 'money.promise_fulfillment_rate_bps';
-  const seal = (stats: ActorStatsDoc, actionType: string) => applyActorStatsBump(stats, {
-    actorId: AGENT_ID, actionType, family: 'promises', witnessClass: 'chain_witnessed', timestampMs: NOW,
-    independentOriginsCited: 0, humanApprovalsCited: 0,
+  // Each side's row names its side, as settling or defaulting a promise seals it.
+  const seal = (stats: ActorStatsDoc, actionType: string, role: string | null = 'borrower', atMs = NOW) => applyActorStatsBump(stats, {
+    actorId: AGENT_ID, actionType, family: 'promises', witnessClass: 'chain_witnessed', timestampMs: atMs,
+    independentOriginsCited: 0, humanApprovalsCited: 0, composition: deriveCompositionSignals(role ? { role } : {}, null),
   } as never, NOW);
   const proof = (stats: ActorStatsDoc) => assembleVocabulary({
     principal: { kind: 'agent', walletId: AGENT, peOwnerUserId: AGENT_ID, address: '0xa' }, stats, nowMs: NOW,
@@ -318,5 +322,79 @@ describe('the same agent in a selective proof', () => {
 
     stats = seal(stats, 'promise_defaulted');
     expect(proof(stats)[FIELD]).toBe(5000);
+  });
+
+  const DAY = 86_400_000;
+  const WINDOWS = ['', '_30d', '_90d', '_365d'];
+  const kept = (facts: Record<string, number>) => WINDOWS.map(w => facts[`money.promises_fulfilled${w}`]);
+  const rates = (facts: Record<string, number>) => WINDOWS.map(w => facts[`${FIELD}${w}`]);
+
+  it('a repaid lender keeps the record, but it is not a promise the lender kept', () => {
+    // Being repaid seals the lender's side of the settlement and, from Base, a row naming no side.
+    let lender = seal(seal(emptyActorStats(AGENT_ID), 'promise_settled', 'lender'), 'promise_settled', null);
+    expect(lender.by_type.promise_settled).toBe(2);
+    expect(proof(lender)['work.total']).toBe(2);
+    expect(kept(proof(lender))).toEqual([0, 0, 0, 0]);
+    expect(rates(proof(lender))).toEqual([undefined, undefined, undefined, undefined]);
+    expect(answers(lender)).toEqual([false, false, false, false, false, false]);
+
+    // Lending cannot dilute a default on a promise the same agent borrowed on.
+    lender = seal(lender, 'promise_defaulted', 'borrower');
+    expect(rates(proof(lender))).toEqual([0, 0, 0, 0]);
+  });
+
+  it('the borrower’s repayments count for life and in the windows they fall in', () => {
+    let borrower = seal(emptyActorStats(AGENT_ID), 'promise_settled', 'borrower', NOW - 60 * DAY);
+    borrower = seal(borrower, 'promise_settled', 'borrower');
+    borrower = seal(borrower, 'promise_settled', 'lender');
+    expect(kept(proof(borrower))).toEqual([2, 1, 2, 2]);
+    expect(rates(proof(borrower))).toEqual([10_000, 10_000, 10_000, 10_000]);
+  });
+
+  it('a type spelled to look like a repayment counts for nobody', () => {
+    const forged = seal(emptyActorStats(AGENT_ID), 'Promise.Settled', 'borrower');
+    expect(kept(proof(forged))).toEqual([0, 0, 0, 0]);
+  });
+
+  describe('totals written before the borrower rule', () => {
+    const live = () => computeActorVocabulary({ db, nowMs: NOW } as never, { kind: 'agent', walletId: AGENT, peOwnerUserId: AGENT_ID, address: '0xa' });
+    /** What the earlier fold stored: every repayment row in the lifetime count and its day, no side kept. */
+    const storeOld = (rows: ReadonlyArray<[string, number]>) => {
+      const byDay = new Map<string, number>();
+      for (const [, at] of rows) byDay.set(utcDayKey(at), (byDay.get(utcDayKey(at)) ?? 0) + 1);
+      const { promises_fulfilled: _new, ...old } = serializeActorStats({
+        ...emptyActorStats(AGENT_ID), pe_count: rows.length, by_type: { promise_settled: rows.length },
+      }) as Json;
+      db.store.set(`${ACTOR_STATS_COLLECTION}/${AGENT_ID}`, {
+        ...old, days: Object.fromEntries([...byDay].map(([day, n]) => [day, JSON.stringify({ n, pf: n })])),
+      });
+    };
+    const repaid = (id: string, at: number, borrower = AGENT) => db.store.set(`promises/${id}`, {
+      borrower_wallet_id: borrower, lender_wallet_id: borrower === AGENT ? 'wallet_aw_lender' : AGENT, status: 'settled', settled_at: at,
+    });
+
+    it('an existing lender’s count and rate are corrected the first time they are asked for', async () => {
+      storeOld([['lender', NOW], ['lender', NOW - 60 * DAY]]);
+      repaid('lent_1', NOW, 'wallet_aw_other');
+      repaid('lent_2', NOW - 60 * DAY, 'wallet_aw_other');
+      const facts = await live();
+      expect(kept(facts)).toEqual([0, 0, 0, 0]);
+      expect(rates(facts)).toEqual([undefined, undefined, undefined, undefined]);
+      expect(facts['work.total']).toBe(2);
+    });
+
+    it('an agent on both sides keeps only what it borrowed and repaid, in the right windows', async () => {
+      storeOld([['lender', NOW], ['borrower', NOW - 60 * DAY], ['borrower', NOW - 200 * DAY]]);
+      repaid('lent', NOW, 'wallet_aw_other');
+      repaid('owed_1', NOW - 60 * DAY);
+      repaid('owed_2', NOW - 200 * DAY);
+      expect(kept(await live())).toEqual([2, 0, 1, 2]);
+    });
+
+    it('promises that cannot be read make the proof unavailable, never a zero', async () => {
+      storeOld([['borrower', NOW]]);
+      failReads('promises');
+      await expect(live()).rejects.toThrow('vocabulary_source_unavailable:promises_repaid');
+    });
   });
 });

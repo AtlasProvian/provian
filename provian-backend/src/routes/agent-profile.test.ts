@@ -436,7 +436,7 @@ describe('Agent Provenance Record route', () => {
       agent_wallet_created: 1,
       genesis_signup: 1,
       device_register: 1,
-      genesis_device_link: 1,
+      other: 1, // the device link: account upkeep
       test_run: 1,
     });
     expect(res.body.activity_summary.last_pe_at).toBe(day2 + 2);

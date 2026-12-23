@@ -205,7 +205,7 @@ export default function CommonsBonds({ navigation }: Props) {
                   <View style={styles.rowHeader}>
                     <View style={styles.rowTitleBlock}>
                       <Text style={styles.rowTitle} numberOfLines={1}>
-                        {shortAddress(b.agent_address || b.agent_wallet_id)}
+                        {shortAddress(b.agent_address)}
                       </Text>
                     </View>
                     <Text style={styles.rowValue}>{formatPVT(b.amount_pvt)}</Text>
@@ -243,14 +243,13 @@ export default function CommonsBonds({ navigation }: Props) {
                 <View style={styles.rowHeader}>
                   <View style={styles.rowTitleBlock}>
                     <Text style={styles.rowTitle} numberOfLines={1}>
-                      {shortAddress(c.claimant_wallet_id)}
+                      {shortAddress(c.claimant_address)}
                     </Text>
                     <Ionicons name="arrow-forward" size={12} color="#8B929E" style={{ marginHorizontal: 4 }} />
                     <Text style={styles.rowTitle} numberOfLines={1}>
-                      {shortAddress(c.respondent_wallet_id)}
+                      {shortAddress(c.respondent_address)}
                     </Text>
                   </View>
-                  <Text style={styles.rowValue}>{formatPVT(c.amount_pvt)}</Text>
                 </View>
                 <View style={styles.rowFooter}>
                   <Text style={styles.rowMeta}>{c.status || t('commonsBonds.statusFiled')}</Text>

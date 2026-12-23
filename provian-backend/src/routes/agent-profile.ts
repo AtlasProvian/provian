@@ -25,7 +25,12 @@ import { readActorStats } from '../core/pvt/actor-stats';
 import { readActorMeterTotals } from '../core/meter/actor-meter-totals';
 import { isAgentWalletHidden, isHiddenAccount, loadHiddenAccounts } from '../core/commons/hidden-accounts';
 import { isPrivateFirestore } from '../core/provenance/private-store';
-import { promiseHistoryFields, readPromiseOutcomes, type PromiseHistoryFields, type PromiseHistoryState } from '../core/commons/live-record';
+import {
+  promiseHistoryFields, readCourtRecord, readPromiseOutcomes, UNKNOWN_COURT_RECORD,
+  type PromiseHistoryFields, type PromiseHistoryState,
+} from '../core/commons/live-record';
+import type { CourtRecord } from '../core/commons/types';
+import { publicActionTypes } from '../core/public-record/private-outcomes';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -77,7 +82,7 @@ export interface CommonsSignal {
   /** null with `promise_history: 'none'`; null with 'unavailable' when it could not be read. */
   promise_fulfillment_rate: number | null;
   promise_history: PromiseHistoryState;
-  court_record: PublicRecord | null;
+  court_record: CourtRecord;
   published_pe_count: number | null;
   commons_join_date: number | null;
 }
@@ -595,7 +600,7 @@ export async function computePEStats(
     // Running totals carry no estimated PVT; `pvt_accrual` (loadPVTAccrual) is the PVT source.
     scannedEstimatedPvt: 0,
     attestationTiers: tiers,
-    actionTypeBreakdown: actionTypes,
+    actionTypeBreakdown: publicActionTypes(actionTypes),
     activitySummary: {
       first_pe_at: firstPeAt,
       last_pe_at: lastPeAt,
@@ -625,7 +630,8 @@ export async function loadCommonsSignal(db: Firestore, walletId: string | null):
       // The profile document's saved rate is its joining day's; the public record supplies this one.
       promise_fulfillment_rate: null,
       promise_history: 'unavailable',
-      court_record: Object.keys(asRecord(data.court_record)).length > 0 ? asRecord(data.court_record) : null,
+      // So is its saved court record; the profile route reads this one live.
+      court_record: UNKNOWN_COURT_RECORD,
       published_pe_count: nullableNumberField(data.published_pe_count),
       commons_join_date: timestampField(data.commons_join_date),
     };
@@ -994,7 +1000,7 @@ export function createAgentProfileRouter(deps: AgentProfileDeps): Router {
 
       const historyState = await readPublicRecordHistoryState(db);
       if (historyState === null && isPrivateFirestore(db)) throw new PublicRecordHistoryUnavailableError();
-      const cacheKey = `agent_profile:v5:${historyState?.generation ?? 'legacy'}:${identifier}`;
+      const cacheKey = `agent_profile:v6:${historyState?.generation ?? 'legacy'}:${identifier}`;
       // An account hidden on its profile or wallet document (moderation, prelaunch fixture) has no
       // public profile: it answers 404 with the body an unknown identifier gets. Check the wallet
       // on cache hits so hiding takes effect immediately.
@@ -1025,11 +1031,12 @@ export function createAgentProfileRouter(deps: AgentProfileDeps): Router {
         return;
       }
 
-      const [accrual, stats, commonsProfile, promiseHistory, burnVouchCount, artifactSignal, identity, bond] = await Promise.all([
+      const [accrual, stats, commonsProfile, promiseHistory, courtRecord, burnVouchCount, artifactSignal, identity, bond] = await Promise.all([
         loadPVTAccrual(db, ownerAggregationKeys(resolved)),
         computePEStats(db, ownerAggregationKeys(resolved)),
         loadCommonsSignal(db, resolved.walletId),
         loadPromiseHistory(db, resolved.walletId, historyState?.generation),
+        resolved.walletId ? readCourtRecord(db, resolved.walletId) : UNKNOWN_COURT_RECORD,
         // The vouch signal is burn-vouches only — the free
         // `commons_vouches` rows are not counted (the free vouch path is
         // retired). vouch_count and burn_vouch_count both derive from
@@ -1042,6 +1049,7 @@ export function createAgentProfileRouter(deps: AgentProfileDeps): Router {
 
       const commons = commonsProfile && {
         ...commonsProfile, ...promiseHistory, promise_fulfillment_rate: promiseHistory.promise_fulfillment_rate ?? null,
+        court_record: courtRecord,
       };
       const response = buildResponse({
         identifier,

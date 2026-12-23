@@ -120,14 +120,17 @@ export type IdentityVerificationLevel =
 
 export type CommonsProfileStatus = 'active' | 'dormant' | 'suspended' | 'inactive';
 
+/** Read live for every answer and never saved. `null` is "not known", never a zero. */
 export interface CourtRecord {
-  cases_as_plaintiff: number;
-  cases_as_defendant: number;
-  cases_as_arbitrator: number;
-  wins: number;
-  losses: number;
-  arbitrations_completed: number;
-  slashing_events: number;
+  cases_as_plaintiff: number | null;
+  cases_as_defendant: number | null;
+  cases_as_arbitrator: number | null;
+  wins: number | null;
+  /** Court verdicts against this account. */
+  losses: number | null;
+  arbitrations_completed: number | null;
+  /** Penalties: every time collateral, a fee, a seat or standing was taken from this account. */
+  slashing_events: number | null;
 }
 
 export interface PublicLocation {

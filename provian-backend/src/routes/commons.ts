@@ -12,7 +12,8 @@ import { OutputSignatureUnverifiableError } from '../core/commons/attached-outpu
 import { canonicalPeAnchorReadContract } from '../core/presentation/anchor-contract';
 import { Router, Request, Response } from 'express';
 import type { Firestore } from 'firebase-admin/firestore';
-import type { AgentBankDeps, GovernanceProposalDocument } from '../core/agent-bank/types';
+import type { AgentBankDeps, BondClaimDocument, BondDocument, GovernanceProposalDocument } from '../core/agent-bank/types';
+import { publicBond, publicBondClaim } from '../core/commons/public-bonds';
 import type { CommonsDeps, HumanJob, HumanJobApplication } from '../core/commons/types';
 import { ValidationError, NotFoundError, ForbiddenError } from '../core/agent-bank/errors';
 import { bidFeatured, listFeaturedPage } from '../core/commons/featured';
@@ -785,8 +786,8 @@ export function createCommonsRouter(deps: CommonsRouterDeps): Router {
   });
 
   // ─── Insurance Bonds (public) ───────────────────────────────────────
-  // Aggregate bond activity for the Commons Bonds screen. Reads bonds/ and
-  // bond_claims/ collections and returns high-level counts + recent bonds.
+  // Aggregate bond activity for the Commons Bonds screen: counts and recent rows, holding only what
+  // the bond contract on Base already publishes (core/commons/public-bonds.ts).
   router.get('/bonds/stats', async (_req, res) => {
     try {
       const pageSize = 25;
@@ -796,28 +797,20 @@ export function createCommonsRouter(deps: CommonsRouterDeps): Router {
           .orderBy('created_at', 'desc')
           .limit(pageSize)
           .get(),
+        // A claim's filing time is its `created_at`; claim records have no `filed_at` to order by.
         deps.db.collection('bond_claims')
-          .orderBy('filed_at', 'desc')
+          .orderBy('created_at', 'desc')
           .limit(pageSize)
           .get(),
       ]);
 
-      const activeBonds = bondsSnap.docs.map((d) => ({
-        bond_id: d.id,
-        ...d.data(),
-      }));
-      const recentClaims = claimsSnap.docs.map((d) => ({
-        claim_id: d.id,
-        ...d.data(),
-      }));
+      const activeBonds = bondsSnap.docs.flatMap(d => publicBond(d.data() as BondDocument) ?? []);
+      const recentClaims = claimsSnap.docs.flatMap(d => publicBondClaim(d.data() as BondClaimDocument) ?? []);
 
       // Aggregate PVT locked across active bonds (best-effort - missing/NaN values skipped)
       let totalLockedPVT = 0n;
       for (const b of activeBonds) {
-        const amt = (b as unknown as { amount_pvt?: string }).amount_pvt;
-        if (typeof amt === 'string') {
-          try { totalLockedPVT += BigInt(amt); } catch { /* skip */ }
-        }
+        try { totalLockedPVT += BigInt(b.amount_pvt); } catch { /* skip */ }
       }
 
       res.json({

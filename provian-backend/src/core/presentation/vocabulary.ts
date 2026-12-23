@@ -51,7 +51,6 @@ import {
   ESCROW_COMPLETED_TYPES,
   HUMAN_APPROVAL_TYPES,
   INBOUND_FINANCIAL_TYPES,
-  PROMISE_FULFILLED_TYPES,
   GATE_OUTCOME_CONTESTED_TYPES,
   type ActorStatsDayBucket,
   type ActorStatsDoc,
@@ -66,6 +65,7 @@ import {
 } from '../pvt/origin-reference-graph';
 import { countPresentationsProducedSince, PRESENTATION_ACTIVITY_RECENT_WINDOW_MS } from '../commons/presentation-activity';
 import { readInvalidationFloorStrict } from '../rail/invalidation';
+import { withBorrowerPromiseCredit } from './promise-credit';
 import { WITNESS_CLASSES } from '../pvt/policy/evidence-class';
 import { emptyGateOutcomeCounts, readGateOutcomeCounts, type GateOutcomeCounts } from '../gates/outcome-stats';
 import {
@@ -310,7 +310,11 @@ export function assembleVocabulary(input: {
     const cls = key.slice(idx + 2);
     if (FINANCIAL_FAMILIES.has(family) && cls !== 'actor_declared') witnessedFinancial += n;
   }
-  const fulfilled = sumTypes(stats, PROMISE_FULFILLED_TYPES);
+  // Kept by the borrower: the lender's rows of the same repayments stay in `by_type` alone.
+  if (stats.promises_fulfilled === null) {
+    throw new VocabularyUnavailableError('actor_stats_promises', 'repayments predate the borrower count');
+  }
+  const fulfilled = stats.promises_fulfilled;
   // adverse counts read `adverse_by_type` (rows that count against THIS actor), never
   // `by_type` (every row of the type, the wronged party's included). `readActorVocabulary` has
   // already refused a document whose split is unknown (null).
@@ -500,7 +504,7 @@ export async function computeActorVocabulary(deps: VocabularyDeps, principal: Vo
 
   return assembleVocabulary({
     principal,
-    stats,
+    stats: await strictRead('promises_repaid', () => withBorrowerPromiseCredit(db, stats, principal.walletId)),
     nowMs,
     consumption,
     outEdges,

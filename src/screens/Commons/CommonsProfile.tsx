@@ -1,7 +1,7 @@
 import { ActionTouchable } from '../../components/ScreenActions';
 import ProvianIcon from '../../components/ProvianIcon';
 import { PublicStandingLine } from '../../components/commons/PublicStandingLine';
-import { projectPublicStanding } from '../../core/commons/publicHeaders';
+import { courtRecordItems, projectPublicStanding } from '../../core/commons/publicHeaders';
 import TalkingPassPill from '../../components/commons/TalkingPassPill';
 import { badgeDisplayCopy } from '../../i18n/displayCopy';
 import { errorDisplayCopy } from '../../i18n/displayCopy';
@@ -67,6 +67,10 @@ interface Props {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const REGISTRY_ACCENT = '#4A8EE8';
+
+const COURT_RECORD_COLORS = {
+  arbitrations: null, wins: { color: COLORS.success }, losses: { color: COLORS.error }, slashes: { color: COLORS.warning },
+};
 
 const STATUS_CONFIG: Record<string, { color: string; labelKey: string }> = {
   active: { color: COLORS.success, labelKey: 'commons.active' },
@@ -363,6 +367,8 @@ export default function CommonsProfile({ navigation, route }: Props) {
 
   const status = STATUS_CONFIG[profile.status] ?? STATUS_CONFIG.active;
 
+  const courtRecord = courtRecordItems(profile.court_record);
+
   return (
     <SafeAreaView style={styles.container}>
       <LinearGradient
@@ -525,26 +531,16 @@ export default function CommonsProfile({ navigation, route }: Props) {
         )}
 
         {/* Court Record — only when there is one (a wall of zeros tells a newcomer nothing). */}
-        {(profile.court_record.cases_as_arbitrator + profile.court_record.wins + profile.court_record.losses + profile.court_record.slashing_events) > 0 && (
+        {courtRecord.length > 0 && (
         <View style={styles.recordCard}>
           <Text style={styles.recordTitle}>{t('commons.courtRecord')}</Text>
           <View style={styles.recordRow}>
-            <View style={styles.recordItem}>
-              <Text style={styles.recordValue}>{profile.court_record.cases_as_arbitrator}</Text>
-              <Text style={styles.recordLabel}>{t('commons.arbitrations')}</Text>
-            </View>
-            <View style={styles.recordItem}>
-              <Text style={[styles.recordValue, { color: COLORS.success }]}>{profile.court_record.wins}</Text>
-              <Text style={styles.recordLabel}>{t('commons.wins')}</Text>
-            </View>
-            <View style={styles.recordItem}>
-              <Text style={[styles.recordValue, { color: COLORS.error }]}>{profile.court_record.losses}</Text>
-              <Text style={styles.recordLabel}>{t('commons.losses')}</Text>
-            </View>
-            <View style={styles.recordItem}>
-              <Text style={[styles.recordValue, { color: COLORS.warning }]}>{profile.court_record.slashing_events}</Text>
-              <Text style={styles.recordLabel}>{t('commons.slashes')}</Text>
-            </View>
+            {courtRecord.map(item => (
+              <View key={item.label} style={styles.recordItem}>
+                <Text style={[styles.recordValue, COURT_RECORD_COLORS[item.label]]}>{item.count}</Text>
+                <Text style={styles.recordLabel}>{t(`commons.${item.label}`)}</Text>
+              </View>
+            ))}
           </View>
         </View>
         )}

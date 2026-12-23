@@ -30,14 +30,15 @@ interface CommonsProfile {
   /** 'none': nothing resolved yet, so the rate is null. The rate is absent when it could not be read. */
   promise_history?: PromiseHistoryState;
   promise_fulfillment_rate?: number | null;
+  /** null: not known. Never a zero, so nothing may be shown as "none" for it. */
   court_record: {
-    cases_as_plaintiff: number;
-    cases_as_defendant: number;
-    cases_as_arbitrator: number;
-    wins: number;
-    losses: number;
-    arbitrations_completed: number;
-    slashing_events: number;
+    cases_as_plaintiff: number | null;
+    cases_as_defendant: number | null;
+    cases_as_arbitrator: number | null;
+    wins: number | null;
+    losses: number | null;
+    arbitrations_completed: number | null;
+    slashing_events: number | null;
   };
   commons_join_date: number;
   human_jobs_completed: number;
@@ -829,11 +830,9 @@ export async function getCourtArbitrators(biometricAction?: BiometricAction): Pr
 
 export interface BondSummary {
   bond_id: string;
-  agent_wallet_id?: string;
   agent_address?: string;
   autonomy_level?: number;
   amount_pvt?: string;
-  total_deposited_pvt?: string;
   status?: string;
   created_at?: number;
   renewal_due_at?: number;
@@ -841,10 +840,8 @@ export interface BondSummary {
 
 export interface BondClaimSummary {
   claim_id: string;
-  bond_id?: string;
-  claimant_wallet_id?: string;
-  respondent_wallet_id?: string;
-  amount_pvt?: string;
+  claimant_address?: string;
+  respondent_address?: string;
   status?: string;
   filed_at?: number;
 }

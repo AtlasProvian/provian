@@ -507,15 +507,27 @@ exist; nothing in the vocabulary is a composite.
 **No promise history is not a rate.** `money.promise_fulfillment_rate_bps` (and each window) is
 present only when the period holds a fulfilled or defaulted promise. With none it is absent, never
 0, and every predicate over it answers `false`, "at most" included. `false` means the statement was
-not shown, so a `false` "at most 50%" is not evidence of a higher rate. A gate that needs to tell no
-history from a low rate asks `money.promises_fulfilled` or `money.promises_defaulted` beside it.
+not shown, so a `false` "at most 50%" is not evidence of a higher rate.
 A real 0% is still disclosed as 0, and its defaults stay in Standing.
 
-**Two promise rates.** The presentation's rate counts sealed PEs: settlements on the promise
-contract, on either side, and promises between people that both closed out, with a default counted on the
-borrower once it is proven on chain. The rate on a Commons profile and the public agent record counts only
-promises the agent borrowed on, and counts a default from its missed deadline. The two can differ for
-the same agent.
+**Reading a "no" on a minimum rate.** You asked for at least 80% and the answer is `false`. Read
+`standing.promises_defaulted` in the same presentation; every presentation carries it and no presenter
+can withhold it.
+
+| `standing.promises_defaulted` | What the "no" means |
+|---|---|
+| 0 | No promise history (for a windowed rate, none in that window). With no default, one kept promise already makes the rate 100%. |
+| above 0 | A rate below your minimum, or, for a windowed rate, possibly nothing resolved in that window. Ask `money.promises_fulfilled` and `money.promises_defaulted` for the same window to tell which. |
+
+Whether to accept a presenter with no promise history is your decision; the presentation does not
+make it for you.
+
+**Two promise rates.** The presentation's rate counts sealed PEs. A promise repaid on the promise contract
+counts for the borrower alone: the lender keeps the record of being repaid in its history, and it moves
+neither the lender's rate nor its fulfilled count. A promise between two people counts for each of them
+once both close it out. A default counts on the borrower once it is proven on chain. The rate on a Commons
+profile and the public agent record also counts only promises the agent borrowed on, but counts a default
+from its missed deadline, so the two can still differ for the same agent.
 
 ## Verifying — the contract
 

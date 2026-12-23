@@ -85,7 +85,7 @@ export const HISTORY_ONLY_FIELDS: ReadonlySet<string> = new Set([
   PROMISE_RATE_FIELD,
   ...VOCABULARY_WINDOWS.map((w) => `${PROMISE_RATE_FIELD}${windowSuffix(w)}`),
 ]);
-export const NO_HISTORY_RULE = 'money.promise_fulfillment_rate_bps (and its windows) exists only when the period holds a fulfilled or defaulted promise. With none it is absent, never 0, and every predicate over it answers false: false means the statement was not shown, so a false "at most" is not evidence of a higher rate. Ask money.promises_fulfilled or money.promises_defaulted beside it to tell no history from a low rate.';
+export const NO_HISTORY_RULE = 'money.promise_fulfillment_rate_bps (and its windows) exists only when the period holds a fulfilled or defaulted promise. With none it is absent, never 0, and every predicate over it answers false: false means the statement was not shown, so a false "at most" is not evidence of a higher rate. A requester who asks for a minimum rate and gets false reads standing.promises_defaulted, which every presentation carries and no presenter can withhold: 0 means no promise history, because with no default a single kept promise makes the rate 100%. Above 0, ask money.promises_fulfilled and money.promises_defaulted for the same period.';
 
 // =============================================================================
 // Dynamic field patterns (ONE table — the schema text is generated from it)

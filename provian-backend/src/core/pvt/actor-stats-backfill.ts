@@ -52,7 +52,7 @@ import type { Firestore, QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import {
   ACTOR_STATS_COLLECTION,
   ACTOR_STATS_APPLIED_COLLECTION,
-  adverseDecisionNeedsEnvelope,
+  standingDecisionNeedsEnvelope,
   applyActorStatsBump,
   deriveCompositionSignals,
   emptyActorStats,
@@ -288,7 +288,7 @@ export async function backfillActorStats(db: Firestore, opts: ActorStatsBackfill
       // whether such a row counts against the actor is decided by its envelope. With the
       // envelope missing the answer is UNKNOWN, and an actor whose fold cannot be decided is NOT
       // rewritten (Unknown = block): the live document and its markers stay as they are.
-      if (c.missing && adverseDecisionNeedsEnvelope(str(row.actionType))) undecidable.add(peId ?? '(no pe id)');
+      if (c.missing && standingDecisionNeedsEnvelope(str(row.actionType))) undecidable.add(peId ?? '(no pe id)');
       withComposition.push({ row, composition: c.composition });
     }
     return { stats: foldActorStats(actorId, withComposition, now()), rows: rows.length, missing, recentPeIds, lagFloor, undecidable: [...undecidable] };

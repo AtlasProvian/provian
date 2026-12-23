@@ -157,14 +157,14 @@ export interface StandingRowFacts {
 export const STANDING_WATCHED_CHAIN_ID = 8453;
 
 /**
- * True when whether a row of `actionType` counts against its actor is decided by the row's sealed
+ * True when whether a row of `actionType` counts for or against its actor is decided by the row's sealed
  * metadata (the watcher evidence, the side of a bilateral record, or the outcome a gate's withdrawal
  * cancels). Without the envelope the
  * answer is UNKNOWN — the backfill and the reconcile refuse to settle such a row either way.
  */
-export function adverseDecisionNeedsEnvelope(actionType: string | null): boolean {
+export function standingDecisionNeedsEnvelope(actionType: string | null): boolean {
   return actionType !== null
-    && (actionType === GATE_OUTCOME_WITHDRAWN_TYPE || CHAIN_WITNESSED_ADVERSE_TYPES.has(actionType) || actionType in NOT_AT_FAULT_ROLES || LOSER_ONLY_ADVERSE_TYPES.has(actionType));
+    && (actionType === 'promise_settled' || actionType === GATE_OUTCOME_WITHDRAWN_TYPE || CHAIN_WITNESSED_ADVERSE_TYPES.has(actionType) || actionType in NOT_AT_FAULT_ROLES || LOSER_ONLY_ADVERSE_TYPES.has(actionType));
 }
 
 /** Pure: does a sealed row of `actionType` count as ONE adverse event against its actor? */
@@ -186,6 +186,18 @@ export function countsAsAdverse(actionType: string | null, row: StandingRowFacts
   return true;
 }
 export const PROMISE_FULFILLED_TYPES: readonly string[] = ['promise_settled', 'promise_fulfilled'];
+
+/**
+ * A REPAID PROMISE IS KEPT BY THE BORROWER. Repayment on the promise contract is sealed on both
+ * parties' chains, and the chain watcher seals a further row for the lender who was paid. Only a row
+ * that names its actor as the borrower counts: a lender kept no promise by being repaid, and a row
+ * naming no side counts for nobody. `promise_fulfilled` is a promise between two people that both
+ * signed as closed; it names no lender, and each person's own row counts.
+ */
+export function countsAsPromiseFulfilled(actionType: string | null, row: StandingRowFacts | null | undefined): boolean {
+  if (actionType === 'promise_settled') return row?.standingRole === 'borrower';
+  return actionType === 'promise_fulfilled';
+}
 export const PROMISE_DEFAULTED_TYPES: readonly string[] = ['promise_defaulted'];
 export const ESCROW_COMPLETED_TYPES: readonly string[] = ['escrow_completed'];
 export const HUMAN_APPROVAL_TYPES: readonly string[] = ['human_approval'];
@@ -245,7 +257,7 @@ export interface ActorStatsDayBucket {
   readonly pay: string;
   /** Adverse events (same type set as `standing.adverse_events`). */
   readonly adv: number;
-  /** Promises fulfilled / defaulted. */
+  /** Promises kept / defaulted, by the party who borrowed (same rules as the lifetime counts). */
   readonly pf: number;
   readonly pd: number;
   /** Model families / environment classes / attested regions / attested measurements, by PE count. */
@@ -300,6 +312,14 @@ export interface ActorStatsDoc {
    * backfill re-folds it, and the vocabulary refuses to serve it as a zero.
    */
   readonly adverse_by_type: Readonly<Record<string, number>> | null;
+  /**
+   * Promises this actor kept: rows that passed {@link countsAsPromiseFulfilled}. What
+   * `money.promises_fulfilled` and the rate read, NEVER `by_type`, which also counts the lender's
+   * rows. `null` only for a document last written before the borrower rule whose `by_type` holds a
+   * repayment: which side its rows were on is unknown here, in the day buckets too, and
+   * `core/presentation/promise-credit.ts` answers from the promises themselves.
+   */
+  readonly promises_fulfilled: number | null;
   /** PE count by `<family>__<witness class>` (bounded). */
   readonly by_family_class: Readonly<Record<string, number>>;
   /** Sum of tokens a NON-actor witness observed. */
@@ -362,6 +382,7 @@ export function emptyActorStats(actorId: string): ActorStatsDoc {
     highest_attestation_rank: 0,
     by_type: {},
     adverse_by_type: {},
+    promises_fulfilled: 0,
     by_family_class: {},
     witnessed_compute_tokens: 0,
     declared_compute_tokens: 0,
@@ -816,7 +837,8 @@ export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump
   const witnessedTokens = witnessed ? (readNonNegInt(bump.witnessObservedTokens) ?? 0) : 0;
   const financial = FINANCIAL_FAMILIES.has(family) && witnessed ? 1 : 0;
   const adverse = countsAsAdverse(typeKey, comp) ? 1 : 0;
-  const fulfilled = typeKey !== null && PROMISE_FULFILLED_TYPES.includes(typeKey) ? 1 : 0;
+  // The exact type only: a device can submit a case or punctuation variant as a type of its own.
+  const fulfilled = countsAsPromiseFulfilled(bump.actionType, comp) ? 1 : 0;
   // A default counts against the party at fault only (the lender's row of the same default is a record).
   const defaulted = adverse === 1 && typeKey !== null && PROMISE_DEFAULTED_TYPES.includes(typeKey) ? 1 : 0;
   // A pre- document that already holds an adverse type has an unknown split: it stays null
@@ -884,6 +906,7 @@ export function applyActorStatsBump(current: ActorStatsDoc, bump: ActorStatsBump
     highest_attestation_rank: Math.max(current.highest_attestation_rank, attestationRank(bump.attestationTier)),
     by_type: bumpKey(current.by_type, typeKey, ACTOR_STATS_MAX_TYPE_KEYS, VOCABULARY_NAMED_TYPES),
     adverse_by_type: adverseByType,
+    promises_fulfilled: current.promises_fulfilled === null ? null : current.promises_fulfilled + fulfilled,
     by_family_class: bumpKey(current.by_family_class, `${family}__${cls}`, ACTOR_STATS_MAX_FACET_KEYS),
     witnessed_compute_tokens: current.witnessed_compute_tokens + witnessedTokens,
     declared_compute_tokens: current.declared_compute_tokens + (readNonNegInt(bump.bodyDeclaredTokens) ?? 0),
@@ -1008,6 +1031,10 @@ function coerceStats(actorId: string, raw: unknown): ActorStatsDoc {
     adverse_by_type: asRecord(d.adverse_by_type)
       ? numMap(d.adverse_by_type)
       : (hasAdverseTypeKey(numMap(d.by_type)) ? null : {}),
+    // Absent on a document last written before the borrower rule: known only without a repayment.
+    promises_fulfilled: typeof d.promises_fulfilled === 'number' && Number.isFinite(d.promises_fulfilled)
+      ? d.promises_fulfilled
+      : ((numMap(d.by_type).promise_settled ?? 0) > 0 ? null : numMap(d.by_type).promise_fulfilled ?? 0),
     by_family_class: numMap(d.by_family_class),
     witnessed_compute_tokens: num(d.witnessed_compute_tokens, 0),
     declared_compute_tokens: num(d.declared_compute_tokens, 0),

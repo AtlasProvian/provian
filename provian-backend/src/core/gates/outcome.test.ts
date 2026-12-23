@@ -50,7 +50,7 @@ import {
   type StoredGateOutcome,
 } from './outcome';
 import { createGateOutcomesRouter } from '../../routes/gate-outcomes';
-import { applyActorStatsBump, deriveCompositionSignals, emptyActorStats, utcDayKey, adverseDecisionNeedsEnvelope, type ActorStatsBump } from '../pvt/actor-stats';
+import { applyActorStatsBump, deriveCompositionSignals, emptyActorStats, utcDayKey, standingDecisionNeedsEnvelope, type ActorStatsBump } from '../pvt/actor-stats';
 import { createAgentOutcomesRouter } from '../../routes/outcomes-agent';
 import { createWalletOutcomesRouter } from '../../routes/outcomes-wallet';
 import { decodeKeysetCursor, encodeKeysetCursor } from '../pagination/keyset-cursor';
@@ -444,7 +444,7 @@ describe('a gate withdrawing its own adverse outcome', () => {
     expect(twice.adverse_by_type).toEqual({});
     expect(twice.days[day].adv).toBe(0);
     // A recount that cannot read a withdrawal's envelope cannot decide the actor's standing.
-    expect(adverseDecisionNeedsEnvelope('gate_outcome_withdrawn')).toBe(true);
+    expect(standingDecisionNeedsEnvelope('gate_outcome_withdrawn')).toBe(true);
   });
 });
 

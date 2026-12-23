@@ -76,11 +76,8 @@ interface CourtSummary {
     dismissed: number;
     open: number;
   };
-  general_disputes: {
-    filed_by_agent: number;
-    against_agent: number;
-    resolved_against_agent: number;
-  };
+  /** Off-chain disputes decided against the agent; one that is open, dismissed or only filed is not public. */
+  general_disputes: { resolved_against_agent: number };
   arbitration_cases: number;
 }
 
@@ -185,26 +182,21 @@ function familiesFromActionTypes(actionTypes: Record<string, number>): Record<st
 async function loadCourtSummary(db: Firestore, walletId: string | null): Promise<CourtSummary> {
   const empty: CourtSummary = {
     bond_claims_against: { total: 0, upheld: 0, dismissed: 0, open: 0 },
-    general_disputes: { filed_by_agent: 0, against_agent: 0, resolved_against_agent: 0 },
+    general_disputes: { resolved_against_agent: 0 },
     arbitration_cases: 0,
   };
   if (!walletId) return empty;
 
   try {
-    const [claimsSnap, filedSnap, againstSnap, arbitratorDoc] = await Promise.all([
+    const [claimsSnap, againstSnap, arbitratorDoc] = await Promise.all([
       db.collection('bond_claims').where('respondent_wallet_id', '==', walletId).get(),
-      db.collection('general_disputes').where('filed_by', '==', walletId).get(),
       db.collection('general_disputes').where('respondent', '==', walletId).get(),
       db.collection('arbitrators').doc(walletId).get(),
     ]);
 
     const summary: CourtSummary = {
       bond_claims_against: { total: 0, upheld: 0, dismissed: 0, open: 0 },
-      general_disputes: {
-        filed_by_agent: filedSnap.size,
-        against_agent: againstSnap.size,
-        resolved_against_agent: 0,
-      },
+      general_disputes: { resolved_against_agent: 0 },
       arbitration_cases: 0,
     };
 
@@ -313,7 +305,7 @@ function notFoundRecord(identifier: string): ProvenanceRecordResponse {
     bond: { bonded: false, healthy: false, autonomy_level: null, amount_pvt: null, renewal_deadline: null },
     court: {
       bond_claims_against: { total: 0, upheld: 0, dismissed: 0, open: 0 },
-      general_disputes: { filed_by_agent: 0, against_agent: 0, resolved_against_agent: 0 },
+      general_disputes: { resolved_against_agent: 0 },
       arbitration_cases: 0,
     },
     promises: { issued: 0, settled: 0, defaulted: 0, fulfillment_rate: null },
@@ -430,10 +422,10 @@ function publicRecord(record: ProvenanceRecordResponse): ProvenanceRecordRespons
     throw new PublicRecordHistoryUnavailableError();
   }
   const { total, upheld, dismissed, open } = court.bond_claims_against;
-  const { filed_by_agent, against_agent, resolved_against_agent } = court.general_disputes;
+  const { resolved_against_agent } = court.general_disputes;
   const { arbitration_cases } = court;
   const { issued, settled, defaulted, fulfillment_rate } = promises;
-  if (![total, upheld, dismissed, open, filed_by_agent, against_agent, resolved_against_agent,
+  if (![total, upheld, dismissed, open, resolved_against_agent,
     arbitration_cases, issued, settled, defaulted].every(Number.isFinite)
     || (fulfillment_rate !== null && !Number.isFinite(fulfillment_rate))) {
     throw new PublicRecordHistoryUnavailableError();
@@ -442,7 +434,7 @@ function publicRecord(record: ProvenanceRecordResponse): ProvenanceRecordRespons
     record_type, record_version, identifier, found, matched_by, agent, provenance, financial, bond,
     court: {
       bond_claims_against: { total, upheld, dismissed, open },
-      general_disputes: { filed_by_agent, against_agent, resolved_against_agent },
+      general_disputes: { resolved_against_agent },
       arbitration_cases,
     },
     promises: { issued, settled, defaulted, fulfillment_rate },
@@ -457,7 +449,7 @@ async function loadRecord(
 ): Promise<ProvenanceRecordResponse> {
   const historyState = await readPublicRecordHistoryState(db);
   if (historyState === null && isPrivateFirestore(db)) throw new PublicRecordHistoryUnavailableError();
-  const cacheKey = `agent_record:v5:${historyState?.generation ?? 'legacy'}:${identifier}`;
+  const cacheKey = `agent_record:v6:${historyState?.generation ?? 'legacy'}:${identifier}`;
   const cached = await cache.get<ProvenanceRecordResponse>(cacheKey);
   if (cached) {
     await assertPublicRecordHistoryVisible(db, historyState);

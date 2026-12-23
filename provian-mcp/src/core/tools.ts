@@ -120,7 +120,7 @@ import type {
 } from './types';
 
 /** Version reported by both transports. Keep in sync with provian-mcp/package.json. */
-export const PROVIAN_MCP_VERSION = '2.0.1';
+export const PROVIAN_MCP_VERSION = '2.0.2';
 export const PROVIAN_MCP_SERVER_NAME = 'provian';
 
 const ELIGIBILITY_DISCLAIMER =
@@ -165,7 +165,7 @@ function publicWalletSection(value: unknown): unknown {
 
 function firstWork(ctx: ToolContext, walletId: string, address: string) {
   const device = ctx.firstWorkDevice?.(walletId, address) ?? 'review';
-  const check = 'npx @provian/agent-sdk@1.30.0 witness health';
+  const check = 'npx @provian/agent-sdk@1.30.1 witness health';
   const setup = device === 'unregistered';
   return {
     next_step: device === 'review'
@@ -174,10 +174,10 @@ function firstWork(ctx: ToolContext, walletId: string, address: string) {
         ? 'Register this computer for your saved wallet only if your agent works here, under this account. Get owner approval first. Setup installs the background observer and Git hook and configures local telemetry.'
         : 'This account has a device for this wallet. Check what the observer sees. Do not register again.',
     next_command: device === 'review' ? null : setup
-      ? 'npx @provian/agent-sdk@1.30.0 register-device --agent' : check,
+      ? 'npx @provian/agent-sdk@1.30.1 register-device --agent' : check,
     ...(device === 'review' ? {} : {
       guidance: 'https://provian.ai/agents/#local-mcp',
-      first_check: 'If the observer is stopped, run npx @provian/agent-sdk@1.30.0 observe in a separate terminal and leave it open. ' +
+      first_check: 'If the observer is stopped, run npx @provian/agent-sdk@1.30.1 observe in a separate terminal and leave it open. ' +
         'For a supported session program, run ' + check + ' before and after one ordinary tool response. Look for observed and a new or increased last_observed_ms for that same program. ' +
         'An old result or setup alone cannot confirm fresh work. Check work earnings, Genesis and settlement separately.',
     }),
@@ -1696,7 +1696,8 @@ const PREDICATE_GRAMMAR =
   "Predicate wire grammar: {field, op: 'gte'|'gt'|'lte'|'lt'|'eq', threshold: number} or {field, op: 'in', set: [numbers]} — e.g. " +
   "{field:'work.total', op:'gte', threshold:10}, {field:'standing.adverse_events', op:'in', set:[0]}. Field names are the live " +
   'presentation vocabulary served in GET /v1/schema/pe. The RELAY computes every predicate from the presenter\'s own record and ' +
-  'Provian co-signs the results — the presenter never supplies a value.';
+  'Provian co-signs the results — the presenter never supplies a value. A false answer to a minimum money.promise_fulfillment_rate_bps ' +
+  'beside standing.promises_defaulted 0 means the presenter has no promise history, not a low rate.';
 
 const DISCLOSURE_GRAMMAR =
   "Disclosure request grammar (2026-10-10): {kind:'pe', output_digest:<64 hex>, issuer?, fields?: [dotted paths into the act's pricing], content?: ['description'|'intent'|'artifacts'|'fact_tier']} names ONE PE by an output digest it carries; " +
@@ -4006,7 +4007,7 @@ function hostedProvianPrefix(plat: NodeJS.Platform = process.platform): string {
   return plat === 'win32' ? '& "$HOME\\.provian\\bin\\provian.cmd"' : '"$HOME/.provian/bin/provian"';
 }
 function recourseCommands(sub: string): { npx: string; hosted: string; cli: string } {
-  return { npx: `npx @provian/agent-sdk@1.30.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
+  return { npx: `npx @provian/agent-sdk@1.30.1 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
     cli: `npx -y @provian/cli@1.20.0 recourse ${sub}` };
 }
 function recordOf(value: unknown): Record<string, unknown> | null {

@@ -1,3 +1,7 @@
+## 1.30.1
+
+A repaid promise counts as fulfilled for the borrower only; the lender keeps the record of being repaid. The bundled PE schema (2.5.1) says so, says that the promise rate is absent when nothing has resolved, and tells a requester how to read a "no" on a minimum rate. A Commons applicant with no promise history is reported as `promise_history: 'none'` with a null rate. The signed format is unchanged and proofs already issued still verify.
+
 ## 1.30.0
 
 Export verification now shows per-device record and time ranges, gaps, pending records and the limits of independent confirmation. The file format and integrity verdicts are unchanged. Presentation responses distinguish delivery from explicit acceptance, refusal and repeat submissions.

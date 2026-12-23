@@ -19,13 +19,12 @@ import {
   type RegisterRequest,
   type JoinRequest,
   type UpdateProfileRequest,
-  type CourtRecord,
   type IdentityVerificationLevel,
   type CommonsJoinMethod,
 } from './types';
 import { computeWalletAttestationTier } from './wallet-reads';
 import { countVisibleAgentPEs } from '../agent-wallet/agent-pe-activity';
-import { readLiveRecordCounts, readPromiseHistory, type PromiseHistoryFields } from './live-record';
+import { readCourtRecord, readLiveRecordCounts, readPromiseHistory, UNKNOWN_COURT_RECORD, type PromiseHistoryFields } from './live-record';
 import { isTestPlatformWallet } from '../pvt/genesis-award-state-machine';
 import { isHiddenPrelaunchTest } from './public-visibility';
 import { isAgentWalletHidden, isHiddenFromViewer, loadHiddenAccounts, loadHiddenAccountsFor } from './hidden-accounts';
@@ -115,7 +114,6 @@ async function aggregateTrustMetrics(
   walletId: string,
 ): Promise<{
   pe_count: number;
-  court_record: CourtRecord;
   first_pe_date: number;
 }> {
   // PE count is the LIVE count (the actor's running total, `actor_stats_v1` PE meter), never the deleted
@@ -134,41 +132,7 @@ async function aggregateTrustMetrics(
   const pe_count = await countVisibleAgentPEs(deps.db, peKeyUserId);
   const first_pe_date = walletData?.created_at ?? Date.now();
 
-  // Court record
-  const court_record: CourtRecord = {
-    cases_as_plaintiff: 0,
-    cases_as_defendant: 0,
-    cases_as_arbitrator: 0,
-    wins: 0,
-    losses: 0,
-    arbitrations_completed: 0,
-    slashing_events: 0,
-  };
-
-  const disputesSnap = await deps.db.collection('court_disputes')
-    .where('parties', 'array-contains', walletId)
-    .get();
-
-  disputesSnap.docs.forEach(doc => {
-    const d = doc.data();
-    if (d.depositor_wallet_id === walletId) court_record.cases_as_plaintiff++;
-    if (d.recipient_wallet_id === walletId) court_record.cases_as_defendant++;
-    if (d.status === 'resolved') {
-      if (d.winner_wallet_id === walletId) court_record.wins++;
-      else if (d.depositor_wallet_id === walletId || d.recipient_wallet_id === walletId) {
-        court_record.losses++;
-      }
-    }
-  });
-
-  const arbitratorDoc = await deps.db.collection('arbitrators').doc(walletId).get();
-  if (arbitratorDoc.exists) {
-    const ad = arbitratorDoc.data();
-    court_record.cases_as_arbitrator = ad?.cases_served ?? 0;
-    court_record.arbitrations_completed = ad?.cases_completed ?? 0;
-  }
-
-  return { pe_count, court_record, first_pe_date };
+  return { pe_count, first_pe_date };
 }
 
 // ─── Registration ───────────────────────────────────────────────────────────
@@ -303,7 +267,7 @@ export async function registerForCommons(
   }
 
   const now = Date.now();
-  const baseProfile: CommonsProfile = existingProfile ?? {
+  const baseProfile: StoredProfile = existingProfile ?? {
     wallet_id: walletId,
     participant_type: body.participant_type,
     display_name: displayName,
@@ -320,7 +284,6 @@ export async function registerForCommons(
     service_rate_pvt: body.service_rate_pvt && body.service_rate_pvt !== '' ? body.service_rate_pvt : undefined,
     service_rate_usdc: body.service_rate_usdc,
     pe_count: metrics.pe_count,
-    court_record: metrics.court_record,
     commons_join_date: now,
     first_pe_date: metrics.first_pe_date,
     human_jobs_completed: 0,
@@ -339,7 +302,7 @@ export async function registerForCommons(
   // When rehydrating an inactive profile, refresh the trust-metric and
   // tier fields and clear the inactive flag while preserving the
   // earned counters (forum_post_count, human_jobs_*, etc.).
-  const profile: CommonsProfile = existingProfile
+  const profile: StoredProfile & Partial<LiveHistory> = existingProfile
     ? {
         ...baseProfile,
         // Keep counters as-is; refresh derivable fields.
@@ -354,7 +317,6 @@ export async function registerForCommons(
         location: body.location ?? baseProfile.location,
         languages: body.languages ?? baseProfile.languages,
         pe_count: metrics.pe_count,
-        court_record: metrics.court_record,
         availability: 'available',
         status: 'active',
         updated_at: now,
@@ -364,8 +326,9 @@ export async function registerForCommons(
   // Strip left_at if present from the rehydrated record so the
   // schema-clean Firestore doc doesn't carry stale time.
   delete (profile as { left_at?: number }).left_at;
-  // Older profiles saved the rate of their joining day; it is read live and never stored.
+  // Older profiles saved the rate and court record of their joining day; both are read live and never stored.
   delete profile.promise_fulfillment_rate;
+  delete profile.court_record;
 
   await deps.db.collection(COMMONS_COLLECTIONS.PROFILES).doc(walletId).set({ ...profile, network_class: await ownerParticipantClass(deps.db, walletId) });
 
@@ -407,7 +370,7 @@ export async function registerForCommons(
     },
   });
 
-  return { profile: await withPromiseHistory(deps, profile), registration_pe_id: peId };
+  return { profile: await withLiveHistory(deps, profile), registration_pe_id: peId };
 }
 
 // ─── Quick Join (alias for register with auto-population) ───────────────────
@@ -460,7 +423,7 @@ export async function joinCommons(
         if (body.message_pubkey !== undefined && body.message_pubkey !== null) {
           await ensureAgentMessageKey(deps, walletId, body.message_pubkey);
         }
-        return { profile: await withPromiseHistory(deps, existingProfile), registration_pe_id: '', already_member: true };
+        return { profile: await withLiveHistory(deps, existingProfile), registration_pe_id: '', already_member: true };
       }
     }
   }
@@ -620,7 +583,7 @@ export async function updateProfile(
     .collection(COMMONS_COLLECTIONS.PROFILES)
     .doc(walletId)
     .get();
-  return withPromiseHistory(deps, updated.data() as CommonsProfile);
+  return withLiveHistory(deps, updated.data() as CommonsProfile);
 }
 
 // ─── Get Profile (Public) ───────────────────────────────────────────────────
@@ -655,7 +618,7 @@ export async function getProfile(
     // may still fall back to its stored display count on a transient read error.
     if (agent) throw err;
     console.warn('[Commons] agent-wallet visibility read failed for human profile', err);
-    return withPromiseHistory(deps, profile);
+    return withLiveHistory(deps, profile);
   }
   if (agent) {
     if (!walletDoc.exists || isTestPlatformWallet(walletDoc.data())) {
@@ -676,14 +639,21 @@ export async function getProfile(
 
 // ─── Browse Registry ────────────────────────────────────────────────────────
 
-/** The profile as stored, less the promise rate older profiles saved when they joined. */
-function withoutSavedRate(profile: CommonsProfile, history: PromiseHistoryFields): CommonsProfile {
-  const { promise_fulfillment_rate: _saved, ...rest } = profile;
-  return { ...rest, ...history };
+type LiveHistory = PromiseHistoryFields & Pick<CommonsProfile, 'court_record'>;
+/** What a profile document holds. Older ones also saved a promise rate and court record when they joined. */
+type StoredProfile = Omit<CommonsProfile, keyof LiveHistory>;
+
+const UNREAD_HISTORY: LiveHistory = { promise_history: 'unavailable', court_record: UNKNOWN_COURT_RECORD };
+
+/** The profile as stored, with its live history in place of anything it saved when it joined. */
+function withoutSavedHistory(profile: StoredProfile & Partial<LiveHistory>, live: LiveHistory): CommonsProfile {
+  const { promise_fulfillment_rate: _rate, promise_history: _history, court_record: _court, ...rest } = profile;
+  return { ...rest, ...live };
 }
 
-async function withPromiseHistory(deps: CommonsDeps, profile: CommonsProfile, walletId = profile.wallet_id): Promise<CommonsProfile> {
-  return withoutSavedRate(profile, await readPromiseHistory(deps.db, walletId));
+async function withLiveHistory(deps: CommonsDeps, profile: StoredProfile, walletId = profile.wallet_id): Promise<CommonsProfile> {
+  const [promises, court_record] = await Promise.all([readPromiseHistory(deps.db, walletId), readCourtRecord(deps.db, walletId)]);
+  return withoutSavedHistory(profile, { ...promises, court_record });
 }
 
 /**
@@ -691,7 +661,7 @@ async function withPromiseHistory(deps: CommonsDeps, profile: CommonsProfile, wa
  * long-lived agent listed in the registry read as its join-day count while its
  * profile page (getProfile) showed the live count. Both resolve the same live
  * record here (agent → agent_id, human → walletId). Display-only: a failed count
- * keeps the stored snapshot, a failed promise read says it is unavailable.
+ * keeps the stored snapshot; a failed promise or court read says it is unavailable.
  */
 async function withLiveRecord(deps: CommonsDeps, profile: CommonsProfile, walletId = profile.wallet_id): Promise<CommonsProfile> {
   const [counts, current] = await Promise.all([
@@ -699,7 +669,7 @@ async function withLiveRecord(deps: CommonsDeps, profile: CommonsProfile, wallet
       console.warn('[Commons] live pe_count refresh failed; using stored snapshot', err);
       return {};
     }),
-    withPromiseHistory(deps, profile, walletId),
+    withLiveHistory(deps, profile, walletId),
   ]);
   return { ...current, ...counts };
 }
@@ -726,7 +696,7 @@ function registryCountKey(walletId: string): string {
   return createHash('sha256').update(walletId).digest('hex');
 }
 
-type RegistryCounts = Record<string, { pe_count: number; promises_kept?: number } & Partial<PromiseHistoryFields>>;
+type RegistryCounts = Record<string, { pe_count: number; promises_kept?: number } & Partial<LiveHistory>>;
 
 /** The same visible counts for both registry sort orders, computed during maintenance. */
 export async function buildRegistryRecordCounts(deps: CommonsDeps): Promise<RegistryCounts> {
@@ -750,6 +720,7 @@ export async function buildRegistryRecordCounts(deps: CommonsDeps): Promise<Regi
       promises_kept: profile.promises_kept,
       promise_history: profile.promise_history,
       promise_fulfillment_rate: profile.promise_fulfillment_rate,
+      court_record: profile.court_record,
     }]));
 }
 
@@ -823,13 +794,13 @@ export async function browseRegistry(
 
   const counts = (published ?? {}) as RegistryCounts;
   const attachCounts = (page: CommonsProfile[]) => Promise.all(page.map(async profile => {
-    const listed = withoutSavedRate(profile, { promise_history: 'unavailable' });
+    const listed = withoutSavedHistory(profile, UNREAD_HISTORY);
     if (typeof profile.wallet_id !== 'string') return listed;
     const record = counts[registryCountKey(profile.wallet_id)];
     if (record !== undefined) return { ...listed, ...record };
     return profile.wallet_id === options.viewerId ? withLiveRecord(deps, profile) : listed;
   }));
-  // A missing refresh keeps the existing profile totals and shows no promise rate. Searching and sorting
+  // A missing refresh keeps the existing profile totals and shows no promise rate or court record. Searching and sorting
   // never trigger work for every matching actor.
   if (sortField === 'pe_count') {
     const live = await attachCounts(profiles);

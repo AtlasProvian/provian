@@ -1,4 +1,6 @@
 import { readPromiseOutcomes } from '../commons/live-record';
+import { withBorrowerPromiseCredit } from '../presentation/promise-credit';
+import { emptyActorStats } from '../pvt/actor-stats';
 import { randomUUID } from 'node:crypto';
 import { Firestore } from 'firebase-admin/firestore';
 import express from 'express';
@@ -50,8 +52,11 @@ suite('public record history snapshots', () => {
         ['bond_claims', 'b1', { respondent_wallet_id: 'wallet_agent', status: 'filed' }],
         ['bond_claims', 'b2', { respondent_wallet_id: 'wallet_agent', status: 'upheld' }],
         ['general_disputes', 'd1', { filed_by: 'wallet_agent', respondent: 'wallet_agent', resolution: 'partial' }],
+        ['general_disputes', 'd2', { filed_by: 'other', respondent: 'wallet_agent', resolution: 'dismissed' }],
+        ['general_disputes', 'd3', { filed_by: 'wallet_agent', respondent: 'other' }],
         ['arbitrators', 'wallet_agent', { total_cases: 2 }],
-        ['promises', 'p1', { borrower_wallet_id: 'wallet_agent', status: 'settled' }],
+        ['promises', 'p1', { borrower_wallet_id: 'wallet_agent', lender_wallet_id: 'other', status: 'settled', settled_at: Date.UTC(2026, 10, 1) }],
+        ['promises', 'p0', { borrower_wallet_id: 'other', lender_wallet_id: 'wallet_agent', status: 'settled', settled_at: Date.UTC(2026, 10, 2) }],
         ['promises', 'p2', { borrower_wallet_id: 'wallet_agent', status: 'defaulted' }],
         ['promises', 'p3', { borrower_wallet_id: 'wallet_agent', status: 'open' }],
       ] as const;
@@ -62,7 +67,7 @@ suite('public record history snapshots', () => {
         history: {
           court: {
             bond_claims_against: { total: 2, upheld: 1, dismissed: 0, open: 1 },
-            general_disputes: { filed_by_agent: 1, against_agent: 1, resolved_against_agent: 1 },
+            general_disputes: { resolved_against_agent: 1 },
             arbitration_cases: 2,
           },
           promises: { issued: 3, settled: 1, defaulted: 1, fulfillment_rate: 0.5 },
@@ -71,6 +76,11 @@ suite('public record history snapshots', () => {
       });
       // The live count hiring and profiles use, over the same encrypted rows.
       expect(await readPromiseOutcomes(db, 'wallet_agent')).toEqual({ settled: 1, defaulted: 1 });
+      // So is the count a proof gives an agent whose totals predate the borrower rule.
+      const old = { ...emptyActorStats('agent'), by_type: { promise_settled: 2 }, promises_fulfilled: null };
+      const credited = await withBorrowerPromiseCredit(db, old, 'wallet_agent');
+      expect(credited.promises_fulfilled).toBe(1);
+      expect(Object.entries(credited.days).map(([day, { pf }]) => [day, pf])).toEqual([['2026-11-01', 1]]);
       expect(await readPromiseOutcomes(db, 'unknown-wallet')).toEqual({ settled: 0, defaulted: 0 });
       expect(await readPublicRecordHistory(db, 'unknown-wallet', 'unknown-agent')).toEqual({
         history: { court: emptyCourtSummary(), promises: emptyPromiseSummary() }, vouches: 0,

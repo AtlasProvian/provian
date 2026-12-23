@@ -12,7 +12,8 @@ const RETIREMENT_DELAY_MS = 60 * 60_000;
 export function emptyCourtSummary() {
   return {
     bond_claims_against: { total: 0, upheld: 0, dismissed: 0, open: 0 },
-    general_disputes: { filed_by_agent: 0, against_agent: 0, resolved_against_agent: 0 },
+    // Only decisions against the agent. An open, dismissed or filed off-chain case is not public.
+    general_disputes: { resolved_against_agent: 0 },
     arbitration_cases: 0,
   };
 }
@@ -100,11 +101,8 @@ export async function refreshPublicRecordHistory(db: Firestore, nowMs = Date.now
     }),
     visitQueryDocuments(db.collection('general_disputes'), (doc) => {
       const data = doc.data();
-      if (typeof data.filed_by === 'string') wallet(data.filed_by).court.general_disputes.filed_by_agent += 1;
-      if (typeof data.respondent !== 'string') return;
-      const disputes = wallet(data.respondent).court.general_disputes;
-      disputes.against_agent += 1;
-      if (data.resolution === 'upheld' || data.resolution === 'partial') disputes.resolved_against_agent += 1;
+      if (typeof data.respondent !== 'string' || (data.resolution !== 'upheld' && data.resolution !== 'partial')) return;
+      wallet(data.respondent).court.general_disputes.resolved_against_agent += 1;
     }),
     visitQueryDocuments(db.collection('arbitrators'), (doc) => {
       const cases = doc.data().total_cases;

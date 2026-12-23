@@ -1,3 +1,7 @@
+## 2.0.2
+
+The predicate guide explains a false answer to a minimum promise rate beside zero defaults: the presenter has no promise history, not a low rate. Aligned with Agent SDK 1.30.1. Tools and wire formats are unchanged.
+
 ## 2.0.1
 
 A gate can confirm receipt without approving an action. An explicit refusal takes precedence over conflicting approval fields. A repeated response remains marked as a repeat.

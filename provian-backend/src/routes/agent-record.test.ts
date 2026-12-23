@@ -303,7 +303,7 @@ describe('GET /v1/agents/:identifier/record', () => {
     const app = buildApp(fake, cache);
     const url = `/v1/agents/${WALLET_ID}/record`;
     const { body } = await request(app).get(url).expect(200);
-    const key = `agent_record:v5:legacy:${WALLET_ID}`;
+    const key = `agent_record:v6:legacy:${WALLET_ID}`;
     await cache.set(key, { ...body, outcomes: { attempts: 11, successes: 7 },
       promises: { ...body.promises, by_lender: ['private'] } }, 60);
     expect((await request(app).get(url).expect(200)).body).toStrictEqual(body);
@@ -360,7 +360,7 @@ describe('GET /v1/agents/:identifier/record', () => {
     // Bond / court / promises / vouches
     expect(res.body.bond).toMatchObject({ bonded: true, healthy: true, amount_pvt: '750', autonomy_level: 2 });
     expect(res.body.court.bond_claims_against).toEqual({ total: 2, upheld: 0, dismissed: 1, open: 1 });
-    expect(res.body.court.general_disputes).toMatchObject({ against_agent: 1, resolved_against_agent: 1 });
+    expect(res.body.court.general_disputes).toStrictEqual({ resolved_against_agent: 1 });
     expect(res.body.court.arbitration_cases).toBe(5);
     expect(res.body.promises).toEqual({ issued: 3, settled: 2, defaulted: 1, fulfillment_rate: 0.667 });
     // The vouch signal is burn-vouches ONLY — 1 (the burn-vouch), NOT 2

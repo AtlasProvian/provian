@@ -4,7 +4,7 @@
  *
  * One in-memory cache per app session so a board of 50 jobs by 10 posters costs 10 reads.
  */
-import { getAgentProfile, readPublicAgentPromisesKept } from './CommonsService';
+import { getAgentProfile, readPublicAgentPromisesKept, type CommonsProfile } from './CommonsService';
 
 export interface PublicStanding {
   records: number;
@@ -48,7 +48,7 @@ export function toPublicHeader(profile: { display_name?: unknown; avatar_url?: u
 export function projectPublicStanding(profile: {
   pe_count?: number;
   promises_kept?: number;
-  court_record?: { slashing_events?: number };
+  court_record?: { slashing_events?: number | null };
 }): PublicStanding | undefined {
   const validCount = (value: unknown): value is number =>
     typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -59,6 +59,27 @@ export function projectPublicStanding(profile: {
     promisesKept: validCount(profile.promises_kept) ? profile.promises_kept : null,
     penalties: validCount(penalties) ? penalties : null,
   };
+}
+
+export interface CourtRecordItem {
+  label: 'arbitrations' | 'wins' | 'losses' | 'slashes';
+  count: number;
+}
+
+/**
+ * The counts the profile's dispute card shows. `null` is not known: it is left out, never shown as
+ * zero. With nothing above zero there is no card.
+ */
+export function courtRecordItems(record: CommonsProfile['court_record'] | undefined): CourtRecordItem[] {
+  if (!record) return [];
+  const items: Array<{ label: CourtRecordItem['label']; count: number | null }> = [
+    { label: 'arbitrations', count: record.cases_as_arbitrator },
+    { label: 'wins', count: record.wins },
+    { label: 'losses', count: record.losses },
+    { label: 'slashes', count: record.slashing_events },
+  ];
+  const known = items.filter((item): item is CourtRecordItem => item.count !== null);
+  return known.some(item => item.count > 0) ? known : [];
 }
 
 export function getPublicHeader(walletId: string): Promise<PublicHeader | null> {
