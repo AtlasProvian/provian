@@ -949,7 +949,9 @@ export function createCommonsRouter(deps: CommonsRouterDeps): Router {
 
   router.get('/forum/post/:postId', async (req, res) => {
     try {
-      const result = await getPost(deps, req.params.postId, { callerWalletId: await optionalCallerWalletId(req) });
+      const cursor = req.query.cursor;
+      if (cursor !== undefined && typeof cursor !== 'string') throw new ValidationError('Invalid cursor');
+      const result = await getPost(deps, req.params.postId, { callerWalletId: await optionalCallerWalletId(req), cursor });
       res.json(result);
     } catch (error) {
       handleError(res, error);

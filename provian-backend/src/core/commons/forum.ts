@@ -20,6 +20,7 @@
  */
 
 import { createHash, randomBytes } from 'crypto';
+import { compareFirestoreDocumentIds, isValidFirestoreDocumentId } from '../../firestore-document-id';
 import { v4 as uuidv4 } from 'uuid';
 import { generatePE } from '../agent-bank/pe-utils';
 import { generatePEOnce } from '../agent-bank/pe-once';
@@ -535,14 +536,82 @@ async function challengesForPost(deps: CommonsDeps, postId: string): Promise<Com
   return snap.docs.map((d) => d.data() as CommonsChallenge);
 }
 
+type ThreadPosition = { at: number; id: string };
+
+function threadPosition(value: string | undefined, postId: string): { until: number; after?: ThreadPosition } {
+  if (value === undefined) return { until: Date.now() };
+  try {
+    if (value.length > 8192 || !/^[a-zA-Z0-9_-]+$/.test(value)) throw new Error();
+    const row: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+    if (!Array.isArray(row) || row.length !== 4) throw new Error();
+    const [post, until, at, id] = row;
+    if (post !== postId || !Number.isSafeInteger(at) || !Number.isSafeInteger(until)
+      || at < 0 || at > until || !isValidFirestoreDocumentId(id)) throw new Error();
+    return { until, after: { at, id } };
+  } catch {
+    throw new ValidationError('Invalid cursor');
+  }
+}
+
+/** Older direct replies lack root_post_id. Merge both indexes before cutting a page so
+ * neither can skip the other's rows, even when creation timestamps coincide. */
+async function readThreadPage(
+  deps: CommonsDeps, postId: string, rootId: string, cursor: string | undefined,
+  shows: (post: CommonsForumPost) => boolean,
+): Promise<{ comments: CommonsForumPost[]; replies: CommonsForumPost[]; next: string | null }> {
+  const { FieldPath } = await import('firebase-admin/firestore');
+  const { until, after } = threadPosition(cursor, postId);
+  const limit = MAX_TREE_COMMENTS + 1;
+  const treeQuery = () => deps.db.collection(COMMONS_COLLECTIONS.FORUM_POSTS)
+    .where('root_post_id', '==', rootId).where('created_at', '<=', until)
+    .orderBy('created_at', 'asc').orderBy(FieldPath.documentId(), 'asc');
+  const directQuery = (target: string) => deps.db.collection(COMMONS_COLLECTIONS.FORUM_POSTS)
+    .where('parent_post_id', '==', target).where('created_at', '<=', until)
+    .orderBy('created_at', 'asc').orderBy(FieldPath.documentId(), 'asc');
+  async function read(query: FirebaseFirestore.Query, start?: ThreadPosition, count = limit) {
+    if (start) query = query.startAfter(start.at, start.id);
+    const result = await query.limit(count).get();
+    return result.docs.map(doc => ({ ...(doc.data() as CommonsForumPost), post_id: doc.id }));
+  }
+  const comments: CommonsForumPost[] = [];
+  let replies: CommonsForumPost[] = [];
+  let start = after;
+  for (let scan = 0; scan < FORUM_FEED_LIMITS.maxBatches; scan++) {
+    const [tree, direct] = await Promise.all([
+      read(treeQuery(), start), read(directQuery(rootId), start),
+    ]);
+    if (scan === 0 && !after) {
+      // This field is the original, bounded direct-child preview. Only comments is paged.
+      const preview = rootId === postId ? direct.slice(0, 100) : await read(directQuery(postId), undefined, 100);
+      replies = preview.filter(shows);
+    }
+    const unique = new Map([...tree, ...direct].map(row => [row.post_id, row]));
+    const rows = [...unique.values()].sort((a, b) => a.created_at - b.created_at
+      || compareFirestoreDocumentIds(a.post_id, b.post_id)).slice(0, limit);
+    comments.push(...rows.filter(shows));
+    if (comments.length > MAX_TREE_COMMENTS) break;
+    if (rows.length < limit) return { comments, replies, next: null };
+    const last = rows[rows.length - 1];
+    start = { at: last.created_at, id: last.post_id };
+  }
+  // Only a visible row may leave the server as a continuation. Never claim completion
+  // if the bounded scan was unable to get past a long run of hidden records.
+  if (!comments.length) throw new Error('Unable to complete thread scan');
+  comments.length = Math.min(MAX_TREE_COMMENTS, comments.length);
+  const last = comments[comments.length - 1];
+  const next = Buffer.from(JSON.stringify([postId, until, last.created_at, last.post_id])).toString('base64url');
+  return { comments, replies, next };
+}
+
 export async function getPost(
   deps: CommonsDeps,
   postId: string,
-  opts: { callerWalletId?: string | null } = {},
+  opts: { callerWalletId?: string | null; cursor?: string } = {},
 ): Promise<{
   post: CommonsForumPost;
   replies: CommonsForumPost[];
   comments: CommonsForumPost[];
+  next_cursor: string | null;
   root: CommonsForumPost | null;
   challenges: PublicChallengeOutcome[];
   challenge_outcomes: ChallengeOutcomeCounts;
@@ -559,42 +628,7 @@ export async function getPost(
   const shows = visibleTo(await loadHiddenAccounts(deps.db), opts.callerWalletId);
   if (!shows(post)) throw new NotFoundError('Post not found');
 
-  // Direct replies (kept for backward compatibility).
-  const repliesSnap = await deps.db
-    .collection(COMMONS_COLLECTIONS.FORUM_POSTS)
-    .where('parent_post_id', '==', postId)
-    .orderBy('created_at', 'asc')
-    .limit(100)
-    .get();
-  const rawReplies = repliesSnap.docs.map(d => d.data() as CommonsForumPost).filter(shows);
-
-  // the whole tree — every descendant of the tree root, oldest first.
   const rootId = await treeRootIdOf(deps, post);
-  const commentsSnap = await deps.db
-    .collection(COMMONS_COLLECTIONS.FORUM_POSTS)
-    .where('root_post_id', '==', rootId)
-    .orderBy('created_at', 'asc')
-    .limit(MAX_TREE_COMMENTS)
-    .get();
-  let rawComments = commentsSnap.docs.map(d => d.data() as CommonsForumPost).filter(shows);
-  // Legacy rows (pre-backfill replies carry no root_post_id) are the root's DIRECT replies (the
-  // pre- app only ever replied one level deep). Always merge them in, so an old thread that has
-  // since gained one new-style reply never hides its older replies.
-  const rootDirect = rootId === postId
-    ? rawReplies
-    : (await deps.db
-      .collection(COMMONS_COLLECTIONS.FORUM_POSTS)
-      .where('parent_post_id', '==', rootId)
-      .orderBy('created_at', 'asc')
-      .limit(MAX_TREE_COMMENTS)
-      .get()).docs.map(d => d.data() as CommonsForumPost).filter(shows);
-  const legacy = rootDirect.filter((r) => typeof r.root_post_id !== 'string' || r.root_post_id.length === 0);
-  if (legacy.length > 0) {
-    const seen = new Set(rawComments.map((c) => c.post_id));
-    rawComments = [...rawComments, ...legacy.filter((r) => !seen.has(r.post_id))]
-      .sort((a, b) => (Number(a.created_at) || 0) - (Number(b.created_at) || 0))
-      .slice(0, MAX_TREE_COMMENTS);
-  }
   let rawRoot: CommonsForumPost | null = null;
   if (rootId !== postId) {
     const rootDoc = await deps.db.collection(COMMONS_COLLECTIONS.FORUM_POSTS).doc(rootId).get();
@@ -602,6 +636,7 @@ export async function getPost(
     if (rawRoot && !shows(rawRoot)) throw new NotFoundError('Post not found');
   }
 
+  const { comments: rawComments, replies: rawReplies, next } = await readThreadPage(deps, postId, rootId, opts.cursor, shows);
   // One name join + one vote join over every post the response carries.
   const all = [post, ...rawReplies, ...rawComments, ...(rawRoot ? [rawRoot] : [])];
   const decorated = await withMyVotes(deps, await withAuthorNames(deps, all), opts.callerWalletId ?? null);
@@ -635,13 +670,14 @@ export async function getPost(
     post: { ...namedPost, is_flagged: isFlagged },
     replies,
     comments,
+    next_cursor: next,
     root,
     challenges: settled.map(toPublicChallenge),
     challenge_outcomes: counts,
   };
 }
 
-/** Cap on the comments a post detail returns (the whole tree, oldest first). */
+/** Page size for a thread, oldest first. */
 export const MAX_TREE_COMMENTS = 500;
 
 /** The top-level post a post's tree hangs from (walks legacy rows with no `root_post_id`). */

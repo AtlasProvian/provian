@@ -451,3 +451,34 @@ describe('a hidden account sees its own posts; nobody else does', () => {
     expect(general?.post_count).toBe(10);
   });
 });
+
+describe('paged thread detail', () => {
+  it('keeps the 501st nested reply reachable across ties and legacy rows, without leaking hidden rows', async () => {
+    const db = createFakeFirestore();
+    const deps = makeDeps(db);
+    const seed = { channel: 'general', score: 1, ageH: 1 };
+    put(db, { ...seed, id: 'root', ageH: 2 });
+    const ids = Array.from({ length: 501 }, (_, i) => 'item_' + String(i).padStart(3, '0'));
+    for (const [i, id] of ids.entries()) {
+      put(db, { ...seed, id, parent: i === 500 ? ids[499] : 'root', root: i % 3 ? 'root' : undefined });
+    }
+    const key = COMMONS_COLLECTIONS.FORUM_POSTS + '/hidden';
+    put(db, { ...seed, id: 'hidden', parent: 'root', root: 'root' });
+    db.store.set(key, { ...db.store.get(key), public_visibility: 'hidden_prelaunch_test' });
+    const first = await getPost(deps, 'root');
+    expect(first.comments.map(p => p.post_id)).toEqual(ids.slice(0, 500));
+    expect(first.next_cursor).toBeTruthy();
+    expect(first.replies.map(p => p.post_id)).toEqual(ids.slice(0, 99)); // Hidden row occupies a preview slot.
+    const cursor = first.next_cursor!;
+    expect(Buffer.from(cursor, 'base64url').toString()).not.toContain('hidden');
+    put(db, { ...seed, id: 'later', parent: 'root', root: 'root', ageH: -1 });
+    const last = await getPost(deps, 'root', { cursor });
+    expect(last.comments.map(p => [p.post_id, p.parent_post_id])).toEqual([[ids[500], ids[499]]]);
+    expect(last.next_cursor).toBeNull();
+    await expect(getPost(deps, ids[1], { cursor })).rejects.toThrow('Invalid cursor');
+    db.store.delete(COMMONS_COLLECTIONS.FORUM_POSTS + '/' + ids[500]);
+    const exact = await getPost(deps, 'root');
+    expect(exact.comments).toHaveLength(500);
+    expect(exact.next_cursor).toBeNull();
+  });
+});

@@ -92,6 +92,11 @@ describe('GET /forum/posts', () => {
     const body = r.body as { post: { my_vote: unknown }; comments: unknown[]; root: unknown; replies: unknown[] };
     expect(body.post.my_vote).toBe('upvote');
     expect(body.comments).toEqual([]);
+    expect(r.body).toHaveProperty('next_cursor', null);
+    for (const cursor of ['bad!', '']) {
+      const bad = await call(router, 'get', '/forum/post/:postId', { params: { postId: 'p1' }, query: { cursor } });
+      expect(bad.status).toBe(400);
+    }
     expect(body.root).toBeNull();
     expect(body.replies).toEqual([]);
   });

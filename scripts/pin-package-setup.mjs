@@ -22,7 +22,15 @@ const candidates = git.split('\0').filter(file =>
   && file !== 'scripts/pin-package-setup.mjs'
 );
 
-function updated(text) {
+// Mobile setup ships separately. Keep its exact install commands locked during
+// the Commons library release. Subsequent SDK releases use the normal pins.
+function setupVersions(file) {
+  return file.startsWith('src/') && versions['agent-sdk'] === '1.29.0'
+    ? { ...versions, 'agent-sdk': '1.28.1' }
+    : versions;
+}
+
+function updated(text, versions = setupVersions('')) {
   // Shell examples and command strings, JSON/JS argument vectors, and explicitly
   // versioned package names published outside a command (for IDE config templates).
   return text
@@ -36,6 +44,16 @@ function updated(text) {
 }
 
 function selfTest() {
+  const mobile = setupVersions('src/core/agents/agentShellCommands.ts');
+  const expected = versions['agent-sdk'] === '1.29.0' ? '1.28.1' : versions['agent-sdk'];
+  for (const pin of ['latest', '0.0.1', versions['agent-sdk']]) {
+    const command = `npx @provian/agent-sdk@${pin} onboard`;
+    if (updated(command, mobile) !== `npx @provian/agent-sdk@${expected} onboard` ||
+        updated(command, setupVersions('provian-website/src/app/agents/page.tsx')) !==
+          `npx @provian/agent-sdk@${versions['agent-sdk']} onboard`) {
+      throw new Error('Incorrect mobile or website setup version');
+    }
+  }
   for (const [name, version] of Object.entries(versions)) {
     const spec = `@provian/${name}`;
     const input = [
@@ -89,7 +107,7 @@ for (const [file, constant, name] of versionFields) {
 for (const file of candidates) {
   const full = path.join(root, file);
   const text = readFileSync(full, 'utf8');
-  const next = updated(text);
+  const next = updated(text, setupVersions(file));
   if (text === next) continue;
   if (write) writeFileSync(full, next);
   drift.push(file);

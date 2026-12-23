@@ -74,7 +74,7 @@ describe('Firestore composite-index drift — Commons queries vs firestore.index
     // forum feed / tree / inbox queries are in the evaluated set.
     expect(described).toContain('commons_forum_posts [parent_post_id ==, hot_score DESC, __name__ ASC]');
     expect(described).toContain('commons_forum_posts [parent_post_id ==, channel ==, score DESC, __name__ ASC]');
-    expect(described).toContain('commons_forum_posts [root_post_id ==, created_at ASC]');
+    expect(described).toContain('commons_forum_posts [root_post_id ==, created_at ASC, __name__ ASC]');
     expect(described).toContain('commons_forum_posts [parent_author_wallet_id ==, created_at DESC, __name__ ASC]');
   });
 
@@ -111,8 +111,10 @@ describe('Firestore composite-index drift — Commons queries vs firestore.index
       const dropFields = (fields: string) => findMissingIndexes(shapes, without((ix) => ix.collectionGroup === 'commons_forum_posts' && fieldsOf(ix) === fields)).map(describeShape);
       expect(dropFields('parent_post_id:ASCENDING,hot_score:DESCENDING,__name__:ASCENDING')
         .some((m) => m.startsWith('commons_forum_posts [parent_post_id ==, hot_score DESC, __name__ ASC]'))).toBe(true);
+      expect(dropFields('parent_post_id:ASCENDING,created_at:ASCENDING')
+        .some((m) => m.startsWith('commons_forum_posts [parent_post_id ==, created_at ASC, __name__ ASC]'))).toBe(true);
       expect(dropFields('root_post_id:ASCENDING,created_at:ASCENDING')
-        .some((m) => m.startsWith('commons_forum_posts [root_post_id ==, created_at ASC]'))).toBe(true);
+        .some((m) => m.startsWith('commons_forum_posts [root_post_id ==, created_at ASC, __name__ ASC]'))).toBe(true);
       expect(dropFields('parent_author_wallet_id:ASCENDING,created_at:DESCENDING,__name__:ASCENDING')
         .some((m) => m.startsWith('commons_forum_posts [parent_author_wallet_id ==, created_at DESC, __name__ ASC]'))).toBe(true);
     });

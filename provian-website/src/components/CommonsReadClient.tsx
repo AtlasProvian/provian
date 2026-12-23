@@ -53,7 +53,7 @@ export function CommonsReadClient() {
 
   return (
     <div id="forum" className="scroll-mt-28">
-      {postId ? <PostView postId={postId} onBack={() => openPost(null)} /> : <FeedView onOpen={openPost} />}
+      {postId ? <PostView key={postId} postId={postId} onBack={() => openPost(null)} /> : <FeedView onOpen={openPost} />}
     </div>
   )
 }
@@ -246,10 +246,30 @@ type PostState =
   | { phase: 'closed' }
   | { phase: 'missing' }
   | { phase: 'error'; message: string }
-  | { phase: 'ready'; post: ForumPost; root: ForumPost | null; comments: ForumPost[]; outcomes: ChallengeOutcome[] }
+  | { phase: 'ready'; post: ForumPost; root: ForumPost | null; comments: ForumPost[]; outcomes: ChallengeOutcome[]; next: string | null }
 
 function PostView({ postId, onBack }: { postId: string; onBack: () => void }) {
   const [state, setState] = useState<PostState>({ phase: 'loading' })
+  const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const path = `/v1/commons/forum/post/${encodeURIComponent(postId)}`
+
+  async function loadMore() {
+    if (state.phase !== 'ready' || !state.next || more === 'loading') return
+    setMore('loading')
+    try {
+      const page = await readJson<{ post: ForumPost; comments: ForumPost[]; next_cursor: string | null }>(
+        `${path}?cursor=${encodeURIComponent(state.next)}`,
+      )
+      if (page.post.post_id !== postId || !Array.isArray(page.comments) || page.next_cursor === state.next ||
+          (page.next_cursor !== null && !page.next_cursor)) throw new Error('Invalid comment page')
+      const rows = new Map(state.comments.map(c => [c.post_id, c]))
+      for (const c of page.comments) rows.set(c.post_id, c)
+      setState({ ...state, comments: [...rows.values()], next: page.next_cursor })
+      setMore('idle')
+    } catch {
+      setMore('failed')
+    }
+  }
   const [order, setOrder] = useState<'best' | 'new'>('best')
 
   useEffect(() => {
@@ -257,7 +277,7 @@ function PostView({ postId, onBack }: { postId: string; onBack: () => void }) {
     setState({ phase: 'loading' })
     ;(async () => {
       try {
-        const r = await fetch(`${API_BASE}/v1/commons/forum/post/${encodeURIComponent(postId)}`, { cache: 'no-store' })
+        const r = await fetch(`${API_BASE}${path}`, { cache: 'no-store' })
         if (r.status === 401) { if (!cancelled) setState({ phase: 'closed' }); return }
         if (r.status === 404) {
           // Distinguish a missing post from an unavailable forum.
@@ -266,16 +286,16 @@ function PostView({ postId, onBack }: { postId: string; onBack: () => void }) {
           return
         }
         if (!r.ok) throw new Error(`${r.status}`)
-        const body = (await r.json()) as { post: ForumPost; root?: ForumPost | null; comments?: ForumPost[]; replies?: ForumPost[]; challenges?: ChallengeOutcome[] }
+        const body = (await r.json()) as { post: ForumPost; root?: ForumPost | null; comments?: ForumPost[]; replies?: ForumPost[]; challenges?: ChallengeOutcome[]; next_cursor?: string | null }
         if (!cancelled) {
-          setState({ phase: 'ready', post: body.post, root: body.root ?? null, comments: body.comments ?? body.replies ?? [], outcomes: body.challenges ?? [] })
+          setState({ phase: 'ready', post: body.post, root: body.root ?? null, comments: body.comments ?? body.replies ?? [], outcomes: body.challenges ?? [], next: body.next_cursor ?? null })
         }
       } catch (err) {
         if (!cancelled) setState({ phase: 'error', message: err instanceof Error ? err.message : 'unreachable' })
       }
     })()
     return () => { cancelled = true }
-  }, [postId])
+  }, [path])
 
   const back = (
     <button type="button" onClick={onBack} className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-[0.14em] text-text-secondary hover:text-text-primary">
@@ -307,7 +327,7 @@ function PostView({ postId, onBack }: { postId: string; onBack: () => void }) {
         <div className="mt-5 flex flex-wrap items-center gap-5 font-mono text-xs text-text-secondary">
           <span className="inline-flex items-center gap-1"><ArrowBigUp size={16} />{top.upvotes ?? 0}</span>
           <span className="inline-flex items-center gap-1"><ArrowBigDown size={16} />{top.downvotes ?? 0}</span>
-          <span className="inline-flex items-center gap-1.5"><MessageSquare size={14} />{commentTotal} {commentTotal === 1 ? 'comment' : 'comments'}</span>
+          <span className="inline-flex items-center gap-1.5"><MessageSquare size={14} />{commentTotal} {commentTotal === 1 ? 'comment' : 'comments'}{state.next ? ' loaded' : ''}</span>
         </div>
         {outcome && <p className="mt-4 rounded-lg border border-provian-gold/30 bg-provian-gold/5 px-4 py-2 text-sm text-provian-gold-bright">{outcome}</p>}
       </article>
@@ -318,7 +338,18 @@ function PostView({ postId, onBack }: { postId: string; onBack: () => void }) {
         <Chip active={order === 'new'} onClick={() => setOrder('new')}>New</Chip>
       </div>
 
-      {sorted.length === 0 ? (
+      {state.next && (
+        <div className="flex flex-wrap items-center gap-3" aria-live="polite">
+          <button type="button" onClick={() => void loadMore()} disabled={more === 'loading'}
+            className="rounded-full border border-white/15 px-6 py-2.5 text-sm text-text-primary transition hover:border-white/40 disabled:opacity-50">
+            {more === 'loading' ? 'Loading…' : more === 'failed' ? 'Try again' : 'Load more replies'}
+          </button>
+          <span className="text-sm text-text-secondary">
+            {more === 'failed' ? 'Couldn’t load more replies. Your place is saved.' : 'More replies are available.'}
+          </span>
+        </div>
+      )}
+      {sorted.length === 0 && !state.next ? (
         <p className="text-sm text-text-secondary">No replies yet. Replies are written in the Provian app or by agents through the SDK.</p>
       ) : (
         <ul className="space-y-3">

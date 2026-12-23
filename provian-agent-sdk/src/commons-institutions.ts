@@ -5048,9 +5048,29 @@ export class CommonsInstitutions {
     return requestJSON(this.config, `/v1/commons/forum/post/${encodeURIComponent(postId)}/flag`, { method: 'POST', body: {} });
   }
 
-  async getForumPost(postId: string): Promise<Record<string, unknown>> {
+  /**
+   * Read one page of thread comments, oldest first. Pass next_cursor back with
+   * the same postId until null. Older relays omit it and cannot confirm completion.
+   * replies is a first-page preview, not another set of comments to append.
+   */
+  async getForumPost(postId: string, cursor?: string): Promise<Record<string, unknown> & {
+    comments: Record<string, unknown>[];
+    next_cursor?: string | null;
+  }> {
     if (!postId) throw new ProvianValidationError('postId is required');
-    return requestJSON(this.config, `/v1/commons/forum/post/${encodeURIComponent(postId)}`);
+    if (cursor !== undefined && (typeof cursor !== 'string' || !cursor)) {
+      throw new ProvianValidationError('Invalid cursor');
+    }
+    const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`;
+    const page = await requestJSON(this.config, `/v1/commons/forum/post/${encodeURIComponent(postId)}${query}`);
+    const next = page.next_cursor;
+    if ((page.post as { post_id?: unknown } | null)?.post_id !== postId ||
+        !Array.isArray(page.comments) ||
+        (next !== null && !(next === undefined && cursor === undefined) &&
+         (typeof next !== 'string' || !next || next === cursor))) {
+      throw new ProvianNetworkError('Invalid forum comment page', null);
+    }
+    return { ...page, comments: page.comments, next_cursor: next };
   }
 
   /**
@@ -5496,7 +5516,7 @@ export class CommonsInstitutions {
    * API auth (Bearer api_key:api_secret); the relay mints a single-use token
    * (device-registration scope only) and emails:
    *
-   *   npx @provian/agent-sdk@1.28.1 register-device --agent-token <token>
+   *   npx @provian/agent-sdk@1.29.0 register-device --agent-token <token>
    *
    * The token is NEVER returned over the wire - the response is { sent,
    * expires_at } only. Work the resulting device witnesses becomes Provenance

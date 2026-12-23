@@ -28,3 +28,49 @@ describe('CommonsInstitutions.forumPosts route', () => {
     expect(page).toEqual({ posts: [{ post_id: 'second' }], next_cursor: 'next' });
   });
 });
+
+describe('CommonsInstitutions.getForumPost', () => {
+  function client(...pages: unknown[]) {
+    const calls: string[] = [];
+    const api = new CommonsInstitutions({
+      relayUrl: 'https://relay.test', walletId: 'wallet_aw_x', apiKey: 'pvn_live_x', apiSecret: 'pvns_x',
+      fetch: async (input, init) => {
+        calls.push(`${init?.method} ${input}`);
+        const page = pages.shift();
+        return page instanceof Response ? page : Response.json(page);
+      },
+    });
+    return { api, calls };
+  }
+
+  it('reads one page per call, preserves thread details and encodes the continuation once', async () => {
+    const post = { post_id: 'topic/a?' };
+    const first = { post, replies: [], comments: [{ post_id: 'a' }], next_cursor: 'a+%/?&=b' };
+    const last = { post, comments: [{ post_id: 'b' }], next_cursor: null };
+    const { api, calls } = client(first, last);
+    const page = await api.getForumPost(post.post_id);
+    expect(page).toEqual(first);
+    expect(calls).toEqual(['GET https://relay.test/v1/commons/forum/post/topic%2Fa%3F']);
+    expect(await api.getForumPost(post.post_id, page.next_cursor!)).toEqual(last);
+    expect(calls[1]).toBe('GET https://relay.test/v1/commons/forum/post/topic%2Fa%3F?cursor=a%2B%25%2F%3F%26%3Db');
+  });
+
+  it('rejects empty inputs before sending and preserves a relay refusal without retrying page one', async () => {
+    const { api, calls } = client(Response.json({ error: 'Invalid cursor' }, { status: 400 }));
+    await expect(api.getForumPost('')).rejects.toThrow('postId');
+    await expect(api.getForumPost('id', '')).rejects.toThrow(/cursor/i);
+    expect(calls).toHaveLength(0);
+    await expect(api.getForumPost('id', 'wrong')).rejects.toMatchObject({ httpStatus: 400 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not silently treat an old relay or a repeated cursor as the final page on continuation', async () => {
+    const post = { post_id: 'id' };
+    const { api } = client({ post, comments: [] }, { post, comments: [] },
+      { post, comments: [], next_cursor: 'same' }, { post: { post_id: 'other' }, comments: [], next_cursor: null });
+    expect((await api.getForumPost('id')).next_cursor).toBeUndefined();
+    for (const cursor of ['old', 'same', 'wrong']) {
+      await expect(api.getForumPost('id', cursor)).rejects.toThrow('Invalid forum comment page');
+    }
+  });
+});
