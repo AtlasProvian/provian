@@ -25,8 +25,8 @@ import { createMemorySeenStore } from './challenge';
 import { actLeafOf, actRecordOf, batchLeafOf, merkleProofOf } from './meter-wire';
 import { anchoredStore, ANCHORED_ACTOR_ID, ANCHORED_DEVICE_ID } from './meter/anchored-store.test-support';
 
-/** every verify here uses its own seen-store (acceptOnce is on by default, and these
- * fixtures share one BURN_ID), so no test observes another's accepted presentation. */
+/** Each test isolates its seen-store because the fixtures share one BURN_ID.
+ * Retries within a test can deliberately share the same store. */
 const fresh = () => ({ seenStore: createMemorySeenStore() });
 import type { Presentation, PresentationJwk } from './presentation-verify';
 
@@ -387,6 +387,21 @@ describe('reputation verify (JWKS) — reachable + RED controls', () => {
     const r = await verifyPresentationToken(presentation, { expectedAudience: AUD, expectedChallenge: challenge, jwks, nowSeconds: NOW + 10, requireOnchain: false, ...fresh() });
     expect(r.valid).toBe(true);
     if (r.valid) expect(r.tier).toBe('reputation');
+  });
+
+  it('leaves a rejected presentation unclaimed and accepts exactly one concurrent retry', async () => {
+    const { presentation, challenge, jwks, badJwks } = buildReputationPresentation();
+    const opts = { expectedAudience: AUD, expectedChallenge: challenge, jwks, nowSeconds: NOW + 10, ...fresh() };
+    const compact = compactPresentationToken(Buffer.from(JSON.stringify(presentation)).toString('base64url'));
+    expect(await verifyPresentationToken(compact, { ...opts, jwks: badJwks }))
+      .toEqual({ valid: false, reason: 'reputation_jws_bad_signature' });
+    const retries = await Promise.all([
+      verifyPresentationToken(compact, opts),
+      verifyPresentationToken(presentation, opts),
+    ]);
+    expect(retries.filter(r => r.valid)).toHaveLength(1);
+    expect(retries.filter(r => !r.valid)).toEqual([{ valid: false, reason: 'replayed' }]);
+    expect(await verifyPresentationToken(compact, opts)).toEqual({ valid: false, reason: 'replayed' });
   });
 
   it('the compact token (no duplicate payload) decodes to the same payload and verifies; RED: an altered JWS payload does not', async () => {

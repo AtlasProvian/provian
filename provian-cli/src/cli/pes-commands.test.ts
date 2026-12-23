@@ -96,6 +96,11 @@ describe('provian pes export / pes verify (PE export, the same SDK functions as 
       fs.writeFileSync(file, built.text);
       const ok = await cmdPes(['verify', file], { offline: true }, { openPeStore: () => { throw new Error('verify needs no store'); } });
       expect(ok).toMatchObject({ status: 'ok', verdict: 'offline_ok', incomplete: [], counts: { pe: { total: 2 }, batch: { total: 1 } } });
+      expect(ok).toMatchObject({ coverage: {
+        mode: 'offline', scope: expect.stringContaining('cannot establish completeness'),
+        devices: [{ records: 2, first_index: 0, last_index: 1, base_confirmed: 0, pending: 2,
+          summary: expect.stringContaining('2 pending') }],
+      } });
       fs.writeFileSync(file, built.text.replace('pe_cli_1', 'pe_cli_X'));
       expect(await cmdPes(['verify', file], { offline: true })).toMatchObject({ status: 'error', verdict: 'failed' });
       expect(await cmdPes(['verify'], {})).toMatchObject({ status: 'error' });

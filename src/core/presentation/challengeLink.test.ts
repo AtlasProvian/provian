@@ -203,6 +203,42 @@ describe('the web app delivery as the relay reports it', () => {
             .toEqual({ delivered: true, status: 204, decision: 'received', reasons: [], repeat: false });
     });
 
+    it('keeps prior decisions distinct even when the relay omits or contradicts the repeat flag', () => {
+        const allow = { delivered: true, decision: 'allow' };
+        expect(readRelayDelivery(true, 200, { ...allow, status: 200 })).toMatchObject({ decision: 'allow', repeat: false });
+        expect(readRelayDelivery(true, 200, { ...allow, status: 409 })).toMatchObject({ decision: 'allow', repeat: true });
+        expect(readRelayDelivery(true, 200, { ...allow, status: 409, repeat: false })).toMatchObject({ decision: 'allow', repeat: true });
+        expect(readRelayDelivery(true, 200, { delivered: true, answer: { allowed: true }, repeat: true }))
+            .toMatchObject({ decision: 'allow', repeat: true });
+    });
+
+    it('does not promote a conflicting relay summary over the gate refusal or missing decision', () => {
+        const allow = { delivered: true, decision: 'allow' };
+        expect(readRelayDelivery(true, 200, { ...allow, status: 403 })).toMatchObject({ decision: 'block' });
+        expect(readRelayDelivery(true, 200, { ...allow, status: 204 })).toMatchObject({ decision: 'received' });
+        expect(readRelayDelivery(true, 200, { ...allow, status: 200, answer: { decision: 'block', allowed: true } }))
+            .toMatchObject({ decision: 'block' });
+        expect(readRelayDelivery(true, 200, { delivered: true, decision: 'received', answer: { decision: 'allow' } }))
+            .toMatchObject({ decision: 'received' });
+    });
+
+    it('preserves a failed gate status even when the relay reports delivery', () => {
+        for (const summary of [{ decision: 'allow' }, { answer: { decision: 'allow' } }]) {
+            expect(readRelayDelivery(true, 200, { delivered: true, status: 503, ...summary }))
+                .toEqual({ delivered: false, status: 503, error: 'http_503' });
+        }
+    });
+
+    it('checks both relay fields even alongside an affirmative original answer', () => {
+        const raw = { delivered: true, answer: { decision: 'allow' } };
+        for (const fields of [{ allowed: false }, { decision: 'allow', allowed: false }]) {
+            expect(readRelayDelivery(true, 200, { ...raw, ...fields })).toMatchObject({ decision: 'block' });
+        }
+        expect(readRelayDelivery(true, 200, { ...raw, decision: 'unknown' })).toMatchObject({ decision: 'received' });
+        expect(readRelayDelivery(true, 200, { ...raw, status: '403' })).toMatchObject({ delivered: false });
+        expect(readRelayDelivery(true, 200, { ...raw, decision: 'allow', allowed: true })).toMatchObject({ decision: 'allow' });
+    });
+
     it('bounds the reasons the relay passes on', () => {
         const out = readRelayDelivery(true, 200, { delivered: true, decision: 'block', reasons: ['a'.repeat(900), ...Array(10).fill('r'), 7] });
         expect(out.delivered && out.reasons.length).toBe(6);

@@ -346,16 +346,19 @@ export function readRelayDelivery(httpOk: boolean, httpStatus: number, raw: unkn
         const error = typeof body.error === 'string' && /^[a-z0-9_]{1,64}$/.test(body.error) ? body.error : `http_${httpStatus}`;
         return status === undefined ? { delivered: false, error } : { delivered: false, error, status };
     }
-    if (isDecision(body.decision)) {
-        const reasons = Array.isArray(body.reasons)
-            ? body.reasons.filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
-                .map((r) => r.trim().slice(0, RETURN_ANSWER_REASON_MAX_CHARS)).slice(0, RETURN_ANSWER_MAX_REASONS)
-            : [];
-        return { delivered: true, status: status ?? 200, decision: body.decision, reasons, repeat: body.repeat === true };
-    }
-    const answerText = body.answer === undefined || body.answer === null ? '' : JSON.stringify(body.answer);
-    const read = readReturnAnswer(status ?? 200, answerText);
-    return read.delivered
-        ? { delivered: true, status: read.status, decision: read.decision, reasons: read.reasons, repeat: read.repeat }
-        : { delivered: true, status: status ?? 200, decision: 'received', reasons: [], repeat: false };
+    // An older relay can omit the status or summary. An invalid status supplied
+    // alongside a decision must never silently become a successful response.
+    if (body.status !== undefined && status === undefined) return { delivered: false, error: 'invalid_gate_status' };
+    const summary = readReturnAnswer(status ?? 200, JSON.stringify({ decision: body.decision, allowed: body.allowed }));
+    if (!summary.delivered) return summary;
+    const original = body.answer == null ? summary : readReturnAnswer(summary.status, JSON.stringify(body.answer));
+    if (!original.delivered) return original;
+    const hasSummary = body.decision !== undefined || body.allowed !== undefined;
+    const decision = original.decision === 'block' || summary.decision === 'block' ? 'block'
+        : hasSummary && summary.decision !== 'allow' ? 'received' : original.decision;
+    const reasons = isDecision(body.decision) && Array.isArray(body.reasons)
+        ? body.reasons.filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+            .map((r) => r.trim().slice(0, RETURN_ANSWER_REASON_MAX_CHARS)).slice(0, RETURN_ANSWER_MAX_REASONS)
+        : original.reasons;
+    return { delivered: true, status: original.status, decision, reasons, repeat: original.repeat || body.repeat === true };
 }

@@ -118,6 +118,26 @@ describe("the gate's answer at the return address", () => {
       .toMatchObject({ delivered: true, repeat: false });
   });
 
+  it('distinguishes attempts, receipt, refusal, a fresh allow and the prior decision on redelivery', async () => {
+    const deliver = (status: number, body: string | null) =>
+      deliverPresentation(env, 'same-token', { fetchFn: answering(status, body), resolveHost: publicIp });
+    const results = [
+      await deliver(503, '{"decision":"allow"}'),
+      await deliver(204, null),
+      await deliver(200, '{"decision":"allow","allowed":false}'),
+      await deliver(200, '{"decision":"allow"}'),
+      await deliver(409, '{"already_decided":true,"decision":"allow"}'),
+    ];
+    expect(results).toMatchObject([
+      { delivered: false, error: 'http_503' },
+      { delivered: true, decision: 'received', repeat: false },
+      { delivered: true, decision: 'block', repeat: false },
+      { delivered: true, decision: 'allow', repeat: false },
+      { delivered: true, decision: 'allow', repeat: true },
+    ]);
+    expect(results.filter(r => r.delivered && r.decision === 'allow' && !r.repeat)).toHaveLength(1);
+  });
+
   it('a redirect is refused, not followed', async () => {
     expect(await deliverPresentation(env, 't', { fetchFn: answering(302, null, { location: 'https://elsewhere.example/' }), resolveHost: publicIp }))
       .toMatchObject({ delivered: false, error: 'redirect_refused' });

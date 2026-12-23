@@ -14,8 +14,25 @@ describe('the gate wire', () => {
     expect(allow).toMatchObject({ delivered: true, decision: 'allow', reasons: ['ok'], repeat: false });
     // RED control: a 204 and a 200 with no decision are received, not allow.
     expect(readReturnAnswer(204, '')).toMatchObject({ delivered: true, decision: 'received', reasons: [] });
+    for (const status of [204, 205]) {
+      expect(readReturnAnswer(status, '{"decision":"allow"}')).toMatchObject({ delivered: true, decision: 'received' });
+    }
     expect(readReturnAnswer(200, '{"ok":true}')).toMatchObject({ delivered: true, decision: 'received' });
     expect(readReturnAnswer(200, 'thanks')).toMatchObject({ delivered: true, decision: 'received' });
+  });
+
+  it.each([200, 409])('requires consistent evidence of allow on a %i', (status) => {
+    const read = (body: object) => readReturnAnswer(status, JSON.stringify(body));
+    const delivery = { delivered: true, repeat: status === 409 };
+    for (const body of [{ allowed: true }, { decision: 'allow' }, { decision: 'allow', allowed: true }]) {
+      expect(read(body)).toMatchObject({ ...delivery, decision: 'allow' });
+    }
+    for (const body of [{ decision: 'block', allowed: true }, { decision: 'allow', allowed: false }]) {
+      expect(read(body)).toMatchObject({ ...delivery, decision: 'block', body });
+    }
+    for (const body of [{ decision: 'pending', allowed: true }, { decision: 'allow', allowed: 'false' }]) {
+      expect(read(body)).toMatchObject({ ...delivery, decision: 'received', body });
+    }
   });
 
   it('reads any 403 as a refusal: JSON, plain text or empty', () => {

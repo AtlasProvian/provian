@@ -28,6 +28,7 @@ import {
   verifyExportOffline,
   type EthCall,
   type ExportAnchorCheck,
+  type ExportBodyLine,
   type ExportOfflineReport,
   type ExportVerdict,
 } from '../pe-export-wire';
@@ -45,6 +46,8 @@ export interface VerifyPeExportOptions {
 
 export interface PeExportVerification {
   readonly verdict: ExportVerdict;
+  /** Null when parsing failed. Describes evidence in this file, independently of its verdict. */
+  readonly coverage: ReturnType<typeof describeCoverage> | null;
   readonly file: string;
   readonly parse_error: { readonly error: string; readonly line: number | null } | null;
   readonly header: {
@@ -67,6 +70,81 @@ export interface PeExportVerification {
   readonly anchors: readonly (ExportAnchorCheck | (ExportOfflineReport['anchors'][number] & { readonly ok: null; readonly reason: 'not_checked_offline' }))[];
   readonly rpc: { readonly url: string | null; readonly contacted_hosts: readonly string[] };
   readonly reasons: readonly string[];
+}
+
+function deviceCoverage(device_id: string, listed: boolean) {
+  return {
+    device_id, listed, records: 0,
+    first_index: null as number | null, last_index: null as number | null,
+    earliest_ms: null as number | null, latest_ms: null as number | null,
+    base_confirmed: 0, offline_only: 0, unconfirmed: 0, pending: 0, pending_with_proof_issue: 0, failed: 0,
+    gaps: [] as { from: number; before: number }[],
+  };
+}
+
+/** Both CLIs print this result. Keep ranges and proof counts next to the verdict.
+ * A day root can cover many devices, batches and received copies. Count individual
+ * PE lines only after all checks, including duplicate and chain-link checks. */
+function describeCoverage(
+  body: readonly ExportBodyLine[], listed: ReadonlySet<string>, report: ExportOfflineReport,
+  anchors: PeExportVerification['anchors'], offline: boolean, declaredOmissions: number,
+) {
+  const devices = new Map<string, ReturnType<typeof deviceCoverage>>();
+  for (const id of listed) devices.set(id, deviceCoverage(id, true));
+  const failed = new Set(report.failures.map(f => f.line));
+  const confirmed = new Map(anchors.filter(a => a.ok === true).map(a => [a.anchor_batch_id, a.merkle_root]));
+  body.forEach((row, i) => {
+    if (row.type !== 'pe') return;
+    let d = devices.get(row.device_id);
+    if (!d) {
+      d = deviceCoverage(row.device_id, false);
+      devices.set(row.device_id, d);
+    }
+    d.records++;
+    if (failed.has(i + 2)) { // Header is line 1.
+      d.failed++;
+      return;
+    }
+    const index = row.index;
+    if (Number.isSafeInteger(index) && index >= 0) {
+      d.first_index = Math.min(d.first_index ?? index, index);
+      d.last_index = Math.max(d.last_index ?? index, index);
+    }
+    const ms = row.pe.timestamp;
+    if (Number.isSafeInteger(ms) && Number.isFinite(new Date(ms).getTime())) {
+      d.earliest_ms = Math.min(d.earliest_ms ?? ms, ms);
+      d.latest_ms = Math.max(d.latest_ms ?? ms, ms);
+    }
+    const anchor = row.inclusion?.anchor;
+    if (row.status !== 'anchored') {
+      d.pending++;
+      if (row.status !== 'not_batched_yet' && row.status !== 'not_anchored_yet') d.pending_with_proof_issue++;
+    } else if (offline) d.offline_only++;
+    else if (anchor && confirmed.get(anchor.anchor_batch_id.toLowerCase()) === anchor.merkle_root.toLowerCase()) d.base_confirmed++;
+    else d.unconfirmed++;
+  });
+  for (const gap of report.gaps) {
+    devices.get(gap.device_id)?.gaps.push({ from: gap.from, before: gap.before });
+  }
+  const mode: 'offline' | 'base_rpc' | 'no_roots' = offline ? 'offline' : anchors.length ? 'base_rpc' : 'no_roots';
+  return {
+    scope: 'Device PE lines only. Ranges include pending records and exclude failed lines. '
+      + 'Base confirmation means the inclusion proof matches a root read through the selected RPC. '
+      + 'This file cannot establish completeness across devices or actions.',
+    mode,
+    declared_omissions: declaredOmissions,
+    devices: Array.from(devices.values(), d => {
+      const indices = d.first_index === null ? 'no index range' : `indices ${d.first_index}–${d.last_index}`;
+      const time = d.earliest_ms === null || d.latest_ms === null ? 'no time range'
+        : `${new Date(d.earliest_ms).toISOString()} to ${new Date(d.latest_ms).toISOString()}`;
+      const issues = d.pending_with_proof_issue ? ` (${d.pending_with_proof_issue} with proof issues)` : '';
+      const gaps = d.gaps.length === 1 ? '1 known gap' : `${d.gaps.length} known gaps`;
+      const summary = `${d.records} supplied, ${indices}, ${time}. ${gaps}. `
+        + `${d.base_confirmed} confirmed on Base, ${d.offline_only} offline only, ${d.unconfirmed} unconfirmed, `
+        + `${d.pending} pending${issues}, ${d.failed} failed.`;
+      return { summary, ...d };
+    }),
+  };
 }
 
 /** A minimal JSON-RPC `eth_call` against `rpcUrl` (latest block), recording every host contacted. */
@@ -99,7 +177,7 @@ export async function verifyPeExportText(text: string, file: string, options: Ve
   const parsed = parseExport(text);
   if (!parsed.ok) {
     return {
-      verdict: 'failed', file, parse_error: { error: parsed.error, line: parsed.line ?? null }, header: null, counts: null,
+      verdict: 'failed', coverage: null, file, parse_error: { error: parsed.error, line: parsed.line ?? null }, header: null, counts: null,
       failures: [], gaps_in_listed_devices: [], gaps_archive_only: [], pending: [], incomplete: [], missing: [], anchors: [],
       rpc: { url: rpcUrl, contacted_hosts: [] }, reasons: [`file_refused: ${parsed.error}${parsed.line !== undefined ? ` at line ${parsed.line}` : ''}`],
     };
@@ -140,6 +218,7 @@ export async function verifyPeExportText(text: string, file: string, options: Ve
   });
   return {
     verdict,
+    coverage: describeCoverage(parsed.body, listed, report, anchors, rpcUrl === null, incomplete.length),
     file,
     parse_error: null,
     header: {

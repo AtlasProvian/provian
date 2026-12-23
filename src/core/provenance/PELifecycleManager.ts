@@ -37,6 +37,7 @@ import {
     classifyPETier,
 } from './lifecycleTypes';
 import PECloudSync from './PECloudSync';
+import { activityWriteMutex } from './activityWriteMutex';
 
 // Storage keys
 const STORAGE_KEYS = {
@@ -736,35 +737,63 @@ class PELifecycleManager {
      * Recovery never depends on the relay holding PEs: the former fallback that rebuilt history from
      * the relay's PE summaries is gone with the relay's PE storage.
      */
-    async restorePEsAfterRecovery(biometricAction?: BiometricAction): Promise<{ restoredCount: number; source: 'cloud' | 'none' }> {
+    async restorePEsAfterRecovery(biometricAction?: BiometricAction): Promise<{ restoredCount: number; source: 'cloud' | 'none'; incomplete?: true }> {
+        let incomplete = false;
         console.log('[PELifecycleManager] Restoring pre-meter activity archives...');
         const allPEs: ProvenanceEnvelope[] = [];
         try {
             await PECloudSync.initialize();
-            const cloudIndex = await PECloudSync.getCloudArchiveIndex();
+            const cloudIndex = await PECloudSync.getCloudArchiveIndex({ strictRead: true });
             if (cloudIndex && cloudIndex.archives.length > 0) {
                 for (const entry of cloudIndex.archives) {
                     try {
-                        allPEs.push(...await PECloudSync.fetchPEsByMonth(entry.monthKey, biometricAction));
-                    } catch (err) {
-                        console.warn(`[PELifecycleManager] Failed to fetch archive ${entry.monthKey}:`, err);
+                        const month = await PECloudSync.fetchPEsByMonth(entry.monthKey, biometricAction);
+                        if (month.length < entry.peCount) incomplete = true;
+                        allPEs.push(...month);
+                    } catch {
+                        incomplete = true;
+                        console.warn('[PELifecycleManager] Could not restore an activity archive');
                     }
                 }
             }
-        } catch (err) {
-            console.warn('[PELifecycleManager] Pre-meter archive restoration failed:', err);
+        } catch {
+            incomplete = true;
+            console.warn('[PELifecycleManager] Could not read the activity archive index');
         }
-        if (allPEs.length === 0) return { restoredCount: 0, source: 'none' };
+        const warning = incomplete ? { incomplete: true as const } : {};
+        if (allPEs.length === 0) return { restoredCount: 0, source: 'none', ...warning };
         const restoredCount = await this.restoreEnvelopes(allPEs, biometricAction);
-        return { restoredCount, source: 'cloud' };
+        return { restoredCount, source: 'cloud', ...warning };
     }
 
     /**
      * Put restored activity records back where the app's screens read them: recent ones in the hot
      * tier, older ones in the local month archives. Idempotent by envelope_id. Nothing is reduced
-     * to a hash. Sets the chain head to the restored tip so new records link after it.
+     * to a hash. A restore may extend a local chain, but must never rewind it.
      */
     async restoreEnvelopes(envelopes: readonly ProvenanceEnvelope[], biometricAction?: BiometricAction): Promise<number> {
+        return activityWriteMutex.runExclusive(() => this.mergeActivity(envelopes, biometricAction));
+    }
+
+    // A timestamp alone cannot establish succession. A retry can only advance a
+    // known head along an unambiguous chain of links back to that exact head.
+    private async restoredTip(current: string | null, ordered: readonly ProvenanceEnvelope[]): Promise<string> {
+        if (!current || current === GENESIS_PREV_HASH) return this.hashEnvelope(ordered[ordered.length - 1]);
+        const children = new Map<string, ProvenanceEnvelope | null>();
+        for (const pe of ordered) {
+            children.set(pe.prev_envelope_hash, children.has(pe.prev_envelope_hash) ? null : pe);
+        }
+        let tip = current;
+        while (children.has(tip)) {
+            const next = children.get(tip);
+            if (!next) break;
+            children.delete(tip);
+            tip = await this.hashEnvelope(next);
+        }
+        return tip;
+    }
+
+    private async mergeActivity(envelopes: readonly ProvenanceEnvelope[], biometricAction?: BiometricAction): Promise<number> {
         const seen = new Set<string>();
         const allPEs = [...envelopes]
             .filter((pe) => pe && typeof pe.envelope_id === 'string')
@@ -778,6 +807,10 @@ class PELifecycleManager {
 
         const now = Date.now();
         const storage = await this.loadTieredStorage();
+        const previous = await getItemHmac<string>(STORAGE_KEYS.chainHead);
+        const local = storage.hotPEs[storage.hotPEs.length - 1];
+        const current = previous || (local ? await this.hashEnvelope(local) : storage.warmBoundaryHash);
+        const tip = await this.restoredTip(current, allPEs);
         const existingIds = new Set(storage.hotPEs.map(p => p.envelope_id));
         const hotPEs: ProvenanceEnvelope[] = [];
         const warmPEs: ProvenanceEnvelope[] = [];
@@ -789,22 +822,15 @@ class PELifecycleManager {
 
         storage.hotPEs = [...storage.hotPEs, ...hotPEs].sort((a, b) => a.timestamp - b.timestamp);
         if (warmPEs.length > 0) {
-            storage.warmBoundaryHash = await this.hashEnvelope(warmPEs[warmPEs.length - 1]);
+            // File the month before publishing a boundary that depends on it.
+            await PECloudSync.syncPEsToCloud(warmPEs, biometricAction);
+            storage.warmBoundaryHash = await this.restoredTip(storage.warmBoundaryHash, warmPEs);
         }
         storage.migrationComplete = true;
         await setItemHmac(STORAGE_KEYS.tieredStorage, storage);
         await AsyncStorage.setItem(STORAGE_KEYS.migrationComplete, 'true');
 
-        if (warmPEs.length > 0) {
-            try {
-                await PECloudSync.syncPEsToCloud(warmPEs, biometricAction);
-            } catch (err) {
-                console.warn('[PELifecycleManager] Failed to write restored records to the local month archives:', err);
-            }
-        }
-
-        const lastHash = await this.hashEnvelope(allPEs[allPEs.length - 1]);
-        await setItemHmac(STORAGE_KEYS.chainHead, lastHash);
+        if (tip !== previous) await setItemHmac(STORAGE_KEYS.chainHead, tip);
 
         const restored = hotPEs.length + warmPEs.length;
         console.log(`[PELifecycleManager] Restored ${restored} records (${hotPEs.length} hot, ${warmPEs.length} archived)`);

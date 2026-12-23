@@ -530,7 +530,8 @@ export class PeCloudBackup {
         const names = (await cloud.list()).filter((n) => n === PE_BACKUP_INDEX_NAME || /^pe_snapshot_[0-9a-f]{48}$/.test(n));
         let keyUnavailable = false;
         // Older transports may not list the legacy index (it used Keychain). Read it explicitly.
-        if (!names.includes(PE_BACKUP_INDEX_NAME)) names.unshift(PE_BACKUP_INDEX_NAME);
+        const legacyListed = names.includes(PE_BACKUP_INDEX_NAME);
+        if (!legacyListed) names.unshift(PE_BACKUP_INDEX_NAME);
         const saltKeys = new Map<string, Uint8Array | null>();
         const keyFor = async (salt: string): Promise<Uint8Array | null> => {
             if (!saltKeys.has(salt)) saltKeys.set(salt, await keys.forSalt(salt, options));
@@ -555,7 +556,12 @@ export class PeCloudBackup {
                 }
                 const raw = await cloud.read(name);
                 if (signal?.aborted) return { indexes, refused };
-                if (raw === null) continue;
+                if (raw === null) {
+                    // A listed commit that vanishes during download is different from
+                    // the optional legacy index never having existed.
+                    if (name !== PE_BACKUP_INDEX_NAME || legacyListed) refused.push(`${name}:missing`);
+                    continue;
+                }
                 const wire = parseIndexWire(raw, name);
                 const key = await keyFor(wire.kdf.salt);
                 if (key === null) { keyUnavailable = true; throw new Error('backup_key_unavailable'); }
@@ -664,7 +670,11 @@ export class PeCloudBackup {
                 await chain.importBatches(slot.batches);
                 await chain.importProofs(slot.proofs);
                 devices.push({ deviceId, pes: rows.size, imported });
-                for (const e of rows.values()) if (!isArchivedRow(e) && e.detail) envelopes.push(e.detail);
+                // A newer local archive decision also wins over an older cloud copy.
+                const archived = new Set((await chain.listArchived()).map(row => row.index));
+                for (const e of rows.values()) {
+                    if (!isArchivedRow(e) && e.detail && !archived.has(e.index)) envelopes.push(e.detail);
+                }
             } catch (err) {
                 if (!(err instanceof PeStoreCorruptError)) throw err;
                 refusedFiles.push(`chains/${dir}:${err.message}`);
@@ -689,7 +699,12 @@ export class PeCloudBackup {
             legacyCount += await store.addLegacy(envs, dir);
             envelopes.push(...envs);
         }
-        await this.setStatus({ state: 'ok', last_success_at_ms: latest.index.updated_at_ms || null, files_in_cloud: entries.length, error: null });
+        if (refusedFiles.length > 0) {
+            await this.setStatus({ state: 'failed', error: 'restore_incomplete' });
+        } else {
+            const previous = this.statusValue.last_success_at_ms ?? 0;
+            await this.setStatus({ state: 'ok', last_success_at_ms: Math.max(previous, latest.index.updated_at_ms) || null, files_in_cloud: entries.length, error: null });
+        }
         return { found: true, devices, received: receivedCount, legacy: legacyCount, refusedFiles, envelopes };
     }
 }

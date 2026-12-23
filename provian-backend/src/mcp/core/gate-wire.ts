@@ -13,7 +13,7 @@
  * THE GATE'S ANSWER. After the burn a presenter POSTs `{"token": "…"}` to the challenge's return
  * address. Every surface reads the reply with {@link readReturnAnswer}:
  *   - a 2xx carrying a JSON decision (`{"decision":"allow"|"block"}` or `{"allowed":true|false}`)
- *     is that decision; any other 2xx, a 204 included, is `received`: the gate has the token and
+ *     is that decision; other 2xx replies, including bodyless 204 and 205, are `received`: the gate has the token and
  *     said nothing about it, which is never shown as acceptance;
  *   - a 403 is a refusal, whatever its body: JSON, plain text or empty;
  *   - a 409 is the gate's earlier answer to the same token, its decision when it names one, else
@@ -120,9 +120,11 @@ function reasonsOf(body: unknown, text: string): string[] {
 function decisionOf(body: unknown): 'allow' | 'block' | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
   const o = body as Record<string, unknown>;
-  if (o.decision === 'allow' || o.allowed === true) return 'allow';
+  // An explicit refusal wins. If both fields are present, both must affirm an allow.
   if (o.decision === 'block' || o.allowed === false) return 'block';
-  return null;
+  if (o.decision !== undefined && o.decision !== 'allow') return null;
+  if (o.allowed !== undefined && o.allowed !== true) return null;
+  return o.decision === 'allow' || o.allowed === true ? 'allow' : null;
 }
 
 /**
@@ -135,7 +137,7 @@ export function readReturnAnswer(status: number, text: string | null): ReturnAns
   let body: unknown = null;
   if (text.length > 0) { try { body = JSON.parse(text) as unknown; } catch { body = null; } }
   const reasons = reasonsOf(body, text);
-  const decided = decisionOf(body);
+  const decided = status === 204 || status === 205 ? null : decisionOf(body);
   if (status >= 200 && status < 300) return { delivered: true, status, decision: decided ?? 'received', reasons, repeat: false, body };
   if (status === 403) return { delivered: true, status, decision: 'block', reasons, repeat: false, body };
   if (status === 409) return { delivered: true, status, decision: decided ?? 'received', reasons, repeat: true, body };

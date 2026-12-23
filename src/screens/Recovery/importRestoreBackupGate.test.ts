@@ -37,7 +37,7 @@ const PHRASE = Array(12).fill('abandon').join(' ');
 
 type Params = { restoredMnemonic?: string; restoredFrom?: 'passkey' | 'handoff' };
 
-async function restore(params: Params | undefined, opts: { cloudBackup?: boolean } = {}) {
+async function restore(params: Params | undefined, opts: { cloudBackup?: boolean; partial?: boolean } = {}) {
     const dispatched: unknown[] = [];
     const state: unknown[] = [];
     let cursor = 0;
@@ -59,6 +59,10 @@ async function restore(params: Params | undefined, opts: { cloudBackup?: boolean
         useEffect: (fn: () => unknown) => { if (!rendered) effects.push(fn); },
     };
     const hasCloudBackup = vi.fn(async () => opts.cloudBackup === true);
+    const history = vi.fn(async (mode: string) => ({
+        status: mode === 'skip' ? 'skipped' : 'restored', restoredCount: 0, source: 'none',
+    }));
+    if (opts.partial) history.mockResolvedValueOnce({ status: 'incomplete', restoredCount: 1, source: 'cloud' });
     const imports: Record<string, unknown> = {
         react,
         'react-native': {
@@ -91,7 +95,7 @@ async function restore(params: Params | undefined, opts: { cloudBackup?: boolean
         '../../core/recourse/human-break-recovery': { discoverHumanAccountForRestore: async () => null },
         '../../core/recourse/human-account': { installHumanAccountSelection: vi.fn(), installHumanHashAccountSelection: vi.fn() },
         '../../core/protocol/runtime': { ownerChainNetwork: () => 'base' },
-        '../../core/recovery/restoreActivityHistory': { restoreActivityHistory: async () => ({ status: 'restored', restoredCount: 0, source: 'none' }) },
+        '../../core/recovery/restoreActivityHistory': { restoreActivityHistory: history },
         '../../core/recovery/registerRecoveredWallet': { registerRecoveredHumanWallet: vi.fn(async () => undefined) },
         '../../core/chains/solana/solanaAddressProof': { ensureSolanaAddressProven: vi.fn() },
         '../../core/meter/outputSigningRuntime': { ensureAppOutputKeyRegistered: vi.fn() },
@@ -116,7 +120,7 @@ async function restore(params: Params | undefined, opts: { cloudBackup?: boolean
     const navigation = { navigate: vi.fn(), goBack: vi.fn(), dispatch: (a: unknown) => { dispatched.push(a); } };
     const render = () => { cursor = 0; const tree = mod.exports.default({ navigation, route: params ? { params } : undefined }); rendered = true; return tree; };
     render();
-    return { render, effects, dispatched, hasCloudBackup };
+    return { render, effects, dispatched, hasCloudBackup, history };
 }
 
 /** Run the screen's mount effects (the handed-in restore) and wait until it navigates. */
@@ -131,6 +135,26 @@ async function settle(screen: Awaited<ReturnType<typeof restore>>): Promise<stri
 beforeEach(() => store.clear());
 
 describe('where a restored wallet goes, by how its phrase arrived', () => {
+    it.each(['common.tryAgain', 'common.continue'])('offers %s on incomplete history and keeps the wallet backup requirement', async label => {
+        const screen = await restore({ restoredMnemonic: PHRASE, restoredFrom: 'handoff' }, { partial: true });
+        for (const effect of screen.effects.splice(0)) effect();
+        await vi.waitFor(() => expect(JSON.stringify(screen.render())).toContain('recovery.historyIncompleteBody'));
+        expect(screen.dispatched).toHaveLength(0);
+        type Element = { type: string; props: { onPress?: () => void }; children: unknown[] };
+        const find = (node: unknown): Element | undefined => {
+            if (!node || typeof node !== 'object' || !('children' in node)) return;
+            const el = node as Element;
+            if (el.type === 'Touchable' && JSON.stringify(el.children).includes(label)) return el;
+            return el.children.flat().map(find).find(Boolean);
+        };
+        const button = find(screen.render());
+        expect(button?.props.onPress).toBeTypeOf('function');
+        button!.props.onPress!();
+        expect(await settle(screen)).toBe('CloudBackupConfirm');
+        expect(screen.history.mock.calls.map(([mode]) => mode)).toEqual(['with_session', label === 'common.tryAgain' ? 'with_session' : 'skip']);
+        expect(await backupRequirement.pendingBackupRequirement()).toBe(ADDRESS);
+    });
+
     it('a wallet received by QR code goes to the required backup and stays owed; nothing records a phrase backup', async () => {
         const target = await settle(await restore({ restoredMnemonic: PHRASE, restoredFrom: 'handoff' }));
         expect(target).toBe('CloudBackupConfirm');

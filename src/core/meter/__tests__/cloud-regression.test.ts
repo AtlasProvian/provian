@@ -19,6 +19,47 @@ async function keeper(store: import('../phonePeStore').PhonePeStore, cloud: Memo
 }
 
 describe('backup recovery regressions', () => {
+  it('does not rehydrate archived activity or erase newer work when an old snapshot returns', async () => {
+    const { store } = await openStore(new MemoryMeterFiles(), 'phone_a');
+    const [first] = await recordPes(store, 1);
+    const cloud = new MemoryCloudFiles();
+    const backup = await keeper(store, cloud);
+    expect((await backup.backup()).ok).toBe(true);
+    await store.own().dropArchivedDay({ day: '2026-10-01', wallet: 'wallet_a',
+      pes: [{ index: 0, pe_id: first.pe_id, pe_hash: first.pe_hash }] });
+    const [next] = await recordPes(store, 1);
+    const report = await backup.restore();
+    expect(await store.own().head()).toMatchObject({ count: 2, last_pe_hash: next.pe_hash });
+    expect(await store.own().findArchived(first.pe_id)).not.toBeNull();
+    expect(report.envelopes).toEqual([]);
+  });
+
+  it('flags a listed but missing snapshot and clears the warning after a complete retry', async () => {
+    const { store } = await openStore(new MemoryMeterFiles(), 'phone_a');
+    const cloud = new MemoryCloudFiles();
+    const writer = await keeper(store, cloud);
+    await recordPes(store, 1);
+    expect((await writer.backup()).ok).toBe(true);
+    const previous = new Set(cloud.files.keys());
+    await recordPes(store, 1);
+    expect((await writer.backup()).ok).toBe(true);
+    const manifest = [...cloud.files.keys()].find(n => n.startsWith(PE_BACKUP_MANIFEST_PREFIX) && !previous.has(n))!;
+    expect(manifest).toBeDefined();
+    const read = cloud.read.bind(cloud);
+    cloud.read = async name => name === manifest ? null : read(name);
+    const target = await openStore(new MemoryMeterFiles(), 'replacement');
+    const reader = await keeper(target.store, cloud);
+    const first = await reader.restore();
+    expect(first.devices[0].pes).toBe(1);
+    expect(first.refusedFiles).toHaveLength(1);
+    expect(reader.status()).toMatchObject({state: 'failed', error: 'restore_incomplete', last_success_at_ms: null});
+    cloud.read = read;
+    const second = await reader.restore();
+    expect(second.refusedFiles).toEqual([]);
+    expect(second.devices[0]).toMatchObject({pes: 2, imported: 1});
+    expect(reader.status()).toMatchObject({state: 'ok', error: null});
+  });
+
   it('preserves the last committed backup if the next index write fails', async () => {
     const a = await openStore(new MemoryMeterFiles(), 'phone_a');
     await recordPes(a.store, 2);

@@ -88,6 +88,7 @@ const ImportRecoveryPhraseScreen = ({ navigation, route }: Props) => {
     // Retry / Skip panel after a declined biometric; 'restoring' shows a spinner
     // while an attempt is in flight. The wallet is already recovered before this
     // state is ever reached, so it never blocks wallet access.
+    const [historyIncomplete, setHistoryIncomplete] = useState(false);
     const [historyRestore, setHistoryRestore] = useState<'idle' | 'retry' | 'restoring'>('idle');
     const [recoveredAddress, setRecoveredAddress] = useState<string | null>(null);
     const inputRefs = useRef<(TextInput | null)[]>([]);
@@ -182,7 +183,8 @@ const ImportRecoveryPhraseScreen = ({ navigation, route }: Props) => {
         async (mode: 'with_session' | 'skip', evmAddress: string, biometricAction?: BiometricAction): Promise<void> => {
             setHistoryRestore('restoring');
             const outcome = await restoreActivityHistory(mode, undefined, biometricAction);
-            if (outcome.status === 'session_declined') {
+            setHistoryIncomplete(outcome.status === 'incomplete');
+            if (outcome.status === 'session_declined' || outcome.status === 'incomplete') {
                 setHistoryRestore('retry');
                 return;
             }
@@ -487,8 +489,8 @@ const ImportRecoveryPhraseScreen = ({ navigation, route }: Props) => {
                         <View style={styles.iconContainer}>
                             <Ionicons name="time-outline" size={40} color={COLORS.primary} />
                         </View>
-                        <Text style={styles.restoreRetryTitle}>{t('recovery.historyRestoreTitle')}</Text>
-                        <Text style={styles.subtitle}>{t('recovery.historyRestoreBody')}</Text>
+                        <Text style={styles.restoreRetryTitle}>{(historyIncomplete ? t('recovery.historyIncompleteTitle') : t('recovery.historyRestoreTitle'))}</Text>
+                        <Text style={styles.subtitle}>{(historyIncomplete ? t('recovery.historyIncompleteBody') : t('recovery.historyRestoreBody'))}</Text>
                         <ActionTouchable
                             style={[styles.restoreButton, historyRestore === 'restoring' && styles.restoreButtonDisabled]}
                             onPress={handleRetryHistory}
@@ -500,7 +502,7 @@ const ImportRecoveryPhraseScreen = ({ navigation, route }: Props) => {
                             ) : (
                                 <>
                                     <Ionicons name="finger-print" size={20} color={COLORS.onPrimary} />
-                                    <Text style={styles.restoreButtonText}>{t('recovery.historyRestoreRetry')}</Text>
+                                    <Text style={styles.restoreButtonText}>{(historyIncomplete ? t('common.tryAgain') : t('recovery.historyRestoreRetry'))}</Text>
                                 </>
                             )}
                         </ActionTouchable>
@@ -510,7 +512,7 @@ const ImportRecoveryPhraseScreen = ({ navigation, route }: Props) => {
                             disabled={historyRestore === 'restoring'}
                             activeOpacity={0.8}
                         >
-                            <Text style={styles.overwriteCancelButtonText}>{t('recovery.historyRestoreSkip')}</Text>
+                            <Text style={styles.overwriteCancelButtonText}>{(historyIncomplete ? t('common.continue') : t('recovery.historyRestoreSkip'))}</Text>
                         </ActionTouchable>
                     </View>
                 ) : overwriteState.kind === 'idle' && handedIn ? (

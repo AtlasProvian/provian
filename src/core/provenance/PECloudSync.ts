@@ -341,7 +341,7 @@ class PECloudSync {
     /**
      * Get cloud archive index.
      */
-    async getCloudArchiveIndex(): Promise<CloudArchiveIndex | null> {
+    async getCloudArchiveIndex(options: { strictRead?: boolean } = {}): Promise<CloudArchiveIndex | null> {
         const cached = await AsyncStorage.getItem(STORAGE_KEYS.indexCache);
         if (cached) {
             return JSON.parse(cached);
@@ -354,12 +354,14 @@ class PECloudSync {
             if (await hasCloudBackup()) {
                 const remote = await retrieveSynced(CLOUD_INDEX_KEY);
                 if (remote) {
+                    const index: CloudArchiveIndex = JSON.parse(remote);
                     await AsyncStorage.setItem(STORAGE_KEYS.indexCache, remote);
-                    return JSON.parse(remote);
+                    return index;
                 }
             }
-        } catch (err) {
-            console.warn('[PECloudSync] Cloud index pull failed:', err);
+        } catch {
+            if (options.strictRead) throw new Error('activity_index_unavailable');
+            console.warn('[PECloudSync] Cloud index pull failed');
         }
         return null;
     }

@@ -60,7 +60,7 @@ export function PeCustodyCard({ compact = false }: { compact?: boolean }): React
             case 'waiting_for_unlock':
                 return t('peCustody.backupWaitingUnlock');
             case 'failed':
-                return t('peCustody.backupFailed');
+                return status.backup.error === 'restore_incomplete' ? t('recovery.historyIncompleteBody') : t('peCustody.backupFailed');
             default:
                 return t('peCustody.backupNever');
         }
@@ -86,6 +86,7 @@ export function PeCustodyCard({ compact = false }: { compact?: boolean }): React
             const restored = report.devices.reduce((n, d) => n + d.imported, 0) + report.received + report.legacy;
             Alert.alert(
                 t('peCustody.title'),
+                report.refusedFiles.length > 0 ? t('recovery.historyIncompleteBody') :
                 report.found ? t('peCustody.restoreDone', { count: restored, cloud }) : t('peCustody.restoreNothing', { cloud }),
             );
         } catch {

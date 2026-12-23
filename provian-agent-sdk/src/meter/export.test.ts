@@ -37,6 +37,7 @@ import {
   getBatchCalldata,
   meterAnchorBatchIdOf,
   parseExport,
+  serializeExport,
   PE_EXPORT_PE_ANCHOR,
   verifyExportOffline,
   type ExportBodyLine,
@@ -48,7 +49,7 @@ import { createHttpMeterTransport } from './transport';
 import { FakeMeterRelay } from './capturing-store.test-support';
 import { canonicalJson } from '../meter-wire';
 import { deriveMessageKeyPair, sealThreadMessage } from '../thread-crypto';
-import { verifyPeExportFile } from './export-verify';
+import { verifyPeExportFile, verifyPeExportText } from './export-verify';
 import { FsPeStore, MemoryPeStore, type MeterAnchorProofWire, type ReceivedBatchProof, type StoredPeV2 } from './pe-store';
 import { keepReceivedProofs } from './received-proofs';
 import type { MeterAnswer } from './transport';
@@ -332,6 +333,16 @@ describe('PE export — one action exports everything the agent owns', () => {
     expect(v.verdict).toBe('incomplete');
     expect(v.missing).toEqual([expect.stringMatching(new RegExp(`^PEs recorded on ${DEV_B} since that machine's last Archive day — kept_on_that_machine:`))]);
     expect(v.failures).toEqual([]);
+    expect(v.coverage).toMatchObject({
+      mode: 'base_rpc', declared_omissions: 1,
+      devices: [
+        { device_id: DEV_A, listed: true, records: 6, first_index: 0, last_index: 5,
+          earliest_ms: 1_788_000_000_000, latest_ms: 1_788_000_005_000,
+          base_confirmed: 5, offline_only: 0, unconfirmed: 0, pending: 1, failed: 0, gaps: [] },
+        { device_id: DEV_B, listed: false, records: 2, first_index: 0, last_index: 1,
+          base_confirmed: 2, pending: 0, gaps: [] },
+      ],
+    });
     expect(v.anchors).toHaveLength(2);
     expect(v.anchors.every((a) => a.ok === true)).toBe(true);
     expect(v.rpc.contacted_hosts).toEqual(['base-rpc.example']);
@@ -341,6 +352,10 @@ describe('PE export — one action exports everything the agent owns', () => {
     // Offline: nothing contacted, the roots listed unchecked.
     const off = await verifyPeExportFile(out, { offline: true, fetchFn: (async () => { throw new Error('must not fetch'); }) as unknown as typeof fetch });
     expect(off.verdict).toBe('offline_incomplete');
+    expect(off.coverage?.devices).toMatchObject([
+      { base_confirmed: 0, offline_only: 5, pending: 1 },
+      { base_confirmed: 0, offline_only: 2, pending: 0 },
+    ]);
     expect(off.rpc.contacted_hosts).toEqual([]);
     expect(off.anchors.every((a) => a.ok === null)).toBe(true);
   });
@@ -357,7 +372,33 @@ describe('PE export — one action exports everything the agent owns', () => {
     expect(v.incomplete).toEqual([]);
     expect(v.missing).toEqual([]);
     expect(v.anchors.length).toBe(1);
+    expect(v.coverage?.devices[0]).toMatchObject({ base_confirmed: 5, pending: 1 });
+    expect(v.coverage?.scope).toContain('cannot establish completeness');
     expect((await verifyPeExportFile(out, { offline: true })).verdict).toBe('offline_ok');
+  });
+
+  it('counts only the PE lines that passed, even when a duplicate shares a confirmed root', async () => {
+    const f = await fixture();
+    const out = path.join(f.root, 'export.jsonl');
+    await exportPesToFile({ mailbox: DRAINED, stores: [f.store], owner: { wallet_id: OWNER, address: null }, archive: f.archive, batchProofs: f.batchProofs, out });
+    const parsed = parseExport(fs.readFileSync(out, 'utf8'));
+    if (!parsed.ok) throw new Error('parse');
+    const pes = parsed.body.filter((l) => l.type === 'pe');
+    const check = (rows: ExportBodyLine[]) => verifyPeExportText(serializeExport(parsed.header, rows, []), out,
+      { rpcUrl: 'https://base-rpc.example', fetchFn: rpc(f.roots).fetchFn });
+    const duplicate = await check([...pes, pes[0], pes[5]]);
+    expect(duplicate.verdict).toBe('failed');
+    expect(duplicate.coverage?.devices[0]).toMatchObject({ records: 8, base_confirmed: 5, pending: 1, failed: 2 });
+    // A valid prefix and an unlisted archive gap can both pass. Never infer the tail.
+    const prefix = await check([pes[1], pes[0], pes[7]]);
+    expect(prefix.verdict).toBe('ok');
+    expect(prefix.coverage?.devices).toMatchObject([
+      { records: 2, first_index: 0, last_index: 1, earliest_ms: 1_788_000_000_000, latest_ms: 1_788_000_001_000 },
+      { listed: false, records: 1, gaps: [{ from: 0, before: 1 }] },
+    ]);
+    const empty = await check([]);
+    expect(empty.coverage?.devices).toMatchObject([{ records: 0, first_index: null, earliest_ms: null, base_confirmed: 0 }]);
+    expect(empty.rpc.contacted_hosts).toEqual([]);
   });
 
   it('RED: an export whose end line names ANY missing item never verifies ok — online or offline', async () => {
@@ -407,11 +448,20 @@ describe('PE export — one action exports everything the agent owns', () => {
     const t = await verifyPeExportFile(tampered, { offline: true });
     expect(t.verdict).toBe('failed');
     expect(t.parse_error?.error).toBe('chain_mismatch');
+    expect(t.coverage).toBeNull();
     const wrongRoot = rpc(f.roots, '0x' + '33'.repeat(32));
     const w = await verifyPeExportFile(out, { rpcUrl: 'https://base-rpc.example', fetchFn: wrongRoot.fetchFn });
     expect(w.verdict).toBe('failed');
+    expect(w.coverage?.devices[0]).toMatchObject({ base_confirmed: 0, offline_only: 0, unconfirmed: 5, pending: 1 });
     expect(w.anchors.every((a) => a.ok === false && a.reason === 'onchain_root_differs')).toBe(true);
     expect(w.rpc.contacted_hosts).toEqual(['base-rpc.example']);
+    const firstDay = meterAnchorBatchIdOf(D1);
+    const mixed = await verifyPeExportFile(out, { rpcUrl: 'https://base-rpc.example', fetchFn: rpc({ [firstDay]: f.roots[firstDay] }).fetchFn });
+    expect(mixed.verdict).toBe('failed');
+    expect(mixed.coverage?.devices).toMatchObject([
+      { base_confirmed: 5, unconfirmed: 0, pending: 1 },
+      { base_confirmed: 0, unconfirmed: 2, pending: 0 },
+    ]);
     const absent = rpc({});
     expect((await verifyPeExportFile(out, { rpcUrl: 'https://base-rpc.example', fetchFn: absent.fetchFn })).verdict).toBe('failed');
   });
@@ -437,6 +487,9 @@ describe('PE export — one action exports everything the agent owns', () => {
     const result = await exportPesToFile({ mailbox: DRAINED, stores: [f.store], owner: { wallet_id: OWNER, address: null }, archive: f.archive, batchProofs: f.batchProofs, out: path.join(f.root, 'e.jsonl') });
     expect(result.incomplete.map((i) => i.what)).toContain(`pe ${DEV_A}#4`);
     expect(result.self_check.gaps_in_listed_devices).toEqual([{ device_id: DEV_A, from: 4, before: 5 }]);
+    const v = await verifyPeExportFile(path.join(f.root, 'e.jsonl'), { offline: true });
+    expect(v.verdict).toBe('failed');
+    expect(v.coverage?.devices[0]).toMatchObject({ gaps: [{ from: 4, before: 5 }], pending: 2, pending_with_proof_issue: 1 });
     expect(result.complete).toBe(false);
   });
 

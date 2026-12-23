@@ -11,7 +11,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import { createHash } from 'node:crypto';
 import express, { Express } from 'express';
+import { emptyCourtSummary } from '../core/public-record/history-snapshot';
 import request from 'supertest';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { RedisCache } from '../cache';
@@ -268,6 +270,46 @@ describe('GET /v1/agents/:identifier/record', () => {
     const res = await request(buildApp(fake)).get(`/v1/agents/${WALLET_ID}/record`);
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: 'not found' });
+  });
+
+  it('keeps exact changes to the named agent’s totals without adding a counterparty breakdown', async () => {
+    const app = buildApp(fake);
+    const url = `/v1/agents/${WALLET_ID}/record`;
+    const court = emptyCourtSummary();
+    const publish = async (generation: string, defaulted: number, counterparty: string) => {
+      const key = createHash('sha256').update(JSON.stringify([generation, 'wallet', WALLET_ID])).digest('hex');
+      const root = 'public_record_history_v1';
+      const promises = { issued: 11, settled: 7, defaulted, fulfillment_rate: defaulted === 3 ? 0.7 : 0.636 };
+      fake.store.set(`${root}/current`, { generation });
+      fake.store.set(`${root}/${key}`, { history: {
+        court: { ...court, general_disputes: { ...court.general_disputes, by_party: [counterparty] } },
+        promises: { ...promises, by_lender: { [counterparty]: defaulted } },
+      } });
+      const { body } = await request(app).get(url).expect(200);
+      expect(body.promises).toStrictEqual(promises);
+      expect(body.court).toStrictEqual(court);
+      expect(JSON.stringify(body)).not.toContain(counterparty);
+      return body.promises;
+    };
+    const before = await publish('first', 3, 'private-party-a');
+    const after = await publish('second', 4, 'private-party-b');
+    // If only one promise resolved, existing public totals do reveal its result.
+    expect(after.defaulted - before.defaulted).toBe(1);
+    expect(after.settled - before.settled).toBe(0);
+  });
+
+  it('applies the same outcome boundary on a cache hit and rejects malformed counts', async () => {
+    const cache = createCache();
+    const app = buildApp(fake, cache);
+    const url = `/v1/agents/${WALLET_ID}/record`;
+    const { body } = await request(app).get(url).expect(200);
+    const key = `agent_record:v5:legacy:${WALLET_ID}`;
+    await cache.set(key, { ...body, outcomes: { attempts: 11, successes: 7 },
+      promises: { ...body.promises, by_lender: ['private'] } }, 60);
+    expect((await request(app).get(url).expect(200)).body).toStrictEqual(body);
+    await cache.set(key, { ...body, promises: { ...body.promises, settled: { lender: 'private' } } }, 60);
+    const invalid = await request(app).get(url).expect(503);
+    expect(invalid.text).not.toContain('private');
   });
 
   it('returns the Provenance Record by wallet id', async () => {

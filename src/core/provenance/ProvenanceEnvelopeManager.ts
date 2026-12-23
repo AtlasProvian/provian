@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isEvmTxHash } from './txHash';
 import { v4 as uuidv4 } from 'uuid';
-import { Mutex } from 'async-mutex';
+import { activityWriteMutex } from './activityWriteMutex';
 import stableStringify from 'json-stable-stringify';
 import KeyManager from '../security/KeyManager';
 import securityLog from '../security/securityLogger';
@@ -289,7 +289,7 @@ class ProvenanceEnvelopeManager {
     }
 
     // Use async-mutex instead of custom lock to prevent race conditions
-    private readonly mutex = new Mutex();
+    private readonly mutex = activityWriteMutex;
 
     private readonly STORAGE_KEY = 'provian_pe_history';
 

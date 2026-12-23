@@ -24,7 +24,6 @@ import { withBiometricAction, type BiometricAction } from '../security/biometric
  * Both recovery screens (CloudRecoveryScreen, ImportRecoveryPhraseScreen) call this.
  */
 
-import SeedManager from '../wallet/SeedManager';
 import PELifecycleManager from '../provenance/PELifecycleManager';
 import PromiseService from '../promises/PromiseService';
 import { translate } from '../../i18n/translate';
@@ -32,7 +31,7 @@ import { translate } from '../../i18n/translate';
 export type RestoreSource = 'cloud' | 'none';
 
 export type HistoryRestoreOutcome =
-    | { status: 'restored'; restoredCount: number; source: RestoreSource }
+    | { status: 'restored' | 'incomplete'; restoredCount: number; source: RestoreSource }
     | { status: 'session_declined' }
     | { status: 'skipped'; restoredCount: number; source: RestoreSource };
 
@@ -40,7 +39,7 @@ export type HistoryRestoreOutcome =
 export const restoreActivityReason = (): string => translate('biometricPrompts.restoreActivityHistory', 'Restore your activity history');
 
 /** The PE meter's restore, injectable for tests (production loads the runtime lazily). */
-export type MeterRestore = (biometricAction?: BiometricAction) => Promise<{ readonly found: boolean; readonly activityRestored: number; readonly received: number; readonly devices: readonly { readonly imported: number }[] }>;
+export type MeterRestore = (biometricAction?: BiometricAction) => Promise<{ readonly found: boolean; readonly refusedFiles?: readonly string[]; readonly activityRestored: number; readonly received: number; readonly devices: readonly { readonly imported: number }[] }>;
 
 const defaultMeterRestore: MeterRestore = async (biometricAction) => {
     const { getPhoneMeter } = await import('../meter/phoneMeterRuntime');
@@ -49,7 +48,7 @@ const defaultMeterRestore: MeterRestore = async (biometricAction) => {
 
 /**
  * Restore PEs after wallet recovery. Never throws and never blocks wallet access — a restore
- * failure resolves to a 0-count outcome, and a declined biometric resolves to `session_declined`.
+ * known gap returns an incomplete outcome, and a declined biometric resolves to `session_declined`.
  */
 export async function restoreActivityHistory(
     mode: 'with_session' | 'skip',
@@ -66,29 +65,34 @@ export async function restoreActivityHistory(
             await (await import('../commons/threadCrypto')).getMessageKeyPair(restoreActivityReason(), action);
             const restored = await safeRestore(meterRestore, action);
             await safeRestorePromises(action);
-            return { status: 'restored', restoredCount: restored.restoredCount, source: restored.source };
+            return restored;
         }, biometricAction);
-    } catch (err) {
-        console.warn('[restoreActivityHistory] authentication unavailable:', err);
+    } catch {
+        console.warn('[restoreActivityHistory] authentication unavailable');
         return { status: 'session_declined' };
     }
 }
 
-async function safeRestore(meterRestore: MeterRestore, biometricAction?: BiometricAction): Promise<{ restoredCount: number; source: RestoreSource }> {
+async function safeRestore(meterRestore: MeterRestore, biometricAction?: BiometricAction): Promise<HistoryRestoreOutcome> {
     let count = 0;
+    let incomplete = false;
     try {
         const meter = await meterRestore(biometricAction);
+        incomplete = (meter.refusedFiles?.length ?? 0) > 0;
         count += meter.devices.reduce((n, d) => n + d.imported, 0) + meter.received + meter.activityRestored;
-    } catch (err) {
-        console.warn('[restoreActivityHistory] PE backup restore failed (non-blocking):', err);
+    } catch {
+        incomplete = true;
+        console.warn('[restoreActivityHistory] PE backup restore failed (non-blocking)');
     }
     try {
         const legacy = await PELifecycleManager.restorePEsAfterRecovery(biometricAction);
+        if (legacy.incomplete) incomplete = true;
         count += legacy.restoredCount;
-    } catch (err) {
-        console.warn('[restoreActivityHistory] pre-meter archive restore failed (non-blocking):', err);
+    } catch {
+        incomplete = true;
+        console.warn('[restoreActivityHistory] pre-meter archive restore failed (non-blocking)');
     }
-    return { restoredCount: count, source: count > 0 ? 'cloud' : 'none' };
+    return { status: incomplete ? 'incomplete' : 'restored', restoredCount: count, source: count > 0 ? 'cloud' : 'none' };
 }
 
 /**
@@ -99,8 +103,8 @@ async function safeRestore(meterRestore: MeterRestore, biometricAction?: Biometr
 async function safeRestorePromises(biometricAction?: BiometricAction): Promise<number> {
     try {
         return await PromiseService.restoreFromRelay(biometricAction);
-    } catch (err) {
-        console.warn('[restoreActivityHistory] promise restore failed (non-blocking):', err);
+    } catch {
+        console.warn('[restoreActivityHistory] promise restore failed (non-blocking)');
         return 0;
     }
 }

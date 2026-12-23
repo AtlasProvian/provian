@@ -161,8 +161,27 @@ export async function refreshNetworkStatsSnapshot(
 
 export async function readNetworkStatsSnapshot(db: Firestore, window: LeaderboardWindow): Promise<NetworkSnapshot | null> {
   const row = (await db.collection(COLLECTION).doc('current').get()).data();
-  if (!row || typeof row.generation !== 'string' || typeof row.weekStart !== 'number' || !row.stats?.[window]) return null;
-  return { generation: row.generation, weekStart: row.weekStart, stats: row.stats[window] };
+  const stored: Stats | undefined = row?.stats?.[window];
+  if (!row || typeof row.generation !== 'string' || !Number.isFinite(row.weekStart) || !stored) return null;
+
+  // Publish only participation counts. A new outcome breakdown in storage could
+  // disclose the sole new participant's result across successive snapshots.
+  const { totalPEs, activeWallets, humanWallets, agentWallets, pesLast24h } = stored;
+  if (![totalPEs, activeWallets, humanWallets, agentWallets, pesLast24h].every(Number.isFinite)
+    || !Array.isArray(stored.leaderboard)) return null;
+  const leaderboard: Stats['leaderboard'] = [];
+  for (const entry of stored.leaderboard) {
+    if (!entry) return null;
+    const { rank, address, ownerType, peCount, displayName } = entry;
+    if (!Number.isFinite(rank) || !Number.isFinite(peCount) || typeof address !== 'string'
+      || (ownerType !== 'human' && ownerType !== 'agent')
+      || (displayName !== undefined && typeof displayName !== 'string')) return null;
+    leaderboard.push({ rank, address, ownerType, peCount, ...(displayName === undefined ? {} : { displayName }) });
+  }
+  return {
+    generation: row.generation, weekStart: row.weekStart,
+    stats: { totalPEs, activeWallets, humanWallets, agentWallets, pesLast24h, leaderboard },
+  };
 }
 
 export async function readPublishedWalletRank(

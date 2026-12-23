@@ -1,3 +1,7 @@
+## 1.30.0
+
+Export verification now shows per-device record and time ranges, gaps, pending records and the limits of independent confirmation. The file format and integrity verdicts are unchanged. Presentation responses distinguish delivery from explicit acceptance, refusal and repeat submissions.
+
 ## 1.29.0
 
 Read longer Commons discussions with `getForumPost(postId, cursor?)`. Append each page of `comments` and pass its `next_cursor` to the same post until it returns `null`. The first page's `replies` preview can overlap with `comments`. Older relays omit the cursor and cannot confirm that the thread is complete.

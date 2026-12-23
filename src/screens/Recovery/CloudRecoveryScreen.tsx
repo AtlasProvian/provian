@@ -208,6 +208,7 @@ const CloudRecoveryScreen = ({ navigation }: any) => {
 
     // True while a history-restore attempt (initial / Retry /
     // Skip) is in flight, so the retry panel can show a spinner + disable buttons.
+    const [historyIncomplete, setHistoryIncomplete] = useState(false);
     const [restoringHistory, setRestoringHistory] = useState(false);
 
     useEffect(() => {
@@ -433,7 +434,8 @@ const CloudRecoveryScreen = ({ navigation }: any) => {
         setRestoringHistory(true);
         try {
             const outcome = await restoreActivityHistory(mode, undefined, biometricAction);
-            if (outcome.status === 'session_declined') {
+            setHistoryIncomplete(outcome.status === 'incomplete');
+            if (outcome.status === 'session_declined' || outcome.status === 'incomplete') {
                 setState('restore_retry');
             } else {
                 console.log(`[CloudRecovery] history ${outcome.status}: ${outcome.restoredCount} from ${outcome.source}`);
@@ -627,7 +629,7 @@ const CloudRecoveryScreen = ({ navigation }: any) => {
         state === 'decrypting' ? t('cloudRecovery.titleDecrypting') :
         state === 'overwrite_confirm' ? t('cloudRecovery.titleReplaceExisting') :
         state === 'overwrite_applying' ? t('cloudRecovery.titleReplacing') :
-        state === 'restore_retry' ? t('recovery.historyRestoreTitle') :
+        state === 'restore_retry' ? (historyIncomplete ? t('recovery.historyIncompleteTitle') : t('recovery.historyRestoreTitle')) :
         state === 'success' ? (alreadyOnDevice ? t('cloudRecovery.titleAlreadySet') : t('cloudRecovery.titleWalletFound')) :
         state === 'not_found' ? t('cloudRecovery.titleNotFound') :
         state === 'read_failed' ? t('cloudRecovery.titleReadFailed') :
@@ -642,7 +644,7 @@ const CloudRecoveryScreen = ({ navigation }: any) => {
         state === 'decrypting' ? t('cloudRecovery.subtitleDecrypting') :
         state === 'overwrite_confirm' ? t('recovery.existingWalletCloudWarning') :
         state === 'overwrite_applying' ? t('cloudRecovery.subtitleReplacing') :
-        state === 'restore_retry' ? t('recovery.historyRestoreBody') :
+        state === 'restore_retry' ? (historyIncomplete ? t('recovery.historyIncompleteBody') : t('recovery.historyRestoreBody')) :
         state === 'success' ? (alreadyOnDevice
             ? t('cloudRecovery.subtitleAlreadySet', {
                 addressStart: payload?.wallet_address?.slice(0, 8),
@@ -873,7 +875,7 @@ const CloudRecoveryScreen = ({ navigation }: any) => {
                                 ) : (
                                     <>
                                         <Ionicons name="finger-print" size={20} color={COLORS.onPrimary} style={{ marginRight: 8 }} />
-                                        <Text style={styles.buttonText}>{t('recovery.historyRestoreRetry')}</Text>
+                                        <Text style={styles.buttonText}>{(historyIncomplete ? t('common.tryAgain') : t('recovery.historyRestoreRetry'))}</Text>
                                     </>
                                 )}
                             </LinearGradient>
@@ -884,7 +886,7 @@ const CloudRecoveryScreen = ({ navigation }: any) => {
                             disabled={restoringHistory}
                             activeOpacity={0.7}
                         >
-                            <Text style={styles.secondaryButtonText}>{t('recovery.historyRestoreSkip')}</Text>
+                            <Text style={styles.secondaryButtonText}>{(historyIncomplete ? t('common.continue') : t('recovery.historyRestoreSkip'))}</Text>
                         </ActionTouchable>
                     </View>
                 )}

@@ -79,10 +79,20 @@ describe('restoreActivityHistory — promise restore wiring ', () => {
         expect(promises.restoreFromRelay).not.toHaveBeenCalled();
     });
 
+    it('lets the user retry incomplete history without disclosing private file names', async () => {
+        const result = await restoreActivityHistory('with_session', async () => ({
+            found: true, devices: [{ imported: 1 }], activityRestored: 0, received: 0,
+            refusedFiles: ['chains/private-device:missing'],
+        }));
+        expect(result).toEqual({ status: 'incomplete', restoredCount: 4, source: 'cloud' });
+        expect(promises.restoreFromRelay).toHaveBeenCalledOnce();
+        expect((await restoreActivityHistory('with_session', meter)).status).toBe('restored');
+    });
+
     it('best-effort: a meter-backup restore failure still restores the pre-meter archives and never blocks', async () => {
         meter.mockRejectedValueOnce(new Error('icloud offline'));
         const out = await restoreActivityHistory('with_session', meter);
-        expect(out).toEqual({ status: 'restored', restoredCount: 3, source: 'cloud' });
+        expect(out).toEqual({ status: 'incomplete', restoredCount: 3, source: 'cloud' });
     });
 
     it('best-effort: a promise-restore failure never blocks wallet access or changes the PE outcome', async () => {

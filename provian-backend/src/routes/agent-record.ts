@@ -435,6 +435,35 @@ function buildRecordResponse(params: {
   };
 }
 
+// Preserve the named agent's exact public totals on both snapshot and cache
+// reads. Never forward finer outcome breakdowns or counterparty details.
+function publicRecord(record: ProvenanceRecordResponse): ProvenanceRecordResponse {
+  const { record_type, record_version, identifier, found, matched_by, agent, provenance,
+    financial, bond, court, promises, vouches, commons, links, disclaimers } = record;
+  if (!court?.bond_claims_against || !court.general_disputes || !promises) {
+    throw new PublicRecordHistoryUnavailableError();
+  }
+  const { total, upheld, dismissed, open } = court.bond_claims_against;
+  const { filed_by_agent, against_agent, resolved_against_agent } = court.general_disputes;
+  const { arbitration_cases } = court;
+  const { issued, settled, defaulted, fulfillment_rate } = promises;
+  if (![total, upheld, dismissed, open, filed_by_agent, against_agent, resolved_against_agent,
+    arbitration_cases, issued, settled, defaulted].every(Number.isFinite)
+    || (fulfillment_rate !== null && !Number.isFinite(fulfillment_rate))) {
+    throw new PublicRecordHistoryUnavailableError();
+  }
+  return {
+    record_type, record_version, identifier, found, matched_by, agent, provenance, financial, bond,
+    court: {
+      bond_claims_against: { total, upheld, dismissed, open },
+      general_disputes: { filed_by_agent, against_agent, resolved_against_agent },
+      arbitration_cases,
+    },
+    promises: { issued, settled, defaulted, fulfillment_rate },
+    vouches, commons, links, disclaimers,
+  };
+}
+
 async function loadRecord(
   db: Firestore,
   cache: RedisCache,
@@ -446,7 +475,7 @@ async function loadRecord(
   const cached = await cache.get<ProvenanceRecordResponse>(cacheKey);
   if (cached) {
     await assertPublicRecordHistoryVisible(db, historyState);
-    return cached;
+    return publicRecord(cached);
   }
 
   const subject = await resolveRecordSubject(db, identifier);
@@ -480,7 +509,7 @@ async function loadRecord(
       : Promise.resolve(notFoundRecord(identifier).financial),
   ]);
 
-  const response = buildRecordResponse({
+  const response = publicRecord(buildRecordResponse({
     identifier,
     subject,
     stats,
@@ -492,7 +521,7 @@ async function loadRecord(
     financial,
     court: publicHistory.history.court,
     promises: publicHistory.history.promises,
-  });
+  }));
 
   await cache.set(cacheKey, response, RECORD_CACHE_TTL_SECONDS);
   await assertPublicRecordHistoryVisible(db, historyState);

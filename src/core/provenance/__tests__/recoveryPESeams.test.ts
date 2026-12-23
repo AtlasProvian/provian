@@ -260,6 +260,64 @@ beforeEach(async () => {
 });
 
 describe('cloud restore repopulates Activity and sets the chain head', () => {
+    it('preserves the local tip on old or unrelated restores and advances on a linked retry', async () => {
+        const chain = await buildHotChain(5);
+        await seedHotTier(chain.slice(0, 3));
+        const current = await hashEnvelopeCanonical(chain[2]);
+        await setItemHmac(CHAIN_HEAD_KEY, current);
+        await PELifecycleManager.restoreEnvelopes(chain.slice(0, 2));
+        expect(await getItemHmac<string>(CHAIN_HEAD_KEY)).toBe(current);
+        const other = { ...chain[4], envelope_id: 'other', prev_envelope_hash: GENESIS_PREV_HASH };
+        await PELifecycleManager.restoreEnvelopes([other]);
+        expect(await getItemHmac<string>(CHAIN_HEAD_KEY)).toBe(current);
+        await PELifecycleManager.restoreEnvelopes(chain);
+        const tip = await hashEnvelopeCanonical(chain[4]);
+        expect(await getItemHmac<string>(CHAIN_HEAD_KEY)).toBe(tip);
+        const next = await ProvenanceEnvelopeManager.createEnvelope(ctx(111));
+        expect(next.prev_envelope_hash).toBe(tip);
+    });
+
+    it('reports a shorter legacy month even if every returned record can be read', async () => {
+        const chain = await buildHotChain(3);
+        await priorBuildBackup(chain);
+        await simulateDeviceWipe();
+        await unlock();
+        const fetch = vi.spyOn(PECloudSync, 'fetchPEsByMonth').mockResolvedValueOnce(chain.slice(0, 2));
+        try {
+            const result = await PELifecycleManager.restorePEsAfterRecovery();
+            expect(result).toMatchObject({ incomplete: true, restoredCount: 2 });
+        } finally {
+            fetch.mockRestore();
+        }
+    });
+
+    it('distinguishes unreadable legacy indexes from no archive and allows a retry', async () => {
+        const chain = await buildHotChain(2);
+        await priorBuildBackup(chain);
+        await simulateDeviceWipe();
+        await unlock();
+        mem.delete(INDEX_CACHE); // unlock can prime the cache while recovering the salt
+        const sync = await import('../../recovery/cloud/ProvianCloudKeychainSync');
+        vi.mocked(sync.retrieveSynced).mockRejectedValueOnce(new Error('private error'));
+        expect(await PELifecycleManager.restorePEsAfterRecovery()).toMatchObject({ incomplete: true });
+        expect(await PELifecycleManager.restorePEsAfterRecovery()).toEqual({ restoredCount: 2, source: 'cloud' });
+    });
+
+    it('keeps the last durable boundary when a local month write fails', async () => {
+        const [item] = await buildHotChain(1);
+        const old = { ...item, timestamp: Date.now() - 365 * 86400000 };
+        await seedHotTier([]);
+        const write = vi.spyOn(PECloudSync, 'syncPEsToCloud').mockRejectedValueOnce(new Error('write failed'));
+        try {
+            await expect(PELifecycleManager.restoreEnvelopes([old])).rejects.toThrow('write failed');
+            const stored = await getItemHmac<{ warmBoundaryHash: string }>(TIERED_KEY);
+            expect(stored?.warmBoundaryHash).toBe(GENESIS_PREV_HASH);
+            expect(await getItemHmac<string>(CHAIN_HEAD_KEY)).toBeNull();
+        } finally {
+            write.mockRestore();
+        }
+    });
+
     it('restorePEsAfterRecovery sets CHAIN_HEAD_KEY to the restored chain tip', async () => {
         const chain = await buildHotChain(4);
         await priorBuildBackup(chain);
