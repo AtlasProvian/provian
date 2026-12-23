@@ -328,7 +328,8 @@ export async function registerForCommons(
   delete (profile as { left_at?: number }).left_at;
   // Older profiles saved the rate and court record of their joining day; both are read live and never stored.
   delete profile.promise_fulfillment_rate;
-  delete profile.court_record;
+  // The previous relay release returns this as stored and released apps read inside it, so it stays, all unknown.
+  profile.court_record = UNKNOWN_COURT_RECORD;
 
   await deps.db.collection(COMMONS_COLLECTIONS.PROFILES).doc(walletId).set({ ...profile, network_class: await ownerParticipantClass(deps.db, walletId) });
 

@@ -141,7 +141,11 @@ export async function refreshPublicRecordHistory(db: Firestore, nowMs = Date.now
     await job.set({ delete_after_ms: deleteAfter });
     const writer = db.bulkWriter();
     const writes: Promise<unknown>[] = [];
-    for (const [id, history] of wallets) writes.push(writer.set(collection.doc(keyOf(generation, 'wallet', id)), { generation, history }));
+    for (const [id, history] of wallets) {
+      // The previous relay release refuses a record without these two counts. Nothing now serves them.
+      const court = { ...history.court, general_disputes: { ...history.court.general_disputes, filed_by_agent: 0, against_agent: 0 } };
+      writes.push(writer.set(collection.doc(keyOf(generation, 'wallet', id)), { generation, history: { ...history, court } }));
+    }
     for (const [id, count] of vouches) writes.push(writer.set(collection.doc(keyOf(generation, 'agent', id)), { generation, count }));
     await Promise.all([writer.close(), ...writes]);
     await db.runTransaction(async tx => {

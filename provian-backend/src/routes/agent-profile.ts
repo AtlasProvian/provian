@@ -30,7 +30,7 @@ import {
   type PromiseHistoryFields, type PromiseHistoryState,
 } from '../core/commons/live-record';
 import type { CourtRecord } from '../core/commons/types';
-import { publicActionTypes } from '../core/public-record/private-outcomes';
+import { publicActionTypes, publicCategories } from '../core/public-record/private-outcomes';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -903,7 +903,7 @@ function buildResponse(params: {
       breakdown_counts: breakdownCounts(stats),
       total_estimated_pvt: totals.estimatedPvt,
       source: totals.source,
-      category_breakdown: accrual.categoryBreakdown,
+      category_breakdown: publicCategories(accrual.categoryBreakdown),
       estimated_pvt_by_category: accrual.estimatedPVTByCategory,
       latest_attestation_depth: accrual.attestationDepth,
       last_pe_at: activitySummary.last_pe_at,

@@ -135,7 +135,7 @@ describe('the Commons court record', () => {
     for (const listed of (await browseRegistry(deps, {})).profiles) expect(listed.court_record).toEqual(court({}));
   });
 
-  it('is never saved: rejoining drops the old copy', async () => {
+  it('is never saved: rejoining replaces the old copy with "unknown"', async () => {
     stats({ adverse_by_type: { bond_slashed: 1 } });
     const key = `${COMMONS_COLLECTIONS.PROFILES}/${AGENT}`;
     db.store.set(key, { ...db.store.get(key), status: 'inactive' }); // the member left
@@ -143,7 +143,7 @@ describe('the Commons court record', () => {
       display_name: 'Subject', message_pubkey: Buffer.alloc(32, 7).toString('base64url'),
     });
     expect(profile?.court_record).toEqual(court({ cases_as_arbitrator: 0, losses: 0, slashing_events: 1 }));
-    expect(db.store.get(key)).not.toHaveProperty('court_record');
+    expect(db.store.get(key)?.court_record).toEqual(court({}));
   });
 });
 
@@ -230,6 +230,17 @@ describe('private outcomes on the public agent record', () => {
   it('"other" also holds account upkeep, so it does not reveal that a private outcome exists', async () => {
     stats({ pe_count: 3, by_type: { badge_earned: 2, test_run: 1 } });
     expect((await read()).record.provenance.action_types).toEqual({ other: 2, test_run: 1 });
+  });
+
+  it('the categories beside it do not single one out either', async () => {
+    stats({ pe_count: 3, by_type: { promise_broken: 1, court_general_dispute_filed: 1, external_address_proven: 1 } });
+    db.store.set(`pvt_accrual/${AGENT_ID}`, { totalPEs: 3, pesByCategory: { wallet: 0, agent: 0, x402: 0, promises: 1, other: 2 } });
+    const { profile, provenance } = await read();
+    for (const served of [profile, provenance]) {
+      expect(served.action_type_breakdown).toEqual({ other: 3 });
+      expect(served.provenance.category_breakdown).toMatchObject({ other: 3 });
+      expect(served.provenance.category_breakdown).not.toHaveProperty('promises');
+    }
   });
 
   it('only a dispute decided against the agent is counted', async () => {

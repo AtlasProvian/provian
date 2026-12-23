@@ -67,7 +67,7 @@ suite('public record history snapshots', () => {
         history: {
           court: {
             bond_claims_against: { total: 2, upheld: 1, dismissed: 0, open: 1 },
-            general_disputes: { resolved_against_agent: 1 },
+            general_disputes: { resolved_against_agent: 1, filed_by_agent: 0, against_agent: 0 },
             arbitration_cases: 2,
           },
           promises: { issued: 3, settled: 1, defaulted: 1, fulfillment_rate: 0.5 },
