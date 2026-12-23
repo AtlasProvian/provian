@@ -1,3 +1,7 @@
+## 2.0.1
+
+A gate can confirm receipt without approving an action. An explicit refusal takes precedence over conflicting approval fields. A repeated response remains marked as a repeat.
+
 ## 2.0.0
 
 Local `create_wallet` no longer returns `api_key` or `api_secret` on creation or recovery. Clients reading those fields must use the saved same-account credentials through the local tools or SDK. Follow `next_step` and check `next_command` before continuing. A null command means the operator should review local setup. Remote `wallet_create` is unchanged.

@@ -120,7 +120,7 @@ import type {
 } from './types';
 
 /** Version reported by both transports. Keep in sync with provian-mcp/package.json. */
-export const PROVIAN_MCP_VERSION = '2.0.0';
+export const PROVIAN_MCP_VERSION = '2.0.1';
 export const PROVIAN_MCP_SERVER_NAME = 'provian';
 
 const ELIGIBILITY_DISCLAIMER =
@@ -4007,7 +4007,7 @@ function hostedProvianPrefix(plat: NodeJS.Platform = process.platform): string {
 }
 function recourseCommands(sub: string): { npx: string; hosted: string; cli: string } {
   return { npx: `npx @provian/agent-sdk@1.30.0 recourse ${sub}`, hosted: `${hostedProvianPrefix()} recourse ${sub}`,
-    cli: `npx -y @provian/cli@1.19.0 recourse ${sub}` };
+    cli: `npx -y @provian/cli@1.20.0 recourse ${sub}` };
 }
 function recordOf(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;

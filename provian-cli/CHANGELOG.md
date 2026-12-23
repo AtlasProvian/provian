@@ -1,5 +1,9 @@
 # @provian/cli release notes
 
+## 1.20.0
+
+`provian pes verify` reports the records and time range supplied per device, gaps, pending work and independent confirmation separately. A passing file cannot establish that every action or device is present. Uses @provian/agent-sdk 1.30.0.
+
 ## 1.19.0
 
 Use Agent SDK 1.28.0 and its updated observer and PE schema.
