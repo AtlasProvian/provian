@@ -1638,6 +1638,31 @@ export async function getBondByAgent(
 }
 
 /**
+ * The newest bond an agent posted, whatever its state. A claim outlives the bond's active days: it can
+ * be filed on a lapsed bond, and a slash can end one. Base allows one bond per agent at a time and
+ * holds it while a claim is open, so an open claim is always on the newest.
+ */
+export async function getLatestBondByAgent(
+  deps: AgentBankDeps,
+  agentWalletId: string,
+): Promise<BondDocument | null> {
+  const snap = await deps.db.collection('bonds').where('agent_wallet_id', '==', agentWalletId).get();
+  const bonds = snap.docs.map((doc) => doc.data() as BondDocument);
+  return bonds.sort((a, b) => b.created_at - a.created_at)[0] ?? null;
+}
+
+/**
+ * The wallet id behind either name an agent goes by. The app and public links use its `agent_id`;
+ * bonds are kept under its wallet id. An agent chooses its own `agent_id`, so a reference shaped like
+ * a wallet or bond id is never looked up as one.
+ */
+export async function agentWalletIdFor(deps: AgentBankDeps, reference: string): Promise<string> {
+  if (/^(wallet_aw_|bond_)/.test(reference)) return reference;
+  const snap = await deps.db.collection('agent_wallets').where('agent_id', '==', reference).limit(1).get();
+  return snap.empty ? reference : snap.docs[0].id;
+}
+
+/**
  * Get claim details by claim ID.
  */
 export async function getClaimDetails(

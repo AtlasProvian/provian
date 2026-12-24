@@ -1,0 +1,59 @@
+/**
+ * An agent's bond and the claims against it, read from the relay.
+ *
+ * The relay answers in full to the person linked to a party's agent and publicly to everyone else, so
+ * the read is signed when this phone can sign it. When it cannot, or the relay does not accept the
+ * sign-in, the open answer is shown instead of nothing.
+ */
+
+/** Read by anyone but a party's own person, `description` and `evidence_pe_ids` are empty. */
+export interface AgentBondClaim {
+    claim_id: string;
+    bond_id: string;
+    claimant_wallet_id: string;
+    respondent_wallet_id: string;
+    description: string;
+    evidence_pe_ids: string[];
+    filing_fee_pvt: string;
+    status: string;
+    created_at: number;
+    resolved_at?: number;
+}
+
+export interface AgentBondDetails {
+    bond: {
+        bond_id: string;
+        status: string;
+        amount_pvt: string;
+        trust_discount_bps: number | null;
+        renewal_deadline: number;
+        last_renewal_at: number;
+        pending_claims: number;
+        chain: string;
+        created_at: number;
+    };
+    claims: AgentBondClaim[];
+    renewals: Array<{ renewal_id: string; new_deadline: number; renewed_at: number }>;
+}
+
+export interface AgentBondReader {
+    /** The request signed with this person's wallet, or null when the phone holds no sign-in. */
+    signedIn(path: string): Promise<Response | null>;
+    open(path: string): Promise<Response>;
+}
+
+/** Null when the agent has no bond. Throws when the relay could not be read, which is not the same thing. */
+export async function readAgentBond(agentId: string, reader: AgentBondReader): Promise<AgentBondDetails | null> {
+    const path = `/v1/bonds/${encodeURIComponent(agentId)}`;
+    let response = await reader.signedIn(path).catch(() => null);
+    if (!response || !(response.ok || response.status === 404)) response = await reader.open(path);
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Bond read failed: HTTP ${response.status}`);
+    return await response.json() as AgentBondDetails;
+}
+
+/** What names a claim in a list: its own words, or a short form of its id for a reader who may not see them. */
+export function claimHeading(claim: Pick<AgentBondClaim, 'claim_id' | 'description'>): string {
+    if (claim.description) return claim.description;
+    return claim.claim_id.length > 14 ? `${claim.claim_id.slice(0, 8)}…${claim.claim_id.slice(-4)}` : claim.claim_id;
+}

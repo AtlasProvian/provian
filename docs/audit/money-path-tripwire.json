@@ -240,7 +240,7 @@
     "provian-backend/src/core/agent-bank/bonds.gate.test.ts": "45133219d61589a006465a9ce67202ca2f749fd57a7fd2f12c715afb8d1aae60",
     "provian-backend/src/core/agent-bank/bonds.renewal.test.ts": "d9bbe3f36016434627ca6c0f381f80d56d4b6650d0640c4a44c79c713e95574f",
     "provian-backend/src/core/agent-bank/bonds.test.ts": "7b3906027249615b2fd2b4e3ec9a12b8461e774b2421c660aa75cc93206017f5",
-    "provian-backend/src/core/agent-bank/bonds.ts": "87fdf29fe6ec61c95328d83ea0115212ef6868f6fb65bb8e1f77a996b7dcec4a",
+    "provian-backend/src/core/agent-bank/bonds.ts": "bddccc4fb726f0921279d152ef743f89d429ebdaeae2c3c11b0b10f9950df176",
     "provian-backend/src/core/agent-bank/bonds.validation.test.ts": "99167dd7e6f39948d277671b1ba950107c4b1bb81f1da778790efd1bef3653fc",
     "provian-backend/src/core/agent-bank/court.castVote.test.ts": "bf36ae5342a55732622323d888a3596ba50f247a5b56b82cccaac04ed32c509c",
     "provian-backend/src/core/agent-bank/court.gate.test.ts": "2b16d7ba44a00bfb794aa4d94691335d2ac9ac00f5448fa99137b4a3ce6f7232",
@@ -1459,7 +1459,7 @@
     "src/core/wallet/SeedManager.ts": "33a01cdf507527d7f61de9bd70f4381789a365eca311556846cb588a0ddb1ed2",
     "src/core/wallet/TransactionService.estimateFee.test.ts": "9394177a5dda5906ac311d646026fb84bfdb44179c0c3198c8e21714af3e3d17",
     "src/core/wallet/TransactionService.ts": "7bc0e446464d5637680ced7835e467837f87b5c70f5ca29fad57cbedbe2ed44f",
-    "src/services/RelayAPIService.ts": "0d5474a4f0e186d65803212713ad42e2a39b22620b53c87aa6fd72afb7419f16",
+    "src/services/RelayAPIService.ts": "d0a7e937749360a15861b02ba6ae1a881714cee1607de3c927240272202702fc",
     "src/services/__tests__/RelayAPIService.recoursePrivate.test.ts": "39fa20e46326412277da2d86d1ec3d404f6c7093fb1b562c81b43e22bb9800a5"
   }
 }

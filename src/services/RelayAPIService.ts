@@ -51,6 +51,7 @@ import {
     type PVTAttestationTier,
 } from '../core/provenance/attestationTiers';
 import type { CaptureBrokenReason } from '../core/agents/captureHealthHint';
+import { readAgentBond, type AgentBondDetails } from '../core/agents/agentBond';
 import type { StoreRelayAnswer } from '../core/store/storePurchase';
 import { translate } from '../i18n/translate';
 
@@ -3008,6 +3009,16 @@ class RelayAPIService {
             console.error('[RelayAPI] Error fetching agent PE activity:', error);
             return null;
         }
+    }
+
+    /** An agent's bond and claims: signed in when this phone can be, so an agent's own person sees its claims in full. */
+    async getAgentBond(agentId: string): Promise<AgentBondDetails | null> {
+        return readAgentBond(agentId, {
+            // Never register or recover an account to show a page: with no sign-in held, read it openly.
+            signedIn: async (path) => (await this.getAuthSecret()) && (await this.getUserId())
+                ? this.makeAuthenticatedRequest(path) : null,
+            open: async (path) => apiFetch(`${await this.getBackendUrl()}${path}`),
+        });
     }
 
     // =========================================================================

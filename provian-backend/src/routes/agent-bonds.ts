@@ -5,10 +5,12 @@
  * POST /post - Post a new performance bond
  * POST /renew - Renew an existing bond
  * POST /withdraw - Withdraw bond (blocked if claims pending)
- * GET /:agentId - Get bond details for an agent (public: Base facts; the bonded agent: the full record)
+ * GET /:agentId - Get bond details for an agent (public: Base facts; the bonded agent: the full record;
+ *   a person signed in with their wallet: Base facts, and in full each claim their linked agent is party to)
  * POST /claim/file - File a claim against an agent's bond
  * POST /claim/:claimId/resolution - Observe the on-chain Court settlement
- * GET /claim/:claimId - Get claim status (public: Base facts; its parties and panel: the full record)
+ * GET /claim/:claimId - Get claim status (public: Base facts; its parties, the people linked to
+ *   them, and its panel: the full record)
  * GET /requirements/:autonomyLevel - Get bond requirements for a level
  * GET /status/:agentId - Check bond status
  *
@@ -23,7 +25,9 @@
 
 import { Router, Request, Response, NextFunction } from 'express';
 import { createAgentAuthMiddleware } from './middleware/agent-auth';
+import { verifyWalletAuthToken } from './middleware/wallet-auth';
 import type { AgentBankDeps } from '../core/agent-bank/types';
+import type { AgentWalletDocument } from '../core/agent-wallet/types';
 import type {
   PostBondRequest,
   RenewBondRequest,
@@ -37,7 +41,9 @@ import {
   withdrawBond,
   fileClaim,
   getRequiredBond,
+  agentWalletIdFor,
   getBondByAgent,
+  getLatestBondByAgent,
   getBondDetails,
   findClaim,
   checkBondStatus,
@@ -68,18 +74,58 @@ function handleError(res: Response, error: unknown): void {
   }
 }
 
+/** A wallet token: a base64 payload and a sha256 HMAC. Any other bearer value identifies nobody here. */
+const WALLET_TOKEN = /^[A-Za-z0-9+/=_-]+\.[0-9a-f]{64}$/;
+
 export function createAgentBondsRouter(deps: AgentBankDeps): Router {
   const { db, cache } = deps;
   const router = Router();
   const authenticateAgent = createAgentAuthMiddleware(db);
 
-  // Both reads are open. A caller that presents an agent credential is checked in full, and only a
-  // checked wallet that belongs to the record gets more than the public answer.
-  const identifyAgent = (req: Request, res: Response, next: NextFunction): void => {
+  // Both reads are open. A caller that presents an agent key or a person's wallet token is checked in
+  // full, each by its own check, and only a reader who belongs to the record gets more than the public
+  // answer. An agent key sets req.agentWallet and a wallet token sets req.user, never both.
+  const identifyReader = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     res.setHeader('Cache-Control', 'private, no-store');
-    if (req.headers.authorization?.startsWith('Bearer pvn_live_')) void authenticateAgent(req, res, next);
-    else next();
+    const credential = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
+    if (credential.startsWith('pvn_live_')) {
+      await authenticateAgent(req, res, next);
+      return;
+    }
+    if (WALLET_TOKEN.test(credential)) {
+      try {
+        const result = await verifyWalletAuthToken(credential, req, { db, cache });
+        if (!result.ok) {
+          res.status(result.status).json({ error: result.error });
+          return;
+        }
+        req.user = { id: result.userId, device_id: result.deviceId };
+      } catch (error) {
+        console.error('[Bonds] Wallet auth error:', error);
+        res.status(503).json({ error: 'Authentication service temporarily unavailable' });
+        return;
+      }
+    }
+    next();
   };
+
+  /** Whether this person is the linked human of an agent wallet now. Each wallet is read once per request. */
+  function linkedAgentsOf(userId: string | undefined): (walletId: string) => Promise<boolean> {
+    const checked = new Map<string, Promise<boolean>>();
+    return async (walletId) => {
+      if (!userId || !walletId) return false;
+      let linked = checked.get(walletId);
+      if (!linked) {
+        linked = db.collection('agent_wallets').doc(walletId).get()
+          .then((snap) => (snap.data() as AgentWalletDocument | undefined)?.linked_human_user_id === userId);
+        checked.set(walletId, linked);
+      }
+      return linked;
+    };
+  }
+
+  const linkedToParty = async (isLinked: (walletId: string) => Promise<boolean>, claim: BondClaimDocument): Promise<boolean> =>
+    await isLinked(claim.respondent_wallet_id) || await isLinked(claim.claimant_wallet_id);
 
   /** Its claimant, its respondent, and the arbitrators seated on the dispute it was escalated to. */
   async function mayReadClaim(walletId: string | undefined, claim: BondClaimDocument): Promise<boolean> {
@@ -264,17 +310,28 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
   // `/status/:agentId`). A GET to `/post`, `/renew`, or `/withdraw` would
   // fall through to this handler treating the verb as an agent ID and
   // return a clean 404 from getBondByAgent - acceptable for a misuse case.
-  router.get('/:agentId', identifyAgent, async (req: Request, res: Response) => {
+  router.get('/:agentId', identifyReader, async (req: Request, res: Response) => {
     try {
-      const { agentId } = req.params;
+      const reference = await agentWalletIdFor(deps, req.params.agentId);
+      const isLinked = linkedAgentsOf(req.user?.id);
 
-      // By agent wallet id first, then by bond id.
-      const bond = await getBondByAgent(deps, agentId);
-      const details = await getBondDetails(deps, bond?.bond_id ?? agentId);
-      const own = req.agentWallet?.id !== undefined && req.agentWallet.id === details.bond.agent_wallet_id;
-      const answer = own ? details : publicBondDetails(details);
+      // By agent first, then by bond id. The agent's own person also reaches a bond that has ended.
+      const bond = await getBondByAgent(deps, reference)
+        ?? (await isLinked(reference) ? await getLatestBondByAgent(deps, reference) : null);
+      const details = await getBondDetails(deps, bond?.bond_id ?? reference);
+      if (req.agentWallet?.id !== undefined && req.agentWallet.id === details.bond.agent_wallet_id) {
+        res.json(details);
+        return;
+      }
+      const answer = publicBondDetails(details);
       if (!answer) throw new NotFoundError('No bond found for this agent');
-      res.json(answer);
+      if (!req.user) {
+        res.json(answer);
+        return;
+      }
+      const claims = await Promise.all(details.claims.map(async (claim) =>
+        (await linkedToParty(isLinked, claim) ? claim : publicBondClaimDetails(claim))));
+      res.json({ ...answer, claims: claims.filter((claim) => claim !== null) });
     } catch (error) {
       if (error instanceof NotFoundError) {
         res.status(404).json({ error: 'No bond found for this agent' });
@@ -426,11 +483,13 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
   // =========================================================================
   // GET /claim/:claimId - Get claim status
   // =========================================================================
-  router.get('/claim/:claimId', identifyAgent, async (req: Request, res: Response) => {
+  router.get('/claim/:claimId', identifyReader, async (req: Request, res: Response) => {
     try {
       const { claimId } = req.params;
       const claim = await findClaim(deps, claimId);
-      const answer = await mayReadClaim(req.agentWallet?.id, claim) ? claim : publicBondClaimDetails(claim);
+      const mayRead = await mayReadClaim(req.agentWallet?.id, claim)
+        || await linkedToParty(linkedAgentsOf(req.user?.id), claim);
+      const answer = mayRead ? claim : publicBondClaimDetails(claim);
       if (!answer) throw new NotFoundError(`Claim not found: ${claimId}`);
       res.json(answer);
     } catch (error) {
@@ -477,7 +536,7 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
   // =========================================================================
   router.get('/status/:agentId', async (req: Request, res: Response) => {
     try {
-      const status = await checkBondStatus(deps, req.params.agentId);
+      const status = await checkBondStatus(deps, await agentWalletIdFor(deps, req.params.agentId));
       res.json(status);
     } catch (error) {
       handleError(res, error);

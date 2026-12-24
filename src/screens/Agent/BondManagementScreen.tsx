@@ -26,50 +26,25 @@ import { useTranslation } from 'react-i18next';
 import { COLORS, GRADIENTS, SPACING, BORDER_RADIUS, SHADOWS } from '../../constants/theme';
 import type { BondManagementScreenProps } from '../../navigation/types';
 import BackButton, { BACK_BUTTON_SIZE } from '../../components/BackButton';
-
-const RELAY_BASE = 'https://api.provian.ai';
-
-interface BondData {
-    bond: {
-        bond_id: string;
-        status: string;
-        amount_pvt: string;
-        trust_discount_bps: number | null;
-        renewal_deadline: number;
-        last_renewal_at: number;
-        pending_claims: number;
-        chain: string;
-        created_at: number;
-    };
-    claims: Array<{
-        claim_id: string;
-        status: string;
-        claimant_wallet_id: string;
-        description: string;
-        created_at: number;
-    }>;
-    renewals: Array<{
-        renewal_id: string;
-        new_deadline: number;
-        renewed_at: number;
-    }>;
-}
+import { LoadFailed } from '../../components/commons/LoadFailed';
+import { claimHeading, type AgentBondDetails } from '../../core/agents/agentBond';
+import RelayAPIService from '../../services/RelayAPIService';
 
 export default function BondManagementScreen({ navigation, route }: BondManagementScreenProps) {
     const { t } = useTranslation();
     const { agentId } = route.params;
-    const [bondData, setBondData] = useState<BondData | null>(null);
+    const [bondData, setBondData] = useState<AgentBondDetails | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     const loadBondData = useCallback(async () => {
         try {
             setLoading(true);
-            const resp = await fetch(`${RELAY_BASE}/v1/bonds/${agentId}`);
-            if (!resp.ok) throw new Error('Not found');
-            const data = await resp.json();
-            setBondData(data as BondData);
+            setBondData(await RelayAPIService.getAgentBond(agentId));
+            setLoadFailed(false);
         } catch {
             setBondData(null);
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -100,6 +75,8 @@ export default function BondManagementScreen({ navigation, route }: BondManageme
                 <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
                     {loading ? (
                         <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 40 }} />
+                    ) : loadFailed ? (
+                        <LoadFailed onRetry={() => { void loadBondData(); }} />
                     ) : !bondData?.bond ? (
                         <View style={styles.card}>
                             <Ionicons name="shield-outline" size={48} color={COLORS.textSecondary} style={{ alignSelf: 'center' }} />
@@ -201,7 +178,7 @@ export default function BondManagementScreen({ navigation, route }: BondManageme
                                         <View key={claim.claim_id} style={styles.claimRow}>
                                             <View style={{ flex: 1 }}>
                                                 <Text style={styles.claimDescription} numberOfLines={1}>
-                                                    {claim.description || `${claim.claim_id.slice(0, 8)}…${claim.claim_id.slice(-4)}`}
+                                                    {claimHeading(claim)}
                                                 </Text>
                                                 <Text style={styles.claimDate}>
                                                     {new Date(claim.created_at).toLocaleDateString()}

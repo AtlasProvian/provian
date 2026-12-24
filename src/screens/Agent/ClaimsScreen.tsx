@@ -1,9 +1,10 @@
 import { ActionTouchable } from '../../components/ScreenActions';
 import { enumDisplayCopy } from '../../i18n/displayCopy';
 /**
- * ClaimsScreen: File and track claims against agent performance bonds.
+ * ClaimsScreen: the claims filed against an agent's performance bond.
  *
- * Shows claim history and allows filing new claims with PE evidence.
+ * Signed in as the person linked to the agent, each claim shows its words and evidence. Anyone else
+ * sees what is public: the claim's id, status, fee and dates.
  */
 
 import React, { useCallback, useState } from 'react';
@@ -14,7 +15,6 @@ import {
     StyleSheet,
     ScrollView,
     ActivityIndicator,
-    Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,24 +23,9 @@ import { useTranslation } from 'react-i18next';
 import { COLORS, GRADIENTS, SPACING, BORDER_RADIUS, SHADOWS } from '../../constants/theme';
 import type { BondClaimsScreenProps } from '../../navigation/types';
 import BackButton, { BACK_BUTTON_SIZE } from '../../components/BackButton';
-
-const RELAY_BASE = 'https://api.provian.ai';
-
-const shortenClaimId = (id: string): string => (id.length > 14 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
-
-/** The public answer: a claim's words and evidence reach only its parties, so both arrive empty here. */
-interface ClaimItem {
-    claim_id: string;
-    bond_id: string;
-    claimant_wallet_id: string;
-    respondent_wallet_id: string;
-    description: string;
-    evidence_pe_ids: string[];
-    filing_fee_pvt: string;
-    status: 'filed' | 'upheld' | 'dismissed';
-    created_at: number;
-    resolved_at?: number;
-}
+import { LoadFailed } from '../../components/commons/LoadFailed';
+import { claimHeading, type AgentBondClaim } from '../../core/agents/agentBond';
+import RelayAPIService from '../../services/RelayAPIService';
 
 const STATUS_COLORS: Record<string, string> = {
     filed: '#E8A838',
@@ -58,19 +43,20 @@ const STATUS_LABEL_KEYS: Record<string, string> = {
 export default function ClaimsScreen({ navigation, route }: BondClaimsScreenProps) {
     const { t } = useTranslation();
     const { agentId } = route.params;
-    const [claims, setClaims] = useState<ClaimItem[]>([]);
+    const [claims, setClaims] = useState<AgentBondClaim[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [openClaimId, setOpenClaimId] = useState<string | null>(null);
 
     const loadClaims = useCallback(async () => {
         try {
             setLoading(true);
-            const resp = await fetch(`${RELAY_BASE}/v1/bonds/${agentId}`);
-            if (!resp.ok) throw new Error('Not found');
-            const data = await resp.json();
-            const bondData = data as { claims?: ClaimItem[] };
-            setClaims(bondData.claims || []);
+            const details = await RelayAPIService.getAgentBond(agentId);
+            setClaims(details?.claims ?? []);
+            setLoadFailed(false);
         } catch {
             setClaims([]);
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -94,6 +80,8 @@ export default function ClaimsScreen({ navigation, route }: BondClaimsScreenProp
                 <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
                     {loading ? (
                         <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 40 }} />
+                    ) : loadFailed ? (
+                        <LoadFailed onRetry={() => { void loadClaims(); }} />
                     ) : claims.length === 0 ? (
                         <View style={styles.card}>
                             <Ionicons name="document-text-outline" size={48} color={COLORS.textSecondary} style={{ alignSelf: 'center' }} />
@@ -105,62 +93,63 @@ export default function ClaimsScreen({ navigation, route }: BondClaimsScreenProp
                             </Text>
                         </View>
                     ) : (
-                        claims.map((claim) => (
-                            <ActionTouchable
-                                key={claim.claim_id}
-                                style={styles.card}
-                                onPress={async () => {
-                                    try {
-                                        const claimResp = await fetch(`${RELAY_BASE}/v1/bonds/claim/${claim.claim_id}`);
-                                        if (!claimResp.ok) throw new Error('Not found');
-                                        const details = await claimResp.json();
-                                        // For now, show an alert with details
-                                        const d = details as ClaimItem;
-                                        Alert.alert(
-                                            t('claims.detailTitle', { status: enumDisplayCopy(d.status) }),
-                                            [
-                                                ...(d.description ? [d.description, ''] : []),
-                                                ...(d.evidence_pe_ids.length > 0 ? [t('claims.detailEvidence', { count: d.evidence_pe_ids.length })] : []),
-                                                t('claims.detailFilingFee', { fee: d.filing_fee_pvt }),
-                                                t('claims.detailFiled', { date: new Date(d.created_at).toLocaleDateString() }),
-                                                ...(d.resolved_at ? [t('claims.detailResolved', { date: new Date(d.resolved_at).toLocaleDateString() })] : []),
-                                            ].join('\n'),
-                                        );
-                                    } catch {
-                                        // Silently fail
-                                    }
-                                }}
-                            >
-                                <View style={styles.claimHeader}>
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={styles.claimDescription} numberOfLines={2}>
-                                            {claim.description || shortenClaimId(claim.claim_id)}
-                                        </Text>
-                                        <Text style={styles.claimMeta}>
-                                            {claim.evidence_pe_ids.length > 0
-                                                ? t('claims.evidenceMeta', { date: new Date(claim.created_at).toLocaleDateString(), count: claim.evidence_pe_ids.length })
-                                                : new Date(claim.created_at).toLocaleDateString()}
-                                        </Text>
+                        claims.map((claim) => {
+                            const open = openClaimId === claim.claim_id;
+                            const statusColor = STATUS_COLORS[claim.status] ?? COLORS.textSecondary;
+                            const filed = new Date(claim.created_at).toLocaleDateString();
+                            return (
+                                <ActionTouchable
+                                    key={claim.claim_id}
+                                    style={styles.card}
+                                    accessibilityState={{ expanded: open }}
+                                    onPress={() => setOpenClaimId(open ? null : claim.claim_id)}
+                                >
+                                    <View style={styles.claimHeader}>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={styles.claimDescription} numberOfLines={open ? undefined : 2}>
+                                                {claimHeading(claim)}
+                                            </Text>
+                                            <Text style={styles.claimMeta}>
+                                                {claim.evidence_pe_ids.length > 0
+                                                    ? t('claims.evidenceMeta', { date: filed, count: claim.evidence_pe_ids.length })
+                                                    : filed}
+                                            </Text>
+                                        </View>
+                                        <View style={[styles.statusBadge, { backgroundColor: `${statusColor}20` }]}>
+                                            <Text style={[styles.statusText, { color: statusColor }]}>
+                                                {STATUS_LABEL_KEYS[claim.status] ? t(STATUS_LABEL_KEYS[claim.status]) : enumDisplayCopy(claim.status)}
+                                            </Text>
+                                        </View>
                                     </View>
-                                    <View style={[
-                                        styles.statusBadge,
-                                        { backgroundColor: `${STATUS_COLORS[claim.status]}20` }
-                                    ]}>
-                                        <Text style={[
-                                            styles.statusText,
-                                            { color: STATUS_COLORS[claim.status] }
-                                        ]}>
-                                            {STATUS_LABEL_KEYS[claim.status] ? t(STATUS_LABEL_KEYS[claim.status]) : enumDisplayCopy(claim.status)}
+                                    {open && (
+                                        <View style={styles.claimDetails}>
+                                            {claim.evidence_pe_ids.length > 0 && (
+                                                <>
+                                                    <Text style={styles.detailText}>
+                                                        {t('claims.detailEvidence', { count: claim.evidence_pe_ids.length })}
+                                                    </Text>
+                                                    {claim.evidence_pe_ids.map((peId) => (
+                                                        <Text key={peId} style={styles.evidenceId} selectable>{peId}</Text>
+                                                    ))}
+                                                </>
+                                            )}
+                                            <Text style={styles.detailText}>{t('claims.detailFilingFee', { fee: claim.filing_fee_pvt })}</Text>
+                                            <Text style={styles.detailText}>{t('claims.detailFiled', { date: filed })}</Text>
+                                            {claim.resolved_at !== undefined && (
+                                                <Text style={styles.detailText}>
+                                                    {t('claims.detailResolved', { date: new Date(claim.resolved_at).toLocaleDateString() })}
+                                                </Text>
+                                            )}
+                                        </View>
+                                    )}
+                                    {claim.status === 'filed' && (
+                                        <Text style={styles.pendingText}>
+                                            {t('claims.awaitingAdjudication')}
                                         </Text>
-                                    </View>
-                                </View>
-                                {claim.status === 'filed' && (
-                                    <Text style={styles.pendingText}>
-                                        {t('claims.awaitingAdjudication')}
-                                    </Text>
-                                )}
-                            </ActionTouchable>
-                        ))
+                                    )}
+                                </ActionTouchable>
+                            );
+                        })
                     )}
 
                     {/* Disclosure */}
@@ -214,6 +203,9 @@ const styles = StyleSheet.create({
         color: COLORS.textSecondary,
         marginTop: 4,
     },
+    claimDetails: { marginTop: SPACING.m },
+    detailText: { fontSize: 13, color: COLORS.textSecondary, lineHeight: 20 },
+    evidenceId: { fontSize: 12, color: COLORS.white, lineHeight: 18, marginLeft: SPACING.s },
     statusBadge: {
         paddingHorizontal: SPACING.m,
         paddingVertical: SPACING.xs,
