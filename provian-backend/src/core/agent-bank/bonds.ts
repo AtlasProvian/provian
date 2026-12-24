@@ -1646,3 +1646,15 @@ export async function getClaimDetails(
   if (!snap.exists) throw new NotFoundError(`Claim not found: ${claimId}`);
   return snap.data() as BondClaimDocument;
 }
+
+/** Find a claim by the bytes32 id of its on-chain filing, the id public answers carry. */
+export async function getClaimByOnchainId(
+  deps: AgentBankDeps,
+  onchainClaimId: string,
+): Promise<BondClaimDocument | null> {
+  const snap = await deps.db.collection('bond_claims')
+    .where('onchain_claim_id', '==', onchainClaimId.toLowerCase())
+    .limit(1)
+    .get();
+  return snap.empty ? null : snap.docs[0].data() as BondClaimDocument;
+}

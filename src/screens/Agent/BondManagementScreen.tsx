@@ -199,7 +199,7 @@ export default function BondManagementScreen({ navigation, route }: BondManageme
                                         <View key={claim.claim_id} style={styles.claimRow}>
                                             <View style={{ flex: 1 }}>
                                                 <Text style={styles.claimDescription} numberOfLines={1}>
-                                                    {claim.description}
+                                                    {claim.description || `${claim.claim_id.slice(0, 8)}…${claim.claim_id.slice(-4)}`}
                                                 </Text>
                                                 <Text style={styles.claimDate}>
                                                     {new Date(claim.created_at).toLocaleDateString()}

@@ -1,11 +1,11 @@
 /**
- * The Commons view of bonds and claims: only what the BondPool contract on Base already publishes.
+ * The public view of bonds and claims, on the Commons and on `/v1/bonds`: only what the BondPool contract on Base already publishes.
  *
  * Each row is built from named fields. A relay record also holds the claim's description, its
  * evidence, the relay's own wallet and claim ids and notes on how it was resolved; none of those are
  * on Base and none appear here. A record for another chain, or a claim with no on-chain id, is left out.
  */
-import type { BondClaimDocument, BondDocument } from '../agent-bank/types';
+import type { BondClaimDocument, BondDocument, BondRenewalDocument } from '../agent-bank/types';
 
 export interface PublicBond {
   /** The bonded address: Base keys a bond by it. */
@@ -54,5 +54,71 @@ export function publicBondClaim(claim: BondClaimDocument): PublicBondClaim | nul
     // A decision recorded before its settlement on Base is still an open claim there.
     status: claim.onchain_settlement === 'pending' ? 'filed' : claim.status,
     filed_at: claim.created_at,
+  };
+}
+
+export interface PublicBondDetails {
+  bond: PublicBond & {
+    chain: string;
+    trust_discount_bps: number;
+    renewal_deadline: number;
+    last_renewal_at: number;
+    pending_claims: number;
+  };
+  claims: PublicBondClaimDetails[];
+  renewals: { renewal_id: string; tx_hash: string; new_deadline: number; renewed_at: number }[];
+}
+
+export interface PublicBondClaimDetails extends PublicBondClaim {
+  bond_id: string;
+  filing_fee_pvt: string;
+  filing_tx_hash: string;
+  created_at: number;
+  resolved_at?: number;
+  /**
+   * Always empty: the claim's words and evidence belong to its parties. Released apps read both
+   * names without checking for them, so they are sent rather than left out.
+   */
+  description: '';
+  evidence_pe_ids: [];
+}
+
+export function publicBondClaimDetails(claim: BondClaimDocument): PublicBondClaimDetails | null {
+  const row = publicBondClaim(claim);
+  if (!row) return null;
+  return {
+    ...row,
+    bond_id: claim.respondent_address,
+    filing_fee_pvt: claim.filing_fee_pvt,
+    filing_tx_hash: claim.filing_tx_hash,
+    created_at: claim.created_at,
+    ...(row.status !== 'filed' && claim.resolved_at ? { resolved_at: claim.resolved_at } : {}),
+    description: '',
+    evidence_pe_ids: [],
+  };
+}
+
+export function publicBondDetails(details: {
+  bond: BondDocument; claims: BondClaimDocument[]; renewals: BondRenewalDocument[];
+}): PublicBondDetails | null {
+  const row = publicBond(details.bond);
+  if (!row) return null;
+  const { bond } = details;
+  return {
+    bond: {
+      ...row,
+      chain: bond.chain,
+      trust_discount_bps: bond.trust_discount_bps,
+      renewal_deadline: bond.renewal_deadline,
+      last_renewal_at: bond.last_renewal_at,
+      pending_claims: bond.pending_claims,
+    },
+    claims: details.claims.flatMap((claim) => publicBondClaimDetails(claim) ?? []),
+    renewals: details.renewals.map((renewal) => ({
+      renewal_id: renewal.tx_hash,
+      tx_hash: renewal.tx_hash,
+      new_deadline: renewal.new_deadline,
+      renewed_at: renewal.renewed_at,
+    })),
   };
 }

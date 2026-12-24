@@ -26,6 +26,9 @@ import BackButton, { BACK_BUTTON_SIZE } from '../../components/BackButton';
 
 const RELAY_BASE = 'https://api.provian.ai';
 
+const shortenClaimId = (id: string): string => (id.length > 14 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
+
+/** The public answer: a claim's words and evidence reach only its parties, so both arrive empty here. */
 interface ClaimItem {
     claim_id: string;
     bond_id: string;
@@ -115,7 +118,13 @@ export default function ClaimsScreen({ navigation, route }: BondClaimsScreenProp
                                         const d = details as ClaimItem;
                                         Alert.alert(
                                             t('claims.detailTitle', { status: enumDisplayCopy(d.status) }),
-                                            `${d.description}\n\n${t('claims.detailEvidence', { count: d.evidence_pe_ids.length })}\n${t('claims.detailFilingFee', { fee: d.filing_fee_pvt })}\n${t('claims.detailFiled', { date: new Date(d.created_at).toLocaleDateString() })}${d.resolved_at ? `\n${t('claims.detailResolved', { date: new Date(d.resolved_at).toLocaleDateString() })}` : ''}`,
+                                            [
+                                                ...(d.description ? [d.description, ''] : []),
+                                                ...(d.evidence_pe_ids.length > 0 ? [t('claims.detailEvidence', { count: d.evidence_pe_ids.length })] : []),
+                                                t('claims.detailFilingFee', { fee: d.filing_fee_pvt }),
+                                                t('claims.detailFiled', { date: new Date(d.created_at).toLocaleDateString() }),
+                                                ...(d.resolved_at ? [t('claims.detailResolved', { date: new Date(d.resolved_at).toLocaleDateString() })] : []),
+                                            ].join('\n'),
                                         );
                                     } catch {
                                         // Silently fail
@@ -125,10 +134,12 @@ export default function ClaimsScreen({ navigation, route }: BondClaimsScreenProp
                                 <View style={styles.claimHeader}>
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.claimDescription} numberOfLines={2}>
-                                            {claim.description}
+                                            {claim.description || shortenClaimId(claim.claim_id)}
                                         </Text>
                                         <Text style={styles.claimMeta}>
-                                            {t('claims.evidenceMeta', { date: new Date(claim.created_at).toLocaleDateString(), count: claim.evidence_pe_ids.length })}
+                                            {claim.evidence_pe_ids.length > 0
+                                                ? t('claims.evidenceMeta', { date: new Date(claim.created_at).toLocaleDateString(), count: claim.evidence_pe_ids.length })
+                                                : new Date(claim.created_at).toLocaleDateString()}
                                         </Text>
                                     </View>
                                     <View style={[

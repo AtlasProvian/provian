@@ -5,10 +5,10 @@
  * POST /post - Post a new performance bond
  * POST /renew - Renew an existing bond
  * POST /withdraw - Withdraw bond (blocked if claims pending)
- * GET /:agentId - Get bond details for an agent
+ * GET /:agentId - Get bond details for an agent (public: Base facts; the bonded agent: the full record)
  * POST /claim/file - File a claim against an agent's bond
  * POST /claim/:claimId/resolution - Observe the on-chain Court settlement
- * GET /claim/:claimId - Get claim status and history
+ * GET /claim/:claimId - Get claim status (public: Base facts; its parties and panel: the full record)
  * GET /requirements/:autonomyLevel - Get bond requirements for a level
  * GET /status/:agentId - Check bond status
  *
@@ -21,7 +21,7 @@
  * and updates.
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { createAgentAuthMiddleware } from './middleware/agent-auth';
 import type { AgentBankDeps } from '../core/agent-bank/types';
 import type {
@@ -39,11 +39,14 @@ import {
   getRequiredBond,
   getBondByAgent,
   getBondDetails,
+  getClaimByOnchainId,
   getClaimDetails,
   checkBondStatus,
   observeBondClaimSettlement,
 } from '../core/agent-bank/bonds';
-import type { TopUpBondRequest } from '../core/agent-bank/types';
+import { getGeneralDispute } from '../core/agent-bank/court';
+import { publicBondClaimDetails, publicBondDetails } from '../core/commons/public-bonds';
+import type { BondClaimDocument, TopUpBondRequest } from '../core/agent-bank/types';
 import { ValidationError, NotFoundError, ForbiddenError, RateLimitError } from '../core/agent-bank/errors';
 import { SAFETY_LIMITS } from '../core/agent-bank/types';
 import { enqueueAgentBankEvent, twoPartyTargeting } from '../core/agent-bank/event-outbox';
@@ -70,6 +73,28 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
   const { db, cache } = deps;
   const router = Router();
   const authenticateAgent = createAgentAuthMiddleware(db);
+
+  // Both reads are open. A caller that presents an agent credential is checked in full, and only a
+  // checked wallet that belongs to the record gets more than the public answer.
+  const identifyAgent = (req: Request, res: Response, next: NextFunction): void => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.headers.authorization?.startsWith('Bearer pvn_live_')) void authenticateAgent(req, res, next);
+    else next();
+  };
+
+  /** Its claimant, its respondent, and the arbitrators seated on the dispute it was escalated to. */
+  async function mayReadClaim(walletId: string | undefined, claim: BondClaimDocument): Promise<boolean> {
+    if (!walletId) return false;
+    if (walletId === claim.claimant_wallet_id || walletId === claim.respondent_wallet_id) return true;
+    if (!claim.general_dispute_id) return false;
+    try {
+      const dispute = await getGeneralDispute(deps, claim.general_dispute_id);
+      return dispute.panel_wallet_ids?.includes(walletId) ?? false;
+    } catch (error) {
+      if (error instanceof NotFoundError) return false;
+      throw error;
+    }
+  }
 
   // =========================================================================
   // POST /post - Post a new performance bond
@@ -240,27 +265,22 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
   // `/status/:agentId`). A GET to `/post`, `/renew`, or `/withdraw` would
   // fall through to this handler treating the verb as an agent ID and
   // return a clean 404 from getBondByAgent - acceptable for a misuse case.
-  router.get('/:agentId', async (req: Request, res: Response) => {
+  router.get('/:agentId', identifyAgent, async (req: Request, res: Response) => {
     try {
       const { agentId } = req.params;
 
-      // First try to find by wallet ID (agent_wallet_id)
+      // By agent wallet id first, then by bond id.
       const bond = await getBondByAgent(deps, agentId);
-      if (!bond) {
-        // Try by bond_id
-        try {
-          const details = await getBondDetails(deps, agentId);
-          res.json(details);
-          return;
-        } catch {
-          res.status(404).json({ error: 'No bond found for this agent' });
-          return;
-        }
-      }
-
-      const details = await getBondDetails(deps, bond.bond_id);
-      res.json(details);
+      const details = await getBondDetails(deps, bond?.bond_id ?? agentId);
+      const own = req.agentWallet?.id !== undefined && req.agentWallet.id === details.bond.agent_wallet_id;
+      const answer = own ? details : publicBondDetails(details);
+      if (!answer) throw new NotFoundError('No bond found for this agent');
+      res.json(answer);
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        res.status(404).json({ error: 'No bond found for this agent' });
+        return;
+      }
       handleError(res, error);
     }
   });
@@ -406,10 +426,14 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
   // =========================================================================
   // GET /claim/:claimId - Get claim status
   // =========================================================================
-  router.get('/claim/:claimId', async (req: Request, res: Response) => {
+  router.get('/claim/:claimId', identifyAgent, async (req: Request, res: Response) => {
     try {
-      const claim = await getClaimDetails(deps, req.params.claimId);
-      res.json(claim);
+      const { claimId } = req.params;
+      const claim = (/^0x[0-9a-fA-F]{64}$/.test(claimId) ? await getClaimByOnchainId(deps, claimId) : null)
+        ?? await getClaimDetails(deps, claimId);
+      const answer = await mayReadClaim(req.agentWallet?.id, claim) ? claim : publicBondClaimDetails(claim);
+      if (!answer) throw new NotFoundError(`Claim not found: ${claimId}`);
+      res.json(answer);
     } catch (error) {
       handleError(res, error);
     }
