@@ -150,7 +150,8 @@ function seedAtlas(fake: FakeFirestore): void {
     bond_id: 'bond_1',
     agent_wallet_id: WALLET_ID,
     status: 'active',
-    amount_pvt: '750',
+    amount_pvt: '600', // the relay's own requirement
+    posted_locked_atomic: '750000000000000000001', // what Base locked
     autonomy_level: 2,
     renewal_deadline: NOW + 30 * DAY,
     post_tx_hash: '0xbondtxhash',
@@ -358,7 +359,7 @@ describe('GET /v1/agents/:identifier/record', () => {
     expect(res.body.financial.verified_transfers.by_currency).toEqual({ usdc: 1 });
 
     // Bond / court / promises / vouches
-    expect(res.body.bond).toMatchObject({ bonded: true, healthy: true, amount_pvt: '750', autonomy_level: 2 });
+    expect(res.body.bond).toMatchObject({ bonded: true, healthy: true, amount_pvt: '750.0', autonomy_level: 2 });
     expect(res.body.court.bond_claims_against).toEqual({ total: 2, upheld: 0, dismissed: 1, open: 1 });
     expect(res.body.court.general_disputes).toStrictEqual({ resolved_against_agent: 1 });
     expect(res.body.court.arbitration_cases).toBe(5);

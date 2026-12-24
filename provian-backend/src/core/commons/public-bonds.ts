@@ -34,11 +34,17 @@ export interface PublicBondClaim {
 
 type RecordedCollateral = Pick<BondDocument, 'collateral_atomic' | 'posted_locked_atomic'>;
 
+/** Below a millionth of a PVT: what the contract's own rounding leaves on a 750 PVT bond. */
+const DUST_ATOMIC = 10n ** 12n;
+
 /**
  * Always with a decimal point (`750.0`). Released apps take a bare integer for atomic units and would
  * print 750 as 0.00.
  */
-export const pvtFromAtomic = (atomic: bigint): string => (atomic === 0n ? '0' : formatUnits(atomic, 18));
+export function pvtFromAtomic(atomic: bigint): string {
+  const shown = atomic - (atomic % DUST_ATOMIC);
+  return shown === 0n ? '0' : formatUnits(shown, 18);
+}
 
 /** `amount_pvt` on the relay record is the relay's own requirement, worked out from a private score. */
 export function publicBondAtomic(bond: RecordedCollateral): bigint | null {

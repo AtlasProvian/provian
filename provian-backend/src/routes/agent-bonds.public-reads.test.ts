@@ -24,7 +24,7 @@ const PENDING = `0x${'d4'.repeat(32)}`;
 const CLOSED = `0x${'e5'.repeat(32)}`;
 
 const BOND = {
-  bond_id: 'bond_1', agent_wallet_id: 'wallet_agent', agent_address: AGENT, autonomy_level: 2, amount_pvt: '4242', posted_locked_atomic: '750500000000000000000',
+  bond_id: 'bond_1', agent_wallet_id: 'wallet_agent', agent_address: AGENT, autonomy_level: 2, amount_pvt: '4242', posted_locked_atomic: '750500000000000000001',
   total_deposited_pvt: 'PRIVATE', trust_discount_bps: 4242, status: 'active', chain: 'base', post_tx_hash: '0xPRIVATE', post_block_number: 1,
   renewal_deadline: 900, last_renewal_at: 5, pending_claims: 1, pe_ids: ['pe_PRIVATE'], created_at: 10, updated_at: 20,
 };
@@ -185,7 +185,8 @@ describe('GET /v1/bonds/claim/:claimId', () => {
 describe('POST /v1/bonds/claim/:claimId/resolution', () => {
   it('takes the public claim id', async () => {
     const res = await request(app()).post(`/v1/bonds/claim/${CLOSED}/resolution`).set('Authorization', keys.wallet_stranger).send({}).expect(200);
-    expect(res.body).toMatchObject({ claim_id: 'claim_PRIVATE_closed', status: 'dismissed' });
+    expect(res.body).toMatchObject({ claim_id: CLOSED, status: 'dismissed' });
+    expect(JSON.stringify(res.body)).not.toContain('claim_PRIVATE');
   });
 });
 

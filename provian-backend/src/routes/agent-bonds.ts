@@ -410,7 +410,8 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
       }
 
       res.json({
-        claim_id: claim.claim_id,
+        // The id the caller sent: a public claim id never answers with the relay's own.
+        claim_id: req.params.claimId,
         bond_id: claim.bond_id,
         status: claim.status,
         fee_outcome: claim.fee_outcome ?? null,

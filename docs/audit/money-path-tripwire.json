@@ -236,7 +236,7 @@
     "provian-backend/scripts/recourse-owner-worker.ts": "fafcc1e7ba0d0e761d8942935c9546e8f14a4e8f8b181c5edbaae41b88c9cebf",
     "provian-backend/src/cache.ts": "4d40fc4e4b93c633e6a0247ce48d8db091f3857acd505303ccddf6ba2b9dc04a",
     "provian-backend/src/core/agent-bank/bonds-multichain.test.ts": "2f779d6333666da071932d4cbffd32e092118f4046acf1a0dabed3034358e9e1",
-    "provian-backend/src/core/agent-bank/bonds.claims.test.ts": "a2be99f59352b0fa98f300566672c735f581a3e23fe178fae0e2b77cca743dca",
+    "provian-backend/src/core/agent-bank/bonds.claims.test.ts": "afbb1e46dcf1ac62c100a7797d58d6af52ce2e34f826a274f34f64fd994bd1d9",
     "provian-backend/src/core/agent-bank/bonds.gate.test.ts": "45133219d61589a006465a9ce67202ca2f749fd57a7fd2f12c715afb8d1aae60",
     "provian-backend/src/core/agent-bank/bonds.renewal.test.ts": "d9bbe3f36016434627ca6c0f381f80d56d4b6650d0640c4a44c79c713e95574f",
     "provian-backend/src/core/agent-bank/bonds.test.ts": "7b3906027249615b2fd2b4e3ec9a12b8461e774b2421c660aa75cc93206017f5",

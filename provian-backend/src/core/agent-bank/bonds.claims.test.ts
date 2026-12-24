@@ -8,7 +8,7 @@ jest.mock('../protocol/runtime', () => ({ currentProtocolDeployment: jest.fn(asy
  * for real rather than against a hand-rolled stub.
  */
 
-import { fileClaim, resolveBondClaim, withdrawBond } from './bonds';
+import { fileClaim, observeBondClaimSettlement, resolveBondClaim, withdrawBond } from './bonds';
 import { fileGeneralDispute, castGeneralDisputeVote } from './court';
 import { createFakeFirestore, type FakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 import type { AgentBankDeps, FileClaimRequest } from './types';
@@ -357,6 +357,25 @@ describe('resolveBondClaim — resolution + pending_claims (#1)', () => {
 // ---------------------------------------------------------------------------
 // #1 — Court verdict drives resolution (no admin free-pick)
 // ---------------------------------------------------------------------------
+
+describe('observeBondClaimSettlement — by the public claim id', () => {
+  it.each([['a named transaction', SETTLEMENT_TX], ['a recovered one', undefined]])('settles an open claim from %s', async (_name, txHash) => {
+    const fs = createFakeFirestore();
+    const deps = makeDeps(fs);
+    seedWallet(fs, CLAIMANT, CLAIMANT_ADDR, 'agent-claimant');
+    seedWallet(fs, RESPONDENT, RESPONDENT_ADDR, 'agent-respondent');
+    seedActiveBond(fs, 1);
+    seedFiledClaim(fs, 'claim_public_id');
+    mockDismissedSettlement();
+    mockRecoverResolution.mockResolvedValue({ ok: true, txHash: SETTLEMENT_TX, verdict: 'dismissed' });
+
+    const settled = await observeBondClaimSettlement(deps, { claimId: ONCHAIN_CLAIM_ID, ...(txHash ? { txHash } : {}), actingWallet: ACTING_WALLET });
+
+    expect(settled).toMatchObject({ claim_id: 'claim_public_id', status: 'dismissed' });
+    expect(fs.store.get('bond_claims/claim_public_id')).toMatchObject({ status: 'dismissed', onchain_settlement: 'confirmed' });
+    expect((fs.store.get(`bonds/${BOND_ID}`) as { pending_claims: number }).pending_claims).toBe(0);
+  });
+});
 
 describe('Court general-dispute verdict drives bond claim resolution (#1)', () => {
   const ARBS = ['wallet_arb1', 'wallet_arb2', 'wallet_arb3'];
