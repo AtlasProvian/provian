@@ -19,14 +19,15 @@ afterEach(() => { vi.restoreAllMocks(); fetched.mockReset(); });
 describe('readAgentBond', () => {
     it('shows the signed-in answer and does not ask again openly', async () => {
         const open = vi.fn();
-        await expect(readAgentBond('agent.one', { signedIn: async () => answer(200, FULL), open })).resolves.toBe(FULL);
+        await expect(readAgentBond('agent.one', { signedIn: async () => answer(200, FULL), open })).resolves.toEqual({ ...FULL, signInFailed: false });
         expect(open).not.toHaveBeenCalled();
     });
 
     it('shows the public answer when the phone cannot sign in or the relay refuses the sign-in', async () => {
         const open = async () => answer(200, OPEN);
-        for (const signedIn of [async () => null, async () => { throw new Error('Not authenticated'); }, async () => answer(401), async () => answer(503)]) {
-            await expect(readAgentBond('agent.one', { signedIn, open })).resolves.toBe(OPEN);
+        await expect(readAgentBond('agent.one', { signedIn: async () => null, open })).resolves.toEqual({ ...OPEN, signInFailed: false });
+        for (const signedIn of [async () => { throw new Error('Not authenticated'); }, async () => answer(401), async () => answer(503)]) {
+            await expect(readAgentBond('agent.one', { signedIn, open })).resolves.toEqual({ ...OPEN, signInFailed: true });
         }
     });
 
@@ -49,7 +50,7 @@ describe('getAgentBond', () => {
     it('signs the read with this person\'s wallet', async () => {
         await relayService.setAuthSecret('secret', 'usr_owner');
         fetched.mockResolvedValue(answer(200, FULL));
-        await expect(relayService.getAgentBond('agent.one')).resolves.toBe(FULL);
+        await expect(relayService.getAgentBond('agent.one')).resolves.toEqual({ ...FULL, signInFailed: false });
         expect(fetched).toHaveBeenCalledTimes(1);
         const [url, init] = fetched.mock.calls[0] as [string, { headers: Record<string, string> }];
         expect(url).toMatch(/\/v1\/bonds\/agent\.one$/);
@@ -63,7 +64,7 @@ describe('getAgentBond', () => {
         vi.spyOn(service, 'getAuthSecret').mockResolvedValue(null);
         const register = vi.spyOn(service, 'registerUser');
         fetched.mockResolvedValue(answer(200, OPEN));
-        await expect(relayService.getAgentBond('agent.one')).resolves.toBe(OPEN);
+        await expect(relayService.getAgentBond('agent.one')).resolves.toEqual({ ...OPEN, signInFailed: false });
         expect(fetched).toHaveBeenCalledTimes(1);
         expect(fetched.mock.calls[0][1]).toBeUndefined();
         expect(register).not.toHaveBeenCalled();
@@ -80,6 +81,11 @@ describe('the claim and bond screens', () => {
             expect(screen).not.toMatch(/\bfetch\(/);
             expect(screen).toMatch(/loadFailed \? \(\s*<LoadFailed/);
         }
+    });
+
+    it('offer a retry, not "no claims", when the sign-in failed and the open answer lists none', () => {
+        expect(read('ClaimsScreen.tsx')).toMatch(/setLoadFailed\(details !== null && details\.signInFailed && details\.claims\.length === 0\)/);
+        expect(read('BondManagementScreen.tsx')).toMatch(/signInFailed \? 'commons\.loadFailedTitle' : 'bondManagement\.noClaims'/);
     });
 
     it('never print an unknown amount as 0', () => {

@@ -53,7 +53,7 @@ export default function ClaimsScreen({ navigation, route }: BondClaimsScreenProp
             setLoading(true);
             const details = await RelayAPIService.getAgentBond(agentId);
             setClaims(details?.claims ?? []);
-            setLoadFailed(false);
+            setLoadFailed(details !== null && details.signInFailed && details.claims.length === 0);
         } catch {
             setClaims([]);
             setLoadFailed(true);

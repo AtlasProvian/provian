@@ -173,7 +173,7 @@ export default function BondManagementScreen({ navigation, route }: BondManageme
                                 </View>
                                 {bondData.claims.length === 0 ? (
                                     <Text style={[styles.infoText, { marginTop: SPACING.s }]}>
-                                        {t('bondManagement.noClaims')}
+                                        {t(bondData.signInFailed ? 'commons.loadFailedTitle' : 'bondManagement.noClaims')}
                                     </Text>
                                 ) : (
                                     bondData.claims.slice(0, 3).map((claim) => (

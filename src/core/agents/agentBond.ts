@@ -35,6 +35,8 @@ export interface AgentBondDetails {
     };
     claims: AgentBondClaim[];
     renewals: Array<{ renewal_id: string; new_deadline: number; renewed_at: number }>;
+    /** The relay did not take the sign-in, so this is the public answer: an empty claim list is not "no claims". */
+    signInFailed: boolean;
 }
 
 export interface AgentBondReader {
@@ -54,7 +56,8 @@ export async function readAgentBond(agentId: string, reader: AgentBondReader): P
     const response = signed?.ok ? signed : await reader.open(path);
     if (response.status === 404 && signed === null) return null;
     if (!response.ok) throw new Error(`Bond read failed: HTTP ${response.status}`);
-    return await response.json() as AgentBondDetails;
+    const details = await response.json() as Omit<AgentBondDetails, 'signInFailed'>;
+    return { ...details, signInFailed: signed !== null && response !== signed };
 }
 
 /** What names a claim in a list: its own words, or a short form of its id for a reader who may not see them. */
