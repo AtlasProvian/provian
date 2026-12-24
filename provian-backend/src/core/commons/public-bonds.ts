@@ -5,6 +5,7 @@
  * evidence, the relay's own wallet and claim ids and notes on how it was resolved; none of those are
  * on Base and none appear here. A record for another chain, or a claim with no on-chain id, is left out.
  */
+import { formatUnits } from 'ethers';
 import type { BondClaimDocument, BondDocument, BondRenewalDocument } from '../agent-bank/types';
 
 export interface PublicBond {
@@ -12,7 +13,8 @@ export interface PublicBond {
   bond_id: string;
   agent_address: string;
   autonomy_level: number;
-  amount_pvt: string;
+  /** The collateral last recorded from a Base event: posting, top-up or slash. Null when none was. */
+  amount_pvt: string | null;
   status: string;
   created_at: number;
   renewal_due_at: number;
@@ -30,14 +32,34 @@ export interface PublicBondClaim {
   filed_at: number;
 }
 
+type RecordedCollateral = Pick<BondDocument, 'collateral_atomic' | 'posted_locked_atomic'>;
+
+/**
+ * Always with a decimal point (`750.0`). Released apps take a bare integer for atomic units and would
+ * print 750 as 0.00.
+ */
+export const pvtFromAtomic = (atomic: bigint): string => (atomic === 0n ? '0' : formatUnits(atomic, 18));
+
+/** `amount_pvt` on the relay record is the relay's own requirement, worked out from a private score. */
+export function publicBondAtomic(bond: RecordedCollateral): bigint | null {
+  const recorded = bond.collateral_atomic ?? bond.posted_locked_atomic;
+  return recorded !== undefined && /^\d+$/.test(recorded) ? BigInt(recorded) : null;
+}
+
+export function publicBondAmount(bond: RecordedCollateral): string | null {
+  const atomic = publicBondAtomic(bond);
+  return atomic === null ? null : pvtFromAtomic(atomic);
+}
+
 export function publicBond(bond: BondDocument): PublicBond | null {
   if (bond.chain !== 'base' || !bond.agent_address) return null;
   return {
     bond_id: bond.agent_address,
     agent_address: bond.agent_address,
     autonomy_level: bond.autonomy_level,
-    amount_pvt: bond.amount_pvt,
-    status: bond.status,
+    amount_pvt: publicBondAmount(bond),
+    // `expired` is the relay's own late-renewal mark; the bond is still active on Base.
+    status: bond.status === 'expired' ? 'active' : bond.status,
     created_at: bond.created_at,
     renewal_due_at: bond.renewal_deadline,
   };
@@ -60,7 +82,8 @@ export function publicBondClaim(claim: BondClaimDocument): PublicBondClaim | nul
 export interface PublicBondDetails {
   bond: PublicBond & {
     chain: string;
-    trust_discount_bps: number;
+    /** Always null: the relay's figure comes from a private score, and the bond's owner reads it signed in. */
+    trust_discount_bps: null;
     renewal_deadline: number;
     last_renewal_at: number;
     pending_claims: number;
@@ -83,12 +106,13 @@ export interface PublicBondClaimDetails extends PublicBondClaim {
   evidence_pe_ids: [];
 }
 
+/** `bond_id` here is the relay's handle: renewing and topping up take it. */
 export function publicBondClaimDetails(claim: BondClaimDocument): PublicBondClaimDetails | null {
   const row = publicBondClaim(claim);
   if (!row) return null;
   return {
     ...row,
-    bond_id: claim.respondent_address,
+    bond_id: claim.bond_id,
     filing_fee_pvt: claim.filing_fee_pvt,
     filing_tx_hash: claim.filing_tx_hash,
     created_at: claim.created_at,
@@ -104,16 +128,18 @@ export function publicBondDetails(details: {
   const row = publicBond(details.bond);
   if (!row) return null;
   const { bond } = details;
+  const claims = details.claims.flatMap((claim) => publicBondClaimDetails(claim) ?? []);
   return {
     bond: {
       ...row,
+      bond_id: bond.bond_id,
       chain: bond.chain,
-      trust_discount_bps: bond.trust_discount_bps,
+      trust_discount_bps: null,
       renewal_deadline: bond.renewal_deadline,
       last_renewal_at: bond.last_renewal_at,
-      pending_claims: bond.pending_claims,
+      pending_claims: claims.filter((claim) => claim.status === 'filed').length,
     },
-    claims: details.claims.flatMap((claim) => publicBondClaimDetails(claim) ?? []),
+    claims,
     renewals: details.renewals.map((renewal) => ({
       renewal_id: renewal.tx_hash,
       tx_hash: renewal.tx_hash,

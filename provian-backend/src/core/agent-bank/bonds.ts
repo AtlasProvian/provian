@@ -38,6 +38,7 @@ import {
   type InstitutionKind,
   type ReceiptEvidence,
 } from './institution-state-machine';
+import { publicBondAmount } from '../commons/public-bonds';
 import type { AgentWalletDocument } from '../agent-wallet/types';
 import { ValidationError, NotFoundError, ForbiddenError, RateLimitError } from './errors';
 import { generatePE } from './pe-utils';
@@ -411,6 +412,7 @@ export async function postBond(
     chain: body.chain,
     post_tx_hash: body.tx_hash,
     post_block_number: verification.blockNumber ?? null,
+    ...(verification.lockedAmountAtomic ? { posted_locked_atomic: verification.lockedAmountAtomic } : {}),
     renewal_deadline: renewalDeadline,
     last_renewal_at: now,
     pending_claims: 0,
@@ -1472,7 +1474,7 @@ export async function observeBondClaimSettlement(
   if (!params.claimId || typeof params.claimId !== 'string') {
     throw new ValidationError('claimId is required');
   }
-  const claim = await getClaimDetails(deps, params.claimId);
+  const claim = await findClaim(deps, params.claimId);
   if (claim.status !== 'filed') return claim; // already terminal — idempotent view
   if (!claim.onchain_claim_id) {
     throw new ValidationError('Claim has no on-chain claimId to observe a settlement for');
@@ -1480,7 +1482,7 @@ export async function observeBondClaimSettlement(
 
   if (params.txHash) {
     return resolveBondClaim(deps, {
-      claimId: params.claimId,
+      claimId: claim.claim_id,
       settlement: { txHash: params.txHash, chain: claim.chain },
     });
   }
@@ -1500,7 +1502,7 @@ export async function observeBondClaimSettlement(
     );
   }
   return resolveBondClaim(deps, {
-    claimId: params.claimId,
+    claimId: claim.claim_id,
     settlement: { txHash: recovered.txHash, chain: claim.chain },
   });
 }
@@ -1585,7 +1587,7 @@ export async function checkBondStatus(
       || BigInt(bond.collateral_atomic ?? '0') >= BigInt(bond.health_floor_atomic)),
     autonomy_level: bond.autonomy_level,
     bond_id: bond.bond_id,
-    amount_pvt: bond.amount_pvt,
+    amount_pvt: publicBondAmount(bond),
     renewal_deadline: bond.renewal_deadline,
   };
 }
@@ -1647,14 +1649,14 @@ export async function getClaimDetails(
   return snap.data() as BondClaimDocument;
 }
 
-/** Find a claim by the bytes32 id of its on-chain filing, the id public answers carry. */
-export async function getClaimByOnchainId(
-  deps: AgentBankDeps,
-  onchainClaimId: string,
-): Promise<BondClaimDocument | null> {
-  const snap = await deps.db.collection('bond_claims')
-    .where('onchain_claim_id', '==', onchainClaimId.toLowerCase())
-    .limit(1)
-    .get();
-  return snap.empty ? null : snap.docs[0].data() as BondClaimDocument;
+/** Find a claim by its relay id or by the bytes32 id of its on-chain filing, which public answers carry. */
+export async function findClaim(deps: AgentBankDeps, claimId: string): Promise<BondClaimDocument> {
+  if (/^0x[0-9a-fA-F]{64}$/.test(claimId)) {
+    const snap = await deps.db.collection('bond_claims')
+      .where('onchain_claim_id', '==', claimId.toLowerCase())
+      .limit(1)
+      .get();
+    if (!snap.empty) return snap.docs[0].data() as BondClaimDocument;
+  }
+  return getClaimDetails(deps, claimId);
 }

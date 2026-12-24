@@ -13,7 +13,7 @@ import { canonicalPeAnchorReadContract } from '../core/presentation/anchor-contr
 import { Router, Request, Response } from 'express';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { AgentBankDeps, BondClaimDocument, BondDocument, GovernanceProposalDocument } from '../core/agent-bank/types';
-import { publicBond, publicBondClaim } from '../core/commons/public-bonds';
+import { publicBond, publicBondAtomic, publicBondClaim, pvtFromAtomic } from '../core/commons/public-bonds';
 import type { CommonsDeps, HumanJob, HumanJobApplication } from '../core/commons/types';
 import { ValidationError, NotFoundError, ForbiddenError } from '../core/agent-bank/errors';
 import { bidFeatured, listFeaturedPage } from '../core/commons/featured';
@@ -804,19 +804,17 @@ export function createCommonsRouter(deps: CommonsRouterDeps): Router {
           .get(),
       ]);
 
-      const activeBonds = bondsSnap.docs.flatMap(d => publicBond(d.data() as BondDocument) ?? []);
+      const onBase = bondsSnap.docs.map(d => d.data() as BondDocument).filter(b => publicBond(b) !== null);
+      const activeBonds = onBase.flatMap(b => publicBond(b) ?? []);
       const recentClaims = claimsSnap.docs.flatMap(d => publicBondClaim(d.data() as BondClaimDocument) ?? []);
 
-      // Aggregate PVT locked across active bonds (best-effort - missing/NaN values skipped)
-      let totalLockedPVT = 0n;
-      for (const b of activeBonds) {
-        try { totalLockedPVT += BigInt(b.amount_pvt); } catch { /* skip */ }
-      }
+      // PVT locked across the listed bonds; one with no recorded Base amount adds nothing.
+      const totalLockedAtomic = onBase.reduce((sum, b) => sum + (publicBondAtomic(b) ?? 0n), 0n);
 
       res.json({
         active_bond_count: activeBonds.length,
         recent_claim_count: recentClaims.length,
-        total_locked_pvt: totalLockedPVT.toString(),
+        total_locked_pvt: pvtFromAtomic(totalLockedAtomic),
         active_bonds: activeBonds,
         recent_claims: recentClaims,
       });

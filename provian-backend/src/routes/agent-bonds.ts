@@ -39,8 +39,7 @@ import {
   getRequiredBond,
   getBondByAgent,
   getBondDetails,
-  getClaimByOnchainId,
-  getClaimDetails,
+  findClaim,
   checkBondStatus,
   observeBondClaimSettlement,
 } from '../core/agent-bank/bonds';
@@ -429,8 +428,7 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
   router.get('/claim/:claimId', identifyAgent, async (req: Request, res: Response) => {
     try {
       const { claimId } = req.params;
-      const claim = (/^0x[0-9a-fA-F]{64}$/.test(claimId) ? await getClaimByOnchainId(deps, claimId) : null)
-        ?? await getClaimDetails(deps, claimId);
+      const claim = await findClaim(deps, claimId);
       const answer = await mayReadClaim(req.agentWallet?.id, claim) ? claim : publicBondClaimDetails(claim);
       if (!answer) throw new NotFoundError(`Claim not found: ${claimId}`);
       res.json(answer);

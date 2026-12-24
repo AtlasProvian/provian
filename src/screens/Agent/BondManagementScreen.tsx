@@ -34,7 +34,7 @@ interface BondData {
         bond_id: string;
         status: string;
         amount_pvt: string;
-        trust_discount_bps: number;
+        trust_discount_bps: number | null;
         renewal_deadline: number;
         last_renewal_at: number;
         pending_claims: number;
@@ -152,7 +152,9 @@ export default function BondManagementScreen({ navigation, route }: BondManageme
                                 <View style={styles.detailRow}>
                                     <Text style={styles.detailLabel}>{t('bondManagement.trustDiscount')}</Text>
                                     <Text style={styles.detailValue}>
-                                        {(bondData.bond.trust_discount_bps / 100).toFixed(1)}%
+                                        {bondData.bond.trust_discount_bps === null
+                                            ? t('bondManagement.notAvailable')
+                                            : `${(bondData.bond.trust_discount_bps / 100).toFixed(1)}%`}
                                     </Text>
                                 </View>
                                 <View style={styles.detailRow}>

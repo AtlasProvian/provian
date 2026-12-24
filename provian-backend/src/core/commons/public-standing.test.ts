@@ -153,7 +153,7 @@ describe('GET /v1/commons/bonds/stats', () => {
   const CLAIM = `0x${'c3'.repeat(32)}`;
   const seed = () => {
     db.store.set('bonds/bond_PRIVATE_1', {
-      bond_id: 'bond_PRIVATE_1', agent_wallet_id: 'wallet_PRIVATE', agent_address: A, autonomy_level: 2, amount_pvt: '500',
+      bond_id: 'bond_PRIVATE_1', agent_wallet_id: 'wallet_PRIVATE', agent_address: A, autonomy_level: 2, amount_pvt: '4242', posted_locked_atomic: '500000000000000000000',
       total_deposited_pvt: '516', trust_discount_bps: 4242, status: 'active', chain: 'base', post_tx_hash: '0xPRIVATE',
       renewal_deadline: 900, last_renewal_at: 5, pending_claims: 1, pe_ids: ['pe_PRIVATE'], created_at: 10, updated_at: 20,
     });
@@ -173,12 +173,12 @@ describe('GET /v1/commons/bonds/stats', () => {
   it('answers with what is on Base and nothing else', async () => {
     seed();
     const { body } = await request(app()).get('/v1/commons/bonds/stats').expect(200);
-    expect(JSON.stringify(body)).not.toContain('PRIVATE');
+    expect(JSON.stringify(body)).not.toMatch(/PRIVATE|4242/);
     expect(body).toStrictEqual({
       active_bond_count: 1,
       recent_claim_count: 2,
-      total_locked_pvt: '500',
-      active_bonds: [{ bond_id: A, agent_address: A, autonomy_level: 2, amount_pvt: '500', status: 'active', created_at: 10, renewal_due_at: 900 }],
+      total_locked_pvt: '500.0',
+      active_bonds: [{ bond_id: A, agent_address: A, autonomy_level: 2, amount_pvt: '500.0', status: 'active', created_at: 10, renewal_due_at: 900 }],
       recent_claims: [
         { claim_id: CLAIM, claimant_address: B, respondent_address: A, claimant_wallet_id: B, respondent_wallet_id: A, status: 'filed', filed_at: 30 },
         // Decided off-chain, still open on Base.
@@ -191,6 +191,8 @@ describe('GET /v1/commons/bonds/stats', () => {
     seed();
     const { body } = await request(app()).get('/v1/commons/bonds/stats').expect(200);
     for (const bond of body.active_bonds) for (const key of ['bond_id', 'agent_address', 'amount_pvt', 'created_at']) expect(bond[key]).toBeTruthy();
+    // The screen takes a bare integer for atomic units: only a decimal string prints as 500 PVT.
+    for (const amount of [body.total_locked_pvt, body.active_bonds[0].amount_pvt]) expect(() => BigInt(amount)).toThrow();
     for (const claim of body.recent_claims) for (const key of ['claim_id', 'claimant_wallet_id', 'respondent_wallet_id', 'status', 'filed_at']) expect(claim[key]).toBeTruthy();
   });
 

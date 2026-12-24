@@ -303,7 +303,8 @@ describe('verifyEvmBondPosted / verifyEvmBondRenewed (FIX C - bond event decode)
 
   it('BondPosted: accepts when the event agent + level match', async () => {
     mockGetTransactionReceipt.mockResolvedValue(receipt({ logs: [postedLog(AGENT, 2)] }));
-    expect((await posted(AGENT, 2)).ok).toBe(true);
+    // The collateral the event locked (1000), not the deposit (1030).
+    expect(await posted(AGENT, 2)).toMatchObject({ ok: true, lockedAmountAtomic: '1000' });
   });
 
   it('BondPosted: rejects a wrong sender (different agent in the event)', async () => {

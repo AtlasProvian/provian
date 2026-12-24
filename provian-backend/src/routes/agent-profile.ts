@@ -30,6 +30,7 @@ import {
   type PromiseHistoryFields, type PromiseHistoryState,
 } from '../core/commons/live-record';
 import type { CourtRecord } from '../core/commons/types';
+import { publicBondAmount } from '../core/commons/public-bonds';
 import { publicActionTypes, publicCategories } from '../core/public-record/private-outcomes';
 
 // ---------------------------------------------------------------------------
@@ -729,7 +730,10 @@ export async function loadBondSignal(db: Firestore, walletId: string | null): Pr
       bond_healthy: renewalDeadline !== null && Date.now() <= renewalDeadline,
       autonomy_level: autonomyLevel === 2 || autonomyLevel === 3 ? autonomyLevel : null,
       bond_id: stringField(active.bond_id),
-      amount_pvt: stringField(active.amount_pvt),
+      amount_pvt: publicBondAmount({
+        collateral_atomic: stringField(active.collateral_atomic) ?? undefined,
+        posted_locked_atomic: stringField(active.posted_locked_atomic) ?? undefined,
+      }),
       renewal_deadline: renewalDeadline,
     };
   } catch (error) {

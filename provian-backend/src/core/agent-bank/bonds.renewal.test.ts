@@ -9,7 +9,7 @@ jest.mock('../protocol/runtime', () => ({ currentProtocolDeployment: jest.fn(asy
  * renewal dedup marker and the floor argument are exercised for real.
  */
 
-import { postBond, renewBond } from './bonds';
+import { checkBondStatus, postBond, renewBond } from './bonds';
 import { createFakeFirestore, type FakeFirestore } from '../pvt/__test-helpers__/fake-firestore';
 import type { AgentBankDeps, PostBondRequest } from './types';
 
@@ -238,6 +238,20 @@ describe('postBond — live on-chain base-bond floor (#26)', () => {
 
     expect(floorArg()).toBe(500n * ATOMIC);
     expect(floorArg()).not.toBe(750n * ATOMIC);
+  });
+
+  it('records the collateral Base locked and shows that, not the relay requirement', async () => {
+    const fs = createFakeFirestore();
+    const deps = makeDeps(fs);
+    seedWallet(fs);
+    mockBondPosted.mockResolvedValue({ ok: true, blockNumber: 1, confirmations: 5, lockedAmountAtomic: (812n * ATOMIC).toString() });
+
+    const bond = await postBond(deps, AGENT, ACTING_WALLET, baseBody);
+
+    expect(bond.amount_pvt).toBe('750');
+    expect(bond.posted_locked_atomic).toBe((812n * ATOMIC).toString());
+    fs.store.set(`bonds/${bond.bond_id}`, bond as unknown as Record<string, unknown>);
+    expect((await checkBondStatus(deps, AGENT)).amount_pvt).toBe('812.0');
   });
 
   it('applies the SERVER-computed discount to the live base (15% of 1000 → 850)', async () => {

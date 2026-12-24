@@ -2110,6 +2110,8 @@ export interface BondDocument {
    * post time (the slash-derivation input), never rewritten by top-ups.
    */
   collateral_atomic?: string;
+  /** The collateral the BondPosted event locked (atomic PVT, BigInt as string). */
+  posted_locked_atomic?: string;
   health_floor_atomic?: string;
   collateral_block?: number;
   collateral_log?: number;

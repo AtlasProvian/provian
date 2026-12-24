@@ -158,6 +158,8 @@ export interface TxVerificationResult {
    * live kernel, or the retired predecessor for a burn at/below the migration snapshot block.
    */
   tokenAddress?: string;
+  /** The collateral the matched BondPosted event locked (bond-post verifier only; atomic PVT). */
+  lockedAmountAtomic?: string;
 }
 
 export { BASE_ECONOMIC_FINALITY_CONFIRMATIONS } from './economic-constants';
@@ -2198,7 +2200,7 @@ export async function verifyEvmBondPosted(
       sawLevelMatchButUnderLocked = true;
       continue;
     }
-    return { ok: true, blockNumber: receipt.blockNumber, confirmations };
+    return { ok: true, blockNumber: receipt.blockNumber, confirmations, lockedAmountAtomic: BigInt(parsed.args.lockedAmount).toString() };
   }
 
   if (!sawBondPosted) {
