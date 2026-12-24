@@ -30,6 +30,14 @@ describe('readAgentBond', () => {
         }
     });
 
+    it('does not call it "no bond" when the sign-in failed: the open read leaves out a bond that has ended', async () => {
+        const open = async () => answer(404);
+        for (const signedIn of [async () => { throw new Error('timeout'); }, async () => answer(401), async () => answer(503)]) {
+            await expect(readAgentBond('agent.one', { signedIn, open })).rejects.toThrow('404');
+        }
+        await expect(readAgentBond('agent.one', { signedIn: async () => null, open })).resolves.toBeNull();
+    });
+
     it('tells no bond apart from a failed read', async () => {
         await expect(readAgentBond('agent.one', { signedIn: async () => answer(404), open: vi.fn() })).resolves.toBeNull();
         await expect(readAgentBond('agent.one', { signedIn: async () => null, open: async () => answer(500) })).rejects.toThrow('500');
@@ -72,6 +80,10 @@ describe('the claim and bond screens', () => {
             expect(screen).not.toMatch(/\bfetch\(/);
             expect(screen).toMatch(/loadFailed \? \(\s*<LoadFailed/);
         }
+    });
+
+    it('never print an unknown amount as 0', () => {
+        expect(read('BondManagementScreen.tsx')).toMatch(/amount_pvt === null\s*\? t\('bondManagement\.notAvailable'\)/);
     });
 
     it('show a claim\'s words and each piece of evidence', () => {

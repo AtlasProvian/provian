@@ -24,7 +24,8 @@ export interface AgentBondDetails {
     bond: {
         bond_id: string;
         status: string;
-        amount_pvt: string;
+        /** Null when the relay holds no amount from Base. */
+        amount_pvt: string | null;
         trust_discount_bps: number | null;
         renewal_deadline: number;
         last_renewal_at: number;
@@ -42,12 +43,16 @@ export interface AgentBondReader {
     open(path: string): Promise<Response>;
 }
 
-/** Null when the agent has no bond. Throws when the relay could not be read, which is not the same thing. */
+/**
+ * Null when the agent has no bond. Throws when that is not known: the relay could not be read, or it
+ * did not take the sign-in and the open read, which leaves out a bond that has ended, found nothing.
+ */
 export async function readAgentBond(agentId: string, reader: AgentBondReader): Promise<AgentBondDetails | null> {
     const path = `/v1/bonds/${encodeURIComponent(agentId)}`;
-    let response = await reader.signedIn(path).catch(() => null);
-    if (!response || !(response.ok || response.status === 404)) response = await reader.open(path);
-    if (response.status === 404) return null;
+    const signed = await reader.signedIn(path).catch(() => undefined);
+    if (signed?.status === 404) return null;
+    const response = signed?.ok ? signed : await reader.open(path);
+    if (response.status === 404 && signed === null) return null;
     if (!response.ok) throw new Error(`Bond read failed: HTTP ${response.status}`);
     return await response.json() as AgentBondDetails;
 }

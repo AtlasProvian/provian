@@ -99,7 +99,9 @@ export default function BondManagementScreen({ navigation, route }: BondManageme
                                     />
                                     <View style={{ marginLeft: SPACING.m, flex: 1 }}>
                                         <Text style={styles.bondAmount}>
-                                            {Number(bondData.bond.amount_pvt).toLocaleString()} PVT
+                                            {bondData.bond.amount_pvt === null
+                                                ? t('bondManagement.notAvailable')
+                                                : `${Number(bondData.bond.amount_pvt).toLocaleString()} PVT`}
                                         </Text>
                                         <Text style={[styles.statusText, { color: isHealthy ? '#4CC38A' : '#E8A838' }]}>
                                             {bondData.bond.status === 'active' && isHealthy

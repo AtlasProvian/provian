@@ -240,7 +240,7 @@
     "provian-backend/src/core/agent-bank/bonds.gate.test.ts": "45133219d61589a006465a9ce67202ca2f749fd57a7fd2f12c715afb8d1aae60",
     "provian-backend/src/core/agent-bank/bonds.renewal.test.ts": "d9bbe3f36016434627ca6c0f381f80d56d4b6650d0640c4a44c79c713e95574f",
     "provian-backend/src/core/agent-bank/bonds.test.ts": "7b3906027249615b2fd2b4e3ec9a12b8461e774b2421c660aa75cc93206017f5",
-    "provian-backend/src/core/agent-bank/bonds.ts": "bddccc4fb726f0921279d152ef743f89d429ebdaeae2c3c11b0b10f9950df176",
+    "provian-backend/src/core/agent-bank/bonds.ts": "f78baef62507df963c5f136ed13414dc2e78ef92c604170f1a827d220b0731be",
     "provian-backend/src/core/agent-bank/bonds.validation.test.ts": "99167dd7e6f39948d277671b1ba950107c4b1bb81f1da778790efd1bef3653fc",
     "provian-backend/src/core/agent-bank/court.castVote.test.ts": "bf36ae5342a55732622323d888a3596ba50f247a5b56b82cccaac04ed32c509c",
     "provian-backend/src/core/agent-bank/court.gate.test.ts": "2b16d7ba44a00bfb794aa4d94691335d2ac9ac00f5448fa99137b4a3ce6f7232",

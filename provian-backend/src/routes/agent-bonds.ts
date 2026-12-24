@@ -43,6 +43,7 @@ import {
   getRequiredBond,
   agentWalletIdFor,
   getBondByAgent,
+  getClaimsAgainst,
   getLatestBondByAgent,
   getBondDetails,
   findClaim,
@@ -315,9 +316,11 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
       const reference = await agentWalletIdFor(deps, req.params.agentId);
       const isLinked = linkedAgentsOf(req.user?.id);
 
-      // By agent first, then by bond id. The agent's own person also reaches a bond that has ended.
+      // By agent first, then by bond id. The agent's own person also reaches a bond that has ended, and
+      // the claims against the agent on every bond it has posted.
+      const ownPerson = await isLinked(reference);
       const bond = await getBondByAgent(deps, reference)
-        ?? (await isLinked(reference) ? await getLatestBondByAgent(deps, reference) : null);
+        ?? (ownPerson ? await getLatestBondByAgent(deps, reference) : null);
       const details = await getBondDetails(deps, bond?.bond_id ?? reference);
       if (req.agentWallet?.id !== undefined && req.agentWallet.id === details.bond.agent_wallet_id) {
         res.json(details);
@@ -327,6 +330,10 @@ export function createAgentBondsRouter(deps: AgentBankDeps): Router {
       if (!answer) throw new NotFoundError('No bond found for this agent');
       if (!req.user) {
         res.json(answer);
+        return;
+      }
+      if (ownPerson) {
+        res.json({ ...answer, claims: await getClaimsAgainst(deps, reference) });
         return;
       }
       const claims = await Promise.all(details.claims.map(async (claim) =>

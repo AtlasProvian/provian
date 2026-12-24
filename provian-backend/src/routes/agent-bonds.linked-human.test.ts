@@ -166,6 +166,16 @@ describe('GET /v1/bonds/:agentId as a person', () => {
     await read(OTHER).expect(404);
   });
 
+  it('keeps an earlier bond\'s claims in view after the agent posts a new one', async () => {
+    db.store.set('bonds/bond_1', { ...BOND, status: 'abandoned' });
+    db.store.set('bonds/bond_2', { ...BOND, bond_id: 'bond_2', created_at: 50 });
+    db.store.set('bond_claims/claim_new', { ...CLAIM, claim_id: 'claim_new', bond_id: 'bond_2', onchain_claim_id: `0x${'e5'.repeat(32)}`, created_at: 60 });
+    const { body } = await read('agent.respondent', 'usr_owner').expect(200);
+    expect(body.bond.bond_id).toBe('bond_2');
+    expect(body.claims.map((claim: { claim_id: string }) => claim.claim_id)).toStrictEqual(['claim_new', 'claim_first', 'claim_second']);
+    expect((await read('agent.respondent', 'usr_nobody').expect(200)).body.claims).toHaveLength(1);
+  });
+
   it('still shows the agent\'s person the claims once the bond has lapsed or ended', async () => {
     db.store.set('bonds/bond_0', { ...BOND, bond_id: 'bond_0', status: 'withdrawn', created_at: 1 });
     for (const status of ['expired', 'abandoned']) {
