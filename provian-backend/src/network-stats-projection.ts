@@ -292,7 +292,8 @@ export async function readNetworkStats(
   if (window === 'all') {
     const recounted = await Promise.all(board.map(async (c) => {
       try {
-        return { ...c, count: await liveRecordCount(db, ownerIdOf(c)) };
+        const live = await liveRecordCount(db, ownerIdOf(c));
+        return Number.isFinite(live) ? { ...c, count: live } : c;
       } catch {
         return c;
       }

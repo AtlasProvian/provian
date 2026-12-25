@@ -432,6 +432,16 @@ describe('readNetworkStats — all-time board ranks OWN records (not the benefic
     expect(p.statsData.leaderboard.find((e) => e.address === '0xhhhh')?.peCount).toBe(6512);
   });
 
+  it('a non-finite live count keeps that row\'s stored count', async () => {
+    const fake = createFakeFirestore();
+    seed(fake, [HUMAN, AGENT]);
+    const p = await readNetworkStats(db(fake), {
+      window: 'all', now: NOW, counters: { totalPEs: 0 },
+      liveRecordCount: async (_d, id) => (id === 'user_h' ? Number.NaN : 3314),
+    });
+    expect(p.statsData.leaderboard.find((e) => e.address === '0xhhhh')?.peCount).toBe(6512);
+  });
+
   it('the weekly board is untouched (its counter is already actor-only)', async () => {
     const fake = createFakeFirestore();
     seed(fake, [{ ...HUMAN, weekly: { count: 858, weekStart: THIS_WEEK } }]);
